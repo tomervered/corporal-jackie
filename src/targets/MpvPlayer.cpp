@@ -45,6 +45,7 @@ enum PropertyId : uint64_t {
     PropVideoCodec,
     PropWidth,
     PropHeight,
+    PropOutWidth,
     PropOutHeight,
     PropFps,
     PropDropped,
@@ -418,6 +419,7 @@ void MpvPlayer::observeProperties()
         {PropVideoCodec,     "video-codec",            MPV_FORMAT_STRING},
         {PropWidth,          "width",                  MPV_FORMAT_INT64},
         {PropHeight,         "height",                 MPV_FORMAT_INT64},
+        {PropOutWidth,       "video-out-params/w",     MPV_FORMAT_INT64},
         {PropOutHeight,      "video-out-params/h",     MPV_FORMAT_INT64},
         {PropFps,            "estimated-vf-fps",       MPV_FORMAT_DOUBLE},
         {PropDropped,        "frame-drop-count",       MPV_FORMAT_INT64},
@@ -790,23 +792,31 @@ void MpvPlayer::setCrop(const QString& ratio)
 }
 
 // Crop is given as an aspect ratio; mpv wants pixels, so it is recomputed
-// whenever the video size is known or changes.
+// whenever the frame size is known or changes. mpv crops the frame after the
+// video filters, so the pixels are those of the filtered frame: with an
+// upscaler on (804p to 2170p) the source size cut a small corner out of the
+// big frame, whatever crop was picked (Tomer, 2026-11-30).
 void MpvPlayer::applyCrop()
 {
     const double r = parseRatio(m_cropRatio);
-    if (r <= 0 || m_videoWidth <= 0 || m_videoHeight <= 0) {
-        setProperty("video-crop", "");
+    QByteArray crop;   // empty: no crop
+    if (r > 0 && m_outWidth > 0 && m_outHeight > 0) {
+        int w = m_outWidth, h = m_outHeight, x = 0, y = 0;
+        if (double(w) / h > r) {
+            w = int(h * r);
+            x = (m_outWidth - w) / 2;
+        } else {
+            h = int(w / r);
+            y = (m_outHeight - h) / 2;
+        }
+        crop = QStringLiteral("%1x%2+%3+%4").arg(w).arg(h).arg(x).arg(y).toUtf8();
+    }
+    // Setting it again with the same value changes nothing, and mpv reports
+    // the size again after a crop: do not go round in circles.
+    if (crop == m_appliedCrop)
         return;
-    }
-    int w = m_videoWidth, h = m_videoHeight, x = 0, y = 0;
-    if (double(w) / h > r) {
-        w = int(h * r);
-        x = (m_videoWidth - w) / 2;
-    } else {
-        h = int(w / r);
-        y = (m_videoHeight - h) / 2;
-    }
-    setProperty("video-crop", QStringLiteral("%1x%2+%3+%4").arg(w).arg(h).arg(x).arg(y).toUtf8());
+    m_appliedCrop = crop;
+    setProperty("video-crop", crop);
 }
 
 void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
@@ -1196,14 +1206,20 @@ void MpvPlayer::handleProperty(uint64_t id, const mpv_event_property* p)
         break;
     case PropHeight:
         m_videoHeight = int(intOf(p));
-        m_outHeight = 0;  // the next file's filtered size is not known yet
+        m_outWidth = 0;   // the next file's filtered size is not known yet
+        m_outHeight = 0;
         applyCrop();
         applyVsrFilter();
         updateUpscalerStatus();
         emitStats();
         break;
+    case PropOutWidth:
+        m_outWidth = int(intOf(p));
+        applyCrop();
+        break;
     case PropOutHeight:
         m_outHeight = int(intOf(p));
+        applyCrop();
         updateUpscalerStatus();
         break;
     case PropFps:

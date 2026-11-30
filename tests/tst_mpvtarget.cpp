@@ -194,6 +194,33 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Playing, 5000);
     }
 
+    // mpv crops the frame after the video filters. With an upscaler on (804p
+    // to 2170p) the crop was worked out from the source size and cut a small
+    // corner out of the big frame, for every crop (Tomer, 2026-11-30). A
+    // filter of mpv's own doubles the frame here, as the upscaler does.
+    void cropIsWorkedOutOnTheFilteredFrame()
+    {
+        const auto number = [](MpvPlayer& target, const char* name) {
+            int64_t value = 0;
+            return mpv_get_property(target.handle(), name, MPV_FORMAT_INT64, &value) < 0 ? int64_t(-1) : value;
+        };
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        PlaybackSession s(&target);
+        s.openPath(kTestPattern);
+        QTRY_VERIFY_WITH_TIMEOUT(s.hasMedia() && target.videoHeight() > 0, 10000);
+        QCOMPARE(mpv_set_property_string(target.handle(), "vf", "scale=iw*2:ih*2"), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "video-out-params/h"), int64_t(target.videoHeight()) * 2, 5000);
+        s.setCrop(QStringLiteral("1:1"));
+        // A square as high as the filtered frame, not as the source.
+        const QString expected = QStringLiteral("%1x%1+").arg(target.videoHeight() * 2);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            char* text = mpv_get_property_string(target.handle(), "video-crop");
+            const QString crop = text ? QString::fromUtf8(text) : QString();
+            mpv_free(text);
+            return crop.startsWith(expected);
+        }(), 5000);
+    }
+
     // FSR is a shader file mpv loads; off must leave nothing loaded or on disk.
     void upscalerLoadsAndUnloadsTheShader()
     {

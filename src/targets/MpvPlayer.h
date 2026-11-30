@@ -182,7 +182,9 @@ private:
     Capabilities m_vsrCaps;       // VSR (Windows) or MetalFX (macOS), found once at start
     QString m_vsrFilter;          // the vf now set, empty for none
     int m_shownHeight = 0;        // physical height of the video framebuffer
-    int m_outHeight = 0;          // height after the video filters (video-out-params/h)
+    int m_outWidth = 0;           // size after the video filters (video-out-params/w and /h)
+    int m_outHeight = 0;
+    QByteArray m_appliedCrop;     // the video-crop last sent to mpv
     QString m_upscalerStatus;     // the line last sent by upscalerStatusChanged
     QTimer* m_vsrTimer = nullptr; // re-sizes the filter once a resize settles
     // The upscaler's shader (FSR, SGSR, CAS or Anime4K) with its sizes filled in, written
