@@ -8,8 +8,8 @@
 // ("en", "eng", "English", "gre" or "ell"), so each label is read into one
 // of these codes first.
 //
-// Nothing here leaves the computer: the choice filters and orders what an
-// add-on already sent.
+// Nothing here leaves the computer: the choice only orders what an add-on
+// already sent, and says which one to turn on. Nothing is left out.
 
 #include "PlaybackTypes.h"
 
@@ -35,12 +35,12 @@ QStringList defaults();
 // The code of a subtitle's language label, or "" when it is not known.
 QString codeOf(const QString& label);
 
-// What the person sees: subtitles in the ticked languages only (and those
-// with no language anyone can read, at the end), English first while it is
-// ticked, then the other ticked languages in list order; an add-on's own
-// order within a language. The first one is marked `select` when its
-// language is ticked: English, or with English off, the first ticked
-// language there is.
-QList<SubtitleSource> chooseAndOrder(const QList<SubtitleSource>& subtitles, const QStringList& ticked);
+// Every subtitle an add-on sent, in the order the person sees: the ticked
+// languages first (English first while it is ticked, then the others in
+// list order), then the other known languages in list order, then those
+// with a label nobody can read; an add-on's own order within a language.
+// The first one is marked `select` only when its language is ticked:
+// English, or with English off, the first ticked language there is.
+QList<SubtitleSource> order(const QList<SubtitleSource>& subtitles, const QStringList& ticked);
 
 } // namespace cj::subtitleLanguages

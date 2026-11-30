@@ -28,7 +28,7 @@ SettingsGroup {
     SettingRow {
         id: languagesRow
         title: "Languages"
-        detail: "Preferred subtitle languages for add-ons. English takes priority when enabled. Otherwise, subtitles are automatically selected in the first enabled language available."
+        detail: "Preferred subtitle languages for add-ons. They come first in the subtitle list, and English takes priority when enabled. The first one found is selected automatically. Other languages stay in the list after them."
         readonly property var choices: subtitleSettings.visible && subtitleSettings.expanded ? preferences.subtitleLanguageChoices() : []
         readonly property var tickedNames: choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) >= 0).map(c => c.name)
         AppButton {
@@ -51,6 +51,12 @@ SettingsGroup {
                 width: Math.max(languagesButton.width, Theme.s(260))
                 height: Math.min(languageList.contentHeight + Theme.s(8), Theme.s(380))
                 padding: Theme.s(4)
+                // The ticked languages are on top, so they are not looked for
+                // in the whole list. The order is taken when the list opens:
+                // ticking one does not move it under the pointer.
+                property var shown: []
+                onAboutToShow: shown = languagesRow.choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) >= 0)
+                                       .concat(languagesRow.choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) < 0))
                 onOpened: languageList.forceActiveFocus()
                 background: Rectangle { color: Theme.panel; radius: Theme.radius; border.color: Theme.line }
                 contentItem: ListView {
@@ -58,7 +64,7 @@ SettingsGroup {
                     objectName: "subtitleLanguageList"
                     clip: true
                     keyNavigationEnabled: true
-                    model: languagesRow.choices
+                    model: languagePopup.shown
                     ScrollIndicator.vertical: ScrollIndicator {}
                     Keys.onSpacePressed: if (currentItem) currentItem.toggle()
                     Keys.onReturnPressed: if (currentItem) currentItem.toggle()

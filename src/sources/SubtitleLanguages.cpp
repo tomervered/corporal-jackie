@@ -142,32 +142,32 @@ QString codeOf(const QString& label)
     return {};
 }
 
-QList<SubtitleSource> chooseAndOrder(const QList<SubtitleSource>& subtitles, const QStringList& ticked)
+QList<SubtitleSource> order(const QList<SubtitleSource>& subtitles, const QStringList& ticked)
 {
     // A language's place: its place in the list (English is first there).
     QHash<QString, int> place;
     for (int i = 0; i < all().size(); ++i)
-        if (ticked.contains(all()[i].code))
-            place.insert(all()[i].code, i);
-    const int unknown = int(all().size());
+        place.insert(all()[i].code, i);
+    const int languages = int(all().size());
 
-    struct Ranked { int rank; int order; SubtitleSource subtitle; };
-    QList<Ranked> kept;
-    for (int i = 0; i < subtitles.size(); ++i) {
-        const QString code = codeOf(subtitles[i].language);
-        if (code.isEmpty()) {
-            kept << Ranked{unknown, i, subtitles[i]};
-        } else if (place.contains(code)) {
-            kept << Ranked{place.value(code), i, subtitles[i]};
-        }
+    // Ticked languages come first, then the other known ones, then the
+    // subtitles whose language nobody can read. Nothing is dropped.
+    struct Ranked { int rank; SubtitleSource subtitle; };
+    QList<Ranked> ranked;
+    for (const SubtitleSource& sub : subtitles) {
+        const QString code = codeOf(sub.language);
+        int rank = 2 * languages;
+        if (!code.isEmpty() && place.contains(code))
+            rank = place.value(code) + (ticked.contains(code) ? 0 : languages);
+        ranked << Ranked{rank, sub};
     }
-    std::stable_sort(kept.begin(), kept.end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
+    std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked& a, const Ranked& b) { return a.rank < b.rank; });
     QList<SubtitleSource> out;
-    for (Ranked& r : kept) {
+    for (Ranked& r : ranked) {
         r.subtitle.select = false;
         out << r.subtitle;
     }
-    if (!kept.isEmpty() && kept.first().rank < unknown)
+    if (!ranked.isEmpty() && ranked.first().rank < languages)
         out.first().select = true;
     return out;
 }

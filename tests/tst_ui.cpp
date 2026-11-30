@@ -493,6 +493,24 @@ private slots:
         QCOMPARE(p.subtitleLanguages(), before);
         QTest::keyClick(m_window, Qt::Key_Escape);   // closes the list
         QTRY_VERIFY(!list->isVisible());
+        // The ticked languages are on top when the list opens, wherever they
+        // are in the whole list: Czech ticked and Italian not.
+        p.setSubtitleLanguage(QStringLiteral("cze"), true);
+        p.setSubtitleLanguage(QStringLiteral("ita"), false);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(list->isVisible());
+        const QVariantList shown = list->property("model").toList();
+        const QStringList ticked = p.subtitleLanguages();
+        QCOMPARE(shown.size(), int(p.subtitleLanguageChoices().size()));
+        for (int i = 0; i < shown.size(); ++i)
+            QVERIFY2(ticked.contains(shown[i].toMap().value("code").toString()) == (i < ticked.size()),
+                     qPrintable(QStringLiteral("row %1: %2").arg(i).arg(shown[i].toMap().value("name").toString())));
+        shot("settings-subtitle-languages-ticked-first");
+        p.setSubtitleLanguage(QStringLiteral("cze"), false);
+        p.setSubtitleLanguage(QStringLiteral("ita"), true);
+        QCOMPARE(p.subtitleLanguages(), before);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!list->isVisible());
         QTest::keyClick(m_window, Qt::Key_Escape);
         call("goTop", "home");
         noWarnings();

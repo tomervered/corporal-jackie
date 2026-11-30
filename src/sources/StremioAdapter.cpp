@@ -439,22 +439,23 @@ void StremioAdapter::fetchSubtitles(const QString& type, const QString& videoId,
         QTimer::singleShot(0, this, [done] { done({}); });
         return;
     }
-    auto left = std::make_shared<int>(int(addons.size()));
-    auto all = std::make_shared<QList<SubtitleSource>>();
+    // Each add-on's subtitles are handed on as soon as it answers: waiting
+    // for all of them put the slowest (or a timed out one) in front of every
+    // other add-on's subtitles (Tomer, 2026-11-30: subtitles fetch slowly).
     for (const InstalledAddon* addon : addons) {
         const QString addonId = addon->manifest.id;
         const QString addonName = addon->manifest.name;
         const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("subtitles"), type, videoId);
         ask(*addon, url, jsp::subtitlesPath(type, videoId), jsp::subtitlesAsStremio,
-            [this, addonId, addonName, done, left, all](const QJsonObject& json, const QString& error) {
+            [this, addonId, addonName, done](const QJsonObject& json, const QString& error) {
             noteResult(addonId, error);
+            QList<SubtitleSource> answer;
             for (SubtitleSource s : stremio::parseSubtitles(json)) {
                 if (s.label.isEmpty())
                     s.label = addonName + (s.language.isEmpty() ? QString() : QStringLiteral(" · ") + s.language);
-                *all << s;
+                answer << s;
             }
-            if (--*left == 0)
-                done(*all);
+            done(answer);
         });
     }
 }

@@ -337,7 +337,7 @@ private slots:
 
     // Only ticked languages; English first and turned on while it is
     // ticked; otherwise the first ticked language there is.
-    void subtitlesAreChosenAndOrdered()
+    void subtitlesAreOrderedAndNoneIsDropped()
     {
         const auto sub = [](const char* language, const char* label) {
             return SubtitleSource{QUrl(QStringLiteral("https://subs.example/") + label), language, label};
@@ -350,14 +350,19 @@ private slots:
                 out << s.label + (s.select ? QStringLiteral("*") : QString());
             return out;
         };
-        using subtitleLanguages::chooseAndOrder;
-        QCOMPARE(labels(chooseAndOrder(sent, subtitleLanguages::defaults())),
-                 (QStringList{"en1*", "en2", "he1", "ru1", "unknown"}));
+        using subtitleLanguages::order;
+        // Ticked languages first, English first; the rest after them, then
+        // the ones nobody can read. English is on.
+        QCOMPARE(labels(order(sent, subtitleLanguages::defaults())),
+                 (QStringList{"en1*", "en2", "he1", "ru1", "cz1", "el1", "unknown"}));
         // English off: the first ticked language in the list's order is on.
-        QCOMPARE(labels(chooseAndOrder(sent, {"heb", "rus", "ell"})), (QStringList{"el1*", "he1", "ru1", "unknown"}));
-        QCOMPARE(labels(chooseAndOrder(sent, {"cze"})), (QStringList{"cz1*", "unknown"}));
-        // Nothing ticked: only what nobody can read, and nothing turned on.
-        QCOMPARE(labels(chooseAndOrder(sent, {})), QStringList{"unknown"});
+        QCOMPARE(labels(order(sent, {"heb", "rus", "ell"})),
+                 (QStringList{"el1*", "he1", "ru1", "en1", "en2", "cz1", "unknown"}));
+        QCOMPARE(labels(order(sent, {"cze"})), (QStringList{"cz1*", "en1", "en2", "el1", "he1", "ru1", "unknown"}));
+        // Nothing ticked: all of them, in list order, and nothing turned on.
+        QCOMPARE(labels(order(sent, {})), (QStringList{"en1", "en2", "cz1", "el1", "he1", "ru1", "unknown"}));
+        // Only a language that is not ticked: listed, not turned on.
+        QCOMPARE(labels(order({sub("cze", "cz1")}, {"eng"})), QStringList{"cz1"});
     }
 
     // --- Local library -------------------------------------------------------------
@@ -635,6 +640,7 @@ private slots:
         server.setJson("/broken/manifest.json", manifest("org.broken", "Broken", R"(["stream","subtitles"])"));
         server.setJson("/kitsu/manifest.json", R"({"id":"org.kitsu","name":"Anime","types":["series"],"idPrefixes":["kitsu"],"resources":["stream"]})");
         server.setJson("/subs/manifest.json", manifest("org.subs", "Subs", R"(["subtitles"])"));
+        server.setJson("/slowsubs/manifest.json", manifest("org.slowsubs", "Slow subtitles", R"(["subtitles"])"));
 
         server.setJson("/list/catalog/series/pop.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show One"},{"id":"tt2","type":"series","name":"Show Two"}]})");
         server.setJson("/list/catalog/series/pop/search=Show%20One.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show One"}]})");
@@ -648,12 +654,13 @@ private slots:
         broken.body = "oops";
         broken.contentType = "text/plain";
         server.set("/broken/stream/series/tt1%3A1%3A1.json", broken);
-        server.setJson("/subs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[{"url":"http:\/\/127.0.0.1:1/en.srt","lang":"eng"}]})");
+        server.setJson("/subs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[{"url":"http:\/\/127.0.0.1:1/cz.srt","lang":"cze"},{"url":"http:\/\/127.0.0.1:1/en.srt","lang":"eng"}]})");
+        server.setJson("/slowsubs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[]})", /*delay*/ -1);   // never answers
 
         QTemporaryDir data;
         StremioAdapter addons(data.filePath("addons.json"), false);
         addons.fetcher().setTimeout(1500);
-        for (const char* name : {"list", "meta", "fast", "slow", "broken", "kitsu", "subs"}) {
+        for (const char* name : {"list", "meta", "fast", "slow", "broken", "kitsu", "subs", "slowsubs"}) {
             Waiter<QString> w;
             addons.install(server.base() + "/" + name + "/manifest.json", [&](const QString& e) { w.value = e; });
             QVERIFY(w.wait());
@@ -720,7 +727,12 @@ private slots:
 
         browser.play(1);  // the torrent
         QVERIFY(target.sent("load magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"));
-        QTRY_VERIFY(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"));
+        // The subtitles of the add-on that answered are added at once: one
+        // add-on never answers (1.5 s timeout), and nothing waits for it.
+        // The Czech one is kept too, after the ticked languages, English
+        // first and turned on.
+        QTRY_VERIFY_WITH_TIMEOUT(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"), 1000);
+        QVERIFY(target.sent("subtitleTrack+ http://127.0.0.1:1/cz.srt cze"));
     }
 
     // An add-on's subtitle must be a web link: not a file on this computer,

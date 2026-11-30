@@ -50,6 +50,9 @@ public:
     virtual bool idsArePrivate() const { return false; }
 
     // Extra subtitle files for a video, from subtitle add-ons. Default: none.
+    // `done` is called once for each add-on asked, as it answers (possibly
+    // with an empty list), so the fast ones show up without waiting for the
+    // slowest; called once with an empty list when none is asked.
     using SubtitlesDone = std::function<void(const QList<SubtitleSource>& subtitles)>;
     virtual void fetchSubtitles(const QString& /*type*/, const QString& /*videoId*/, SubtitlesDone done)
     {
