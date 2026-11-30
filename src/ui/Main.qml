@@ -25,11 +25,15 @@ Window {
         height = Math.max(minimumHeight, Math.min(720, freeHeight - 80))
         x = Screen.virtualX + Math.max(0, (freeWidth - width) / 2)
         y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
+        settleScale()   // the first size is used at once
     }
     minimumWidth: 640
     minimumHeight: 360
     visible: true
-    color: "black"
+    // Behind the pages, the pages' own colour: a window dragged bigger shows
+    // its new edge before the pages are drawn there, and that strip was
+    // black on a light look.
+    color: root.pagesVisible && !session.hasMedia && !session.loading ? Theme.background : "black"
 
     // The look: Theme follows the saved choice, and Qt's own controls (menus,
     // tooltips, scroll bars, dialogs' parts) take their colours from it.
@@ -71,13 +75,28 @@ Window {
         || (preferences.interfaceSize === "auto" && screenInches >= 45)
     readonly property real tvScale:
         Math.max(0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
-    Binding {
-        target: Theme
-        property: "scale"
-        value: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
-            ? (root.tvDistance ? root.tvScale : root.fitScale)
-            : Number(preferences.interfaceSize) / 100
+    readonly property bool followsWindow: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
+    readonly property real wantedScale: followsWindow
+        ? (tvDistance ? tvScale : fitScale)
+        : Number(preferences.interfaceSize) / 100
+    // While the window's edge is dragged, the size Auto wants changes many
+    // times a second, and every change lays all the pages out again: the
+    // poster rows jumped and the window shook (Tomer's recording,
+    // 2026-11-30). The size in use waits until the window has kept still
+    // for a moment; the pages only stretch meanwhile. A size picked in
+    // Settings, maximizing and full screen take effect at once.
+    property real shownScale: wantedScale
+    function settleScale() { scaleSettle.stop(); shownScale = wantedScale }
+    Timer { id: scaleSettle; interval: 200; onTriggered: root.shownScale = root.wantedScale }
+    onWantedScaleChanged: {
+        if (!followsWindow || !visible || visibility !== Window.Windowed) settleScale()
+        else scaleSettle.restart()
     }
+    Connections {
+        target: preferences
+        function onInterfaceSizeChanged() { root.settleScale() }
+    }
+    Binding { target: Theme; property: "scale"; value: root.shownScale }
 
     palette {
         window: Theme.panel
@@ -185,6 +204,7 @@ Window {
     // Use the same window transition for keyboard, pointer and session events.
     function toggleFullscreen() { session.fullScreen = !session.fullScreen }
     onVisibilityChanged: {
+        Qt.callLater(root.settleScale)
         if (root.visibility === Window.Windowed || root.visibility === Window.Maximized) {
             root.windowedVisibility = root.visibility
             session.fullScreen = false
