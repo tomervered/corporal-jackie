@@ -133,6 +133,10 @@ private slots:
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow*>(m_engine->rootObjects().first());
         QVERIFY(m_window);
+        // The window fits itself to the screen's free area when made; the
+        // offscreen screen is 800 x 600. The tests below expect 1280 x 720,
+        // the size the interface is drawn at (Theme.scale 1).
+        m_window->resize(1280, 720);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
@@ -527,6 +531,55 @@ private slots:
                     words = c->property("color").value<QColor>();
             QCOMPARE(words.name(), QString::fromLatin1(qstrcmp(mode, "bright") == 0 ? "#ffffff" : "#000000"));
         }
+    }
+
+    // The interface follows the window's size (Auto) or the Settings
+    // choice, and every page lays out without a QML warning at the sizes
+    // of a 10 inch tablet up to a 27 inch monitor (docs/GUI_SCALING.md).
+    void interfaceFollowsTheWindow()
+    {
+        Preferences& p = m_core->preferences();
+        QQuickItem* side = m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"));
+        QVERIFY(side);
+        QCOMPARE(p.interfaceSize(), QStringLiteral("auto"));
+        QCOMPARE(side->width(), 184.0);   // 1280 x 720: the sizes as drawn
+
+        // Window (logical px) -> expected scale -> side bar width.
+        struct Size { const char* name; int w, h; double scale; };
+        // A maximized window: the screen at its display scaling, less the
+        // taskbar (48) and the title bar (31).
+        const Size sizes[] = {
+            {"10in-1280x800-at-150pc", 853, 454, 0.85},   // 0.63, held at 0.85
+            {"13in-1920x1200-at-150pc", 1280, 721, 1.0},
+            {"14in-1920x1080-at-150pc", 1280, 641, 0.9},
+            {"15in-1920x1080-at-125pc", 1536, 785, 1.05},
+            {"24in-1920x1080-at-100pc", 1920, 1001, 1.25},
+            {"27in-2560x1440-at-100pc", 2560, 1361, 1.5},
+        };
+        for (const Size& size : sizes) {
+            m_window->resize(size.w, size.h);
+            QTRY_COMPARE(m_window->width(), size.w);
+            const double narrow = size.w < qRound(760 * size.scale) ? 132 : 184;
+            QTRY_COMPARE(side->width(), double(qRound(narrow * size.scale)));
+            for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
+                call("goTop", top);
+                shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
+            }
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            noWarnings();
+        }
+
+        // A fixed size wins over the window's.
+        p.setInterfaceSize(QStringLiteral("130"));
+        QTRY_COMPARE(side->width(), double(qRound(184 * 1.3)));
+        p.setInterfaceSize(QStringLiteral("100"));
+        QTRY_COMPARE(side->width(), 184.0);
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(side->width(), 184.0);
+        call("goTop", "home");
     }
 
     void playerKeys()
