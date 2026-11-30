@@ -385,6 +385,14 @@ Item {
             orientation: Qt.Vertical
             anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: muteToggle.top; bottomMargin: Theme.s(4); horizontalCenter: parent.horizontalCenter }
             width: Theme.s(30)
+            // No padding of its own: the slider fills the room between the
+            // number and the speaker, and the knob can go to either end of
+            // it (the knob sat about 10 px below the number at 150%).
+            padding: 0
+            // The line runs from the middle of the knob at the top to its
+            // middle at the bottom, so the knob is on the line's end at 0
+            // and at 150%, and the 100 mark is at 100.
+            readonly property real knobSize: Theme.s(14)
             from: 0; to: session.maxVolume
             stepSize: 1
             value: session.volume
@@ -397,9 +405,9 @@ Item {
             Accessible.description: Math.round(session.volume) + "%"
             background: Item {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
-                y: volumeSlider.topPadding
+                y: volumeSlider.topPadding + volumeSlider.knobSize / 2
                 width: Theme.s(4)
-                height: volumeSlider.availableHeight
+                height: volumeSlider.availableHeight - volumeSlider.knobSize
                 Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -428,11 +436,12 @@ Item {
             handle: Rectangle {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
                 y: volumeSlider.topPadding + volumeSlider.visualPosition * (volumeSlider.availableHeight - height)
-                width: volumeSlider.pressed ? Theme.s(16) : Theme.s(14)
+                width: volumeSlider.knobSize
                 height: width
                 radius: width / 2
                 color: Theme.pText
                 border.color: "#80000000"
+                scale: volumeSlider.pressed ? 1.15 : 1
             }
         }
         IconButton {

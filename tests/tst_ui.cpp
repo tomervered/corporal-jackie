@@ -894,6 +894,25 @@ private slots:
         QCOMPARE(speaker->property("iconName").toString(), QStringLiteral("volume3"));
         QCOMPARE(speaker->property("iconColor").value<QColor>().name(), QStringLiteral("#a0b583"));   // dark look's accent
         shot("player-volume");
+        session.setVolume(150);
+        QTest::qWait(150);
+        shot("player-volume-max");
+        // Dragging the knob past either end gives the full range: 0 to 150.
+        QQuickItem* volumeSlider = m_window->findChild<QQuickItem*>(QStringLiteral("volumeSlider"));
+        QVERIFY(volumeSlider);
+        const QPointF sliderTop = volumeSlider->mapToScene(QPointF(volumeSlider->width() / 2, 0));
+        const QPointF sliderBottom = volumeSlider->mapToScene(QPointF(volumeSlider->width() / 2, volumeSlider->height()));
+        session.setVolume(60);
+        QTest::qWait(100);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() + volumeSlider->height() * 0.6)));
+        QTest::mouseMove(m_window, QPoint(int(sliderTop.x()), int(sliderTop.y() - 40)));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() - 40)));
+        QCOMPARE(session.volume(), 150.0);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() + volumeSlider->height() * 0.3)));
+        QTest::mouseMove(m_window, QPoint(int(sliderBottom.x()), int(sliderBottom.y() + 40)));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(int(sliderBottom.x()), int(sliderBottom.y() + 40)));
+        QCOMPARE(session.volume(), 0.0);
+        session.setVolume(120);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, onSpeaker);
         QTRY_VERIFY(!visible("volumePanel"));
         session.setVolume(20);
