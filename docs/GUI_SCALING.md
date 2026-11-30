@@ -1,6 +1,6 @@
 # GUI scaling
 
-Corporal Jackie's interface now sizes itself to the window. Text, buttons, posters, the side bar and the player's controls all grow and shrink together, between 85% and 150% of the sizes they were drawn at. Settings > Appearance > Interface size can fix the size instead.
+Corporal Jackie's interface now sizes itself to the window and, on a TV, to the distance it is watched from. Text, buttons, posters, the side bar and the player's controls all grow and shrink together, between 85% and 300% of the sizes they were drawn at. In a narrow window the side bar keeps only its icons. Settings > Appearance > Interface size can pick TV or a fixed size instead.
 
 This file records every change the work made, the values before and after, and how to undo all of it or any one part. The branch is `claude/project-thread-spdhp6`. It was built on top of PR #35 (`claude/project-thread-tsgr7m`, base commit `78dce58`).
 
@@ -11,6 +11,7 @@ Every size in the QML was a fixed number of logical pixels, picked for a 1280 x 
 - A 14 inch 1920 x 1080 laptop is usually set to 150%. Its whole screen is then 1280 x 720 logical pixels. The window opened at 1280 x 720, so the title bar and the taskbar pushed the bottom of it, the player's control bar included, off the screen. Maximized, the page area is about 1280 x 640, and the Continue Watching hero plus the header took most of it.
 - A 10 inch 1280 x 800 laptop at 150% has about 853 x 454 for a maximized window. The same fixed sizes left room for little more than the hero.
 - A 24 inch 1920 x 1080 monitor at 100% gives a maximized window of about 1920 x 1000. The same sizes looked small, with wide empty margins.
+- A TV (the app is meant to run on TVs up to 100 inch) is watched from 2 to 4 m. On a 55 inch 1080p TV seen from 2.5 m, 15 px text looks the size 8 px does on a 24 inch monitor at desk distance.
 
 ## How the size is chosen
 
@@ -18,22 +19,33 @@ Every size in the QML was a fixed number of logical pixels, picked for a 1280 x 
 
 `Main.qml` sets `Theme.scale`:
 
-- **Auto** (the default): `ratio = min(width / 1280, height / 720)`. Below 1 the scale is the ratio. Above 1 it grows at 60% of the ratio's pace (`1 + (ratio - 1) * 0.6`), so a big screen shows more posters and not only bigger ones. The result is held between 0.85 and 1.5 and rounded to steps of 0.05, so dragging the window's edge relays the pages out now and then, not on every pixel. The floor of 0.85 keeps body text at 13 px or more.
-- **A fixed percent** from Settings (90, 100, 115, 130, 150): that scale, whatever the window. 100% gives the sizes the app had before this work.
+- **Auto** (the default): `ratio = min(width / 1280, height / 720)`. Below 1 the scale is the ratio. Above 1 it grows at 60% of the ratio's pace (`1 + (ratio - 1) * 0.6`), so a big screen shows more posters and not only bigger ones. The window part is held between 0.85 and 2 (2 is a 3840 x 2160 window, a 4K screen at 100%). The floor of 0.85 keeps body text at 13 px or more.
+- **On a TV**, Auto multiplies that by 1.6. A TV is a screen that reports a diagonal of 45 inch or more: `Main.qml` reads it from `Screen.pixelDensity`, which Windows takes from the screen's EDID. 45, not 40, because 43 inch desk monitors exist. Moving the window to another screen re-reads it.
+- **TV** in Settings: the same 1.6 times on any screen, for a TV that reports no size or a wrong one.
+- **A fixed percent** from Settings (90, 100, 115, 130, 150, 175, 200, 250): that scale, whatever the window. 100% gives the sizes the app had before this work.
+
+The total is capped at 3 and rounded to steps of 0.05, so dragging the window's edge relays the pages out now and then, not on every pixel.
+
+Why 1.6 for a TV: on a 55 inch 1080p TV seen from 2.5 m, a pixel looks 0.55 times the size it does on a 24 inch 1080p monitor seen from 0.6 m (2.3 times larger, 4.2 times further). 1.6 brings 15 px body text back to what 13 px looks like at a desk. Larger TVs are usually watched from further away, so the same factor holds roughly up to 100 inch.
 
 What Auto picks for a maximized window (screen at its usual Windows display scaling, less a 48 px taskbar and a 31 px title bar):
 
 | Screen | Display scaling | Window (logical px) | Scale | Body text | Side bar |
 |---|---|---|---|---|---|
-| 10 inch, 1280 x 800 | 150% | 853 x 454 | 0.85 (0.63, held) | 13 px | 156 px |
+| 10 inch, 1280 x 800 | 150% | 853 x 454 | 0.85 (0.63, held) | 13 px | 54 px, icons only |
+| 11.6 inch, 1366 x 768 | 100% | 1366 x 689 | 0.95 | 14 px | 175 px |
 | 13 inch, 1920 x 1200 | 150% | 1280 x 721 | 1.00 | 15 px | 184 px |
 | 14 inch, 1920 x 1080 | 150% | 1280 x 641 | 0.90 | 14 px | 166 px |
 | 15.6 inch, 1920 x 1080 | 125% | 1536 x 785 | 1.05 | 16 px | 193 px |
 | 24 inch, 1920 x 1080 | 100% | 1920 x 1001 | 1.25 | 19 px | 230 px |
-| 27 inch, 2560 x 1440 | 100% | 2560 x 1361 | 1.50 | 23 px | 276 px |
+| 27 inch, 2560 x 1440 | 100% | 2560 x 1361 | 1.55 | 23 px | 285 px |
+| 32 inch, 3840 x 2160 | 100% | 3840 x 2081 | 2.00 | 30 px | 368 px |
+| TV 55-100 inch, 3840 x 2160 | 300% (Windows' usual for a 4K TV) | 1280 x 641 | 0.90 x 1.6 = 1.45 | 22 px | 93 px, icons only |
+| TV, 1920 x 1080 | 100% | 1920 x 1001 | 1.25 x 1.6 = 2.00 | 30 px | 128 px, icons only |
+| TV, 3840 x 2160 | 150% | 2560 x 1361 | 1.55 x 1.6 = 2.50 | 38 px | 160 px, icons only |
 | The app's default window | any | 1280 x 720 | 1.00 | 15 px | 184 px |
 
-`tst_ui`'s `interfaceFollowsTheWindow` resizes the window to each of these sizes, checks the side bar width, opens Home, Discover, Library, Add-ons, Downloads and Settings at each, and fails on any QML warning.
+`tst_ui`'s `interfaceFollowsTheWindow` resizes the window to each of these sizes (the TVs through the TV setting, since the test's offscreen screen reports no TV size), checks the side bar width, opens Home, Discover, Library, Add-ons, Downloads and Settings at each, and fails on any QML warning.
 
 ## What stays as it was on purpose
 
@@ -48,22 +60,23 @@ What Auto picks for a maximized window (screen at its usual Windows display scal
 
 ## Changes outside plain scaling
 
-Three changes do more than wrap a number in `Theme.s()`:
+Four changes do more than wrap a number in `Theme.s()`:
 
 1. **The window opens inside the screen's free area** (`ccd8140`). Before: always 1280 x 720 at a spot the system picked. After: 1280 x 720, or 40 px narrower and 80 px shorter than the free area when that is smaller, centered in it. It is set once when the window is made, so a window the person resizes keeps its size.
 2. **A shorter hero on short windows** (`1226c16`). Before: the Continue Watching hero was 250 px tall at any window height. After: 42% of the page's height, between `Theme.s(170)` and `Theme.s(250)`. From about 600 px of page height up it is 250 x scale, as before.
 3. **`RowItem.qml` sets its padding** (`26f3016`). Qt's Basic style gave it 12 (8 top and bottom) in fixed pixels. It now sets the same numbers through `Theme.s()`.
+4. **An icons-only side bar in narrow windows** (`8bcb8b6`). Under a page width of 1100 x scale (a maximized 10 inch laptop, a TV, or any window dragged narrow) the side bar is 64 x scale wide: icons only, each name as a tooltip, the app name and version hidden, and one round Back to video button in place of the now-playing card. Page margins go from 32 to 20 x scale. Before: under 760 px the side bar was 132 px with names and the margins 14 px; once sizes scaled, no window above the 640 px minimum reached that.
 
-The narrow-window breakpoints (`pages.width < 760` for the side bar and page margins, `controlBar.width > 640` for the total time) now compare against scaled values, so they trip at the same layout, not the same pixel count.
+The other breakpoint (`controlBar.width > 640` for the player's total time) now compares against a scaled value, so it trips at the same layout, not the same pixel count.
 
-One new setting is stored: `ui/interfaceSize` (`auto`, `90`, `100`, `115`, `130`, `150`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.
+One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`, `130`, `150`, `175`, `200`, `250`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.
 
 ## Files touched
 
 | File | Lines (+/-) | Lines with Theme.s() | Commits |
 |---|---|---:|---|
-| `src/app/Preferences.cpp` | +16 / -0 | 0 | af539e2 |
-| `src/app/Preferences.h` | +7 / -0 | 0 | af539e2 |
+| `src/app/Preferences.cpp` | +18 / -0 | 0 | af539e2, 4e93112 |
+| `src/app/Preferences.h` | +9 / -0 | 0 | af539e2, 4e93112 |
 | `src/ui/AddonsPage.qml` | +23 / -23 | 23 | b4b1006 |
 | `src/ui/AppButton.qml` | +7 / -7 | 7 | 26f3016 |
 | `src/ui/AppCombo.qml` | +10 / -10 | 10 | 26f3016 |
@@ -84,9 +97,9 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `90`, `100`, `115`, `130`
 | `src/ui/IconButton.qml` | +6 / -6 | 6 | 26f3016 |
 | `src/ui/LibraryPage.qml` | +7 / -7 | 7 | b4b1006 |
 | `src/ui/LinkPopup.qml` | +6 / -6 | 6 | fac507f |
-| `src/ui/Main.qml` | +58 / -25 | 25 | ccd8140, c8bef7b, fac507f |
-| `src/ui/NavButton.qml` | +10 / -10 | 10 | 2c84e19 |
-| `src/ui/Pages.qml` | +37 / -37 | 37 | 2c84e19 |
+| `src/ui/Main.qml` | +75 / -25 | 25 | ccd8140, c8bef7b, fac507f, 73060c0, d7bf3bf |
+| `src/ui/NavButton.qml` | +31 / -11 | 12 | 2c84e19, 8bcb8b6 |
+| `src/ui/Pages.qml` | +64 / -42 | 38 | 2c84e19, 8bcb8b6 |
 | `src/ui/PanelChoices.qml` | +8 / -8 | 8 | 5ae5c3a |
 | `src/ui/PanelRow.qml` | +12 / -12 | 12 | 5ae5c3a |
 | `src/ui/PlayerPanel.qml` | +12 / -12 | 12 | 5ae5c3a |
@@ -103,7 +116,7 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `90`, `100`, `115`, `130`
 | `src/ui/SettingNote.qml` | +2 / -2 | 2 | d35947a |
 | `src/ui/SettingRow.qml` | +7 / -7 | 7 | d35947a |
 | `src/ui/SettingsGroup.qml` | +10 / -10 | 10 | d35947a |
-| `src/ui/SettingsPanel.qml` | +52 / -42 | 42 | d35947a, fae28df |
+| `src/ui/SettingsPanel.qml` | +53 / -42 | 42 | d35947a, fae28df, a27c8d4 |
 | `src/ui/ShortcutsOverlay.qml` | +20 / -20 | 20 | 5ae5c3a |
 | `src/ui/StatsOverlay.qml` | +4 / -4 | 4 | 5ae5c3a |
 | `src/ui/StreamList.qml` | +10 / -10 | 10 | b4b1006 |
@@ -114,10 +127,10 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `90`, `100`, `115`, `130`
 | `src/ui/Toast.qml` | +4 / -4 | 4 | fac507f |
 | `src/ui/TorrentPermissions.qml` | +1 / -1 | 1 | d35947a |
 | `src/ui/TorrentStorageSettings.qml` | +3 / -3 | 3 | d35947a |
-| `tests/tst_app.cpp` | +6 / -0 | 0 | af539e2 |
-| `tests/tst_ui.cpp` | +53 / -0 | 0 | 100901f |
+| `tests/tst_app.cpp` | +10 / -0 | 0 | af539e2, 4e93112 |
+| `tests/tst_ui.cpp` | +61 / -0 | 0 | 100901f, f9a5921 |
 
-`docs/GUI_SCALING.md` (this file) is added by the last commit.
+`docs/GUI_SCALING.md` (this file) and the screenshots in `docs/images/gui-scaling/` come from the docs commits.
 
 ## The commits
 
@@ -125,29 +138,38 @@ One concern per commit, oldest first. "Alone" says whether that commit can be re
 
 | # | Commit | What it does | Revert alone? |
 |---:|---|---|---|
-| 1 | `8e2f1e0` | Theme: adds `scale` and `s()`; Theme's own type sizes, radii, poster sizes, control height and side bar width go through `s()` | Only after 2-15 are reverted (they call `Theme.s`) |
-| 2 | `af539e2` | Preferences: the `ui/interfaceSize` setting, and its check in `tst_app` | Only after 4 and 12 (they read it) |
-| 3 | `ccd8140` | The window opens inside the screen's free area, centered | Yes |
-| 4 | `c8bef7b` | `Main.qml` sets `Theme.scale` (Auto or the setting) | Yes; the scale stays 1 |
-| 5 | `2c84e19` | Side bar, page header, section labels | Yes |
+| 1 | `8e2f1e0` | Theme: adds `scale` and `s()`; Theme's own type sizes, radii, poster sizes, control height and side bar width go through `s()` | No: last, after everything else (all of it calls `Theme.s`) |
+| 2 | `af539e2` | Preferences: the `ui/interfaceSize` setting, and its check in `tst_app` | No: after `4e93112` (same lines), and after `c8bef7b`, `fae28df` (they read it) |
+| 3 | `ccd8140` | The window opens inside the screen's free area, centered | Yes (then drop `m_window->resize(1280, 720)` in `tst_ui` if you want the test as it was) |
+| 4 | `c8bef7b` | `Main.qml` sets `Theme.scale` (Auto or the setting) | No: after `d7bf3bf` and `73060c0` (same lines) |
+| 5 | `2c84e19` | Side bar, page header, section labels | No: after `8bcb8b6` (same lines) |
 | 6 | `26f3016` | Shared buttons, fields, switches, chips, icons, list rows | Yes |
-| 7 | `5eb7b75` | Home, poster rows, Continue Watching | Yes, after 14 (both change the hero's height line) |
+| 7 | `5eb7b75` | Home, poster rows, Continue Watching | No: after `1226c16` (same line) |
 | 8 | `b4b1006` | Search, Discover, details, ways to play, Library, Add-ons, Local, Downloads | Yes |
 | 9 | `d35947a` | Settings page | Yes |
 | 10 | `5ae5c3a` | Player control bar, its panels, episodes list, stats and shortcuts | Yes |
 | 11 | `fac507f` | `Main.qml` overlays (messages, error banner, badge, Back/Close), link pop-up, first-run screen | Yes |
-| 12 | `fae28df` | Settings > Appearance > Interface size | Yes |
-| 13 | `100901f` | `tst_ui`: the window opens at 1280 x 720 in the test; the new size test | Yes, but revert 3 with it or the first `tst_ui` checks run in the 800 x 600 offscreen screen |
+| 12 | `fae28df` | Settings > Appearance > Interface size | No: after `a27c8d4` (same lines) |
+| 13 | `100901f` | `tst_ui`: the window opens at 1280 x 720 in the test; the size test | No: after `f9a5921` (same lines) |
 | 14 | `1226c16` | Shorter hero on short windows | Yes |
 | 15 | `3140bad` | Corrects a comment in Theme (1280 x 760 to 1280 x 720) | Yes |
-| 16 | `aceb905` | `docs/GUI_SCALING.md` | Yes |
-| 17 | `d87f0d5` | The before/after screenshots in `docs/images/gui-scaling` | Yes |
+| 16 | `aceb905` | `docs/GUI_SCALING.md`, first version | No: after the later docs commits |
+| 17 | `d87f0d5` | First six screenshots | No: after `79764d2` (which already removed them) |
+| 18 | `631ecf4` | Doc shows the screenshots | Yes |
+| 19 | `4e93112` | Preferences: `tv`, `175`, `200`, `250` accepted | Yes (Settings then offers values it refuses: revert `a27c8d4` too) |
+| 20 | `73060c0` | Auto may grow the window part to 2.0 (was 1.5) | Yes |
+| 21 | `d7bf3bf` | On a TV of 45 inch or more, Auto is 1.6 times larger; the `tv` setting | Yes |
+| 22 | `a27c8d4` | Settings offers TV and 175/200/250% | Yes |
+| 23 | `8bcb8b6` | Icons-only side bar in narrow windows | Yes (`tst_ui` then expects the wrong widths: revert `f9a5921` too) |
+| 24 | `f9a5921` | `tst_ui`: 11 inch, 4K and TV sizes; icons-only side bar widths | Yes |
+| 25 | `79764d2` | Replaces the screenshots with the eleven-size set | Yes |
+| 26 | (this doc's update) | `docs/GUI_SCALING.md` for the TV and narrow-window work | Yes |
 
 The hashes are the ones on the branch. If the PR is squash-merged or rebased they change; find a commit by its subject with `git log --oneline --grep "<subject words>"`.
 
 ## How to undo it
 
-**Without touching code.** Settings > Appearance > Interface size > 100% puts every size back to what it was. Two changes stay: the window opens centered inside the free screen area (3), and the hero is shorter on windows under about 600 px of page height (14).
+**Without touching code.** Settings > Appearance > Interface size > 100% puts every size back to what it was. Three changes stay: the window opens centered inside the free screen area, the hero is shorter on windows under about 600 px of page height, and the side bar keeps only its icons in windows under 1100 px wide.
 
 **All of it, if the PR was merged with a merge commit.**
 
@@ -169,19 +191,23 @@ git revert --no-edit 78dce58..<last>
 
 Checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`. After a rebase onto main, use the new hash of the commit before "Theme: add an interface scale" in place of `78dce58`.
 
-**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140 100901f` (13 sets the test window size that 3 made necessary). To drop the Settings choice but keep Auto: `git revert fae28df`.
+**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140` and drop the `m_window->resize(1280, 720)` line it made necessary in `tst_ui`'s `initTestCase`. To drop the TV boost but keep the rest: `git revert d7bf3bf` (the TV choice in Settings then acts like Auto). To go back to the side bar with names at every width: `git revert 8bcb8b6`, then adjust the expected widths in `tst_ui` (`f9a5921`).
 
-**By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the three changes in "Changes outside plain scaling" by hand, since that command does not undo them.
+**By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the four changes in "Changes outside plain scaling" by hand, since that command does not undo them.
 
 After any revert, build and run `tst_ui` (`QT_QPA_PLATFORM=offscreen ctest --test-dir build -R tst_ui`). It fails on any QML warning, which catches a `Theme.s` left calling a `Theme` that no longer has it.
 
 ## Screenshots
 
-Home, before (base `78dce58`) and after, in a maximized window at each size. `tst_ui` took them against its fake add-on, so the posters are placeholders.
+Home, before (base `78dce58`) and after, in a maximized window at each size. `tst_ui` took them against its fake add-on, so the posters are placeholders. Wide pictures are scaled down to 1600 px across, so compare sizes within one picture, not between pictures.
 
-**10 inch, 1280 x 800 at 150% (window 853 x 454)**
+**10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar**
 
-![10 inch, 1280 x 800 at 150% (window 853 x 454)](images/gui-scaling/10in-1280x800-at-150pc-home.png)
+![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar](images/gui-scaling/10in-1280x800-at-150pc-home.png)
+
+**11.6 inch, 1366 x 768 at 100% (1366 x 689)**
+
+![11.6 inch, 1366 x 768 at 100% (1366 x 689)](images/gui-scaling/11in-1366x768-at-100pc-home.png)
 
 **13 inch, 1920 x 1200 at 150% (1280 x 721)**
 
@@ -202,6 +228,22 @@ Home, before (base `78dce58`) and after, in a maximized window at each size. `ts
 **27 inch, 2560 x 1440 at 100% (2560 x 1361)**
 
 ![27 inch, 2560 x 1440 at 100% (2560 x 1361)](images/gui-scaling/27in-2560x1440-at-100pc-home.png)
+
+**32 inch 4K, 3840 x 2160 at 100% (3840 x 2081)**
+
+![32 inch 4K, 3840 x 2160 at 100% (3840 x 2081)](images/gui-scaling/32in-3840x2160-at-100pc-home.png)
+
+**TV, 4K at 300% (1280 x 641), TV size 1.45**
+
+![TV, 4K at 300% (1280 x 641), TV size 1.45](images/gui-scaling/tv-3840x2160-at-300pc-home.png)
+
+**TV, 1080p at 100% (1920 x 1001), TV size 2.0**
+
+![TV, 1080p at 100% (1920 x 1001), TV size 2.0](images/gui-scaling/tv-1920x1080-at-100pc-home.png)
+
+**TV, 4K at 150% (2560 x 1361), TV size 2.5**
+
+![TV, 4K at 150% (2560 x 1361), TV size 2.5](images/gui-scaling/tv-3840x2160-at-150pc-home.png)
 
 The images are added by their own commit, so they can be dropped without touching the rest (`git rm -r docs/images/gui-scaling`).
 
@@ -1207,3 +1249,190 @@ Generated from `git show` for each commit. "Line" is the line number after the c
 |---:|---|---|
 | 107 | `// Interface size. Every size in the UI is written for a window of about` | `// Interface size. Every size in the UI is written for a 1280 x 720` |
 | 108 | `// 1280 x 760 (logical pixels, after the system's display scaling) and` | `// window (logical pixels, after the system's display scaling) and` |
+
+### `4e93112` Preferences: interface size also takes tv, 175, 200 and 250
+
+
+`src/app/Preferences.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| | `const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("90"), QStringLiteral("100"),` | (taken out) |
+| | `QStringLiteral("115"), QStringLiteral("130"), QStringLiteral("150")};` | (taken out) |
+| 46 | (new) | `const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"), QStringLiteral("90"),` |
+| 47 | (new) | `QStringLiteral("100"), QStringLiteral("115"), QStringLiteral("130"),` |
+| 48 | (new) | `QStringLiteral("150"), QStringLiteral("175"), QStringLiteral("200"),` |
+| 49 | (new) | `QStringLiteral("250")};` |
+
+`src/app/Preferences.h`
+
+| Line | Before | After |
+|---:|---|---|
+| | `// How big the whole interface is: "auto" (follows the window's size) or a` | (taken out) |
+| | `// fixed percent ("90", "100", "115", "130", "150"). See docs/GUI_SCALING.md.` | (taken out) |
+| 52 | (new) | `// How big the whole interface is: "auto" (follows the window's size, and` |
+| 53 | (new) | `// a TV's distance when the screen reports 45 inch or more), "tv" (the` |
+| 54 | (new) | `// same, always as for a TV) or a fixed percent ("90" to "250"). See` |
+| 55 | (new) | `// docs/GUI_SCALING.md.` |
+
+`tests/tst_app.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| 248 | (new) | `p.setInterfaceSize(QStringLiteral("tv"));` |
+| 249 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("tv"));` |
+| 250 | (new) | `p.setInterfaceSize(QStringLiteral("250"));` |
+| 251 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("250"));` |
+
+### `73060c0` Auto: let big windows grow the interface to 200% (was 150%)
+
+
+`src/ui/Main.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| | `// (up to 1.5, growing at 60% of the window's pace, so a big screen shows` | (taken out) |
+| | `// more, not only bigger).` | (taken out) |
+| 45 | (new) | `// (up to 2, growing at 60% of the window's pace, so a big screen shows` |
+| 46 | (new) | `// more, not only bigger; 2 is reached by a 3840 x 2160 window, a 4K` |
+| 47 | (new) | `// screen at 100%).` |
+| 54 | `return Math.max(0.85, Math.min(1.5, Math.round(grown * 20) / 20))` | `return Math.max(0.85, Math.min(2, Math.round(grown * 20) / 20))` |
+
+### `d7bf3bf` Auto: 1.6 times larger on a TV (45 inch or more), and a TV choice
+
+
+`src/ui/Main.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 56 | (new) | `// The screen's diagonal in inches, from the size it reports (Windows` |
+| 57 | (new) | `// reads it from the screen's EDID). 0 when it reports none.` |
+| 58 | (new) | `readonly property real screenInches: Screen.pixelDensity > 0` |
+| 59 | (new) | `? Math.sqrt(Screen.width * Screen.width + Screen.height * Screen.height) / Screen.pixelDensity / 25.4 : 0` |
+| 60 | (new) | `// A TV is watched from 2 to 4 m, a desk monitor from about 0.6 m. On a` |
+| 61 | (new) | `// TV the window's size alone leaves text too small to read from the` |
+| 62 | (new) | `// sofa, so Auto makes everything 1.6 times larger on a screen that says` |
+| 63 | (new) | `// it is 45 inch or more (on a 55 inch 1080p TV seen from 2.5 m, 15 px` |
+| 64 | (new) | `// body text looks the size 8 px does on a 24 inch 1080p monitor at` |
+| 65 | (new) | `// 0.6 m; 1.6 times brings it to about 13).` |
+| 66 | (new) | `// "tv" in Settings does the same on any screen, for a TV that reports no` |
+| 67 | (new) | `// size or a small one. Capped at 3.` |
+| 68 | (new) | `readonly property bool tvDistance: preferences.interfaceSize === "tv"` |
+| 69 | (new) | `\|\| (preferences.interfaceSize === "auto" && screenInches >= 45)` |
+| | `value: preferences.interfaceSize === "auto" ? root.fitScale : Number(preferences.interfaceSize) / 100` | (taken out) |
+| 73 | (new) | `value: preferences.interfaceSize === "auto" \|\| preferences.interfaceSize === "tv"` |
+| 74 | (new) | `? Math.min(3, Math.round(root.fitScale * (root.tvDistance ? 1.6 : 1) * 20) / 20)` |
+| 75 | (new) | `: Number(preferences.interfaceSize) / 100` |
+
+### `a27c8d4` Settings: Interface size offers TV and 175, 200, 250%
+
+
+`src/ui/SettingsPanel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| | `detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor. Pick a size to keep it fixed."` | (taken out) |
+| | `options: [["auto", "Auto (fit the window)"], ["90", "90%"], ["100", "100%"], ["115", "115%"], ["130", "130%"], ["150", "150%"]]` | (taken out) |
+| 102 | (new) | `detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor, and larger again on a TV of 45 inch or more, for watching from across the room. TV does that on any screen. Pick a size to keep it fixed."` |
+| 103 | (new) | `options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],` |
+| 104 | (new) | `["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]` |
+
+### `8bcb8b6` Narrow windows: an icons-only side bar
+
+
+`src/ui/NavButton.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| | `// not following the rounded corner).` | (taken out) |
+| 6 | (new) | `// not following the rounded corner). Compact (a narrow window): the icon` |
+| 7 | (new) | `// alone, centred, with the name as a tooltip.` |
+| 12 | (new) | `property bool compact: false` |
+| | `leftPadding: Theme.s(14)` | (taken out) |
+| 15 | (new) | `// Compact: centres the 19 px icon in the 40 px the compact side bar` |
+| 16 | (new) | `// leaves (64 less 12 on each side, Pages.qml). Not from 'width': that` |
+| 17 | (new) | `// makes a binding loop through implicitWidth.` |
+| 18 | (new) | `leftPadding: compact ? Math.round((Theme.s(40) - Theme.s(19)) / 2) : Theme.s(14)` |
+| 31 | (new) | `visible: !nav.compact` |
+| 40 | (new) | `// Its own tooltip, in the app's colours, as IconButton's.` |
+| 41 | (new) | `ToolTip {` |
+| 42 | (new) | `id: tipBox` |
+| 43 | (new) | `visible: nav.compact && nav.hovered` |
+| 44 | (new) | `delay: 300` |
+| 45 | (new) | `text: nav.text` |
+| 46 | (new) | `contentItem: Text {` |
+| 47 | (new) | `textFormat: Text.PlainText` |
+| 48 | (new) | `text: tipBox.text` |
+| 49 | (new) | `color: Theme.text` |
+| 50 | (new) | `font.pixelSize: Theme.s(12)` |
+| 51 | (new) | `}` |
+| 52 | (new) | `background: Rectangle { radius: Theme.s(5); color: Theme.panel; border.color: Theme.line }` |
+| 53 | (new) | `}` |
+
+`src/ui/Pages.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 189 | (new) | `// In a narrow window (under 1100 x scale: a maximized 10 inch laptop, or a` |
+| 190 | (new) | `// window dragged small) the side bar keeps only its icons, each with its` |
+| 191 | (new) | `// name as a tooltip, and the page gets the room. Before: 132 px wide with` |
+| 192 | (new) | `// names under 760 px, else 184.` |
+| 193 | (new) | `readonly property bool compactSide: pages.width < Theme.s(1100)` |
+| 199 | `width: pages.width < Theme.s(760) ? Theme.s(132) : Theme.sideBarWidth` | `width: pages.compactSide ? Theme.s(64) : Theme.sideBarWidth` |
+| 233 | (new) | `visible: !pages.compactSide` |
+| 242 | `NavButton { text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }` | `NavButton { compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }` |
+| 244 | (new) | `compact: pages.compactSide` |
+| 250 | `NavButton { text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }` | `NavButton { compact: pages.compactSide; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }` |
+| 251 | `NavButton { text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }` | `NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }` |
+| 252 | `NavButton { text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }` | `NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }` |
+| 254 | (new) | `compact: pages.compactSide` |
+| 269 | (new) | `// Compact side bar: only the way back to the video.` |
+| 270 | (new) | `IconButton {` |
+| 271 | (new) | `objectName: "backToVideoCompact"` |
+| 272 | (new) | `visible: pages.compactSide && (session.hasMedia \|\| session.loading)` |
+| 273 | (new) | `anchors.horizontalCenter: parent.horizontalCenter` |
+| 274 | (new) | `iconName: "play"` |
+| 275 | (new) | `active: true` |
+| 276 | (new) | `tip: "Back to video (B)"` |
+| 277 | (new) | `takesFocus: true` |
+| 278 | (new) | `onClicked: pages.closeRequested()` |
+| 279 | (new) | `}` |
+| 282 | `visible: session.hasMedia \|\| session.loading` | `visible: !pages.compactSide && (session.hasMedia \|\| session.loading)` |
+| 350 | (new) | `compact: pages.compactSide` |
+| 358 | (new) | `visible: !pages.compactSide` |
+| 372 | `leftMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); rightMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); topMargin: Theme.s(22) }` | `leftMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); rightMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); topMargin: Theme.s(22) }` |
+
+### `f9a5921` tst_ui: add 11 inch, 4K and TV sizes and the icons-only side bar
+
+
+`tests/tst_ui.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| 548 | `struct Size { const char* name; int w, h; double scale; };` | `struct Size { const char* name; int w, h; double scale; const char* setting; };` |
+| | `// taskbar (48) and the title bar (31).` | (taken out) |
+| 550 | (new) | `// taskbar (48) and the title bar (31). The offscreen screen reports` |
+| 551 | (new) | `// no TV size, so the TVs use the "tv" setting.` |
+| | `{"10in-1280x800-at-150pc", 853, 454, 0.85},   // 0.63, held at 0.85` | (taken out) |
+| | `{"13in-1920x1200-at-150pc", 1280, 721, 1.0},` | (taken out) |
+| | `{"14in-1920x1080-at-150pc", 1280, 641, 0.9},` | (taken out) |
+| | `{"15in-1920x1080-at-125pc", 1536, 785, 1.05},` | (taken out) |
+| | `{"24in-1920x1080-at-100pc", 1920, 1001, 1.25},` | (taken out) |
+| | `{"27in-2560x1440-at-100pc", 2560, 1361, 1.5},` | (taken out) |
+| 553 | (new) | `{"10in-1280x800-at-150pc", 853, 454, 0.85, "auto"},   // 0.63, held at 0.85` |
+| 554 | (new) | `{"11in-1366x768-at-100pc", 1366, 689, 0.95, "auto"},` |
+| 555 | (new) | `{"13in-1920x1200-at-150pc", 1280, 721, 1.0, "auto"},` |
+| 556 | (new) | `{"14in-1920x1080-at-150pc", 1280, 641, 0.9, "auto"},` |
+| 557 | (new) | `{"15in-1920x1080-at-125pc", 1536, 785, 1.05, "auto"},` |
+| 558 | (new) | `{"24in-1920x1080-at-100pc", 1920, 1001, 1.25, "auto"},` |
+| 559 | (new) | `{"27in-2560x1440-at-100pc", 2560, 1361, 1.55, "auto"},` |
+| 560 | (new) | `{"32in-3840x2160-at-100pc", 3840, 2081, 2.0, "auto"},` |
+| 561 | (new) | `{"tv-3840x2160-at-300pc", 1280, 641, 1.45, "tv"},    // 0.9 x 1.6` |
+| 562 | (new) | `{"tv-1920x1080-at-100pc", 1920, 1001, 2.0, "tv"},    // 1.25 x 1.6` |
+| 563 | (new) | `{"tv-3840x2160-at-150pc", 2560, 1361, 2.5, "tv"},    // 1.55 x 1.6` |
+| 566 | (new) | `p.setInterfaceSize(QString::fromLatin1(size.setting));` |
+| | `const double narrow = size.w < qRound(760 * size.scale) ? 132 : 184;` | (taken out) |
+| | `QTRY_COMPARE(side->width(), double(qRound(narrow * size.scale)));` | (taken out) |
+| 569 | (new) | `// Under 1100 x scale the side bar keeps only its icons.` |
+| 570 | (new) | `const double wide = size.w < qRound(1100 * size.scale) ? 64 : 184;` |
+| 571 | (new) | `QTRY_COMPARE(side->width(), double(qRound(wide * size.scale)));` |
