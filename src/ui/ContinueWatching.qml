@@ -10,7 +10,7 @@ ListView {
     id: row
 
     property int skip: 0
-    property real tileWidth: 150
+    property real tileWidth: Theme.s(150)
     signal resumed()
 
     readonly property var entries: library.continueWatching.slice(skip)
@@ -32,7 +32,7 @@ ListView {
     }
 
     orientation: ListView.Horizontal
-    implicitHeight: tileWidth * 1.5 + 68 + Theme.posterGlowGutter
+    implicitHeight: tileWidth * 1.5 + Theme.s(68) + Theme.posterGlowGutter
     implicitWidth: count * (tileWidth + spacing) - spacing
     spacing: Theme.posterGap
     clip: true
@@ -64,20 +64,20 @@ ListView {
             x: (row.tileWidth - width) / 2
             y: poster.topInset + (row.tileWidth * 1.5 - height) / 2
             visible: hover.hovered
-            width: 48; height: 48; radius: 24
+            width: Theme.s(48); height: Theme.s(48); radius: Theme.s(24)
             color: "#c0000000"
-            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; name: "play"; size: 20; color: "white" }
+            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: Theme.s(2); name: "play"; size: Theme.s(20); color: "white" }
         }
         IconButton {
-            x: row.tileWidth - width - 4
-            y: poster.topInset + 4
+            x: row.tileWidth - width - Theme.s(4)
+            y: poster.topInset + Theme.s(4)
             visible: hover.hovered
-            width: 32; height: 32
+            width: Theme.s(32); height: Theme.s(32)
             iconName: "close"
-            iconSize: 15
+            iconSize: Theme.s(15)
             iconColor: "white"
             tip: "Remove from Continue Watching"
-            background: Rectangle { radius: 16; color: parent.hovered ? "#e0000000" : "#a0000000" }
+            background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }
             onClicked: library.forget(tile.entry.itemKey)
         }
     }

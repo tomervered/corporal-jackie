@@ -28,16 +28,16 @@ Flickable {
         const s = Math.floor(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
         return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0")
     }
-    readonly property real columnsWidth: width - 14
+    readonly property real columnsWidth: width - Theme.s(14)
 
-    contentHeight: homeColumn.implicitHeight + 24
+    contentHeight: homeColumn.implicitHeight + Theme.s(24)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: homeColumn
         width: homePage.columnsWidth
-        spacing: 26
+        spacing: Theme.s(26)
 
         // --- Go on watching ----------------------------------------------------
         Rectangle {
@@ -45,8 +45,8 @@ Flickable {
             objectName: "homeHero"
             visible: homePage.latest !== null
             width: parent.width
-            height: 250
-            radius: 12
+            height: Theme.s(250)
+            radius: Theme.s(12)
             color: Theme.panel
             clip: true
             // Layers, so it always looks full and nothing is cut off: the
@@ -95,9 +95,9 @@ Flickable {
             RoundedArtwork {
                 id: heroPoster
                 objectName: "heroPoster"
-                x: 24
-                y: 22
-                height: parent.height - 44
+                x: Theme.s(24)
+                y: Theme.s(22)
+                height: parent.height - Theme.s(44)
                 width: Math.round(height / 1.5)
                 visible: status === Image.Ready
                 source: homePage.latest ? homePage.latest.poster : ""
@@ -111,16 +111,16 @@ Flickable {
                 }
             }
             Column {
-                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? 28 : 30; verticalCenter: parent.verticalCenter }
+                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : Theme.s(30); verticalCenter: parent.verticalCenter }
                 width: parent.width * 0.55
-                spacing: 4
+                spacing: Theme.s(4)
                 Text { textFormat: Text.PlainText; text: "Continue watching"; color: Theme.muted; font.pixelSize: Theme.smallSize }
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
                     text: homePage.latest ? homePage.latest.name : ""
                     color: Theme.text
-                    font.pixelSize: 34
+                    font.pixelSize: Theme.s(34)
                     font.weight: Font.Bold
                     font.letterSpacing: -0.8
                     elide: Text.ElideRight
@@ -134,10 +134,10 @@ Flickable {
                     color: Theme.muted
                     font.pixelSize: Theme.smallSize + 1
                     elide: Text.ElideRight
-                    bottomPadding: 14
+                    bottomPadding: Theme.s(14)
                 }
                 Row {
-                    spacing: 8
+                    spacing: Theme.s(8)
                     AppButton {
                         id: resumeButton
                         objectName: "resumeButton"
@@ -161,21 +161,21 @@ Flickable {
         Rectangle {
             visible: !hero.visible
             width: parent.width
-            height: openColumn.implicitHeight + 48
-            radius: 10
+            height: openColumn.implicitHeight + Theme.s(48)
+            radius: Theme.s(10)
             color: Theme.panel
             Column {
                 id: openColumn
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 30 }
-                spacing: 6
-                Text { textFormat: Text.PlainText; text: "Watch something"; color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(30) }
+                spacing: Theme.s(6)
+                Text { textFormat: Text.PlainText; text: "Watch something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
                 Muted {
                     width: parent.width
                     text: "Open a file or paste a magnet link, search above, or pick from the lists below. You can also drop a video, a subtitle file or a magnet link anywhere on the window."
-                    bottomPadding: 12
+                    bottomPadding: Theme.s(12)
                 }
                 Row {
-                    spacing: 8
+                    spacing: Theme.s(8)
                     AppButton { id: openVideoButton; primary: true; iconName: "file"; text: "Open a video…"; onClicked: nav.openFileRequested() }
                     AppButton { iconName: "link"; text: "Open a link…"; onClicked: nav.openLinkRequested() }
                 }
@@ -185,13 +185,13 @@ Flickable {
         Column {
             width: parent.width
             visible: homeContinue.count > 0
-            spacing: 12
+            spacing: Theme.s(12)
             Heading { text: "In progress" }
             ContinueWatching {
                 id: homeContinue
                 skip: 1
                 width: parent.width
-                tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - 2 : 148
+                tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - Theme.s(2) : Theme.s(148)
                 height: implicitHeight
                 activeFocusOnTab: true
                 onResumed: nav.closeRequested()
