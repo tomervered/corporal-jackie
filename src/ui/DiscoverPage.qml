@@ -3,9 +3,9 @@ import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // Discover: one list at a time, the whole of it (more loads as it
-// scrolls). Filters on one row: the type, the add-on, its list, the genre,
-// and a filter of this list when the list can be searched. Searching every
-// add-on is the box at the top of the page.
+// scrolls). The type chips, then one row of filters: the add-on, its list,
+// the genre, the year, and a filter of this list when the list can be
+// searched. Searching every add-on is the box at the top of the page.
 Item {
     id: discoverPage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
@@ -72,14 +72,28 @@ Item {
                 }
             }
         }
-        Flow {
+        // One row at any width: the boxes keep their usual widths when they
+        // fit and all narrow by the same share when they do not, down to
+        // 90 x scale each. Was a Flow, which wrapped Filter this list (and
+        // on narrow windows the year and genre) to a second line.
+        Row {
+            id: filterRow
+            objectName: "filterRow"
             width: parent.width
             spacing: Theme.s(8)
+            readonly property real catalogWidth: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
+            readonly property var wanted: [
+                addonBox.visible ? Theme.s(190) : 0, catalogWidth, genreBox.visible ? Theme.s(180) : 0,
+                yearBox.visible ? Theme.s(150) : 0, listSearch.visible ? Theme.s(240) : 0]
+            readonly property int shown: wanted.filter(w => w > 0).length
+            readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
+                                                      / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
+            function fit(i) { return Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
             AppCombo {
                 id: addonBox
                 objectName: "addonFilter"
                 visible: discoverPage.addons.length > 1
-                width: Theme.s(190)
+                width: filterRow.fit(0)
                 Accessible.name: "Add-on"
                 model: ["All add-ons"].concat(discoverPage.addons.map(a => a.name))
                 currentIndex: discoverPage.addonKey === "" ? 0 : 1 + discoverPage.addons.findIndex(a => a.key === discoverPage.addonKey)
@@ -91,7 +105,7 @@ Item {
             AppCombo {
                 id: catalogBox
                 objectName: "catalogPicker"
-                width: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
+                width: filterRow.fit(1)
                 Accessible.name: "List"
                 model: discoverPage.typeCatalogs.map(c => c[0])
                 currentIndex: discoverPage.typeCatalogs.findIndex(c => c[1] === browser.catalogIndex)
@@ -102,7 +116,7 @@ Item {
                 id: genreBox
                 objectName: "genrePicker"
                 visible: browser.genres.length > 0
-                width: Theme.s(180)
+                width: filterRow.fit(2)
                 Accessible.name: "Genre"
                 model: (discoverPage.open && discoverPage.open.genreRequired ? [] : ["All genres"]).concat(browser.genres)
                 currentIndex: Math.max(0, model.indexOf(browser.genre === "" ? "All genres" : browser.genre))
@@ -113,7 +127,7 @@ Item {
                 id: yearBox
                 objectName: "yearPicker"
                 visible: browser.years.length > 0
-                width: Theme.s(150)
+                width: filterRow.fit(3)
                 Accessible.name: "Year"
                 model: ["Any year"].concat(browser.years)
                 currentIndex: Math.max(0, model.indexOf(browser.year === "" ? "Any year" : browser.year))
@@ -125,7 +139,7 @@ Item {
                 id: listSearch
                 objectName: "listFilter"
                 visible: discoverPage.open !== null && discoverPage.open.searchable
-                width: Theme.s(240)
+                width: filterRow.fit(4)
                 search: true
                 text: browser.search
                 placeholderText: "Filter this list"
