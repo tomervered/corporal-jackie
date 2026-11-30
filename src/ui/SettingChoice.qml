@@ -6,7 +6,7 @@ SettingRow {
     property var value
     signal picked(var value)
     AppCombo {
-        width: 220
+        width: Theme.s(220)
         enabled: choice.enabledHere
         Accessible.name: choice.title
         model: choice.options.map(o => o[1])

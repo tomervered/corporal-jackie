@@ -44,9 +44,9 @@ Rectangle {
     ]
     readonly property int columns: width >= 620 ? 2 : 1
 
-    width: Math.min(680, parent.width - 32)
-    height: Math.min(header.height + body.implicitHeight + 16, 420, parent.height - 112)
-    radius: 15
+    width: Math.min(Theme.s(680), parent.width - Theme.s(32))
+    height: Math.min(header.height + body.implicitHeight + Theme.s(16), Theme.s(420), parent.height - Theme.s(112))
+    radius: Theme.s(15)
     color: Theme.pPanel
     border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.2)
     Accessible.role: Accessible.Dialog
@@ -57,10 +57,10 @@ Rectangle {
     Item {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 48
+        height: Theme.s(48)
         Text {
             textFormat: Text.PlainText
-            anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: Theme.s(20); verticalCenter: parent.verticalCenter }
             text: "Keyboard shortcuts"
             color: Theme.pText
             font.pixelSize: Theme.headingSize
@@ -69,9 +69,9 @@ Rectangle {
         IconButton {
             onPlayer: true
             objectName: "closeShortcuts"
-            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
             iconName: "close"
-            iconSize: 18
+            iconSize: Theme.s(18)
             tip: "Close keyboard shortcuts"
             onClicked: sheet.closeRequested()
         }
@@ -79,7 +79,7 @@ Rectangle {
 
     Flickable {
         id: flick
-        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; bottomMargin: 14 }
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; bottomMargin: Theme.s(14) }
         contentHeight: body.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -87,10 +87,10 @@ Rectangle {
 
         Grid {
             id: body
-            x: 16
-            width: flick.width - 32 - (flick.contentHeight > flick.height ? 10 : 0)
+            x: Theme.s(16)
+            width: flick.width - Theme.s(32) - (flick.contentHeight > flick.height ? Theme.s(10) : 0)
             columns: sheet.columns
-            columnSpacing: 20
+            columnSpacing: Theme.s(20)
             readonly property real columnWidth: (width - (columns - 1) * columnSpacing) / columns
             // Two columns: Playback on the left, the other two on the right.
             Repeater {
@@ -99,7 +99,7 @@ Rectangle {
                 Column {
                     required property var modelData
                     width: body.columnWidth
-                    spacing: 12
+                    spacing: Theme.s(12)
                     Repeater {
                         model: parent.modelData
                         Column {
@@ -111,7 +111,7 @@ Rectangle {
                                 color: Theme.pMuted
                                 font.pixelSize: Theme.smallSize
                                 font.weight: Font.DemiBold
-                                bottomPadding: 6
+                                bottomPadding: Theme.s(6)
                             }
                             Repeater {
                                 model: parent.modelData[1]
@@ -119,21 +119,21 @@ Rectangle {
                                     id: keyRow
                                     required property var modelData
                                     width: body.columnWidth
-                                    height: 27
+                                    height: Theme.s(27)
                                     Text {
                                         textFormat: Text.PlainText
-                                        anchors { left: parent.left; right: cap.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                        anchors { left: parent.left; right: cap.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
                                         text: keyRow.modelData[0]
                                         color: Theme.pText
-                                        font.pixelSize: 14
+                                        font.pixelSize: Theme.s(14)
                                         elide: Text.ElideRight
                                     }
                                     Rectangle {
                                         id: cap
                                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                        width: capText.implicitWidth + 14
-                                        height: 24
-                                        radius: 5
+                                        width: capText.implicitWidth + Theme.s(14)
+                                        height: Theme.s(24)
+                                        radius: Theme.s(5)
                                         color: Theme.pCanvas
                                         border.color: Theme.pLine
                                         Text {
@@ -143,7 +143,7 @@ Rectangle {
                                             text: keyRow.modelData[1]
                                             color: Theme.pText
                                             font.family: "monospace"
-                                            font.pixelSize: 12
+                                            font.pixelSize: Theme.s(12)
                                         }
                                     }
                                 }

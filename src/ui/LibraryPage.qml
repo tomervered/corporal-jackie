@@ -8,10 +8,10 @@ Flickable {
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     function takeFocus() { if (libraryContinue.count > 0) libraryContinue.forceActiveFocus(); else libraryGrid.forceActiveFocus() }
 
-    readonly property int columns: Math.max(2, Math.floor((width - 14 + Theme.posterGap) / (140 + Theme.posterGap)))
-    readonly property real cell: Math.floor((width - 14) / columns)
+    readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
+    readonly property real cell: Math.floor((width - Theme.s(14)) / columns)
     contentWidth: width
-    contentHeight: libraryGrid.y + libraryGrid.height + 24
+    contentHeight: libraryGrid.y + libraryGrid.height + Theme.s(24)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
@@ -19,7 +19,7 @@ Flickable {
     Column {
         id: libraryTop
         width: parent.width
-        spacing: 12
+        spacing: Theme.s(12)
         Heading { visible: libraryContinue.count > 0; text: "Continue watching" }
         ContinueWatching {
             id: libraryContinue
@@ -30,7 +30,7 @@ Flickable {
             activeFocusOnTab: true
             onResumed: nav.closeRequested()
         }
-        Item { width: 1; height: libraryContinue.count > 0 ? 8 : 0 }
+        Item { width: 1; height: libraryContinue.count > 0 ? Theme.s(8) : 0 }
         Heading { text: "Saved" }
         Muted {
             width: parent.width
@@ -43,8 +43,8 @@ Flickable {
     ListView {
         id: libraryGrid
         objectName: "savedRow"
-        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: 12 }
-        height: (cell - Theme.posterGap) * 1.5 + 68 + Theme.posterGlowGutter
+        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: Theme.s(12) }
+        height: (cell - Theme.posterGap) * 1.5 + Theme.s(68) + Theme.posterGlowGutter
         orientation: ListView.Horizontal
         spacing: Theme.posterGap
         clip: true

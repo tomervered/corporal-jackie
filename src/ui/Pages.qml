@@ -100,9 +100,9 @@ Rectangle {
     // Scrolls a page so an item in it shows whole.
     function reveal(flick, item) {
         const top = item.mapToItem(flick.contentItem, 0, 0).y
-        if (top < flick.contentY) flick.contentY = Math.max(0, top - 12)
+        if (top < flick.contentY) flick.contentY = Math.max(0, top - Theme.s(12))
         else if (top + item.height > flick.contentY + flick.height)
-            flick.contentY = Math.min(flick.contentHeight - flick.height, top + item.height - flick.height + 12)
+            flick.contentY = Math.min(flick.contentHeight - flick.height, top + item.height - flick.height + Theme.s(12))
     }
     function typeWord(type) {
         return type === "movie" ? "Movies" : type === "series" ? "Series" : type === "tv" ? "TV"
@@ -186,11 +186,17 @@ Rectangle {
 
     // --- Side bar ----------------------------------------------------------------
 
+    // In a narrow window (under 1100 x scale: a maximized 10 inch laptop, or a
+    // window dragged small) the side bar keeps only its icons, each with its
+    // name as a tooltip, and the page gets the room. Before: 132 px wide with
+    // names under 760 px, else 184.
+    readonly property bool compactSide: pages.width < Theme.s(1100)
+
     Rectangle {
         id: sideBar
         objectName: "sideBar"
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: pages.width < 760 ? 132 : Theme.sideBarWidth
+        width: pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
@@ -199,50 +205,53 @@ Rectangle {
         Flickable {
             id: sideScroll
             anchors { left: parent.left; right: parent.right; top: parent.top; bottom: sideBottom.top }
-            contentHeight: sideTop.implicitHeight + 22 + 8
+            contentHeight: sideTop.implicitHeight + Theme.s(22) + Theme.s(8)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: sideScroll.contentHeight > sideScroll.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         Column {
             id: sideTop
-            x: 12; y: 22
-            width: parent.width - 24
-            spacing: 4
+            x: Theme.s(12); y: Theme.s(22)
+            width: parent.width - Theme.s(24)
+            spacing: Theme.s(4)
             Row {
-                spacing: 10
-                leftPadding: 2
-                bottomPadding: 26
+                spacing: Theme.s(10)
+                leftPadding: Theme.s(2)
+                bottomPadding: Theme.s(26)
                 Image {
                     anchors.verticalCenter: parent.verticalCenter
                     source: "images/logo.png"
-                    width: 36; height: 36
-                    sourceSize: Qt.size(72, 72)
+                    width: Theme.s(36); height: Theme.s(36)
+                    sourceSize: Qt.size(Theme.s(72), Theme.s(72))
                     smooth: true
                     mipmap: true
                 }
                 Text {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
-                    width: sideBar.width - 36 - 10 - 26
+                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26)
+                    visible: !pages.compactSide
                     text: "Corporal Jackie"
                     color: Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.s(16)
                     font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
                     lineHeight: 0.95
                 }
             }
-            NavButton { text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
+            NavButton { compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             NavButton {
+                compact: pages.compactSide
                 text: "Discover"
                 iconName: "discover"
                 selected: pages.shownPage === "discover"
                 onClicked: pages.openDiscover()
             }
-            NavButton { text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            NavButton { text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
-            NavButton { text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
+            NavButton { compact: pages.compactSide; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
+            NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
+            NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
             NavButton {
+                compact: pages.compactSide
                 objectName: "downloadsNav"
                 text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
                 iconName: "downloads"
@@ -254,27 +263,38 @@ Rectangle {
 
         Column {
             id: sideBottom
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12; bottomMargin: 16 }
-            spacing: 4
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: Theme.s(16) }
+            spacing: Theme.s(4)
             // What plays behind the pages, and the way back to it.
+            // Compact side bar: only the way back to the video.
+            IconButton {
+                objectName: "backToVideoCompact"
+                visible: pages.compactSide && (session.hasMedia || session.loading)
+                anchors.horizontalCenter: parent.horizontalCenter
+                iconName: "play"
+                active: true
+                tip: "Back to video (B)"
+                takesFocus: true
+                onClicked: pages.closeRequested()
+            }
             Rectangle {
                 objectName: "nowPlaying"
-                visible: session.hasMedia || session.loading
+                visible: !pages.compactSide && (session.hasMedia || session.loading)
                 width: parent.width
-                height: nowColumn.implicitHeight + 20
-                radius: 8
+                height: nowColumn.implicitHeight + Theme.s(20)
+                radius: Theme.s(8)
                 color: Theme.raised
                 border.color: Theme.line
                 Column {
                     id: nowColumn
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                    spacing: 8
+                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(10) }
+                    spacing: Theme.s(8)
                     Text {
                         textFormat: Text.PlainText
                         width: parent.width
                         text: session.loading && !session.hasMedia ? "Opening…" : session.paused ? "Paused" : "Playing"
                         color: Theme.muted
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.s(12)
                     }
                     Text {
                         textFormat: Text.PlainText
@@ -282,7 +302,7 @@ Rectangle {
                         text: session.title
                         visible: text !== ""
                         color: Theme.text
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.s(14)
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         maximumLineCount: 2
@@ -291,18 +311,18 @@ Rectangle {
                     // How far in, and how much is left.
                     Column {
                         width: parent.width
-                        spacing: 4
+                        spacing: Theme.s(4)
                         visible: session.duration > 0
                         Rectangle {
                             objectName: "nowPlayingProgress"
                             width: parent.width
-                            height: 4
-                            radius: 2
+                            height: Theme.s(4)
+                            radius: Theme.s(2)
                             color: Theme.line
                             Rectangle {
                                 width: parent.width * Math.min(1, session.position / Math.max(1, session.duration))
                                 height: parent.height
-                                radius: 2
+                                radius: Theme.s(2)
                                 color: Theme.accent
                             }
                         }
@@ -311,7 +331,7 @@ Rectangle {
                             width: parent.width
                             text: Format.time(session.position) + " / " + Format.time(session.duration)
                             color: Theme.muted
-                            font.pixelSize: 11
+                            font.pixelSize: Theme.s(11)
                             elide: Text.ElideRight
                         }
                     }
@@ -327,6 +347,7 @@ Rectangle {
                 }
             }
             NavButton {
+                compact: pages.compactSide
                 text: "Settings"
                 iconName: "settings"
                 selected: pages.settingsOpen
@@ -334,10 +355,11 @@ Rectangle {
             }
             Text {
                 textFormat: Text.PlainText
-                leftPadding: 14
+                visible: !pages.compactSide
+                leftPadding: Theme.s(14)
                 text: "Version " + appVersion
                 color: Theme.faint
-                font.pixelSize: 11
+                font.pixelSize: Theme.s(11)
             }
         }
     }
@@ -347,7 +369,7 @@ Rectangle {
     Item {
         id: content
         anchors { left: sideBar.right; right: parent.right; top: parent.top; bottom: parent.bottom
-                  leftMargin: pages.width < 760 ? 14 : 32; rightMargin: pages.width < 760 ? 14 : 32; topMargin: 22 }
+                  leftMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); rightMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); topMargin: Theme.s(22) }
 
         // The title, Back on a page reached from another one, and search,
         // which is the same on every page: it asks every add-on.
@@ -355,11 +377,11 @@ Rectangle {
             id: header
             objectName: "pageHeader"
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 44
+            height: Theme.s(44)
             Row {
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                width: Math.max(0, headerTools.x - 16)
-                spacing: 6
+                width: Math.max(0, headerTools.x - Theme.s(16))
+                spacing: Theme.s(6)
                 IconButton {
                     id: backButton
                     objectName: "backButton"
@@ -372,7 +394,7 @@ Rectangle {
                 }
                 PageTitle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - (backButton.visible ? backButton.width + 6 : 0)
+                    width: parent.width - (backButton.visible ? backButton.width + Theme.s(6) : 0)
                     text: pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage]
                         : pages.shownPage === "streams" ? browser.streamsTitle : ""
                 }
@@ -380,12 +402,12 @@ Rectangle {
             Row {
                 id: headerTools
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                spacing: 4
+                spacing: Theme.s(4)
                 AppField {
                     id: globalSearch
                     objectName: "globalSearch"
                     search: true
-                    width: Math.min(290, content.width * 0.4)
+                    width: Math.min(Theme.s(290), content.width * 0.4)
                     anchors.verticalCenter: parent.verticalCenter
                     placeholderText: "Search titles"
                     Accessible.name: "Search all your add-ons"
@@ -413,7 +435,7 @@ Rectangle {
         // Where a page goes.
         Item {
             id: pageArea
-            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; topMargin: 18 }
+            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
         }
 
         HomePage { id: homePage; nav: pages; anchors.fill: pageArea; visible: pages.shownPage === "home" }

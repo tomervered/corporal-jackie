@@ -2,9 +2,9 @@ import QtQuick
 
 Rectangle {
     objectName: "subtitleSample"
-    width: Math.min(parent.width, 560)
+    width: Math.min(parent.width, Theme.s(560))
     height: Math.round(width * 9 / 16)
-    radius: 6
+    radius: Theme.s(6)
     color: Theme.canvas
     Image {
         anchors.fill: parent

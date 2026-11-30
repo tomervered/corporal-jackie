@@ -66,16 +66,16 @@ Item {
     Row {
         id: detailHeader
         width: parent.width
-        spacing: 24
+        spacing: Theme.s(24)
         RoundedArtwork {
             id: detailPoster
-            width: 170; height: 255
+            width: Theme.s(170); height: Theme.s(255)
             visible: status === Image.Ready
             source: browser.detail.poster || ""
         }
         Column {
-            width: parent.width - (detailPoster.visible ? detailPoster.width + 24 : 0)
-            spacing: 8
+            width: parent.width - (detailPoster.visible ? detailPoster.width + Theme.s(24) : 0)
+            spacing: Theme.s(8)
             PageTitle { width: parent.width; text: browser.detail.name || ""; wrapMode: Text.Wrap; maximumLineCount: 2 }
             Muted {
                 width: parent.width
@@ -91,7 +91,7 @@ Item {
                 elide: Text.ElideRight
             }
             Row {
-                spacing: 8
+                spacing: Theme.s(8)
                 AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
@@ -129,12 +129,12 @@ Item {
         id: movieStreams
         objectName: "movieStreams"
         nav: detailPage.nav
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: 16 }
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: detailPage.isMovie && detailPage.streamsAsked
     }
     ListView {
         id: episodes
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: 16 }
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: browser.detail.isSeries === true
         clip: true
         activeFocusOnTab: true

@@ -7,9 +7,9 @@ Column {
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     function takeFocus() { openFileButton.forceActiveFocus() }
 
-    spacing: 14
+    spacing: Theme.s(14)
     Row {
-        spacing: 8
+        spacing: Theme.s(8)
         AppButton { id: openFileButton; iconName: "file"; text: "Open a video…"; onClicked: nav.openFileRequested() }
         AppButton { iconName: "link"; text: "Open a link or magnet…"; onClicked: nav.openLinkRequested() }
     }
@@ -24,7 +24,7 @@ Column {
         Heading { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: "Your folders" }
         Row {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            spacing: 8
+            spacing: Theme.s(8)
             Muted {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: browser.folders.length > 0
@@ -50,7 +50,7 @@ Column {
         width: parent.width
         height: parent.height - y
         clip: true
-        spacing: 6
+        spacing: Theme.s(6)
         activeFocusOnTab: true
         keyNavigationEnabled: true
         model: browser.folders
@@ -59,15 +59,15 @@ Column {
             required property var modelData
             required property int index
             width: ListView.view.width
-            height: 52
-            radius: 8
+            height: Theme.s(52)
+            radius: Theme.s(8)
             color: Theme.panel
-            border.width: ListView.isCurrentItem && folderList.activeFocus ? 2 : 1
+            border.width: ListView.isCurrentItem && folderList.activeFocus ? Theme.s(2) : 1
             border.color: ListView.isCurrentItem && folderList.activeFocus ? Theme.accent : Theme.divider
-            Icon { id: folderIcon; anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter } name: "local"; color: Theme.muted }
+            Icon { id: folderIcon; anchors { left: parent.left; leftMargin: Theme.s(14); verticalCenter: parent.verticalCenter } name: "local"; color: Theme.muted }
             Text {
                 textFormat: Text.PlainText
-                anchors { left: folderIcon.right; leftMargin: 12; right: removeFolder.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                anchors { left: folderIcon.right; leftMargin: Theme.s(12); right: removeFolder.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                 text: folderRow.modelData
                 color: Theme.text
                 font.pixelSize: Theme.bodySize - 1
@@ -75,9 +75,9 @@ Column {
             }
             IconButton {
                 id: removeFolder
-                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: Theme.s(6); verticalCenter: parent.verticalCenter }
                 iconName: "trash"
-                iconSize: 17
+                iconSize: Theme.s(17)
                 tip: "Remove this folder"
                 onClicked: browser.removeFolder(folderRow.modelData)
             }

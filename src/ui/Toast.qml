@@ -5,15 +5,15 @@ Rectangle {
     property alias text: label.text
     property alias fontSize: label.font.pixelSize
     property alias bold: label.font.bold
-    width: label.implicitWidth + 32
-    height: label.implicitHeight + 18
-    radius: 10
+    width: label.implicitWidth + Theme.s(32)
+    height: label.implicitHeight + Theme.s(18)
+    radius: Theme.s(10)
     color: "#a0000000"
     Text {
         textFormat: Text.PlainText
         id: label
         anchors.centerIn: parent
         color: Theme.text
-        font.pixelSize: 18
+        font.pixelSize: Theme.s(18)
     }
 }

@@ -8,17 +8,17 @@ Popup {
     signal openRequested(string text)   // the receiver closes the popup if it opened
     modal: true
     focus: true
-    padding: 20
-    background: Rectangle { radius: 12; color: Theme.overlay; border.color: Theme.line }
+    padding: Theme.s(20)
+    background: Rectangle { radius: Theme.s(12); color: Theme.overlay; border.color: Theme.line }
     onOpened: { linkField.text = ""; linkField.paste(); linkField.selectAll(); linkField.forceActiveFocus() }
     Column {
         width: parent.width
-        spacing: 12
+        spacing: Theme.s(12)
         Text {
             textFormat: Text.PlainText
             text: "Open a link"
             color: Theme.text
-            font.pixelSize: 18
+            font.pixelSize: Theme.s(18)
             font.weight: Font.DemiBold
         }
         Text {
@@ -27,7 +27,7 @@ Popup {
             wrapMode: Text.WordWrap
             text: "A magnet link, a torrent info hash, or a web address of a video."
             color: Theme.muted
-            font.pixelSize: 13
+            font.pixelSize: Theme.s(13)
         }
         AppField {
             id: linkField
@@ -37,7 +37,7 @@ Popup {
         }
         Row {
             anchors.right: parent.right
-            spacing: 8
+            spacing: Theme.s(8)
             AppButton { text: "Cancel"; onClicked: popup.close() }
             AppButton { primary: true; text: "Open"; enabled: linkField.text.trim() !== ""; onClicked: popup.openRequested(linkField.text) }
         }

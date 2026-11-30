@@ -65,7 +65,7 @@ Item {
     }
     Timer { id: volumeCueTimer; interval: 1200 }
 
-    height: 84
+    height: Theme.s(84)
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
@@ -84,8 +84,8 @@ Item {
 
     Row {
         id: leftGroup
-        anchors { left: parent.left; leftMargin: 14; bottom: parent.bottom; bottomMargin: 10 }
-        spacing: 2
+        anchors { left: parent.left; leftMargin: Theme.s(14); bottom: parent.bottom; bottomMargin: Theme.s(10) }
+        spacing: Theme.s(2)
         IconButton {
             onPlayer: true
             objectName: "playPause"
@@ -101,7 +101,7 @@ Item {
             visible: session.chapters.length > 1
             enabled: session.currentChapter < session.chapters.length - 1
             iconName: "next"
-            iconSize: 18
+            iconSize: Theme.s(18)
             tip: "Next chapter"
             onClicked: session.nextChapter()
         }
@@ -124,7 +124,7 @@ Item {
             height: timeRow.height
             Row {
                 id: timeRow
-                leftPadding: 8
+                leftPadding: Theme.s(8)
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Played " + Format.time(session.position) + " of " + Format.time(session.duration)
                 Text {
@@ -136,7 +136,7 @@ Item {
                 }
                 Text {
                     textFormat: Text.PlainText
-                    visible: controlBar.width > 640
+                    visible: controlBar.width > Theme.s(640)
                     text: " / " + Format.time(session.duration)
                     color: Theme.pMuted
                     font.pixelSize: Theme.smallSize + 1
@@ -147,9 +147,9 @@ Item {
                 visible: controlBar.jumpCue !== ""
                 // Centered over the time played.
                 x: timeRow.leftPadding + playedText.width / 2 - width / 2
-                anchors { bottom: parent.top; bottomMargin: 2 }
+                anchors { bottom: parent.top; bottomMargin: Theme.s(2) }
                 text: controlBar.jumpCue
-                fontSize: 15
+                fontSize: Theme.s(15)
                 bold: true
             }
         }
@@ -160,8 +160,8 @@ Item {
     Slider {
         id: seek
         objectName: "seekBar"
-        anchors { left: leftGroup.right; right: rightGroup.left; leftMargin: 14; rightMargin: 8; verticalCenter: leftGroup.verticalCenter }
-        height: 30
+        anchors { left: leftGroup.right; right: rightGroup.left; leftMargin: Theme.s(14); rightMargin: Theme.s(8); verticalCenter: leftGroup.verticalCenter }
+        height: Theme.s(30)
         from: 0
         to: Math.max(1, session.duration)
         value: pressed ? value : session.position
@@ -187,7 +187,7 @@ Item {
             x: seek.leftPadding
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
             width: seek.availableWidth
-            height: seekHover.hovered || seek.pressed ? 5 : 4
+            height: seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
             Behavior on height { NumberAnimation { duration: 100 } }
             Rectangle { anchors.fill: parent; radius: height / 2; color: Theme.pLine }
             Rectangle {
@@ -200,9 +200,9 @@ Item {
             Rectangle {
                 visible: session.abLoopA >= 0 && session.duration > 0
                 x: (session.abLoopA / Math.max(1, session.duration)) * parent.width
-                width: session.abLoopB >= 0 ? ((session.abLoopB - session.abLoopA) / Math.max(1, session.duration)) * parent.width : 2
-                y: parent.height + 3
-                height: 3
+                width: session.abLoopB >= 0 ? ((session.abLoopB - session.abLoopA) / Math.max(1, session.duration)) * parent.width : Theme.s(2)
+                y: parent.height + Theme.s(3)
+                height: Theme.s(3)
                 color: Theme.pText
                 opacity: 0.8
             }
@@ -214,8 +214,8 @@ Item {
                     visible: modelData.start > 0
                     x: (modelData.start / session.duration) * parent.width - 1
                     y: -1
-                    width: 2
-                    height: parent.height + 2
+                    width: Theme.s(2)
+                    height: parent.height + Theme.s(2)
                     color: Theme.pCanvas
                 }
             }
@@ -223,7 +223,7 @@ Item {
         handle: Rectangle {
             x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
-            width: seekHover.hovered || seek.pressed ? 14 : 11
+            width: seekHover.hovered || seek.pressed ? Theme.s(14) : Theme.s(11)
             height: width
             radius: width / 2
             color: Theme.accent
@@ -235,10 +235,10 @@ Item {
         Rectangle {
             visible: seekHover.hovered && session.duration > 0
             x: Math.max(0, Math.min(seek.width - width, seekHover.point.position.x - width / 2))
-            y: -height - 4
-            width: hoverText.implicitWidth + 14
-            height: hoverText.implicitHeight + 8
-            radius: 4
+            y: -height - Theme.s(4)
+            width: hoverText.implicitWidth + Theme.s(14)
+            height: hoverText.implicitHeight + Theme.s(8)
+            radius: Theme.s(4)
             color: Theme.pPanel
             border.color: Theme.pLine
             Text {
@@ -251,7 +251,7 @@ Item {
                     return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || "Chapter " + (i + 1)) : "")
                 }
                 color: Theme.pText
-                font.pixelSize: 12
+                font.pixelSize: Theme.s(12)
             }
         }
     }
@@ -260,7 +260,7 @@ Item {
 
     Row {
         id: rightGroup
-        anchors { right: parent.right; rightMargin: 12; verticalCenter: leftGroup.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: leftGroup.verticalCenter }
         spacing: 0
 
         IconButton {
@@ -289,9 +289,9 @@ Item {
             Toast {
                 objectName: "volumeCue"
                 visible: volumeCueTimer.running && controlBar.openPanel !== "volume"
-                anchors { bottom: parent.top; bottomMargin: -4; horizontalCenter: parent.horizontalCenter }
+                anchors { bottom: parent.top; bottomMargin: -Theme.s(4); horizontalCenter: parent.horizontalCenter }
                 text: (session.muted ? 0 : Math.round(session.volume)) + "%"
-                fontSize: 15
+                fontSize: Theme.s(15)
                 bold: true
             }
         }
@@ -325,8 +325,8 @@ Item {
 
     // --- Panels, above the bar -------------------------------------------------------
 
-    readonly property real panelBottom: rightGroup.y - 8
-    readonly property real panelMaxHeight: Math.max(160, (parent ? parent.height : 700) - height - 70)
+    readonly property real panelBottom: rightGroup.y - Theme.s(8)
+    readonly property real panelMaxHeight: Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))
 
     // Chapters: the file's names (or "Chapter N"), where each starts, and
     // the one playing filled. A click goes there.
@@ -335,9 +335,9 @@ Item {
         objectName: "chaptersPanel"
         visible: controlBar.openPanel === "chapters"
         title: "Chapters"
-        width: Math.min(340, controlBar.width - 24)
+        width: Math.min(Theme.s(340), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
-        x: Math.max(12, Math.min(controlBar.width - width - 12, leftGroup.x + chaptersButton.x + chaptersButton.width / 2 - width / 2))
+        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), leftGroup.x + chaptersButton.x + chaptersButton.width / 2 - width / 2))
         y: controlBar.panelBottom - height
         Repeater {
             model: chaptersPanel.visible ? session.chapters : []
@@ -358,11 +358,11 @@ Item {
         id: volumePanel
         objectName: "volumePanel"
         visible: controlBar.openPanel === "volume"
-        width: 64
-        height: 232
-        x: Math.min(controlBar.width - width - 4, rightGroup.x + speaker.x + speaker.width / 2 - width / 2)
+        width: Theme.s(64)
+        height: Theme.s(232)
+        x: Math.min(controlBar.width - width - Theme.s(4), rightGroup.x + speaker.x + speaker.width / 2 - width / 2)
         y: controlBar.panelBottom - height
-        radius: 12
+        radius: Theme.s(12)
         color: Theme.pPanel
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.17)
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
@@ -371,7 +371,7 @@ Item {
         Text {
             id: volumeValue
             textFormat: Text.PlainText
-            anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+            anchors { top: parent.top; topMargin: Theme.s(12); horizontalCenter: parent.horizontalCenter }
             text: Math.round(volumeSlider.pressed ? volumeSlider.value : session.volume) + "%"
             color: session.volume > 100 ? Theme.accent : Theme.pText
             font.pixelSize: Theme.bodySize
@@ -381,8 +381,8 @@ Item {
             id: volumeSlider
             objectName: "volumeSlider"
             orientation: Qt.Vertical
-            anchors { top: volumeValue.bottom; topMargin: 8; bottom: muteToggle.top; bottomMargin: 4; horizontalCenter: parent.horizontalCenter }
-            width: 30
+            anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: muteToggle.top; bottomMargin: Theme.s(4); horizontalCenter: parent.horizontalCenter }
+            width: Theme.s(30)
             from: 0; to: session.maxVolume
             stepSize: 1
             value: session.volume
@@ -396,37 +396,37 @@ Item {
             background: Item {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
                 y: volumeSlider.topPadding
-                width: 4
+                width: Theme.s(4)
                 height: volumeSlider.availableHeight
-                Rectangle { anchors.fill: parent; radius: 2; color: Theme.pLine }
+                Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
                 Rectangle {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: (1 - volumeSlider.visualPosition) * parent.height
-                    radius: 2
+                    radius: Theme.s(2)
                     color: session.muted ? Theme.pMuted : Theme.accent
                 }
                 Rectangle {
                     y: (1 - 100 / volumeSlider.to) * parent.height - height / 2
-                    x: -4
-                    width: 12
-                    height: 2
+                    x: -Theme.s(4)
+                    width: Theme.s(12)
+                    height: Theme.s(2)
                     color: Theme.pText
                     opacity: 0.7
                 }
                 Text {
                     textFormat: Text.PlainText
-                    x: 12
+                    x: Theme.s(12)
                     y: (1 - 100 / volumeSlider.to) * parent.height - height / 2
                     text: "100"
                     color: Theme.pMuted
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.s(10)
                 }
             }
             handle: Rectangle {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
                 y: volumeSlider.topPadding + volumeSlider.visualPosition * (volumeSlider.availableHeight - height)
-                width: volumeSlider.pressed ? 16 : 14
+                width: volumeSlider.pressed ? Theme.s(16) : Theme.s(14)
                 height: width
                 radius: width / 2
                 color: Theme.pText
@@ -437,9 +437,9 @@ Item {
             onPlayer: true
             id: muteToggle
             objectName: "muteButton"
-            anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }
-            width: 36; height: 36
-            iconSize: 18
+            anchors { bottom: parent.bottom; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
+            width: Theme.s(36); height: Theme.s(36)
+            iconSize: Theme.s(18)
             iconName: session.muted ? "muted" : "volume0"
             active: session.muted
             tip: session.muted ? "Unmute (M)" : "Mute (M)"
@@ -452,22 +452,22 @@ Item {
     component SmallButton: AbstractButton {
         id: small
         focusPolicy: Qt.NoFocus
-        implicitHeight: 30
-        leftPadding: 10
-        rightPadding: 10
+        implicitHeight: Theme.s(30)
+        leftPadding: Theme.s(10)
+        rightPadding: Theme.s(10)
         hoverEnabled: true
         Accessible.name: text
         contentItem: Text {
             textFormat: Text.PlainText
             text: small.text
             color: Theme.pText
-            font.pixelSize: 13
+            font.pixelSize: Theme.s(13)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             opacity: small.enabled ? 1 : 0.45
         }
         background: Rectangle {
-            radius: 7
+            radius: Theme.s(7)
             color: small.checked ? Theme.pRaised : small.down ? Theme.pPressed : small.hovered ? Theme.pHover : "transparent"
             border.color: small.checked ? Theme.accent : Theme.pLine
         }
@@ -484,15 +484,15 @@ Item {
             session.subtitleStyle = st
         }
         title: "Audio & subtitles"
-        width: Math.min(365, controlBar.width - 24)
+        width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
-        x: Math.max(12, Math.min(controlBar.width - width - 12, rightGroup.x + tracksButton.x + tracksButton.width / 2 - width / 2))
+        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + tracksButton.x + tracksButton.width / 2 - width / 2))
         y: controlBar.panelBottom - height
 
         Row {
-            spacing: 7
-            bottomPadding: 8
-            leftPadding: 7
+            spacing: Theme.s(7)
+            bottomPadding: Theme.s(8)
+            leftPadding: Theme.s(7)
             SmallButton {
                 objectName: "subtitlesTab"
                 text: "Subtitles"
@@ -582,7 +582,7 @@ Item {
         }
         Muted {
             visible: controlBar.tracksTab === "audio" && session.audioTracks.length === 0
-            leftPadding: 10
+            leftPadding: Theme.s(10)
             text: "No audio tracks."
         }
         PanelRow {
@@ -600,30 +600,30 @@ Item {
             visible: tracksPanel.subtitles && session.supports("SubtitleDelay")
             height: visible ? implicitHeight : 0
             width: tracksPanel.width
-            spacing: 6
-            leftPadding: 14
-            Rectangle { width: parent.width - 28; height: 1; color: Theme.pDivider }
+            spacing: Theme.s(6)
+            leftPadding: Theme.s(14)
+            Rectangle { width: parent.width - Theme.s(28); height: 1; color: Theme.pDivider }
             Text {
                 textFormat: Text.PlainText
-                topPadding: 4
+                topPadding: Theme.s(4)
                 text: "Subtitle timing"
                 color: Theme.pText
-                font.pixelSize: 13
+                font.pixelSize: Theme.s(13)
                 font.weight: Font.DemiBold
             }
             Row {
-                spacing: 7
+                spacing: Theme.s(7)
                 SmallButton { text: "Earlier"; onClicked: session.subtitleDelay = Math.round((session.subtitleDelay - 0.1) * 10) / 10 }
                 Text {
                     textFormat: Text.PlainText
                     objectName: "subtitleDelayValue"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 56
+                    width: Theme.s(56)
                     horizontalAlignment: Text.AlignHCenter
                     text: (session.subtitleDelay > 0 ? "+" : session.subtitleDelay < 0 ? "−" : "")
                           + Math.abs(session.subtitleDelay).toFixed(1) + " s"
                     color: Theme.pText
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.s(13)
                 }
                 SmallButton { text: "Later"; onClicked: session.subtitleDelay = Math.round((session.subtitleDelay + 0.1) * 10) / 10 }
                 SmallButton { text: "Reset"; enabled: session.subtitleDelay !== 0; onClicked: session.subtitleDelay = 0 }
@@ -638,9 +638,9 @@ Item {
         objectName: "settingsPopup"
         visible: controlBar.openPanel === "settings"
         title: "Playback settings"
-        width: Math.min(365, controlBar.width - 24)
+        width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
-        x: Math.max(12, Math.min(controlBar.width - width - 12, rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
+        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
         y: controlBar.panelBottom - height
 
         PanelChoices {

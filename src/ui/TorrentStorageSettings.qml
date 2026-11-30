@@ -38,14 +38,14 @@ SettingsGroup {
     Rectangle {
         visible: preferences.restartNeeded
         width: parent.width
-        height: restartNote.implicitHeight + 16
-        radius: 6
+        height: restartNote.implicitHeight + Theme.s(16)
+        radius: Theme.s(6)
         color: Theme.raised
         border.color: Theme.accent
         Text {
             textFormat: Text.PlainText
             id: restartNote
-            anchors { fill: parent; margins: 8 }
+            anchors { fill: parent; margins: Theme.s(8) }
             text: "Torrent storage changes apply the next time you open Corporal Jackie."
             color: Theme.text
             font.pixelSize: Theme.smallSize

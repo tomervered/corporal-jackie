@@ -8,14 +8,14 @@ ToolButton {
     id: control
     property string iconName
     property string tip
-    property real iconSize: 20
+    property real iconSize: Theme.s(20)
     property bool takesFocus: false
     property bool active: false        // its menu is open, or it is switched on
     property bool onPlayer: false      // over the video: the player's colours
     property color iconColor: onPlayer ? Theme.pText : Theme.text
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
-    implicitWidth: 40
-    implicitHeight: 40
+    implicitWidth: Theme.s(40)
+    implicitHeight: Theme.s(40)
     padding: 0
     Accessible.name: tip
     // Its own tooltip, in the app's colours (the attached one takes the
@@ -29,10 +29,10 @@ ToolButton {
             textFormat: Text.PlainText
             text: tipBox.text
             color: control.onPlayer ? Theme.pText : Theme.text
-            font.pixelSize: 12
+            font.pixelSize: Theme.s(12)
         }
         background: Rectangle {
-            radius: 5
+            radius: Theme.s(5)
             color: control.onPlayer ? Theme.pPanel : Theme.panel
             border.color: control.onPlayer ? Theme.pLine : Theme.line
         }
@@ -52,7 +52,7 @@ ToolButton {
         radius: width / 2
         color: control.down ? (control.onPlayer ? Theme.pPressed : Theme.pressed)
              : control.hovered || control.active ? (control.onPlayer ? Theme.pHover : Theme.hover) : "transparent"
-        border.width: control.visualFocus ? 2 : 0
+        border.width: control.visualFocus ? Theme.s(2) : 0
         border.color: Theme.accent
     }
 }

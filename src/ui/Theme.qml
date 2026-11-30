@@ -104,18 +104,27 @@ QtObject {
     // Old names, kept for the pieces that use them.
     readonly property color background: canvas
 
+    // Interface size. Every size in the UI is written for a 1280 x 720
+    // window (logical pixels, after the system's display scaling) and
+    // goes through s(), so the whole interface grows and shrinks together.
+    // Main.qml sets `scale` from the window size, or from Settings >
+    // Appearance > Interface size. 1 = the sizes as written. See
+    // docs/GUI_SCALING.md.
+    property real scale: 1
+    function s(n) { return Math.round(n * scale) }
+
     // Type
-    readonly property int pageTitleSize: 30
-    readonly property int headingSize: 19
-    readonly property int bodySize: 15
-    readonly property int smallSize: 13
+    readonly property int pageTitleSize: s(30)
+    readonly property int headingSize: s(19)
+    readonly property int bodySize: s(15)
+    readonly property int smallSize: s(13)
     // Shapes and spacing (a 4 px grid)
-    readonly property int radius: 6
-    readonly property int posterRadius: 10
-    readonly property int posterGlowSpread: 14
-    readonly property int posterGlowGutter: posterGlowSpread + 2
-    readonly property int controlHeight: 38
-    readonly property int sideBarWidth: 184
-    readonly property int posterWidth: 150
-    readonly property int posterGap: 15
+    readonly property int radius: s(6)
+    readonly property int posterRadius: s(10)
+    readonly property int posterGlowSpread: s(14)
+    readonly property int posterGlowGutter: posterGlowSpread + s(2)
+    readonly property int controlHeight: s(38)
+    readonly property int sideBarWidth: s(184)
+    readonly property int posterWidth: s(150)
+    readonly property int posterGap: s(15)
 }

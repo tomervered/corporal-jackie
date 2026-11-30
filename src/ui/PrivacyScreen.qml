@@ -31,15 +31,15 @@ Rectangle {
         property alias switchEnabled: sw.enabled
         property int indent: 0
         objectName: "privacyOption"
-        width: parent ? parent.width : 400
+        width: parent ? parent.width : Theme.s(400)
         opacity: sw.enabled ? 1 : 0.45
-        height: Math.max(sw.implicitHeight, texts.implicitHeight) + 12
+        height: Math.max(sw.implicitHeight, texts.implicitHeight) + Theme.s(12)
         Column {
             id: texts
-            anchors { left: parent.left; leftMargin: option.indent; right: sw.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            spacing: 2
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }
+            anchors { left: parent.left; leftMargin: option.indent; right: sw.left; rightMargin: Theme.s(16); verticalCenter: parent.verticalCenter }
+            spacing: Theme.s(2)
+            Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: Theme.text; font.pixelSize: Theme.s(15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+            Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: Theme.muted; font.pixelSize: Theme.s(13); wrapMode: Text.WordWrap }
         }
         AppSwitch {
             id: sw
@@ -51,23 +51,23 @@ Rectangle {
     Flickable {
         anchors.fill: parent
         contentWidth: width
-        contentHeight: Math.max(height, column.implicitHeight + 64)
+        contentHeight: Math.max(height, column.implicitHeight + Theme.s(64))
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
         Column {
             id: column
-            width: Math.min(620, parent.width - 48)
+            width: Math.min(Theme.s(620), parent.width - Theme.s(48))
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.max(32, (parent.height - implicitHeight) / 2)
-            spacing: 10
+            y: Math.max(Theme.s(32), (parent.height - implicitHeight) / 2)
+            spacing: Theme.s(10)
 
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
                 text: "Before you start"
                 color: Theme.text
-                font.pixelSize: 24
+                font.pixelSize: Theme.s(24)
                 font.weight: Font.DemiBold
             }
             Text {
@@ -75,7 +75,7 @@ Rectangle {
                 width: parent.width
                 text: "Corporal Jackie has no account and no telemetry. Nothing below is contacted until you continue. The built-in add-ons are on; everything else is off until you allow it, and each choice can be changed later in Settings (P)."
                 color: Theme.text
-                font.pixelSize: 14
+                font.pixelSize: Theme.s(14)
                 wrapMode: Text.WordWrap
             }
             Text {
@@ -84,10 +84,10 @@ Rectangle {
                 width: parent.width
                 text: Notices.copyright
                 color: Theme.text
-                font.pixelSize: 14
+                font.pixelSize: Theme.s(14)
                 wrapMode: Text.WordWrap
             }
-            Item { width: 1; height: 4 }
+            Item { width: 1; height: Theme.s(4) }
 
             Option {
                 id: torrentsOption
@@ -100,7 +100,7 @@ Rectangle {
             Option {
                 id: uploadsOption
                 objectName: "privacyUploads"
-                indent: 16
+                indent: Theme.s(16)
                 title: Notices.uploadsTitle
                 detail: Notices.uploadsDetail
                 switchEnabled: screen.torrents
@@ -137,16 +137,16 @@ Rectangle {
                 onCheckedChanged: screen.portMapping = checked
             }
 
-            Item { width: 1; height: 2 }
+            Item { width: 1; height: Theme.s(2) }
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
                 text: "A VPN hides your address from peers; this app does not. With the DHT, trackers and port mapping off, only the peers and trackers in a magnet link are used, so some torrents will not start. The servers and peers belong to others and may be in other countries. Posters come from the servers your add-ons name. The full list is in PRIVACY.md, and the copyright policy in COPYRIGHT_POLICY.md, in the Legal & Privacy folder next to the app."
                 color: Theme.muted
-                font.pixelSize: 12
+                font.pixelSize: Theme.s(12)
                 wrapMode: Text.WordWrap
             }
-            Item { width: 1; height: 4 }
+            Item { width: 1; height: Theme.s(4) }
 
             AppButton {
                 objectName: "privacyContinue"

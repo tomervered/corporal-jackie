@@ -240,6 +240,16 @@ private slots:
         QCOMPARE(p.playerHalo(), QStringLiteral("half"));
         p.setPlayerHalo(QStringLiteral("loud"));   // not a level
         QCOMPARE(p.playerHalo(), QStringLiteral("half"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("auto"));
+        p.setInterfaceSize(QStringLiteral("130"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("130"));
+        p.setInterfaceSize(QStringLiteral("999"));   // not a size
+        QCOMPARE(p.interfaceSize(), QStringLiteral("130"));
+        p.setInterfaceSize(QStringLiteral("tv"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("tv"));
+        p.setInterfaceSize(QStringLiteral("250"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("250"));
+        p.setInterfaceSize(QStringLiteral("auto"));
 
         QFile other(dir.filePath(QStringLiteral("other.json")));
         QVERIFY(other.open(QIODevice::WriteOnly));

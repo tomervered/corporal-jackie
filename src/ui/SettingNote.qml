@@ -7,6 +7,6 @@ Text {
     font.pixelSize: Theme.smallSize
     wrapMode: Text.WordWrap
     lineHeight: 1.1
-    topPadding: 4
-    bottomPadding: 4
+    topPadding: Theme.s(4)
+    bottomPadding: Theme.s(4)
 }
