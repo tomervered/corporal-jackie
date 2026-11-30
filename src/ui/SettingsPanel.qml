@@ -115,7 +115,12 @@ Item {
                     Flow {
                         id: palettePicker
                         readonly property string liveKey: Theme.mode === "custom" ? panel.paletteKey(panel.currentColors()) : ""
-                        width: Theme.s(440)
+                        // Four tiles to a row at every size. The width is the
+                        // tiles' own, each rounded as it is drawn: 440 x scale
+                        // rounded on its own came out a pixel short at a scale
+                        // of 1.65 and the fourth tile fell to the next row (three
+                        // to a row, a ragged last row; Tomer, 2026-11-30).
+                        width: 4 * Theme.s(104) + 3 * Theme.s(8)
                         spacing: Theme.s(8)
                         Repeater {
                             model: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))

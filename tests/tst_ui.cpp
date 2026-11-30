@@ -27,6 +27,7 @@
 #include <QDir>
 #include <QJSValue>
 #include <QPointer>
+#include <QSet>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
@@ -648,6 +649,8 @@ private slots:
             }
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            // The ready-made palettes sit four to a row at every size.
+            QCOMPARE(paletteColumns(), 4);
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             noWarnings();
         }
@@ -1048,6 +1051,19 @@ private:
         return n;
     }
     // The first visible item of that name under `item`, delegates included.
+    // How many columns the palette tiles in Settings > Appearance sit in.
+    int paletteColumns() const
+    {
+        QSet<int> columns;
+        QList<QQuickItem*> todo{m_window->contentItem()};
+        while (!todo.isEmpty()) {
+            QQuickItem* item = todo.takeLast();
+            if (item->objectName().startsWith(QLatin1String("palette-")) && item->isVisible())
+                columns.insert(qRound(item->mapToScene(QPointF(0, 0)).x()));
+            todo += item->childItems();
+        }
+        return columns.size();
+    }
     static QQuickItem* visibleItem(QQuickItem* item, const char* name)
     {
         if (item->objectName() == QLatin1String(name) && item->isVisible())
