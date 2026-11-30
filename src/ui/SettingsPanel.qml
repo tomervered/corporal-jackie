@@ -94,6 +94,16 @@ Item {
                 objectName: "settingsAppearance"
                 title: "Appearance"
                 expanded: true
+                // How big everything is. Auto follows the window's size
+                // (Main.qml, docs/GUI_SCALING.md).
+                SettingChoice {
+                    objectName: "interfaceSize"
+                    title: "Interface size"
+                    detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor. Pick a size to keep it fixed."
+                    options: [["auto", "Auto (fit the window)"], ["90", "90%"], ["100", "100%"], ["115", "115%"], ["130", "130%"], ["150", "150%"]]
+                    value: preferences.interfaceSize
+                    onPicked: v => preferences.interfaceSize = v
+                }
                 // One list: the built-in looks, the ready-made palettes and
                 // the ones the person saved. Commando Jackie and OLED black
                 // are modes of their own; the rest set the Custom mode.
