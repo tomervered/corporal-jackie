@@ -1,0 +1,1178 @@
+# GUI scaling
+
+Corporal Jackie's interface now sizes itself to the window. Text, buttons, posters, the side bar and the player's controls all grow and shrink together, between 85% and 150% of the sizes they were drawn at. Settings > Appearance > Interface size can fix the size instead.
+
+This file records every change the work made, the values before and after, and how to undo all of it or any one part. The branch is `claude/project-thread-spdhp6`. It was built on top of PR #35 (`claude/project-thread-tsgr7m`, base commit `78dce58`).
+
+## Why
+
+Every size in the QML was a fixed number of logical pixels, picked for a 1280 x 720 window. Qt already multiplies logical pixels by the system's display scaling, so the app is the right physical size on a screen set to 100%, 125% or 150%. What it did not do is follow the room it has.
+
+- A 14 inch 1920 x 1080 laptop is usually set to 150%. Its whole screen is then 1280 x 720 logical pixels. The window opened at 1280 x 720, so the title bar and the taskbar pushed the bottom of it, the player's control bar included, off the screen. Maximized, the page area is about 1280 x 640, and the Continue Watching hero plus the header took most of it.
+- A 10 inch 1280 x 800 laptop at 150% has about 853 x 454 for a maximized window. The same fixed sizes left room for little more than the hero.
+- A 24 inch 1920 x 1080 monitor at 100% gives a maximized window of about 1920 x 1000. The same sizes looked small, with wide empty margins.
+
+## How the size is chosen
+
+`Theme.qml` has `scale` (1 = the sizes as drawn) and `s(n)`, which returns `Math.round(n * scale)`. Every fixed size in the QML now goes through `Theme.s(n)`, with `n` the old number. At scale 1 every size is exactly what it was.
+
+`Main.qml` sets `Theme.scale`:
+
+- **Auto** (the default): `ratio = min(width / 1280, height / 720)`. Below 1 the scale is the ratio. Above 1 it grows at 60% of the ratio's pace (`1 + (ratio - 1) * 0.6`), so a big screen shows more posters and not only bigger ones. The result is held between 0.85 and 1.5 and rounded to steps of 0.05, so dragging the window's edge relays the pages out now and then, not on every pixel. The floor of 0.85 keeps body text at 13 px or more.
+- **A fixed percent** from Settings (90, 100, 115, 130, 150): that scale, whatever the window. 100% gives the sizes the app had before this work.
+
+What Auto picks for a maximized window (screen at its usual Windows display scaling, less a 48 px taskbar and a 31 px title bar):
+
+| Screen | Display scaling | Window (logical px) | Scale | Body text | Side bar |
+|---|---|---|---|---|---|
+| 10 inch, 1280 x 800 | 150% | 853 x 454 | 0.85 (0.63, held) | 13 px | 156 px |
+| 13 inch, 1920 x 1200 | 150% | 1280 x 721 | 1.00 | 15 px | 184 px |
+| 14 inch, 1920 x 1080 | 150% | 1280 x 641 | 0.90 | 14 px | 166 px |
+| 15.6 inch, 1920 x 1080 | 125% | 1536 x 785 | 1.05 | 16 px | 193 px |
+| 24 inch, 1920 x 1080 | 100% | 1920 x 1001 | 1.25 | 19 px | 230 px |
+| 27 inch, 2560 x 1440 | 100% | 2560 x 1361 | 1.50 | 23 px | 276 px |
+| The app's default window | any | 1280 x 720 | 1.00 | 15 px | 184 px |
+
+`tst_ui`'s `interfaceFollowsTheWindow` resizes the window to each of these sizes, checks the side bar width, opens Home, Discover, Library, Add-ons, Downloads and Settings at each, and fails on any QML warning.
+
+## What stays as it was on purpose
+
+- The window's own size limits: `width: 1280`, `height: 720`, `minimumWidth: 640`, `minimumHeight: 360` in `Main.qml`.
+- 1 px lines and borders. Only sizes of 2 px and up go through `Theme.s()`, so dividers stay crisp. 2 px focus rings do scale.
+- Multipliers and ratios (`* 1.5` for poster height, `/ 2` for centering, `* 9 / 16`, `0.68` of the width). They are not sizes.
+- Image decode sizes: the hero's 24 px blur source and 960 px backdrop (`HomePage.qml`), the details backdrop's 1280 px (`DetailPage.qml`). Scaling them would raise memory use for no gain at normal sizes. The side bar logo's decode size (72) does scale, since it is tiny.
+- The 24 x 24 grid inside `Icon.qml`. The icon already scales that grid to its `size`, and `size` now scales.
+- The subtitle sample in Settings (`SubtitlePreview.qml`): its text, outline and box are measured against the sample picture's height, the way mpv sizes subtitles against the video. Only the sample's width cap (560) and corner radius scale.
+- Timings, counts and limits (`duration`, `interval`, `maximumLineCount`, `ToolTip.delay`, volume steps).
+- Real subtitles and mpv's own on-screen text. mpv draws those, sized to the video.
+
+## Changes outside plain scaling
+
+Three changes do more than wrap a number in `Theme.s()`:
+
+1. **The window opens inside the screen's free area** (`ccd8140`). Before: always 1280 x 720 at a spot the system picked. After: 1280 x 720, or 40 px narrower and 80 px shorter than the free area when that is smaller, centered in it. It is set once when the window is made, so a window the person resizes keeps its size.
+2. **A shorter hero on short windows** (`1226c16`). Before: the Continue Watching hero was 250 px tall at any window height. After: 42% of the page's height, between `Theme.s(170)` and `Theme.s(250)`. From about 600 px of page height up it is 250 x scale, as before.
+3. **`RowItem.qml` sets its padding** (`26f3016`). Qt's Basic style gave it 12 (8 top and bottom) in fixed pixels. It now sets the same numbers through `Theme.s()`.
+
+The narrow-window breakpoints (`pages.width < 760` for the side bar and page margins, `controlBar.width > 640` for the total time) now compare against scaled values, so they trip at the same layout, not the same pixel count.
+
+One new setting is stored: `ui/interfaceSize` (`auto`, `90`, `100`, `115`, `130`, `150`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.
+
+## Files touched
+
+| File | Lines (+/-) | Lines with Theme.s() | Commits |
+|---|---|---:|---|
+| `src/app/Preferences.cpp` | +16 / -0 | 0 | af539e2 |
+| `src/app/Preferences.h` | +7 / -0 | 0 | af539e2 |
+| `src/ui/AddonsPage.qml` | +23 / -23 | 23 | b4b1006 |
+| `src/ui/AppButton.qml` | +7 / -7 | 7 | 26f3016 |
+| `src/ui/AppCombo.qml` | +10 / -10 | 10 | 26f3016 |
+| `src/ui/AppField.qml` | +8 / -8 | 8 | 26f3016 |
+| `src/ui/AppSwitch.qml` | +7 / -7 | 7 | 26f3016 |
+| `src/ui/BarButton.qml` | +4 / -4 | 4 | 5ae5c3a |
+| `src/ui/Chip.qml` | +4 / -4 | 4 | 26f3016 |
+| `src/ui/ContinueWatching.qml` | +9 / -9 | 9 | 5eb7b75 |
+| `src/ui/ControlBar.qml` | +69 / -69 | 69 | 5ae5c3a |
+| `src/ui/CornerMask.qml` | +1 / -1 | 1 | 5ae5c3a |
+| `src/ui/DetailPage.qml` | +7 / -7 | 7 | b4b1006 |
+| `src/ui/DiscoverPage.qml` | +13 / -13 | 13 | b4b1006 |
+| `src/ui/DownloadsPage.qml` | +17 / -17 | 17 | b4b1006 |
+| `src/ui/EpisodesPanel.qml` | +8 / -8 | 8 | 5ae5c3a |
+| `src/ui/FoldersPage.qml` | +11 / -11 | 11 | b4b1006 |
+| `src/ui/HomePage.qml` | +25 / -22 | 22 | 5eb7b75, 1226c16 |
+| `src/ui/Icon.qml` | +1 / -1 | 1 | 26f3016 |
+| `src/ui/IconButton.qml` | +6 / -6 | 6 | 26f3016 |
+| `src/ui/LibraryPage.qml` | +7 / -7 | 7 | b4b1006 |
+| `src/ui/LinkPopup.qml` | +6 / -6 | 6 | fac507f |
+| `src/ui/Main.qml` | +58 / -25 | 25 | ccd8140, c8bef7b, fac507f |
+| `src/ui/NavButton.qml` | +10 / -10 | 10 | 2c84e19 |
+| `src/ui/Pages.qml` | +37 / -37 | 37 | 2c84e19 |
+| `src/ui/PanelChoices.qml` | +8 / -8 | 8 | 5ae5c3a |
+| `src/ui/PanelRow.qml` | +12 / -12 | 12 | 5ae5c3a |
+| `src/ui/PlayerPanel.qml` | +12 / -12 | 12 | 5ae5c3a |
+| `src/ui/PosterRow.qml` | +8 / -8 | 8 | 5eb7b75 |
+| `src/ui/PosterTile.qml` | +5 / -5 | 5 | 5eb7b75 |
+| `src/ui/PrivacyScreen.qml` | +18 / -18 | 18 | fac507f |
+| `src/ui/PrivacySettings.qml` | +1 / -1 | 1 | d35947a |
+| `src/ui/RoundedArtwork.qml` | +1 / -1 | 1 | 26f3016 |
+| `src/ui/RowItem.qml` | +8 / -5 | 7 | 26f3016 |
+| `src/ui/SearchPage.qml` | +12 / -12 | 12 | b4b1006 |
+| `src/ui/SectionLabel.qml` | +2 / -2 | 2 | 2c84e19 |
+| `src/ui/SettingActions.qml` | +1 / -1 | 1 | d35947a |
+| `src/ui/SettingChoice.qml` | +1 / -1 | 1 | d35947a |
+| `src/ui/SettingNote.qml` | +2 / -2 | 2 | d35947a |
+| `src/ui/SettingRow.qml` | +7 / -7 | 7 | d35947a |
+| `src/ui/SettingsGroup.qml` | +10 / -10 | 10 | d35947a |
+| `src/ui/SettingsPanel.qml` | +52 / -42 | 42 | d35947a, fae28df |
+| `src/ui/ShortcutsOverlay.qml` | +20 / -20 | 20 | 5ae5c3a |
+| `src/ui/StatsOverlay.qml` | +4 / -4 | 4 | 5ae5c3a |
+| `src/ui/StreamList.qml` | +10 / -10 | 10 | b4b1006 |
+| `src/ui/StreamsPage.qml` | +1 / -1 | 1 | b4b1006 |
+| `src/ui/SubtitlePreview.qml` | +2 / -2 | 2 | d35947a |
+| `src/ui/SubtitleSettings.qml` | +3 / -3 | 3 | d35947a |
+| `src/ui/Theme.qml` | +21 / -12 | 0 | 8e2f1e0, 3140bad |
+| `src/ui/Toast.qml` | +4 / -4 | 4 | fac507f |
+| `src/ui/TorrentPermissions.qml` | +1 / -1 | 1 | d35947a |
+| `src/ui/TorrentStorageSettings.qml` | +3 / -3 | 3 | d35947a |
+| `tests/tst_app.cpp` | +6 / -0 | 0 | af539e2 |
+| `tests/tst_ui.cpp` | +53 / -0 | 0 | 100901f |
+
+`docs/GUI_SCALING.md` (this file) is added by the last commit.
+
+## The commits
+
+One concern per commit, oldest first. "Alone" says whether that commit can be reverted by itself while the others stay.
+
+| # | Commit | What it does | Revert alone? |
+|---:|---|---|---|
+| 1 | `8e2f1e0` | Theme: adds `scale` and `s()`; Theme's own type sizes, radii, poster sizes, control height and side bar width go through `s()` | Only after 2-15 are reverted (they call `Theme.s`) |
+| 2 | `af539e2` | Preferences: the `ui/interfaceSize` setting, and its check in `tst_app` | Only after 4 and 12 (they read it) |
+| 3 | `ccd8140` | The window opens inside the screen's free area, centered | Yes |
+| 4 | `c8bef7b` | `Main.qml` sets `Theme.scale` (Auto or the setting) | Yes; the scale stays 1 |
+| 5 | `2c84e19` | Side bar, page header, section labels | Yes |
+| 6 | `26f3016` | Shared buttons, fields, switches, chips, icons, list rows | Yes |
+| 7 | `5eb7b75` | Home, poster rows, Continue Watching | Yes, after 14 (both change the hero's height line) |
+| 8 | `b4b1006` | Search, Discover, details, ways to play, Library, Add-ons, Local, Downloads | Yes |
+| 9 | `d35947a` | Settings page | Yes |
+| 10 | `5ae5c3a` | Player control bar, its panels, episodes list, stats and shortcuts | Yes |
+| 11 | `fac507f` | `Main.qml` overlays (messages, error banner, badge, Back/Close), link pop-up, first-run screen | Yes |
+| 12 | `fae28df` | Settings > Appearance > Interface size | Yes |
+| 13 | `100901f` | `tst_ui`: the window opens at 1280 x 720 in the test; the new size test | Yes, but revert 3 with it or the first `tst_ui` checks run in the 800 x 600 offscreen screen |
+| 14 | `1226c16` | Shorter hero on short windows | Yes |
+| 15 | `3140bad` | Corrects a comment in Theme (1280 x 760 to 1280 x 720) | Yes |
+| 16 | (this file) | `docs/GUI_SCALING.md` | Yes |
+
+The hashes are the ones on the branch. If the PR is squash-merged or rebased they change; find a commit by its subject with `git log --oneline --grep "<subject words>"`.
+
+## How to undo it
+
+**Without touching code.** Settings > Appearance > Interface size > 100% puts every size back to what it was. Two changes stay: the window opens centered inside the free screen area (3), and the hero is shorter on windows under about 600 px of page height (14).
+
+**All of it, if the PR was merged with a merge commit.**
+
+```sh
+git revert -m 1 <merge commit>
+```
+
+**All of it, if the PR was squash-merged.**
+
+```sh
+git revert <squash commit>
+```
+
+**All of it, commit by commit** (newest first; checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`):
+
+```sh
+git revert --no-edit <docs commit> 3140bad 1226c16 100901f fae28df fac507f 5ae5c3a d35947a b4b1006 5eb7b75 26f3016 2c84e19 c8bef7b ccd8140 af539e2 8e2f1e0
+```
+
+**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140 100901f` (13 sets the test window size that 3 made necessary). To drop the Settings choice but keep Auto: `git revert fae28df`.
+
+**By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the three changes in "Changes outside plain scaling" by hand, since that command does not undo them.
+
+After any revert, build and run `tst_ui` (`QT_QPA_PLATFORM=offscreen ctest --test-dir build -R tst_ui`). It fails on any QML warning, which catches a `Theme.s` left calling a `Theme` that no longer has it.
+
+## Screenshots
+
+Before and after pictures at each size are in the project's files under `screenshots/gui-scaling-2026-11-30/`. Rebuild them with `CJ_UI_SHOTS=<folder>` set when running `tst_ui`: the files are named `scale-<size>-<page>.png`.
+
+## Appendix: every changed line
+
+Generated from `git show` for each commit. "Line" is the line number after the change. Lines that only moved or were added have "(new)" or "(taken out)" on one side.
+
+### `8e2f1e0` Theme: add an interface scale and route its sizes through it
+
+
+`src/ui/Theme.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 107 | (new) | `// Interface size. Every size in the UI is written for a window of about` |
+| 108 | (new) | `// 1280 x 760 (logical pixels, after the system's display scaling) and` |
+| 109 | (new) | `// goes through s(), so the whole interface grows and shrinks together.` |
+| 110 | (new) | `// Main.qml sets 'scale' from the window size, or from Settings >` |
+| 111 | (new) | `// Appearance > Interface size. 1 = the sizes as written. See` |
+| 112 | (new) | `// docs/GUI_SCALING.md.` |
+| 113 | (new) | `property real scale: 1` |
+| 114 | (new) | `function s(n) { return Math.round(n * scale) }` |
+| 117 | `readonly property int pageTitleSize: 30` | `readonly property int pageTitleSize: s(30)` |
+| 118 | `readonly property int headingSize: 19` | `readonly property int headingSize: s(19)` |
+| 119 | `readonly property int bodySize: 15` | `readonly property int bodySize: s(15)` |
+| 120 | `readonly property int smallSize: 13` | `readonly property int smallSize: s(13)` |
+| 122 | `readonly property int radius: 6` | `readonly property int radius: s(6)` |
+| 123 | `readonly property int posterRadius: 10` | `readonly property int posterRadius: s(10)` |
+| 124 | `readonly property int posterGlowSpread: 14` | `readonly property int posterGlowSpread: s(14)` |
+| 125 | `readonly property int posterGlowGutter: posterGlowSpread + 2` | `readonly property int posterGlowGutter: posterGlowSpread + s(2)` |
+| 126 | `readonly property int controlHeight: 38` | `readonly property int controlHeight: s(38)` |
+| 127 | `readonly property int sideBarWidth: 184` | `readonly property int sideBarWidth: s(184)` |
+| 128 | `readonly property int posterWidth: 150` | `readonly property int posterWidth: s(150)` |
+| 129 | `readonly property int posterGap: 15` | `readonly property int posterGap: s(15)` |
+
+### `af539e2` Preferences: remember the interface size (auto or a fixed percent)
+
+
+`src/app/Preferences.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| 45 | (new) | `const QString kInterfaceSize = QStringLiteral("ui/interfaceSize");` |
+| 46 | (new) | `const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("90"), QStringLiteral("100"),` |
+| 47 | (new) | `QStringLiteral("115"), QStringLiteral("130"), QStringLiteral("150")};` |
+| 142 | (new) | `{` |
+| 143 | (new) | `const QString size = value(kInterfaceSize, QStringLiteral("auto")).toString();` |
+| 144 | (new) | `m_interfaceSize = kInterfaceSizes.contains(size) ? size : QStringLiteral("auto");` |
+| 145 | (new) | `}` |
+| 374 | (new) | `void Preferences::setInterfaceSize(const QString& size)` |
+| 375 | (new) | `{` |
+| 376 | (new) | `if (!kInterfaceSizes.contains(size) \|\| size == m_interfaceSize)` |
+| 377 | (new) | `return;` |
+| 378 | (new) | `m_interfaceSize = size;` |
+| 379 | (new) | `m_storage.setSetting(kInterfaceSize, size);` |
+| 380 | (new) | `emit interfaceSizeChanged();` |
+| 381 | (new) | `}` |
+
+`src/app/Preferences.h`
+
+| Line | Before | After |
+|---:|---|---|
+| 52 | (new) | `// How big the whole interface is: "auto" (follows the window's size) or a` |
+| 53 | (new) | `// fixed percent ("90", "100", "115", "130", "150"). See docs/GUI_SCALING.md.` |
+| 54 | (new) | `Q_PROPERTY(QString interfaceSize READ interfaceSize WRITE setInterfaceSize NOTIFY interfaceSizeChanged)` |
+| 101 | (new) | `QString interfaceSize() const { return m_interfaceSize; }` |
+| 102 | (new) | `void setInterfaceSize(const QString& size);` |
+| 141 | (new) | `void interfaceSizeChanged();` |
+| 168 | (new) | `QString m_interfaceSize = QStringLiteral("auto");` |
+
+`tests/tst_app.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| 243 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("auto"));` |
+| 244 | (new) | `p.setInterfaceSize(QStringLiteral("130"));` |
+| 245 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("130"));` |
+| 246 | (new) | `p.setInterfaceSize(QStringLiteral("999"));   // not a size` |
+| 247 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("130"));` |
+| 248 | (new) | `p.setInterfaceSize(QStringLiteral("auto"));` |
+
+### `ccd8140` Open the window inside the screen's free area, centered
+
+
+`src/ui/Main.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | (new) | `// 1280 x 720, or less where the screen's free area is smaller (a 14 inch` |
+| 14 | (new) | `// laptop at 150% has 1280 x 720 in all, before the taskbar and the title` |
+| 15 | (new) | `// bar), placed in the middle of it. Was a fixed 1280 x 720 at the` |
+| 16 | (new) | `// system's chosen spot, which ran under the taskbar on such screens.` |
+| 17 | (new) | `// Set once when the window is made, so it keeps the size it is dragged to.` |
+| 20 | (new) | `Component.onCompleted: {` |
+| 21 | (new) | `const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)` |
+| 22 | (new) | `const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)` |
+| 23 | (new) | `if (freeWidth <= 0 \|\| freeHeight <= 0) return   // no screen known (tests)` |
+| 24 | (new) | `width = Math.max(minimumWidth, Math.min(1280, freeWidth - 40))` |
+| 25 | (new) | `height = Math.max(minimumHeight, Math.min(720, freeHeight - 80))` |
+| 26 | (new) | `x = Screen.virtualX + Math.max(0, (freeWidth - width) / 2)` |
+| 27 | (new) | `y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)` |
+| 28 | (new) | `}` |
+
+### `c8bef7b` Size the interface from the window (Auto), or from the setting
+
+
+`src/ui/Main.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 42 | (new) | `// Interface size (docs/GUI_SCALING.md). Auto: 1 in a 1280 x 720 window,` |
+| 43 | (new) | `// the size everything was drawn for; smaller in smaller windows (down to` |
+| 44 | (new) | `// 0.85, below which body text gets under 13 px) and larger in larger ones` |
+| 45 | (new) | `// (up to 1.5, growing at 60% of the window's pace, so a big screen shows` |
+| 46 | (new) | `// more, not only bigger).` |
+| 47 | (new) | `// The smaller of the width and height ratios wins, so the pages fit both` |
+| 48 | (new) | `// ways. Steps of 0.05: dragging the window's edge relays the pages out` |
+| 49 | (new) | `// now and then, not on every pixel. Settings can fix it at a percent.` |
+| 50 | (new) | `readonly property real fitScale: {` |
+| 51 | (new) | `const ratio = Math.min(width / 1280, height / 720)` |
+| 52 | (new) | `const grown = ratio > 1 ? 1 + (ratio - 1) * 0.6 : ratio` |
+| 53 | (new) | `return Math.max(0.85, Math.min(1.5, Math.round(grown * 20) / 20))` |
+| 54 | (new) | `}` |
+| 55 | (new) | `Binding {` |
+| 56 | (new) | `target: Theme` |
+| 57 | (new) | `property: "scale"` |
+| 58 | (new) | `value: preferences.interfaceSize === "auto" ? root.fitScale : Number(preferences.interfaceSize) / 100` |
+| 59 | (new) | `}` |
+
+### `2c84e19` Scale the side bar, page header and section labels
+
+
+`src/ui/NavButton.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 11 | `width: parent ? parent.width : 160` | `width: parent ? parent.width : Theme.s(160)` |
+| 12 | `height: 44` | `height: Theme.s(44)` |
+| 13 | `leftPadding: 14` | `leftPadding: Theme.s(14)` |
+| 17 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 21 | `size: 19` | `size: Theme.s(19)` |
+| 27 | `width: nav.availableWidth - 31` | `width: nav.availableWidth - Theme.s(31)` |
+| 37 | `border.width: nav.visualFocus ? 2 : 0` | `border.width: nav.visualFocus ? Theme.s(2) : 0` |
+| 41 | `x: 5` | `x: Theme.s(5)` |
+| 43 | `width: 3` | `width: Theme.s(3)` |
+| 44 | `height: 18` | `height: Theme.s(18)` |
+
+`src/ui/Pages.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 103 | `if (top < flick.contentY) flick.contentY = Math.max(0, top - 12)` | `if (top < flick.contentY) flick.contentY = Math.max(0, top - Theme.s(12))` |
+| 105 | `flick.contentY = Math.min(flick.contentHeight - flick.height, top + item.height - flick.height + 12)` | `flick.contentY = Math.min(flick.contentHeight - flick.height, top + item.height - flick.height + Theme.s(12))` |
+| 193 | `width: pages.width < 760 ? 132 : Theme.sideBarWidth` | `width: pages.width < Theme.s(760) ? Theme.s(132) : Theme.sideBarWidth` |
+| 202 | `contentHeight: sideTop.implicitHeight + 22 + 8` | `contentHeight: sideTop.implicitHeight + Theme.s(22) + Theme.s(8)` |
+| 208 | `x: 12; y: 22` | `x: Theme.s(12); y: Theme.s(22)` |
+| 209 | `width: parent.width - 24` | `width: parent.width - Theme.s(24)` |
+| 210 | `spacing: 4` | `spacing: Theme.s(4)` |
+| 212 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 213 | `leftPadding: 2` | `leftPadding: Theme.s(2)` |
+| 214 | `bottomPadding: 26` | `bottomPadding: Theme.s(26)` |
+| 218 | `width: 36; height: 36` | `width: Theme.s(36); height: Theme.s(36)` |
+| 219 | `sourceSize: Qt.size(72, 72)` | `sourceSize: Qt.size(Theme.s(72), Theme.s(72))` |
+| 226 | `width: sideBar.width - 36 - 10 - 26` | `width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26)` |
+| 229 | `font.pixelSize: 16` | `font.pixelSize: Theme.s(16)` |
+| 257 | `anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12; bottomMargin: 16 }` | `anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: Theme.s(16) }` |
+| 258 | `spacing: 4` | `spacing: Theme.s(4)` |
+| 264 | `height: nowColumn.implicitHeight + 20` | `height: nowColumn.implicitHeight + Theme.s(20)` |
+| 265 | `radius: 8` | `radius: Theme.s(8)` |
+| 270 | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }` | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(10) }` |
+| 271 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 277 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 285 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 294 | `spacing: 4` | `spacing: Theme.s(4)` |
+| 299 | `height: 4` | `height: Theme.s(4)` |
+| 300 | `radius: 2` | `radius: Theme.s(2)` |
+| 305 | `radius: 2` | `radius: Theme.s(2)` |
+| 314 | `font.pixelSize: 11` | `font.pixelSize: Theme.s(11)` |
+| 337 | `leftPadding: 14` | `leftPadding: Theme.s(14)` |
+| 340 | `font.pixelSize: 11` | `font.pixelSize: Theme.s(11)` |
+| 350 | `leftMargin: pages.width < 760 ? 14 : 32; rightMargin: pages.width < 760 ? 14 : 32; topMargin: 22 }` | `leftMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); rightMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); topMargin: Theme.s(22) }` |
+| 358 | `height: 44` | `height: Theme.s(44)` |
+| 361 | `width: Math.max(0, headerTools.x - 16)` | `width: Math.max(0, headerTools.x - Theme.s(16))` |
+| 362 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 375 | `width: parent.width - (backButton.visible ? backButton.width + 6 : 0)` | `width: parent.width - (backButton.visible ? backButton.width + Theme.s(6) : 0)` |
+| 383 | `spacing: 4` | `spacing: Theme.s(4)` |
+| 388 | `width: Math.min(290, content.width * 0.4)` | `width: Math.min(Theme.s(290), content.width * 0.4)` |
+| 416 | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; topMargin: 18 }` | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }` |
+
+`src/ui/SectionLabel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 11 | `topPadding: 14` | `topPadding: Theme.s(14)` |
+| 12 | `bottomPadding: 6` | `bottomPadding: Theme.s(6)` |
+
+### `26f3016` Scale the shared buttons, fields, switches, chips and icons
+
+
+`src/ui/AppButton.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | `leftPadding: iconName !== "" && text !== "" ? 12 : 14` | `leftPadding: iconName !== "" && text !== "" ? Theme.s(12) : Theme.s(14)` |
+| 14 | `rightPadding: 14` | `rightPadding: Theme.s(14)` |
+| 18 | `readonly property real iconRoom: control.iconName !== "" ? 16 + (label.visible ? 8 : 0) : 0` | `readonly property real iconRoom: control.iconName !== "" ? Theme.s(16) + (label.visible ? Theme.s(8) : 0) : 0` |
+| 20 | `implicitHeight: Math.max(16, label.implicitHeight)` | `implicitHeight: Math.max(Theme.s(16), label.implicitHeight)` |
+| 26 | `size: 16` | `size: Theme.s(16)` |
+| 44 | `implicitWidth: 40` | `implicitWidth: Theme.s(40)` |
+| 48 | `border.width: control.visualFocus ? 2 : 1` | `border.width: control.visualFocus ? Theme.s(2) : 1` |
+
+`src/ui/AppCombo.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `leftPadding: 12` | `leftPadding: Theme.s(12)` |
+| 11 | `rightPadding: 34` | `rightPadding: Theme.s(34)` |
+| 22 | `x: control.width - width - 12` | `x: control.width - width - Theme.s(12)` |
+| 25 | `size: 15` | `size: Theme.s(15)` |
+| 29 | `implicitWidth: 140` | `implicitWidth: Theme.s(140)` |
+| 32 | `border.width: control.visualFocus ? 2 : 1` | `border.width: control.visualFocus ? Theme.s(2) : 1` |
+| 53 | `y: control.height + 4` | `y: control.height + Theme.s(4)` |
+| 54 | `width: Math.max(control.width, 200)` | `width: Math.max(control.width, Theme.s(200))` |
+| 55 | `height: Math.min(contentItem.implicitHeight + 8, control.Window.height - 40)` | `height: Math.min(contentItem.implicitHeight + Theme.s(8), control.Window.height - Theme.s(40))` |
+| 56 | `padding: 4` | `padding: Theme.s(4)` |
+
+`src/ui/AppField.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 9 | `implicitHeight: Theme.controlHeight + 2` | `implicitHeight: Theme.controlHeight + Theme.s(2)` |
+| 10 | `leftPadding: search ? 38 : 14` | `leftPadding: search ? Theme.s(38) : Theme.s(14)` |
+| 11 | `rightPadding: 14` | `rightPadding: Theme.s(14)` |
+| 18 | `implicitWidth: 200` | `implicitWidth: Theme.s(200)` |
+| 19 | `radius: 7` | `radius: Theme.s(7)` |
+| 21 | `border.width: control.activeFocus ? 2 : 1` | `border.width: control.activeFocus ? Theme.s(2) : 1` |
+| 26 | `anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; leftMargin: Theme.s(12); verticalCenter: parent.verticalCenter }` |
+| 28 | `size: 17` | `size: Theme.s(17)` |
+
+`src/ui/AppSwitch.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 7 | `implicitWidth: 40` | `implicitWidth: Theme.s(40)` |
+| 8 | `implicitHeight: 24` | `implicitHeight: Theme.s(24)` |
+| 11 | `implicitWidth: 38` | `implicitWidth: Theme.s(38)` |
+| 12 | `implicitHeight: 22` | `implicitHeight: Theme.s(22)` |
+| 17 | `border.width: control.visualFocus ? 2 : 1` | `border.width: control.visualFocus ? Theme.s(2) : 1` |
+| 21 | `x: control.checked ? parent.width - width - 4 : 4` | `x: control.checked ? parent.width - width - Theme.s(4) : Theme.s(4)` |
+| 23 | `width: 14; height: 14; radius: 7` | `width: Theme.s(14); height: Theme.s(14); radius: Theme.s(7)` |
+
+`src/ui/Chip.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 16 | `implicitHeight: 34` | `implicitHeight: Theme.s(34)` |
+| 17 | `leftPadding: 14` | `leftPadding: Theme.s(14)` |
+| 18 | `rightPadding: 14` | `rightPadding: Theme.s(14)` |
+| 35 | `border.width: chip.visualFocus ? 2 : 1` | `border.width: chip.visualFocus ? Theme.s(2) : 1` |
+
+`src/ui/Icon.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | `property real size: 20` | `property real size: Theme.s(20)` |
+
+`src/ui/IconButton.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 11 | `property real iconSize: 20` | `property real iconSize: Theme.s(20)` |
+| 17 | `implicitWidth: 40` | `implicitWidth: Theme.s(40)` |
+| 18 | `implicitHeight: 40` | `implicitHeight: Theme.s(40)` |
+| 32 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 35 | `radius: 5` | `radius: Theme.s(5)` |
+| 55 | `border.width: control.visualFocus ? 2 : 0` | `border.width: control.visualFocus ? Theme.s(2) : 0` |
+
+`src/ui/RoundedArtwork.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 61 | `height: 4` | `height: Theme.s(4)` |
+
+`src/ui/RowItem.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | (new) | `// Qt's Basic style gives 12 and 8, unscaled.` |
+| 14 | (new) | `padding: Theme.s(12)` |
+| 15 | (new) | `verticalPadding: Theme.s(8)` |
+| 17 | `spacing: 2` | `spacing: Theme.s(2)` |
+| 23 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 32 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 39 | `width: Math.min(200, parent.width); height: 3; radius: 1` | `width: Math.min(Theme.s(200), parent.width); height: Theme.s(3); radius: 1` |
+| 45 | `radius: 6` | `radius: Theme.s(6)` |
+
+### `5eb7b75` Scale Home, the poster rows and Continue Watching
+
+
+`src/ui/ContinueWatching.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | `property real tileWidth: 150` | `property real tileWidth: Theme.s(150)` |
+| 35 | `implicitHeight: tileWidth * 1.5 + 68 + Theme.posterGlowGutter` | `implicitHeight: tileWidth * 1.5 + Theme.s(68) + Theme.posterGlowGutter` |
+| 67 | `width: 48; height: 48; radius: 24` | `width: Theme.s(48); height: Theme.s(48); radius: Theme.s(24)` |
+| 69 | `Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 2; name: "play"; size: 20; color: "white" }` | `Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: Theme.s(2); name: "play"; size: Theme.s(20); color: "white" }` |
+| 72 | `x: row.tileWidth - width - 4` | `x: row.tileWidth - width - Theme.s(4)` |
+| 73 | `y: poster.topInset + 4` | `y: poster.topInset + Theme.s(4)` |
+| 75 | `width: 32; height: 32` | `width: Theme.s(32); height: Theme.s(32)` |
+| 77 | `iconSize: 15` | `iconSize: Theme.s(15)` |
+| 80 | `background: Rectangle { radius: 16; color: parent.hovered ? "#e0000000" : "#a0000000" }` | `background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }` |
+
+`src/ui/HomePage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 31 | `readonly property real columnsWidth: width - 14` | `readonly property real columnsWidth: width - Theme.s(14)` |
+| 33 | `contentHeight: homeColumn.implicitHeight + 24` | `contentHeight: homeColumn.implicitHeight + Theme.s(24)` |
+| 40 | `spacing: 26` | `spacing: Theme.s(26)` |
+| 48 | `height: 250` | `height: Theme.s(250)` |
+| 49 | `radius: 12` | `radius: Theme.s(12)` |
+| 98 | `x: 24` | `x: Theme.s(24)` |
+| 99 | `y: 22` | `y: Theme.s(22)` |
+| 100 | `height: parent.height - 44` | `height: parent.height - Theme.s(44)` |
+| 114 | `anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? 28 : 30; verticalCenter: parent.verticalCenter }` | `anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : Theme.s(30); verticalCenter: parent.verticalCenter }` |
+| 116 | `spacing: 4` | `spacing: Theme.s(4)` |
+| 123 | `font.pixelSize: 34` | `font.pixelSize: Theme.s(34)` |
+| 137 | `bottomPadding: 14` | `bottomPadding: Theme.s(14)` |
+| 140 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 164 | `height: openColumn.implicitHeight + 48` | `height: openColumn.implicitHeight + Theme.s(48)` |
+| 165 | `radius: 10` | `radius: Theme.s(10)` |
+| 169 | `anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 30 }` | `anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(30) }` |
+| 170 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 171 | `Text { textFormat: Text.PlainText; text: "Watch something"; color: Theme.text; font.pixelSize: 26; font.weight: Font.Bold }` | `Text { textFormat: Text.PlainText; text: "Watch something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }` |
+| 175 | `bottomPadding: 12` | `bottomPadding: Theme.s(12)` |
+| 178 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 188 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 194 | `tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - 2 : 148` | `tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - Theme.s(2) : Theme.s(148)` |
+
+`src/ui/PosterRow.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 21 | `width: parent ? parent.width : 400` | `width: parent ? parent.width : Theme.s(400)` |
+| 22 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 24 | `readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (140 + Theme.posterGap)))` | `readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))` |
+| 32 | `anchors { left: parent.left; right: seeAllButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; right: seeAllButton.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }` |
+| 41 | `spacing: 2` | `spacing: Theme.s(2)` |
+| 43 | `Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: 14; color: Theme.link }` | `Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: Theme.s(14); color: Theme.link }` |
+| 60 | `height: posterRow.tileWidth * 1.5 + 68 + Theme.posterGlowGutter` | `height: posterRow.tileWidth * 1.5 + Theme.s(68) + Theme.posterGlowGutter` |
+| 78 | `posterWidth: posterRow.tileWidth - 2` | `posterWidth: posterRow.tileWidth - Theme.s(2)` |
+
+`src/ui/PosterTile.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 22 | `height: topInset + posterWidth * 1.5 + 58` | `height: topInset + posterWidth * 1.5 + Theme.s(58)` |
+| 57 | `anchors { fill: parent; margins: 12 }` | `anchors { fill: parent; margins: Theme.s(12) }` |
+| 74 | `border.width: 2` | `border.width: Theme.s(2)` |
+| 96 | `anchors { top: art.bottom; topMargin: 8 }` | `anchors { top: art.bottom; topMargin: Theme.s(8) }` |
+| 109 | `anchors { top: tileName.bottom; topMargin: 2 }` | `anchors { top: tileName.bottom; topMargin: Theme.s(2) }` |
+
+### `b4b1006` Scale Search, Discover, details, ways to play, Library, Add-ons, Local and Downloads
+
+
+`src/ui/AddonsPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 20 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 27 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 30 | `width: parent.width - installButton.width - 8` | `width: parent.width - installButton.width - Theme.s(8)` |
+| 47 | `height: visible ? consentColumn.implicitHeight + 24 : 0` | `height: visible ? consentColumn.implicitHeight + Theme.s(24) : 0` |
+| 48 | `radius: 8` | `radius: Theme.s(8)` |
+| 53 | `x: 12; y: 12` | `x: Theme.s(12); y: Theme.s(12)` |
+| 54 | `width: parent.width - 24` | `width: parent.width - Theme.s(24)` |
+| 55 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 61 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 65 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 80 | `Heading { text: "Installed add-ons"; topPadding: 6 }` | `Heading { text: "Installed add-ons"; topPadding: Theme.s(6) }` |
+| 86 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 93 | `height: addonText.implicitHeight + 28` | `height: addonText.implicitHeight + Theme.s(28)` |
+| 94 | `radius: 8` | `radius: Theme.s(8)` |
+| 101 | `anchors { left: parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: 14 }` | `anchors { left: parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: Theme.s(14) }` |
+| 102 | `spacing: 3` | `spacing: Theme.s(3)` |
+| 131 | `anchors { fill: parent; margins: -3 }` | `anchors { fill: parent; margins: -Theme.s(3) }` |
+| 134 | `radius: 3` | `radius: Theme.s(3)` |
+| 135 | `border.width: 2` | `border.width: Theme.s(2)` |
+| 143 | `spacing: 2` | `spacing: Theme.s(2)` |
+| 148 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 163 | `anchors { right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }` | `anchors { right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(12) }` |
+| 164 | `spacing: 4` | `spacing: Theme.s(4)` |
+
+`src/ui/DetailPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 69 | `spacing: 24` | `spacing: Theme.s(24)` |
+| 72 | `width: 170; height: 255` | `width: Theme.s(170); height: Theme.s(255)` |
+| 77 | `width: parent.width - (detailPoster.visible ? detailPoster.width + 24 : 0)` | `width: parent.width - (detailPoster.visible ? detailPoster.width + Theme.s(24) : 0)` |
+| 78 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 94 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 132 | `anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: 16 }` | `anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }` |
+| 137 | `anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: 16 }` | `anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }` |
+
+`src/ui/DiscoverPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 61 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 64 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 77 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 82 | `width: 190` | `width: Theme.s(190)` |
+| 94 | `width: Math.min(340, Math.max(220, discoverPage.width * 0.32))` | `width: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))` |
+| 105 | `width: 180` | `width: Theme.s(180)` |
+| 116 | `width: 150` | `width: Theme.s(150)` |
+| 128 | `width: 240` | `width: Theme.s(240)` |
+| 150 | `anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: 18 }` | `anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }` |
+| 151 | `readonly property int columns: Math.max(2, Math.floor((width - 14 + Theme.posterGap) / (140 + Theme.posterGap)))` | `readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))` |
+| 152 | `cellWidth: Math.floor((width - 26) / columns)` | `cellWidth: Math.floor((width - Theme.s(26)) / columns)` |
+| 153 | `cellHeight: (cellWidth - Theme.posterGap) * 1.5 + 58 + 20` | `cellHeight: (cellWidth - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)` |
+| 173 | `footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? 28 : 0; text: height > 0 ? "Loading more…" : "" }` | `footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }` |
+
+`src/ui/DownloadsPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 13 | `spacing: 14` | `spacing: Theme.s(14)` |
+| 15 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 57 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 70 | `height: rowColumn.implicitHeight + 24` | `height: rowColumn.implicitHeight + Theme.s(24)` |
+| 71 | `radius: 8` | `radius: Theme.s(8)` |
+| 73 | `border.width: ListView.isCurrentItem && downloadList.activeFocus ? 2 : 1` | `border.width: ListView.isCurrentItem && downloadList.activeFocus ? Theme.s(2) : 1` |
+| 78 | `anchors { left: parent.left; leftMargin: 14; top: parent.top; topMargin: 14 }` | `anchors { left: parent.left; leftMargin: Theme.s(14); top: parent.top; topMargin: Theme.s(14) }` |
+| 85 | `anchors { left: stateIcon.right; leftMargin: 12; right: rowTools.left; rightMargin: 12; top: parent.top; topMargin: 12 }` | `anchors { left: stateIcon.right; leftMargin: Theme.s(12); right: rowTools.left; rightMargin: Theme.s(12); top: parent.top; topMargin: Theme.s(12) }` |
+| 86 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 99 | `height: 6` | `height: Theme.s(6)` |
+| 100 | `radius: 3` | `radius: Theme.s(3)` |
+| 105 | `radius: 3` | `radius: Theme.s(3)` |
+| 123 | `anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }` |
+| 124 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 128 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 149 | `iconSize: 18` | `iconSize: Theme.s(18)` |
+| 158 | `iconSize: 18` | `iconSize: Theme.s(18)` |
+
+`src/ui/FoldersPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `spacing: 14` | `spacing: Theme.s(14)` |
+| 12 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 27 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 53 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 62 | `height: 52` | `height: Theme.s(52)` |
+| 63 | `radius: 8` | `radius: Theme.s(8)` |
+| 65 | `border.width: ListView.isCurrentItem && folderList.activeFocus ? 2 : 1` | `border.width: ListView.isCurrentItem && folderList.activeFocus ? Theme.s(2) : 1` |
+| 67 | `Icon { id: folderIcon; anchors { left: parent.left; leftMargin: 14; verticalCenter: parent.verticalCenter } name: "local"; color: Theme.muted }` | `Icon { id: folderIcon; anchors { left: parent.left; leftMargin: Theme.s(14); verticalCenter: parent.verticalCenter } name: "local"; color: Theme.muted }` |
+| 70 | `anchors { left: folderIcon.right; leftMargin: 12; right: removeFolder.left; rightMargin: 12; verticalCenter: parent.verticalCenter }` | `anchors { left: folderIcon.right; leftMargin: Theme.s(12); right: removeFolder.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }` |
+| 78 | `anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(6); verticalCenter: parent.verticalCenter }` |
+| 80 | `iconSize: 17` | `iconSize: Theme.s(17)` |
+
+`src/ui/LibraryPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 11 | `readonly property int columns: Math.max(2, Math.floor((width - 14 + Theme.posterGap) / (140 + Theme.posterGap)))` | `readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))` |
+| 12 | `readonly property real cell: Math.floor((width - 14) / columns)` | `readonly property real cell: Math.floor((width - Theme.s(14)) / columns)` |
+| 14 | `contentHeight: libraryGrid.y + libraryGrid.height + 24` | `contentHeight: libraryGrid.y + libraryGrid.height + Theme.s(24)` |
+| 22 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 33 | `Item { width: 1; height: libraryContinue.count > 0 ? 8 : 0 }` | `Item { width: 1; height: libraryContinue.count > 0 ? Theme.s(8) : 0 }` |
+| 46 | `anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: 12 }` | `anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: Theme.s(12) }` |
+| 47 | `height: (cell - Theme.posterGap) * 1.5 + 68 + Theme.posterGlowGutter` | `height: (cell - Theme.posterGap) * 1.5 + Theme.s(68) + Theme.posterGlowGutter` |
+
+`src/ui/SearchPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 43 | `contentHeight: searchColumn.implicitHeight + 24` | `contentHeight: searchColumn.implicitHeight + Theme.s(24)` |
+| 48 | `width: searchPage.width - 14` | `width: searchPage.width - Theme.s(14)` |
+| 49 | `spacing: 22` | `spacing: Theme.s(22)` |
+| 58 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 72 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 75 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 80 | `width: 220` | `width: Theme.s(220)` |
+| 90 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 91 | `Muted { text: "Year"; height: 34; verticalAlignment: Text.AlignVCenter }` | `Muted { text: "Year"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }` |
+| 115 | `width: 200` | `width: Theme.s(200)` |
+| 122 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 124 | `Muted { text: "Search in"; height: 34; verticalAlignment: Text.AlignVCenter }` | `Muted { text: "Search in"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }` |
+
+`src/ui/StreamList.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 12 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 75 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 77 | `Muted { text: "Sort"; height: 40; verticalAlignment: Text.AlignVCenter; rightPadding: 4 }` | `Muted { text: "Sort"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }` |
+| 90 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 93 | `Muted { text: "Add-ons"; height: 40; verticalAlignment: Text.AlignVCenter; rightPadding: 4 }` | `Muted { text: "Add-ons"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }` |
+| 127 | `rightPadding: canSave ? 64 : 12` | `rightPadding: canSave ? Theme.s(64) : Theme.s(12)` |
+| 133 | `anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }` |
+| 135 | `iconSize: 26` | `iconSize: Theme.s(26)` |
+| 136 | `implicitWidth: 44` | `implicitWidth: Theme.s(44)` |
+| 137 | `implicitHeight: 44` | `implicitHeight: Theme.s(44)` |
+
+`src/ui/StreamsPage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 9 | `spacing: 8` | `spacing: Theme.s(8)` |
+
+### `d35947a` Scale the Settings page
+
+
+`src/ui/PrivacySettings.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 5 | `SettingNote { text: "What Corporal Jackie may contact. Each applies at once. A VPN hides your IP address from torrent peers; this app does not. PRIVACY.md, next to the app, lists everything."; bottomPadding: 10 }` | `SettingNote { text: "What Corporal Jackie may contact. Each applies at once. A VPN hides your IP address from torrent peers; this app does not. PRIVACY.md, next to the app, lists everything."; bottomPadding: Theme.s(10) }` |
+
+`src/ui/SettingActions.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 6 | `Row { id: buttonRow; spacing: 6 }` | `Row { id: buttonRow; spacing: Theme.s(6) }` |
+
+`src/ui/SettingChoice.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 9 | `width: 220` | `width: Theme.s(220)` |
+
+`src/ui/SettingNote.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `topPadding: 4` | `topPadding: Theme.s(4)` |
+| 11 | `bottomPadding: 4` | `bottomPadding: Theme.s(4)` |
+
+`src/ui/SettingRow.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 12 | `width: parent ? parent.width : 400` | `width: parent ? parent.width : Theme.s(400)` |
+| 13 | `height: stacked ? texts.implicitHeight + 10 + controlSlot.height + 20` | `height: stacked ? texts.implicitHeight + Theme.s(10) + controlSlot.height + Theme.s(20)` |
+| 14 | `: Math.max(controlSlot.childrenRect.height, texts.implicitHeight) + 20` | `: Math.max(controlSlot.childrenRect.height, texts.implicitHeight) + Theme.s(20)` |
+| 19 | `anchors { left: parent.left; right: row.stacked ? parent.right : controlSlot.left; rightMargin: row.stacked ? 0 : 22 }` | `anchors { left: parent.left; right: row.stacked ? parent.right : controlSlot.left; rightMargin: row.stacked ? 0 : Theme.s(22) }` |
+| 20 | `y: row.stacked ? 10 : (row.height - implicitHeight) / 2` | `y: row.stacked ? Theme.s(10) : (row.height - implicitHeight) / 2` |
+| 21 | `spacing: 3` | `spacing: Theme.s(3)` |
+| 28 | `y: row.stacked ? texts.y + texts.implicitHeight + 10 : (row.height - height) / 2` | `y: row.stacked ? texts.y + texts.implicitHeight + Theme.s(10) : (row.height - height) / 2` |
+
+`src/ui/SettingsGroup.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `width: parent ? parent.width : 400` | `width: parent ? parent.width : Theme.s(400)` |
+| 11 | `height: groupHeader.height + (expanded ? groupBody.implicitHeight + 14 : 0)` | `height: groupHeader.height + (expanded ? groupBody.implicitHeight + Theme.s(14) : 0)` |
+| 12 | `radius: 7` | `radius: Theme.s(7)` |
+| 19 | `height: 50` | `height: Theme.s(50)` |
+| 20 | `leftPadding: 16` | `leftPadding: Theme.s(16)` |
+| 21 | `rightPadding: 16` | `rightPadding: Theme.s(16)` |
+| 36 | `size: 17` | `size: Theme.s(17)` |
+| 41 | `radius: 7` | `radius: Theme.s(7)` |
+| 43 | `border.width: groupHeader.visualFocus ? 2 : 0` | `border.width: groupHeader.visualFocus ? Theme.s(2) : 0` |
+| 51 | `anchors { left: parent.left; right: parent.right; top: groupHeader.bottom; leftMargin: 16; rightMargin: 16 }` | `anchors { left: parent.left; right: parent.right; top: groupHeader.bottom; leftMargin: Theme.s(16); rightMargin: Theme.s(16) }` |
+
+`src/ui/SettingsPanel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 81 | `contentHeight: body.implicitHeight + 24` | `contentHeight: body.implicitHeight + Theme.s(24)` |
+| 88 | `width: Math.min(920, flick.width - 14)` | `width: Math.min(Theme.s(920), flick.width - Theme.s(14))` |
+| 89 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 107 | `width: 440` | `width: Theme.s(440)` |
+| 108 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 120 | `width: 104; height: 58` | `width: Theme.s(104); height: Theme.s(58)` |
+| 125 | `radius: 7` | `radius: Theme.s(7)` |
+| 127 | `border.width: paletteButton.chosen \|\| paletteButton.visualFocus \|\| paletteButton.hovered ? 2 : 1` | `border.width: paletteButton.chosen \|\| paletteButton.visualFocus \|\| paletteButton.hovered ? Theme.s(2) : 1` |
+| 130 | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }` | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(5) }` |
+| 131 | `height: 20` | `height: Theme.s(20)` |
+| 132 | `radius: 4` | `radius: Theme.s(4)` |
+| 135 | `anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; leftMargin: Theme.s(6); verticalCenter: parent.verticalCenter }` |
+| 136 | `width: 26; height: 8; radius: 4` | `width: Theme.s(26); height: Theme.s(8); radius: Theme.s(4)` |
+| 141 | `anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(4); verticalCenter: parent.verticalCenter }` |
+| 143 | `size: 14` | `size: Theme.s(14)` |
+| 149 | `anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 6; bottom: parent.bottom; bottomMargin: 4 }` | `anchors { left: parent.left; right: parent.right; leftMargin: Theme.s(8); rightMargin: Theme.s(6); bottom: parent.bottom; bottomMargin: Theme.s(4) }` |
+| 152 | `font.pixelSize: 11` | `font.pixelSize: Theme.s(11)` |
+| 162 | `x: parent.width - width + 6; y: -6` | `x: parent.width - width + Theme.s(6); y: -Theme.s(6)` |
+| 163 | `width: 22; height: 22` | `width: Theme.s(22); height: Theme.s(22)` |
+| 165 | `iconSize: 11` | `iconSize: Theme.s(11)` |
+| 167 | `background: Rectangle { radius: 11; color: Theme.panel; border.color: Theme.line }` | `background: Rectangle { radius: Theme.s(11); color: Theme.panel; border.color: Theme.line }` |
+| 179 | `columnSpacing: 18` | `columnSpacing: Theme.s(18)` |
+| 180 | `rowSpacing: 8` | `rowSpacing: Theme.s(8)` |
+| 187 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 192 | `width: 34; height: 30` | `width: Theme.s(34); height: Theme.s(30)` |
+| 198 | `radius: 5` | `radius: Theme.s(5)` |
+| 200 | `border.width: swatch.visualFocus ? 2 : 1` | `border.width: swatch.visualFocus ? Theme.s(2) : 1` |
+| 202 | `Rectangle { anchors { fill: parent; margins: 4 } radius: 3; color: Theme[swatchRow.modelData[0]] }` | `Rectangle { anchors { fill: parent; margins: Theme.s(4) } radius: Theme.s(3); color: Theme[swatchRow.modelData[0]] }` |
+| 209 | `width: 86` | `width: Theme.s(86)` |
+| 241 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 245 | `width: 170` | `width: Theme.s(170)` |
+| 358 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 360 | `bottomPadding: 8` | `bottomPadding: Theme.s(8)` |
+| 367 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 397 | `y: parent ? parent.height + 6 : 0` | `y: parent ? parent.height + Theme.s(6) : 0` |
+| 398 | `padding: 12` | `padding: Theme.s(12)` |
+| 399 | `background: Rectangle { radius: 10; color: Theme.overlay; border.color: Theme.line }` | `background: Rectangle { radius: Theme.s(10); color: Theme.overlay; border.color: Theme.line }` |
+| 401 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 404 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 411 | `width: 34; height: 30` | `width: Theme.s(34); height: Theme.s(30)` |
+| 418 | `radius: 5` | `radius: Theme.s(5)` |
+| 420 | `border.width: presetButton.hovered \|\| presetButton.visualFocus ? 2 : 1` | `border.width: presetButton.hovered \|\| presetButton.visualFocus ? Theme.s(2) : 1` |
+
+`src/ui/SubtitlePreview.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 5 | `width: Math.min(parent.width, 560)` | `width: Math.min(parent.width, Theme.s(560))` |
+| 7 | `radius: 6` | `radius: Theme.s(6)` |
+
+`src/ui/SubtitleSettings.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 17 | `Item { width: 1; height: 12 }` | `Item { width: 1; height: Theme.s(12) }` |
+| 19 | `width: Math.min(parent.width, 560)` | `width: Math.min(parent.width, Theme.s(560))` |
+| 24 | `Item { width: 1; height: 12 }` | `Item { width: 1; height: Theme.s(12) }` |
+
+`src/ui/TorrentPermissions.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 6 | `SettingNote { text: Notices.copyright; topPadding: 4; bottomPadding: 10 }` | `SettingNote { text: Notices.copyright; topPadding: Theme.s(4); bottomPadding: Theme.s(10) }` |
+
+`src/ui/TorrentStorageSettings.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 41 | `height: restartNote.implicitHeight + 16` | `height: restartNote.implicitHeight + Theme.s(16)` |
+| 42 | `radius: 6` | `radius: Theme.s(6)` |
+| 48 | `anchors { fill: parent; margins: 8 }` | `anchors { fill: parent; margins: Theme.s(8) }` |
+
+### `5ae5c3a` Scale the player's control bar, panels, episodes list and overlays
+
+
+`src/ui/BarButton.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 11 | `implicitWidth: Math.max(36, implicitContentWidth + 16)` | `implicitWidth: Math.max(Theme.s(36), implicitContentWidth + Theme.s(16))` |
+| 12 | `implicitHeight: 36` | `implicitHeight: Theme.s(36)` |
+| 14 | `radius: 6` | `radius: Theme.s(6)` |
+
+`src/ui/ControlBar.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 68 | `height: 84` | `height: Theme.s(84)` |
+| 87 | `anchors { left: parent.left; leftMargin: 14; bottom: parent.bottom; bottomMargin: 10 }` | `anchors { left: parent.left; leftMargin: Theme.s(14); bottom: parent.bottom; bottomMargin: Theme.s(10) }` |
+| 88 | `spacing: 2` | `spacing: Theme.s(2)` |
+| 104 | `iconSize: 18` | `iconSize: Theme.s(18)` |
+| 127 | `leftPadding: 8` | `leftPadding: Theme.s(8)` |
+| 139 | `visible: controlBar.width > 640` | `visible: controlBar.width > Theme.s(640)` |
+| 150 | `anchors { bottom: parent.top; bottomMargin: 2 }` | `anchors { bottom: parent.top; bottomMargin: Theme.s(2) }` |
+| 152 | `fontSize: 15` | `fontSize: Theme.s(15)` |
+| 163 | `anchors { left: leftGroup.right; right: rightGroup.left; leftMargin: 14; rightMargin: 8; verticalCenter: leftGroup.verticalCenter }` | `anchors { left: leftGroup.right; right: rightGroup.left; leftMargin: Theme.s(14); rightMargin: Theme.s(8); verticalCenter: leftGroup.verticalCenter }` |
+| 164 | `height: 30` | `height: Theme.s(30)` |
+| 190 | `height: seekHover.hovered \|\| seek.pressed ? 5 : 4` | `height: seekHover.hovered \|\| seek.pressed ? Theme.s(5) : Theme.s(4)` |
+| 203 | `width: session.abLoopB >= 0 ? ((session.abLoopB - session.abLoopA) / Math.max(1, session.duration)) * parent.width : 2` | `width: session.abLoopB >= 0 ? ((session.abLoopB - session.abLoopA) / Math.max(1, session.duration)) * parent.width : Theme.s(2)` |
+| 204 | `y: parent.height + 3` | `y: parent.height + Theme.s(3)` |
+| 205 | `height: 3` | `height: Theme.s(3)` |
+| 217 | `width: 2` | `width: Theme.s(2)` |
+| 218 | `height: parent.height + 2` | `height: parent.height + Theme.s(2)` |
+| 226 | `width: seekHover.hovered \|\| seek.pressed ? 14 : 11` | `width: seekHover.hovered \|\| seek.pressed ? Theme.s(14) : Theme.s(11)` |
+| 238 | `y: -height - 4` | `y: -height - Theme.s(4)` |
+| 239 | `width: hoverText.implicitWidth + 14` | `width: hoverText.implicitWidth + Theme.s(14)` |
+| 240 | `height: hoverText.implicitHeight + 8` | `height: hoverText.implicitHeight + Theme.s(8)` |
+| 241 | `radius: 4` | `radius: Theme.s(4)` |
+| 254 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 263 | `anchors { right: parent.right; rightMargin: 12; verticalCenter: leftGroup.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: leftGroup.verticalCenter }` |
+| 292 | `anchors { bottom: parent.top; bottomMargin: -4; horizontalCenter: parent.horizontalCenter }` | `anchors { bottom: parent.top; bottomMargin: -Theme.s(4); horizontalCenter: parent.horizontalCenter }` |
+| 294 | `fontSize: 15` | `fontSize: Theme.s(15)` |
+| 328 | `readonly property real panelBottom: rightGroup.y - 8` | `readonly property real panelBottom: rightGroup.y - Theme.s(8)` |
+| 329 | `readonly property real panelMaxHeight: Math.max(160, (parent ? parent.height : 700) - height - 70)` | `readonly property real panelMaxHeight: Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))` |
+| 338 | `width: Math.min(340, controlBar.width - 24)` | `width: Math.min(Theme.s(340), controlBar.width - Theme.s(24))` |
+| 340 | `x: Math.max(12, Math.min(controlBar.width - width - 12, leftGroup.x + chaptersButton.x + chaptersButton.width / 2 - width / 2))` | `x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), leftGroup.x + chaptersButton.x + chaptersButton.width / 2 - width / 2))` |
+| 361 | `width: 64` | `width: Theme.s(64)` |
+| 362 | `height: 232` | `height: Theme.s(232)` |
+| 363 | `x: Math.min(controlBar.width - width - 4, rightGroup.x + speaker.x + speaker.width / 2 - width / 2)` | `x: Math.min(controlBar.width - width - Theme.s(4), rightGroup.x + speaker.x + speaker.width / 2 - width / 2)` |
+| 365 | `radius: 12` | `radius: Theme.s(12)` |
+| 374 | `anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }` | `anchors { top: parent.top; topMargin: Theme.s(12); horizontalCenter: parent.horizontalCenter }` |
+| 384 | `anchors { top: volumeValue.bottom; topMargin: 8; bottom: muteToggle.top; bottomMargin: 4; horizontalCenter: parent.horizontalCenter }` | `anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: muteToggle.top; bottomMargin: Theme.s(4); horizontalCenter: parent.horizontalCenter }` |
+| 385 | `width: 30` | `width: Theme.s(30)` |
+| 399 | `width: 4` | `width: Theme.s(4)` |
+| 401 | `Rectangle { anchors.fill: parent; radius: 2; color: Theme.pLine }` | `Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }` |
+| 406 | `radius: 2` | `radius: Theme.s(2)` |
+| 411 | `x: -4` | `x: -Theme.s(4)` |
+| 412 | `width: 12` | `width: Theme.s(12)` |
+| 413 | `height: 2` | `height: Theme.s(2)` |
+| 419 | `x: 12` | `x: Theme.s(12)` |
+| 423 | `font.pixelSize: 10` | `font.pixelSize: Theme.s(10)` |
+| 429 | `width: volumeSlider.pressed ? 16 : 14` | `width: volumeSlider.pressed ? Theme.s(16) : Theme.s(14)` |
+| 440 | `anchors { bottom: parent.bottom; bottomMargin: 6; horizontalCenter: parent.horizontalCenter }` | `anchors { bottom: parent.bottom; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }` |
+| 441 | `width: 36; height: 36` | `width: Theme.s(36); height: Theme.s(36)` |
+| 442 | `iconSize: 18` | `iconSize: Theme.s(18)` |
+| 455 | `implicitHeight: 30` | `implicitHeight: Theme.s(30)` |
+| 456 | `leftPadding: 10` | `leftPadding: Theme.s(10)` |
+| 457 | `rightPadding: 10` | `rightPadding: Theme.s(10)` |
+| 464 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 470 | `radius: 7` | `radius: Theme.s(7)` |
+| 487 | `width: Math.min(365, controlBar.width - 24)` | `width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))` |
+| 489 | `x: Math.max(12, Math.min(controlBar.width - width - 12, rightGroup.x + tracksButton.x + tracksButton.width / 2 - width / 2))` | `x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + tracksButton.x + tracksButton.width / 2 - width / 2))` |
+| 493 | `spacing: 7` | `spacing: Theme.s(7)` |
+| 494 | `bottomPadding: 8` | `bottomPadding: Theme.s(8)` |
+| 495 | `leftPadding: 7` | `leftPadding: Theme.s(7)` |
+| 585 | `leftPadding: 10` | `leftPadding: Theme.s(10)` |
+| 603 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 604 | `leftPadding: 14` | `leftPadding: Theme.s(14)` |
+| 605 | `Rectangle { width: parent.width - 28; height: 1; color: Theme.pDivider }` | `Rectangle { width: parent.width - Theme.s(28); height: 1; color: Theme.pDivider }` |
+| 608 | `topPadding: 4` | `topPadding: Theme.s(4)` |
+| 611 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 615 | `spacing: 7` | `spacing: Theme.s(7)` |
+| 621 | `width: 56` | `width: Theme.s(56)` |
+| 626 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 641 | `width: Math.min(365, controlBar.width - 24)` | `width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))` |
+| 643 | `x: Math.max(12, Math.min(controlBar.width - width - 12, rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))` | `x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))` |
+
+`src/ui/CornerMask.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `property real radius: 10` | `property real radius: Theme.s(10)` |
+
+`src/ui/EpisodesPanel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 20 | `radius: 10` | `radius: Theme.s(10)` |
+| 53 | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }` | `anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(16) }` |
+| 54 | `height: 36` | `height: Theme.s(36)` |
+| 65 | `leftMargin: backButton.visible ? 8 : 0; verticalCenter: parent.verticalCenter }` | `leftMargin: backButton.visible ? Theme.s(8) : 0; verticalCenter: parent.verticalCenter }` |
+| 68 | `font.pixelSize: 17` | `font.pixelSize: Theme.s(17)` |
+| 86 | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 12 }` | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: Theme.s(12) }` |
+| 111 | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 12 }` | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: Theme.s(12) }` |
+| 112 | `spacing: 6` | `spacing: Theme.s(6)` |
+
+`src/ui/PanelChoices.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 16 | `width: parent ? parent.width : 300` | `width: parent ? parent.width : Theme.s(300)` |
+| 29 | `height: visible ? optionColumn.implicitHeight + 6 : 0` | `height: visible ? optionColumn.implicitHeight + Theme.s(6) : 0` |
+| 30 | `Rectangle { x: 10; y: 2; width: 1; height: optionColumn.implicitHeight; color: Theme.pLine }` | `Rectangle { x: Theme.s(10); y: Theme.s(2); width: 1; height: optionColumn.implicitHeight; color: Theme.pLine }` |
+| 33 | `x: 18` | `x: Theme.s(18)` |
+| 34 | `y: 2` | `y: Theme.s(2)` |
+| 35 | `width: parent.width - 22` | `width: parent.width - Theme.s(22)` |
+| 40 | `implicitHeight: 33` | `implicitHeight: Theme.s(33)` |
+| 41 | `fontSize: 13` | `fontSize: Theme.s(13)` |
+
+`src/ui/PanelRow.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 17 | `property real fontSize: 14` | `property real fontSize: Theme.s(14)` |
+| 19 | `width: parent ? parent.width : 300` | `width: parent ? parent.width : Theme.s(300)` |
+| 20 | `implicitHeight: detail !== "" ? 48 : 38` | `implicitHeight: detail !== "" ? Theme.s(48) : Theme.s(38)` |
+| 21 | `leftPadding: 10` | `leftPadding: Theme.s(10)` |
+| 22 | `rightPadding: 10` | `rightPadding: Theme.s(10)` |
+| 30 | `anchors { left: parent.left; right: endRow.left; rightMargin: 10; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; right: endRow.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }` |
+| 47 | `font.pixelSize: 11` | `font.pixelSize: Theme.s(11)` |
+| 54 | `spacing: 6` | `spacing: Theme.s(6)` |
+| 61 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 68 | `size: 13` | `size: Theme.s(13)` |
+| 77 | `size: 15` | `size: Theme.s(15)` |
+| 83 | `radius: 7` | `radius: Theme.s(7)` |
+
+`src/ui/PlayerPanel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 10 | `property real maxHeight: 535` | `property real maxHeight: Theme.s(535)` |
+| 15 | `width: 365` | `width: Theme.s(365)` |
+| 16 | `height: Math.min(maxHeight, header.height + body.implicitHeight + 6 + footerItem.height + (footerItem.height > 0 ? 12 : 6))` | `height: Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))` |
+| 17 | `radius: 15` | `radius: Theme.s(15)` |
+| 28 | `x: 17` | `x: Theme.s(17)` |
+| 29 | `topPadding: 16` | `topPadding: Theme.s(16)` |
+| 30 | `bottomPadding: 10` | `bottomPadding: Theme.s(10)` |
+| 33 | `font.pixelSize: 16` | `font.pixelSize: Theme.s(16)` |
+| 38 | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: footerItem.top; bottomMargin: 6 }` | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: footerItem.top; bottomMargin: Theme.s(6) }` |
+| 45 | `x: 7` | `x: Theme.s(7)` |
+| 46 | `width: flick.width - 14 - (flick.contentHeight > flick.height + 1 ? 8 : 0)` | `width: flick.width - Theme.s(14) - (flick.contentHeight > flick.height + 1 ? Theme.s(8) : 0)` |
+| 51 | `anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: height > 0 ? 12 : 6 }` | `anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: height > 0 ? Theme.s(12) : Theme.s(6) }` |
+
+`src/ui/ShortcutsOverlay.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 47 | `width: Math.min(680, parent.width - 32)` | `width: Math.min(Theme.s(680), parent.width - Theme.s(32))` |
+| 48 | `height: Math.min(header.height + body.implicitHeight + 16, 420, parent.height - 112)` | `height: Math.min(header.height + body.implicitHeight + Theme.s(16), Theme.s(420), parent.height - Theme.s(112))` |
+| 49 | `radius: 15` | `radius: Theme.s(15)` |
+| 60 | `height: 48` | `height: Theme.s(48)` |
+| 63 | `anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; leftMargin: Theme.s(20); verticalCenter: parent.verticalCenter }` |
+| 72 | `anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }` | `anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }` |
+| 74 | `iconSize: 18` | `iconSize: Theme.s(18)` |
+| 82 | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; bottomMargin: 14 }` | `anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; bottomMargin: Theme.s(14) }` |
+| 90 | `x: 16` | `x: Theme.s(16)` |
+| 91 | `width: flick.width - 32 - (flick.contentHeight > flick.height ? 10 : 0)` | `width: flick.width - Theme.s(32) - (flick.contentHeight > flick.height ? Theme.s(10) : 0)` |
+| 93 | `columnSpacing: 20` | `columnSpacing: Theme.s(20)` |
+| 102 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 114 | `bottomPadding: 6` | `bottomPadding: Theme.s(6)` |
+| 122 | `height: 27` | `height: Theme.s(27)` |
+| 125 | `anchors { left: parent.left; right: cap.left; rightMargin: 10; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; right: cap.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }` |
+| 128 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 134 | `width: capText.implicitWidth + 14` | `width: capText.implicitWidth + Theme.s(14)` |
+| 135 | `height: 24` | `height: Theme.s(24)` |
+| 136 | `radius: 5` | `radius: Theme.s(5)` |
+| 146 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+
+`src/ui/StatsOverlay.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 7 | `width: stats.implicitWidth + 24` | `width: stats.implicitWidth + Theme.s(24)` |
+| 8 | `height: stats.implicitHeight + 16` | `height: stats.implicitHeight + Theme.s(16)` |
+| 9 | `radius: 6` | `radius: Theme.s(6)` |
+| 17 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+
+### `fac507f` Scale the window's own overlays and the first-run screen
+
+
+`src/ui/LinkPopup.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 11 | `padding: 20` | `padding: Theme.s(20)` |
+| 12 | `background: Rectangle { radius: 12; color: Theme.overlay; border.color: Theme.line }` | `background: Rectangle { radius: Theme.s(12); color: Theme.overlay; border.color: Theme.line }` |
+| 16 | `spacing: 12` | `spacing: Theme.s(12)` |
+| 21 | `font.pixelSize: 18` | `font.pixelSize: Theme.s(18)` |
+| 30 | `font.pixelSize: 13` | `font.pixelSize: Theme.s(13)` |
+| 40 | `spacing: 8` | `spacing: Theme.s(8)` |
+
+`src/ui/Main.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 255 | `width: Math.min(560, root.width - 48)` | `width: Math.min(Theme.s(560), root.width - Theme.s(48))` |
+| 385 | `anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: 16 }` | `anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: Theme.s(16) }` |
+| 387 | `anchors.topMargin: corner.y + corner.height + 10` | `anchors.topMargin: corner.y + corner.height + Theme.s(10)` |
+| 389 | `anchors.bottomMargin: 72` | `anchors.bottomMargin: Theme.s(72)` |
+| 390 | `width: Math.min(440, parent.width - 32)` | `width: Math.min(Theme.s(440), parent.width - Theme.s(32))` |
+| 404 | `anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 24 }` | `anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(24) }` |
+| 407 | `fontSize: 16` | `fontSize: Theme.s(16)` |
+| 416 | `anchors { top: parent.top; left: parent.left; margins: 16 }` | `anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }` |
+| 419 | `width: badgeRow.implicitWidth + 24` | `width: badgeRow.implicitWidth + Theme.s(24)` |
+| 420 | `height: badgeRow.implicitHeight + 12` | `height: badgeRow.implicitHeight + Theme.s(12)` |
+| 426 | `spacing: 8` | `spacing: Theme.s(8)` |
+| 429 | `width: 10; height: 10; radius: 5` | `width: Theme.s(10); height: Theme.s(10); radius: Theme.s(5)` |
+| 437 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 458 | `anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 16 }` | `anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(16) }` |
+| 460 | `width: Math.min(parent.width - 32, errorLabel.implicitWidth + 32)` | `width: Math.min(parent.width - Theme.s(32), errorLabel.implicitWidth + Theme.s(32))` |
+| 461 | `height: errorLabel.implicitHeight + 20` | `height: errorLabel.implicitHeight + Theme.s(20)` |
+| 462 | `radius: 8` | `radius: Theme.s(8)` |
+| 469 | `width: Math.min(implicitWidth, root.width - 64)` | `width: Math.min(implicitWidth, root.width - Theme.s(64))` |
+| 473 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 479 | `anchors { top: parent.top; left: parent.left; margins: 12 }` | `anchors { top: parent.top; left: parent.left; margins: Theme.s(12) }` |
+| 488 | `anchors.verticalCenterOffset: -20` | `anchors.verticalCenterOffset: -Theme.s(20)` |
+| 500 | `anchors { top: parent.top; right: parent.right; topMargin: 16; rightMargin: 16 }` | `anchors { top: parent.top; right: parent.right; topMargin: Theme.s(16); rightMargin: Theme.s(16) }` |
+| 507 | `width: cornerRow.implicitWidth + 8` | `width: cornerRow.implicitWidth + Theme.s(8)` |
+| 508 | `height: cornerRow.implicitHeight + 8` | `height: cornerRow.implicitHeight + Theme.s(8)` |
+| 517 | `spacing: 2` | `spacing: Theme.s(2)` |
+
+`src/ui/PrivacyScreen.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 34 | `width: parent ? parent.width : 400` | `width: parent ? parent.width : Theme.s(400)` |
+| 36 | `height: Math.max(sw.implicitHeight, texts.implicitHeight) + 12` | `height: Math.max(sw.implicitHeight, texts.implicitHeight) + Theme.s(12)` |
+| 39 | `anchors { left: parent.left; leftMargin: option.indent; right: sw.left; rightMargin: 16; verticalCenter: parent.verticalCenter }` | `anchors { left: parent.left; leftMargin: option.indent; right: sw.left; rightMargin: Theme.s(16); verticalCenter: parent.verticalCenter }` |
+| 40 | `spacing: 2` | `spacing: Theme.s(2)` |
+| 41 | `Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold; wrapMode: Text.WordWrap }` | `Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: Theme.text; font.pixelSize: Theme.s(15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }` |
+| 42 | `Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: Theme.muted; font.pixelSize: 13; wrapMode: Text.WordWrap }` | `Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: Theme.muted; font.pixelSize: Theme.s(13); wrapMode: Text.WordWrap }` |
+| 54 | `contentHeight: Math.max(height, column.implicitHeight + 64)` | `contentHeight: Math.max(height, column.implicitHeight + Theme.s(64))` |
+| 60 | `width: Math.min(620, parent.width - 48)` | `width: Math.min(Theme.s(620), parent.width - Theme.s(48))` |
+| 62 | `y: Math.max(32, (parent.height - implicitHeight) / 2)` | `y: Math.max(Theme.s(32), (parent.height - implicitHeight) / 2)` |
+| 63 | `spacing: 10` | `spacing: Theme.s(10)` |
+| 70 | `font.pixelSize: 24` | `font.pixelSize: Theme.s(24)` |
+| 78 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 87 | `font.pixelSize: 14` | `font.pixelSize: Theme.s(14)` |
+| 90 | `Item { width: 1; height: 4 }` | `Item { width: 1; height: Theme.s(4) }` |
+| 103 | `indent: 16` | `indent: Theme.s(16)` |
+| 140 | `Item { width: 1; height: 2 }` | `Item { width: 1; height: Theme.s(2) }` |
+| 146 | `font.pixelSize: 12` | `font.pixelSize: Theme.s(12)` |
+| 149 | `Item { width: 1; height: 4 }` | `Item { width: 1; height: Theme.s(4) }` |
+
+`src/ui/Toast.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 8 | `width: label.implicitWidth + 32` | `width: label.implicitWidth + Theme.s(32)` |
+| 9 | `height: label.implicitHeight + 18` | `height: label.implicitHeight + Theme.s(18)` |
+| 10 | `radius: 10` | `radius: Theme.s(10)` |
+| 17 | `font.pixelSize: 18` | `font.pixelSize: Theme.s(18)` |
+
+### `fae28df` Settings: add Interface size (Auto, 90-150%) under Appearance
+
+
+`src/ui/SettingsPanel.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 97 | (new) | `// How big everything is. Auto follows the window's size` |
+| 98 | (new) | `// (Main.qml, docs/GUI_SCALING.md).` |
+| 99 | (new) | `SettingChoice {` |
+| 100 | (new) | `objectName: "interfaceSize"` |
+| 101 | (new) | `title: "Interface size"` |
+| 102 | (new) | `detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor. Pick a size to keep it fixed."` |
+| 103 | (new) | `options: [["auto", "Auto (fit the window)"], ["90", "90%"], ["100", "100%"], ["115", "115%"], ["130", "130%"], ["150", "150%"]]` |
+| 104 | (new) | `value: preferences.interfaceSize` |
+| 105 | (new) | `onPicked: v => preferences.interfaceSize = v` |
+| 106 | (new) | `}` |
+
+### `100901f` tst_ui: check the interface size at 10 to 27 inch window sizes
+
+
+`tests/tst_ui.cpp`
+
+| Line | Before | After |
+|---:|---|---|
+| 136 | (new) | `// The window fits itself to the screen's free area when made; the` |
+| 137 | (new) | `// offscreen screen is 800 x 600. The tests below expect 1280 x 720,` |
+| 138 | (new) | `// the size the interface is drawn at (Theme.scale 1).` |
+| 139 | (new) | `m_window->resize(1280, 720);` |
+| 536 | (new) | `// The interface follows the window's size (Auto) or the Settings` |
+| 537 | (new) | `// choice, and every page lays out without a QML warning at the sizes` |
+| 538 | (new) | `// of a 10 inch tablet up to a 27 inch monitor (docs/GUI_SCALING.md).` |
+| 539 | (new) | `void interfaceFollowsTheWindow()` |
+| 540 | (new) | `{` |
+| 541 | (new) | `Preferences& p = m_core->preferences();` |
+| 542 | (new) | `QQuickItem* side = m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"));` |
+| 543 | (new) | `QVERIFY(side);` |
+| 544 | (new) | `QCOMPARE(p.interfaceSize(), QStringLiteral("auto"));` |
+| 545 | (new) | `QCOMPARE(side->width(), 184.0);   // 1280 x 720: the sizes as drawn` |
+| 547 | (new) | `// Window (logical px) -> expected scale -> side bar width.` |
+| 548 | (new) | `struct Size { const char* name; int w, h; double scale; };` |
+| 549 | (new) | `// A maximized window: the screen at its display scaling, less the` |
+| 550 | (new) | `// taskbar (48) and the title bar (31).` |
+| 551 | (new) | `const Size sizes[] = {` |
+| 552 | (new) | `{"10in-1280x800-at-150pc", 853, 454, 0.85},   // 0.63, held at 0.85` |
+| 553 | (new) | `{"13in-1920x1200-at-150pc", 1280, 721, 1.0},` |
+| 554 | (new) | `{"14in-1920x1080-at-150pc", 1280, 641, 0.9},` |
+| 555 | (new) | `{"15in-1920x1080-at-125pc", 1536, 785, 1.05},` |
+| 556 | (new) | `{"24in-1920x1080-at-100pc", 1920, 1001, 1.25},` |
+| 557 | (new) | `{"27in-2560x1440-at-100pc", 2560, 1361, 1.5},` |
+| 558 | (new) | `};` |
+| 559 | (new) | `for (const Size& size : sizes) {` |
+| 560 | (new) | `m_window->resize(size.w, size.h);` |
+| 561 | (new) | `QTRY_COMPARE(m_window->width(), size.w);` |
+| 562 | (new) | `const double narrow = size.w < qRound(760 * size.scale) ? 132 : 184;` |
+| 563 | (new) | `QTRY_COMPARE(side->width(), double(qRound(narrow * size.scale)));` |
+| 564 | (new) | `for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {` |
+| 565 | (new) | `call("goTop", top);` |
+| 566 | (new) | `shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));` |
+| 567 | (new) | `}` |
+| 568 | (new) | `QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));` |
+| 569 | (new) | `shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));` |
+| 570 | (new) | `QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));` |
+| 571 | (new) | `noWarnings();` |
+| 572 | (new) | `}` |
+| 574 | (new) | `// A fixed size wins over the window's.` |
+| 575 | (new) | `p.setInterfaceSize(QStringLiteral("130"));` |
+| 576 | (new) | `QTRY_COMPARE(side->width(), double(qRound(184 * 1.3)));` |
+| 577 | (new) | `p.setInterfaceSize(QStringLiteral("100"));` |
+| 578 | (new) | `QTRY_COMPARE(side->width(), 184.0);` |
+| 579 | (new) | `p.setInterfaceSize(QStringLiteral("auto"));` |
+| 580 | (new) | `m_window->resize(1280, 720);` |
+| 581 | (new) | `QTRY_COMPARE(side->width(), 184.0);` |
+| 582 | (new) | `call("goTop", "home");` |
+| 583 | (new) | `}` |
+
+### `1226c16` Home: a shorter Continue Watching hero on short windows
+
+
+`src/ui/HomePage.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| | `height: Theme.s(250)` | (taken out) |
+| 48 | (new) | `// Shorter on a short window (a maximized 10 inch laptop), so the` |
+| 49 | (new) | `// first row of posters starts on screen. 250 from about 600 px` |
+| 50 | (new) | `// of page height up, as before.` |
+| 51 | (new) | `height: Math.min(Theme.s(250), Math.max(Theme.s(170), Math.round(homePage.height * 0.42)))` |
+
+### `3140bad` Theme: correct the reference window size in a comment (1280 x 720)
+
+
+`src/ui/Theme.qml`
+
+| Line | Before | After |
+|---:|---|---|
+| 107 | `// Interface size. Every size in the UI is written for a window of about` | `// Interface size. Every size in the UI is written for a 1280 x 720` |
+| 108 | `// 1280 x 760 (logical pixels, after the system's display scaling) and` | `// window (logical pixels, after the system's display scaling) and` |
