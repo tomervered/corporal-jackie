@@ -157,9 +157,9 @@ private slots:
         s.setSpeed(10);
         QCOMPARE(s.speed(), 4.0);
         QCOMPARE(t.last(), QStringLiteral("speed 4"));
-        s.setVolume(150);
-        QCOMPARE(s.volume(), 130.0);
-        QCOMPARE(t.last(), QStringLiteral("volume 130"));
+        s.setVolume(170);
+        QCOMPARE(s.volume(), 150.0);
+        QCOMPARE(t.last(), QStringLiteral("volume 150"));
         s.setVolume(30);
         QCOMPARE(t.last(), QStringLiteral("volume 30"));
         s.setMuted(true);

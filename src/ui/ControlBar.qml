@@ -353,7 +353,7 @@ Item {
         }
     }
 
-    // Volume: a vertical slider to 130%, with a mark and a small catch at 100%.
+    // Volume: a vertical slider to 150%, with a mark and a small catch at 100%.
     Rectangle {
         id: volumePanel
         objectName: "volumePanel"

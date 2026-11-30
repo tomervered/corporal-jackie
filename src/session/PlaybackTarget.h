@@ -40,8 +40,8 @@ public:
     virtual void addSubtitleTrack(const SubtitleSource& subtitle) = 0;
     virtual void setSpeed(double factor) = 0;
     // Volume in percent, 0 to kMaxVolume. Above 100 the target boosts the
-    // sound (mpv's own ceiling, volume-max, is 130).
-    static constexpr double kMaxVolume = 130;
+    // sound (mpv's own ceiling, volume-max, is 150).
+    static constexpr double kMaxVolume = 150;
     virtual void setVolume(double volume) = 0;
     virtual void setMuted(bool muted) = 0;
 

@@ -316,7 +316,7 @@ void MpvPlayer::findUpscalers(Mode mode)
 // so mpv's are turned off.
 void MpvPlayer::setPlayerBehaviour()
 {
-    setOption(m_mpv, "volume-max", "130");      // PlaybackTarget::kMaxVolume
+    setOption(m_mpv, "volume-max", "150");      // PlaybackTarget::kMaxVolume
     // mpv's own seek and volume bars and messages stay off: the app's bar
     // shows both. (O still cycles mpv's OSD on for the position.)
     setOption(m_mpv, "osd-bar", "no");
