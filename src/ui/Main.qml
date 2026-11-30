@@ -58,20 +58,24 @@ Window {
     readonly property real screenInches: Screen.pixelDensity > 0
         ? Math.sqrt(Screen.width * Screen.width + Screen.height * Screen.height) / Screen.pixelDensity / 25.4 : 0
     // A TV is watched from 2 to 4 m, a desk monitor from about 0.6 m. On a
-    // TV the window's size alone leaves text too small to read from the
-    // sofa, so Auto makes everything 1.6 times larger on a screen that says
-    // it is 45 inch or more (on a 55 inch 1080p TV seen from 2.5 m, 15 px
-    // body text looks the size 8 px does on a 24 inch 1080p monitor at
-    // 0.6 m; 1.6 times brings it to about 13).
-    // "tv" in Settings does the same on any screen, for a TV that reports no
-    // size or a small one. Capped at 3.
+    // TV the page is laid out as at 1280 x 720 and stretched to fill the
+    // screen: the window's ratio without Auto's 60% damping (1.5 on a 1080p
+    // TV, 3 on a 4K TV at 100%). Everything is then the same share of the
+    // screen on any TV. (Until 2026-11-30 the TV size was 1.6 times Auto,
+    // 2.0 on a 1080p TV: the header and hero filled the screen and the
+    // poster rows started below it.)
+    // Auto does this on a screen that says it is 45 inch or more; "tv" in
+    // Settings does it on any screen, for a TV that reports no size or a
+    // small one. Capped at 3.
     readonly property bool tvDistance: preferences.interfaceSize === "tv"
         || (preferences.interfaceSize === "auto" && screenInches >= 45)
+    readonly property real tvScale:
+        Math.max(0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
     Binding {
         target: Theme
         property: "scale"
         value: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
-            ? Math.min(3, Math.round(root.fitScale * (root.tvDistance ? 1.6 : 1) * 20) / 20)
+            ? (root.tvDistance ? root.tvScale : root.fitScale)
             : Number(preferences.interfaceSize) / 100
     }
 
