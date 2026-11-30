@@ -14,7 +14,7 @@ DIST=$1
 TORRENT=$2
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-# docs/LEGAL_FOLDER.md says how to put these back at the top.
+# The legal texts go in one folder, beside the app.
 LEGAL="$DIST/Legal & Privacy"
 LIC="$LEGAL/licenses"
 BREW=$(brew --prefix)

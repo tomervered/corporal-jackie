@@ -16,7 +16,7 @@ TORRENT=$3
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 # One folder for every legal text, so the top of the package holds only what
-# a person runs. docs/LEGAL_FOLDER.md says how to put them back at the top.
+# a person runs.
 LEGAL="$DIST/Legal & Privacy"
 LIC="$LEGAL/licenses"
 PREFIX=${MINGW_PREFIX:-/ucrt64}
