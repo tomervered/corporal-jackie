@@ -68,6 +68,19 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
     return list;
 }
 
+bool PlaybackSession::pictureSubtitle() const
+{
+    // mpv's names for subtitles drawn as pictures.
+    static const QStringList pictures = {QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("pgssub"),
+                                         QStringLiteral("dvd_subtitle"), QStringLiteral("dvdsub"),
+                                         QStringLiteral("dvb_subtitle"), QStringLiteral("dvbsub"),
+                                         QStringLiteral("xsub"), QStringLiteral("vobsub")};
+    for (const Track& t : m_tracks)
+        if (t.type == Track::Type::Subtitle && t.selected)
+            return pictures.contains(t.codec.toLower());
+    return false;
+}
+
 int PlaybackSession::selectedOf(Track::Type type) const
 {
     for (const Track& t : m_tracks)

@@ -102,9 +102,14 @@ SettingsGroup {
             }
         }
     }
+    SettingNote {
+        objectName: "pictureSubtitleSettingsNote"
+        visible: session.pictureSubtitle
+        text: "The subtitle playing now is a picture (from a Blu-ray or DVD): only its size, and White, change it. White turns it grey-white."
+    }
     SettingChoice {
         title: "Font"
-        enabledHere: session.supports("SubtitleStyle")
+        enabledHere: session.supports("SubtitleStyle") && !session.pictureSubtitle
         options: subtitleSettings.visible && subtitleSettings.expanded
                  ? [["", "Default"]].concat(Qt.fontFamilies().map(font => [font, font])) : []
         value: session.subtitleStyle.font
@@ -125,18 +130,21 @@ SettingsGroup {
     }
     SettingChoice {
         title: "Outline"
+        enabledHere: !session.pictureSubtitle
         options: Format.subtitleOutlines
         value: session.subtitleStyle.outline
         onPicked: v => subtitleSettings.setSubtitleStyle("outline", v)
     }
     SettingChoice {
         title: "Background"
+        enabledHere: !session.pictureSubtitle
         options: Format.subtitleBackgrounds
         value: session.subtitleStyle.background
         onPicked: v => subtitleSettings.setSubtitleStyle("background", v)
     }
     SettingSwitch {
         title: "Also restyle subtitles that have their own look"
+        enabledHere: !session.pictureSubtitle
         detail: "Some subtitles (often anime) come with their own fonts and placement. Off keeps those as they are."
         checked: session.subtitleStyle.restyleAll
         onToggled: on => subtitleSettings.setSubtitleStyle("restyleAll", on)

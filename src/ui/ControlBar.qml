@@ -515,6 +515,20 @@ Item {
                 onClicked: controlBar.tracksTab = "audio"
             }
         }
+        Text {
+            objectName: "pictureSubtitleNote"
+            visible: tracksPanel.style && session.pictureSubtitle
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This subtitle is a picture: only its size, and White, change it."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
         PanelChoices {
             key: "subSize"
             visible: tracksPanel.style
@@ -541,6 +555,7 @@ Item {
             open: controlBar.openChoice === "subOutline"
             onToggled: controlBar.openChoice = open ? "" : "subOutline"
             label: "Outline"
+            enabled: !session.pictureSubtitle
             options: Format.subtitleOutlines
             current: session.subtitleStyle.outline
             onPicked: v => tracksPanel.setStyle("outline", v)
@@ -551,6 +566,7 @@ Item {
             open: controlBar.openChoice === "subBackground"
             onToggled: controlBar.openChoice = open ? "" : "subBackground"
             label: "Background"
+            enabled: !session.pictureSubtitle
             options: Format.subtitleBackgrounds
             current: session.subtitleStyle.background
             onPicked: v => tracksPanel.setStyle("background", v)
@@ -561,6 +577,7 @@ Item {
             open: controlBar.openChoice === "subFont"
             onToggled: controlBar.openChoice = open ? "" : "subFont"
             label: "Font"
+            enabled: !session.pictureSubtitle
             options: [["", "Default"]].concat(Qt.fontFamilies().map(f => [f, f]))
             current: session.subtitleStyle.font
             onPicked: v => tracksPanel.setStyle("font", v)

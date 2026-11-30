@@ -751,6 +751,9 @@ void MpvPlayer::setSubtitleStyle(const SubtitleStyle& style)
         setProperty("sub-back-color", box);
     // Styled subtitles (ASS, common for anime) keep their own look unless asked.
     setProperty("sub-ass-override", style.restyleAll ? "force" : "scale");
+    // A picture subtitle (PGS, DVD) can't take a colour, but White makes it
+    // grey-white, so a yellow one turns white.
+    setProperty("sub-gray", style.color.compare(QLatin1String("#FFFFFF"), Qt::CaseInsensitive) == 0 ? "yes" : "no");
 }
 
 void MpvPlayer::setAudioDelay(double seconds)    { setProperty("audio-delay", number(seconds)); }

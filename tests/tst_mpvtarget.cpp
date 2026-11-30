@@ -73,6 +73,25 @@ private slots:
         }
     }
 
+    // A picture subtitle can't take a colour; White makes it grey-white.
+    void whiteTurnsPictureSubtitlesGrey()
+    {
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        const auto gray = [&] {
+            char* v = mpv_get_property_string(target.handle(), "sub-gray");
+            const QString out = v ? QString::fromUtf8(v) : QString();
+            mpv_free(v);
+            return out;
+        };
+        SubtitleStyle style;
+        style.color = QStringLiteral("#FFE14D");
+        target.setSubtitleStyle(style);
+        QTRY_COMPARE(gray(), QStringLiteral("no"));   // set asynchronously
+        style.color = QStringLiteral("#ffffff");
+        target.setSubtitleStyle(style);
+        QTRY_COMPARE(gray(), QStringLiteral("yes"));
+    }
+
     void loadsAndReportsDuration()
     {
         MpvPlayer target(MpvPlayer::Mode::Headless);
