@@ -572,6 +572,13 @@ private slots:
             for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
                 call("goTop", top);
                 shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
+                // Discover's filters stay on one row that fits the page.
+                if (qstrcmp(top, "discover") == 0) {
+                    QQuickItem* row = m_window->findChild<QQuickItem*>(QStringLiteral("filterRow"));
+                    QVERIFY(row);
+                    QTRY_VERIFY2(row->implicitWidth() <= row->width() + 1,
+                                 qPrintable(QStringLiteral("%1 wide in %2").arg(row->implicitWidth()).arg(row->width())));
+                }
             }
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));
@@ -588,6 +595,39 @@ private slots:
         m_window->resize(1280, 720);
         QTRY_COMPARE(side->width(), 184.0);
         call("goTop", "home");
+    }
+
+    // While the window is dragged bigger, the interface scale and the poster
+    // sizes change many times a second. A poster keeps showing its picture
+    // through that, and gets a sharper decode once the size settles (it used
+    // to go blank on every step, showing only its name).
+    void postersStayDuringAResize()
+    {
+        call("goTop", "home");
+        QQuickItem* heroPoster = m_window->findChild<QQuickItem*>(QStringLiteral("heroPoster"));
+        QVERIFY(heroPoster);
+        QTRY_COMPARE(heroPoster->property("status").toInt(), 1);   // Image.Ready
+        const int before = heroPoster->property("neededWidth").toInt();
+        auto decoded = [&] {
+            return heroPoster->property("image").value<QQuickItem*>()->property("sourceSize").toSize().width();
+        };
+        const int firstDecode = decoded();
+        for (int w = 1280, h = 720; w <= 2560; w += 64, h += 36) {
+            m_window->resize(w, h);
+            QTest::qWait(30);
+            QCOMPARE(heroPoster->property("status").toInt(), 1);
+        }
+        QTRY_VERIFY(heroPoster->property("neededWidth").toInt() > before);
+        // Settled: the decode fits the shown width (no more than a quarter
+        // under it, no more than twice over), and the old one let go.
+        const int needed = heroPoster->property("neededWidth").toInt();
+        QTRY_VERIFY2(decoded() * 1.25 >= needed && decoded() <= needed * 2,
+                     qPrintable(QStringLiteral("decoded %1, shown %2, first %3").arg(decoded()).arg(needed).arg(firstDecode)));
+        QCOMPARE(heroPoster->property("status").toInt(), 1);
+        QVERIFY(heroPoster->property("widthA").toInt() == 0 || heroPoster->property("widthB").toInt() == 0);
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        noWarnings();
     }
 
     void playerKeys()
