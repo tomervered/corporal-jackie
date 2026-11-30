@@ -20,13 +20,13 @@ Every size in the QML was a fixed number of logical pixels, picked for a 1280 x 
 `Main.qml` sets `Theme.scale`:
 
 - **Auto** (the default): `ratio = min(width / 1280, height / 720)`. Below 1 the scale is the ratio. Above 1 it grows at 60% of the ratio's pace (`1 + (ratio - 1) * 0.6`), so a big screen shows more posters and not only bigger ones. The window part is held between 0.85 and 2 (2 is a 3840 x 2160 window, a 4K screen at 100%). The floor of 0.85 keeps body text at 13 px or more.
-- **On a TV**, Auto multiplies that by 1.6. A TV is a screen that reports a diagonal of 45 inch or more: `Main.qml` reads it from `Screen.pixelDensity`, which Windows takes from the screen's EDID. 45, not 40, because 43 inch desk monitors exist. Moving the window to another screen re-reads it.
-- **TV** in Settings: the same 1.6 times on any screen, for a TV that reports no size or a wrong one.
+- **On a TV**, the page is laid out as in a 1280 x 720 window and stretched to fill the screen: the scale is `min(width / 1280, height / 720)` without the 60% damping (1.5 on a 1080p TV, 3 on a 4K TV at 100%). Every TV then shows the same page, the same share of the screen. A TV is a screen that reports a diagonal of 45 inch or more: `Main.qml` reads it from `Screen.pixelDensity`, which Windows takes from the screen's EDID. 45, not 40, because 43 inch desk monitors exist. Moving the window to another screen re-reads it.
+- **TV** in Settings: the same on any screen, for a TV that reports no size or a wrong one.
 - **A fixed percent** from Settings (90, 100, 115, 130, 150, 175, 200, 250): that scale, whatever the window. 100% gives the sizes the app had before this work.
 
 The total is capped at 3 and rounded to steps of 0.05, so dragging the window's edge relays the pages out now and then, not on every pixel.
 
-Why 1.6 for a TV: on a 55 inch 1080p TV seen from 2.5 m, a pixel looks 0.55 times the size it does on a 24 inch 1080p monitor seen from 0.6 m (2.3 times larger, 4.2 times further). 1.6 brings 15 px body text back to what 13 px looks like at a desk. Larger TVs are usually watched from further away, so the same factor holds roughly up to 100 inch.
+Why the TV rule changed (`05d6d18`): the first version made a TV 1.6 times Auto, 2.0 on a 1080p TV. Tomer saw the pictures and called the TV look bad: it was the desk page zoomed, so the page header and the Continue Watching hero filled the screen and the poster rows started below it. The stretched 1280 x 720 page keeps text about 1.4 to 1.5 times its desk size on a 1080p TV (21 px body text) and shows seven posters to a row in Discover. Before this work, a TV showed the desk page at 1.0: tiny from the sofa.
 
 What Auto picks for a maximized window (screen at its usual Windows display scaling, less a 48 px taskbar and a 31 px title bar):
 
@@ -40,9 +40,9 @@ What Auto picks for a maximized window (screen at its usual Windows display scal
 | 24 inch, 1920 x 1080 | 100% | 1920 x 1001 | 1.25 | 19 px | 230 px |
 | 27 inch, 2560 x 1440 | 100% | 2560 x 1361 | 1.55 | 23 px | 285 px |
 | 32 inch, 3840 x 2160 | 100% | 3840 x 2081 | 2.00 | 30 px | 368 px |
-| TV 55-100 inch, 3840 x 2160 | 300% (Windows' usual for a 4K TV) | 1280 x 641 | 0.90 x 1.6 = 1.45 | 22 px | 93 px, icons only |
-| TV, 1920 x 1080 | 100% | 1920 x 1001 | 1.25 x 1.6 = 2.00 | 30 px | 128 px, icons only |
-| TV, 3840 x 2160 | 150% | 2560 x 1361 | 1.55 x 1.6 = 2.50 | 38 px | 160 px, icons only |
+| TV 55-100 inch, 3840 x 2160 | 300% (Windows' usual for a 4K TV) | 1280 x 641 | 0.90 (641 / 720) | 14 px (x3 on screen) | 166 px |
+| TV, 1920 x 1080 | 100% | 1920 x 1001 | 1.40 (1001 / 720) | 21 px | 258 px |
+| TV, 3840 x 2160 | 150% | 2560 x 1361 | 1.90 (1361 / 720) | 29 px (x1.5 on screen) | 350 px |
 | The app's default window | any | 1280 x 720 | 1.00 | 15 px | 184 px |
 
 `tst_ui`'s `interfaceFollowsTheWindow` resizes the window to each of these sizes (the TVs through the TV setting, since the test's offscreen screen reports no TV size), checks the side bar width, opens Home, Discover, Library, Add-ons, Downloads and Settings at each, and fails on any QML warning.
@@ -65,7 +65,7 @@ Six changes do more than wrap a number in `Theme.s()`:
 1. **The window opens inside the screen's free area** (`ccd8140`). Before: always 1280 x 720 at a spot the system picked. After: 1280 x 720, or 40 px narrower and 80 px shorter than the free area when that is smaller, centered in it. It is set once when the window is made, so a window the person resizes keeps its size.
 2. **A shorter hero on short windows** (`1226c16`). Before: the Continue Watching hero was 250 px tall at any window height. After: 42% of the page's height, between `Theme.s(170)` and `Theme.s(250)`. From about 600 px of page height up it is 250 x scale, as before.
 3. **`RowItem.qml` sets its padding** (`26f3016`). Qt's Basic style gave it 12 (8 top and bottom) in fixed pixels. It now sets the same numbers through `Theme.s()`.
-4. **An icons-only side bar in narrow windows** (`8bcb8b6`). Under a page width of 1100 x scale (a maximized 10 inch laptop, a TV, or any window dragged narrow) the side bar is 64 x scale wide: icons only, each name as a tooltip, the app name and version hidden, and one round Back to video button in place of the now-playing card. Page margins go from 32 to 20 x scale. Before: under 760 px the side bar was 132 px with names and the margins 14 px; once sizes scaled, no window above the 640 px minimum reached that.
+4. **An icons-only side bar in narrow windows** (`8bcb8b6`). Under a page width of 1100 x scale (a maximized 10 inch laptop, or any window dragged narrow) the side bar is 64 x scale wide: icons only, each name as a tooltip, the app name and version hidden, and one round Back to video button in place of the now-playing card. Page margins go from 32 to 20 x scale. Before: under 760 px the side bar was 132 px with names and the margins 14 px; once sizes scaled, no window above the 640 px minimum reached that.
 5. **Posters keep their picture while the window is resized** (`bd5e9e0`). Before: `RoundedArtwork` bound the image's decode width to its shown width, so every resize step (the scale changes many times a second while dragging) threw the picture away and re-decoded it, and posters flashed to their name tiles. After: two images, front and back. The shown one stays; a new decode starts only after the size has been still for 300 ms, and only if the needed width (rounded up to 32 px) is over 1.25 times or under half of the decoded one. When the new decode is ready it swaps to the front and the old one is let go. Peak memory is two decodes of one poster for a moment, then one.
 6. **Discover's filters stay on one row** (`8328e78`). Before: a `Flow`, so on narrower pages "Filter this list" wrapped to a second line. After: a `Row` whose boxes (add-on 190, catalog, genre 180, year 150, filter this list 240, times scale) shrink in proportion when the page is narrower than their sum, each at least 90 x scale.
 
@@ -172,7 +172,11 @@ One concern per commit, oldest first. "Alone" says whether that commit can be re
 | 29 | `3eb622f` | `tst_ui`: posters stay shown during a resize; filters fit one row | Yes |
 | 30 | `764f881` | `src/ui/README.md`: the sizing rules for later GUI work | Yes |
 | 31 | `43c8324` | `tst_ui`: side bar names are never cut off from 853 to 1600 px wide | Yes |
-| 32 | (this doc's update) | `docs/GUI_SCALING.md` for commits 27 to 31 | Yes |
+| 32 | `1e84f8a` | `docs/GUI_SCALING.md` for commits 27 to 31 | Yes |
+| 33 | `5da2b23` | `tests/gallery/ui_gallery`: pictures with a made-up catalog, at real pixels | Yes |
+| 34 | `05d6d18` | TV: the page laid out as at 1280 x 720 and stretched (was 1.6 times Auto) | Yes (restores 1.6 x Auto; `tst_ui`'s TV rows then need the old scales) |
+| 35 | `d432abc` | Replaces the pictures with the `ui_gallery` set (JPEG) | Yes |
+| 36 | (this doc's update) | `docs/GUI_SCALING.md` for commits 33 to 35 | Yes |
 
 The hashes are the ones on the branch. If the PR is squash-merged or rebased they change; find a commit by its subject with `git log --oneline --grep "<subject words>"`.
 
@@ -200,7 +204,7 @@ git revert --no-edit 78dce58..<last>
 
 Checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`. After a rebase onto main, use the new hash of the commit before "Theme: add an interface scale" in place of `78dce58`.
 
-**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140` and drop the `m_window->resize(1280, 720)` line it made necessary in `tst_ui`'s `initTestCase`. To drop the TV boost but keep the rest: `git revert d7bf3bf` (the TV choice in Settings then acts like Auto). To go back to the side bar with names at every width: `git revert 8bcb8b6`, then adjust the expected widths in `tst_ui` (`f9a5921`). To go back to the old poster image or the wrapping filters: `git revert 3eb622f bd5e9e0` or `git revert 3eb622f 8328e78`.
+**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140` and drop the `m_window->resize(1280, 720)` line it made necessary in `tst_ui`'s `initTestCase`. To go back to the first TV rule (1.6 times Auto): `git revert 05d6d18`. To drop the TV size altogether: also `git revert d7bf3bf` (the TV choice in Settings then acts like Auto). To go back to the side bar with names at every width: `git revert 8bcb8b6`, then adjust the expected widths in `tst_ui` (`f9a5921`). To go back to the old poster image or the wrapping filters: `git revert 3eb622f bd5e9e0` or `git revert 3eb622f 8328e78`.
 
 **By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the six changes in "Changes outside plain scaling" by hand, since that command does not undo them.
 
@@ -208,55 +212,148 @@ After any revert, build and run `tst_ui` (`QT_QPA_PLATFORM=offscreen ctest --tes
 
 ## Screenshots
 
-Home, before (base `78dce58`) and after, in a maximized window at each size. `tst_ui` took them against its fake add-on, so the posters are placeholders. Wide pictures are scaled down to 1600 px across, so compare sizes within one picture, not between pictures.
+Before (base `78dce58`) and after, in a maximized window at each size, at the screen's real pixel count (the display scaling is applied, so a 14 inch 1080p laptop's picture is 1920 px wide). Pictures wider than 1920 px are scaled down to 1920. `tests/gallery/ui_gallery` took them against a made-up add-on: invented titles with drawn posters, not real films.
 
 **10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar**
 
-![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar](images/gui-scaling/10in-1280x800-at-150pc-home.png)
+Before:
+
+![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar, before](images/gui-scaling/10in-home-before.jpg)
+
+After:
+
+![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar, after](images/gui-scaling/10in-home-after.jpg)
+
+Discover, before and after:
+
+![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar, Discover before](images/gui-scaling/10in-discover-before.jpg)
+
+![10 inch, 1280 x 800 at 150% (window 853 x 454): icons-only side bar, Discover after](images/gui-scaling/10in-discover-after.jpg)
 
 **11.6 inch, 1366 x 768 at 100% (1366 x 689)**
 
-![11.6 inch, 1366 x 768 at 100% (1366 x 689)](images/gui-scaling/11in-1366x768-at-100pc-home.png)
+Before:
+
+![11.6 inch, 1366 x 768 at 100% (1366 x 689), before](images/gui-scaling/11in-home-before.jpg)
+
+After:
+
+![11.6 inch, 1366 x 768 at 100% (1366 x 689), after](images/gui-scaling/11in-home-after.jpg)
 
 **13 inch, 1920 x 1200 at 150% (1280 x 721)**
 
-![13 inch, 1920 x 1200 at 150% (1280 x 721)](images/gui-scaling/13in-1920x1200-at-150pc-home.png)
+Before:
+
+![13 inch, 1920 x 1200 at 150% (1280 x 721), before](images/gui-scaling/13in-home-before.jpg)
+
+After:
+
+![13 inch, 1920 x 1200 at 150% (1280 x 721), after](images/gui-scaling/13in-home-after.jpg)
 
 **14 inch, 1920 x 1080 at 150% (1280 x 641)**
 
-![14 inch, 1920 x 1080 at 150% (1280 x 641)](images/gui-scaling/14in-1920x1080-at-150pc-home.png)
+Before:
+
+![14 inch, 1920 x 1080 at 150% (1280 x 641), before](images/gui-scaling/14in-home-before.jpg)
+
+After:
+
+![14 inch, 1920 x 1080 at 150% (1280 x 641), after](images/gui-scaling/14in-home-after.jpg)
+
+Discover, before and after:
+
+![14 inch, 1920 x 1080 at 150% (1280 x 641), Discover before](images/gui-scaling/14in-discover-before.jpg)
+
+![14 inch, 1920 x 1080 at 150% (1280 x 641), Discover after](images/gui-scaling/14in-discover-after.jpg)
 
 **15.6 inch, 1920 x 1080 at 125% (1536 x 785)**
 
-![15.6 inch, 1920 x 1080 at 125% (1536 x 785)](images/gui-scaling/15in-1920x1080-at-125pc-home.png)
+Before:
+
+![15.6 inch, 1920 x 1080 at 125% (1536 x 785), before](images/gui-scaling/15in-home-before.jpg)
+
+After:
+
+![15.6 inch, 1920 x 1080 at 125% (1536 x 785), after](images/gui-scaling/15in-home-after.jpg)
 
 **24 inch, 1920 x 1080 at 100% (1920 x 1001)**
 
-![24 inch, 1920 x 1080 at 100% (1920 x 1001)](images/gui-scaling/24in-1920x1080-at-100pc-home.png)
+Before:
+
+![24 inch, 1920 x 1080 at 100% (1920 x 1001), before](images/gui-scaling/24in-home-before.jpg)
+
+After:
+
+![24 inch, 1920 x 1080 at 100% (1920 x 1001), after](images/gui-scaling/24in-home-after.jpg)
 
 **27 inch, 2560 x 1440 at 100% (2560 x 1361)**
 
-![27 inch, 2560 x 1440 at 100% (2560 x 1361)](images/gui-scaling/27in-2560x1440-at-100pc-home.png)
+Before:
+
+![27 inch, 2560 x 1440 at 100% (2560 x 1361), before](images/gui-scaling/27in-home-before.jpg)
+
+After:
+
+![27 inch, 2560 x 1440 at 100% (2560 x 1361), after](images/gui-scaling/27in-home-after.jpg)
 
 **32 inch 4K, 3840 x 2160 at 100% (3840 x 2081)**
 
-![32 inch 4K, 3840 x 2160 at 100% (3840 x 2081)](images/gui-scaling/32in-3840x2160-at-100pc-home.png)
+Before:
 
-**TV, 4K at 300% (1280 x 641), TV size 1.45**
+![32 inch 4K, 3840 x 2160 at 100% (3840 x 2081), before](images/gui-scaling/32in-home-before.jpg)
 
-![TV, 4K at 300% (1280 x 641), TV size 1.45](images/gui-scaling/tv-3840x2160-at-300pc-home.png)
+After:
 
-**TV, 1080p at 100% (1920 x 1001), TV size 2.0**
+![32 inch 4K, 3840 x 2160 at 100% (3840 x 2081), after](images/gui-scaling/32in-home-after.jpg)
 
-![TV, 1080p at 100% (1920 x 1001), TV size 2.0](images/gui-scaling/tv-1920x1080-at-100pc-home.png)
+**TV, 4K at 300% (1280 x 641), scale 0.9**
 
-**TV, 4K at 150% (2560 x 1361), TV size 2.5**
+Before:
 
-![TV, 4K at 150% (2560 x 1361), TV size 2.5](images/gui-scaling/tv-3840x2160-at-150pc-home.png)
+![TV, 4K at 300% (1280 x 641), scale 0.9, before](images/gui-scaling/tv4k-300-home-before.jpg)
+
+After:
+
+![TV, 4K at 300% (1280 x 641), scale 0.9, after](images/gui-scaling/tv4k-300-home-after.jpg)
+
+**TV, 1080p at 100% (1920 x 1001), scale 1.4**
+
+Before:
+
+![TV, 1080p at 100% (1920 x 1001), scale 1.4, before](images/gui-scaling/tv1080-home-before.jpg)
+
+After:
+
+![TV, 1080p at 100% (1920 x 1001), scale 1.4, after](images/gui-scaling/tv1080-home-after.jpg)
+
+Discover, before and after:
+
+![TV, 1080p at 100% (1920 x 1001), scale 1.4, Discover before](images/gui-scaling/tv1080-discover-before.jpg)
+
+![TV, 1080p at 100% (1920 x 1001), scale 1.4, Discover after](images/gui-scaling/tv1080-discover-after.jpg)
+
+**TV, 4K at 150% (2560 x 1361), scale 1.9**
+
+Before:
+
+![TV, 4K at 150% (2560 x 1361), scale 1.9, before](images/gui-scaling/tv4k-150-home-before.jpg)
+
+After:
+
+![TV, 4K at 150% (2560 x 1361), scale 1.9, after](images/gui-scaling/tv4k-150-home-after.jpg)
+
+The small black triangle near the top of some pictures is a leftover of Qt's software renderer, which the picture tool uses; the app on a GPU does not draw it.
 
 The images are added by their own commit, so they can be dropped without touching the rest (`git rm -r docs/images/gui-scaling`).
 
-The full sets (Home, Discover, Library, Add-ons, Downloads and Settings at every size, before and after) are in the project's files under `screenshots/gui-scaling-2026-11-30/`. Rebuild the "after" set by running `tst_ui` with `CJ_UI_SHOTS=<folder>`: the files are named `scale-<size>-<page>.png`. The player's control bar is not in them, because the test sizes the window with no video playing.
+The full sets (Home, Home scrolled to the add-on rows, Discover and Settings at every size, before and after, as PNG) are in the project's files under `screenshots/gui-scaling-2026-11-30/`. To make them again, build `ui_gallery` and run it once per size, for example:
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=1.5 CJ_GALLERY_OUT=shots \
+CJ_GALLERY_SIZE=14in,1280,641,auto build/tests/gallery/ui_gallery
+```
+
+For "before", copy `tests/gallery/` into a checkout of `78dce58`, add `add_subdirectory(gallery)` to its `tests/CMakeLists.txt` and build it there.
 
 ## Appendix: every changed line
 
@@ -1734,3 +1831,441 @@ index 680f076..107ad43 100644
 +
          // A fixed size wins over the window's.
 ```
+
+### `5da2b23` ui_gallery: pictures of the window with a realistic made-up catalog
+
+Shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/docs/images/gui-scaling/10in-1280x800-at-150pc-home.png b/docs/images/gui-scaling/10in-1280x800-at-150pc-home.png
+deleted file mode 100644
+index e9ecdcc..0000000
+Binary files a/docs/images/gui-scaling/10in-1280x800-at-150pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/11in-1366x768-at-100pc-home.png b/docs/images/gui-scaling/11in-1366x768-at-100pc-home.png
+deleted file mode 100644
+index 88f2e6a..0000000
+Binary files a/docs/images/gui-scaling/11in-1366x768-at-100pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/13in-1920x1200-at-150pc-home.png b/docs/images/gui-scaling/13in-1920x1200-at-150pc-home.png
+deleted file mode 100644
+index adcaf50..0000000
+Binary files a/docs/images/gui-scaling/13in-1920x1200-at-150pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/14in-1920x1080-at-150pc-home.png b/docs/images/gui-scaling/14in-1920x1080-at-150pc-home.png
+deleted file mode 100644
+index b569d2c..0000000
+Binary files a/docs/images/gui-scaling/14in-1920x1080-at-150pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/15in-1920x1080-at-125pc-home.png b/docs/images/gui-scaling/15in-1920x1080-at-125pc-home.png
+deleted file mode 100644
+index 842b79e..0000000
+Binary files a/docs/images/gui-scaling/15in-1920x1080-at-125pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/24in-1920x1080-at-100pc-home.png b/docs/images/gui-scaling/24in-1920x1080-at-100pc-home.png
+deleted file mode 100644
+index beb5ae9..0000000
+Binary files a/docs/images/gui-scaling/24in-1920x1080-at-100pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/27in-2560x1440-at-100pc-home.png b/docs/images/gui-scaling/27in-2560x1440-at-100pc-home.png
+deleted file mode 100644
+index 4ebcca8..0000000
+Binary files a/docs/images/gui-scaling/27in-2560x1440-at-100pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/32in-3840x2160-at-100pc-home.png b/docs/images/gui-scaling/32in-3840x2160-at-100pc-home.png
+deleted file mode 100644
+index a0ad264..0000000
+Binary files a/docs/images/gui-scaling/32in-3840x2160-at-100pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/tv-1920x1080-at-100pc-home.png b/docs/images/gui-scaling/tv-1920x1080-at-100pc-home.png
+deleted file mode 100644
+index c05762d..0000000
+Binary files a/docs/images/gui-scaling/tv-1920x1080-at-100pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/tv-3840x2160-at-150pc-home.png b/docs/images/gui-scaling/tv-3840x2160-at-150pc-home.png
+deleted file mode 100644
+index ee649f9..0000000
+Binary files a/docs/images/gui-scaling/tv-3840x2160-at-150pc-home.png and /dev/null differ
+diff --git a/docs/images/gui-scaling/tv-3840x2160-at-300pc-home.png b/docs/images/gui-scaling/tv-3840x2160-at-300pc-home.png
+deleted file mode 100644
+index cc0ebc9..0000000
+Binary files a/docs/images/gui-scaling/tv-3840x2160-at-300pc-home.png and /dev/null differ
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 11af75b..8be3ec9 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -79,2 +79,6 @@ cj_add_ui_module(tst_ui)
+ 
++# Pictures of the window for docs and pull requests (not a test; ctest does
++# not run it). See gallery/ui_gallery.cpp for how to run it.
++add_subdirectory(gallery)
++
+ # Benchmark: the player (bench_player) in its own process against a local
+diff --git a/tests/gallery/CMakeLists.txt b/tests/gallery/CMakeLists.txt
+new file mode 100644
+index 0000000..d55b088
+--- /dev/null
++++ b/tests/gallery/CMakeLists.txt
+@@ -0,0 +1,5 @@
++# Its own folder: a QML module's output folder can serve only one target.
++qt_add_executable(ui_gallery ui_gallery.cpp ../FakeHttpServer.h ../FakeTarget.h)
++target_link_libraries(ui_gallery PRIVATE cj_common cj_app Qt6::Test Qt6::Gui Qt6::Quick)
++target_include_directories(ui_gallery PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
++cj_add_ui_module(ui_gallery)
+diff --git a/tests/gallery/ui_gallery.cpp b/tests/gallery/ui_gallery.cpp
+new file mode 100644
+index 0000000..0e06ed3
+--- /dev/null
++++ b/tests/gallery/ui_gallery.cpp
+@@ -0,0 +1,303 @@
++// Pictures of the window for the docs and pull requests, at one screen size
++// per run. Not a test: ctest does not run it. It fills the app with a made-up
++// add-on (36 invented titles with drawn posters) and three Continue Watching
++// entries, so the pictures look like the app in use, not like the test data.
++//
++//   CJ_GALLERY_OUT    folder for the pictures (required)
++//   CJ_GALLERY_SIZE   name,width,height,setting   e.g. 14in,1280,641,auto
++//                     width and height are the window in logical pixels;
++//                     setting is the Interface size (auto, tv, 100, ...)
++//   QT_SCALE_FACTOR   the screen's display scaling (1.5 for 150%), so the
++//                     pictures have the screen's real pixel count
++//
++// The interface size is set through a property, so the same file also builds
++// against a version of the app from before the setting existed.
++
++#include "PlayerApplication.h"
++#include "CatalogBrowser.h"
++#include "FakeHttpServer.h"
++#include "FakeTarget.h"
++#include "KeyedListModel.h"
++#include "Library.h"
++#include "LibraryDatabase.h"
++#include "PlaybackSession.h"
++#include "Preferences.h"
++#include "StremioAdapter.h"
++#include "TorrentTransport.h"
++
++#include <QDateTime>
++#include <QDir>
++#include <QGuiApplication>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QPainter>
++#include <QPainterPath>
++#include <QQmlApplicationEngine>
++#include <QQmlContext>
++#include <QQuickItem>
++#include <QQuickWindow>
++#include <QRandomGenerator>
++#include <QTemporaryDir>
++#include <QTest>
++
++#include <memory>
++
++using namespace cj;
++using test::FakeHttpServer;
++
++namespace {
++
++class FakeVideoSurface : public QQuickItem
++{
++    Q_OBJECT
++    Q_PROPERTY(cj::PlaybackSession* playbackSession MEMBER m_session NOTIFY sessionChanged)
++    Q_PROPERTY(bool covered MEMBER m_covered)
++signals:
++    void sessionChanged();
++
++private:
++    PlaybackSession* m_session = nullptr;
++    bool m_covered = false;
++};
++
++struct Title { const char* name; const char* year; const char* genre; };
++
++// Invented titles only.
++const Title kFilms[] = {
++    {"The Salt Road", "2024", "Drama"}, {"Northern Lights", "2023", "Drama"}, {"Paper Moons", "2022", "Comedy"},
++    {"Glass Harbor", "2024", "Thriller"}, {"The Long Quiet", "2021", "Drama"}, {"Copper Sky", "2023", "Western"},
++    {"Little Engines", "2022", "Family"}, {"After the Rain", "2024", "Romance"}, {"Static Hearts", "2021", "Sci-Fi"},
++    {"Orchard Street", "2023", "Comedy"}, {"The Lantern Keeper", "2022", "Fantasy"}, {"Midnight Ferry", "2024", "Thriller"},
++};
++const Title kSeries[] = {
++    {"Harbor Lights", "2023", "Drama"}, {"The Cartographers", "2024", "Adventure"}, {"Night Shift", "2022", "Comedy"},
++    {"Tidewater", "2021", "Mystery"}, {"Signal Fire", "2024", "Sci-Fi"}, {"The Bakery", "2023", "Comedy"},
++    {"Ironwood", "2022", "Western"}, {"Blue Hour", "2024", "Drama"}, {"Wild Acre", "2021", "Family"},
++    {"Echo Valley", "2023", "Mystery"}, {"The Archive", "2022", "Thriller"}, {"Low Tide", "2024", "Drama"},
++};
++const Title kClassics[] = {
++    {"The Iron Bell", "1954", "Drama"}, {"Desert Song", "1961", "Western"}, {"A Quiet Town", "1948", "Drama"},
++    {"The Fog Line", "1957", "Mystery"}, {"Summer at Wren", "1963", "Romance"}, {"Starlight Express", "1952", "Comedy"},
++    {"Lost River", "1959", "Adventure"}, {"The Clockmaker", "1950", "Fantasy"}, {"High Window", "1946", "Thriller"},
++    {"Dance of Kites", "1966", "Family"}, {"Grey Harbour", "1955", "Drama"}, {"The Last Waltz Inn", "1949", "Romance"},
++};
++
++// A poster: two-colour sky, a motif, the title in large letters.
++QImage poster(const QString& title, int seed, int w = 400, int h = 600)
++{
++    static const char* palettes[][3] = {
++        {"#f4a259", "#5b8e7d", "#1b2a41"}, {"#e76f51", "#264653", "#f4e9cd"}, {"#ffb4a2", "#6d6875", "#1d1d2c"},
++        {"#a8dadc", "#457b9d", "#1d3557"}, {"#e9c46a", "#2a9d8f", "#132a13"}, {"#f1faee", "#e63946", "#1d3557"},
++        {"#d4a373", "#606c38", "#283618"}, {"#cdb4db", "#5e548e", "#231942"}, {"#ffd166", "#ef476f", "#073b4c"},
++        {"#90e0ef", "#0077b6", "#03045e"}, {"#f8edeb", "#b56576", "#355070"}, {"#ffe8d6", "#cb997e", "#3f4238"},
++    };
++    QRandomGenerator rng(seed * 7919 + 13);
++    const auto& pal = palettes[(seed * 7) % 12];
++    QImage img(w, h, QImage::Format_RGB32);
++    QPainter p(&img);
++    p.setRenderHint(QPainter::Antialiasing);
++    QLinearGradient sky(0, 0, 0, h);
++    sky.setColorAt(0, QColor(pal[2]));
++    sky.setColorAt(0.75, QColor(pal[1]));
++    sky.setColorAt(1, QColor(pal[0]));
++    p.fillRect(img.rect(), sky);
++    p.setPen(Qt::NoPen);
++    switch ((seed + seed / 4) % 4) {
++    case 0: {   // a sun over hills
++        p.setBrush(QColor(pal[0]));
++        p.drawEllipse(QPointF(w * (0.3 + rng.bounded(40) / 100.0), h * 0.38), w * 0.18, w * 0.18);
++        for (int layer = 0; layer < 3; ++layer) {
++            QPainterPath hill;
++            hill.moveTo(0, h);
++            const double base = h * (0.62 + layer * 0.08);
++            for (int x = 0; x <= w; x += w / 8)
++                hill.lineTo(x, base - rng.bounded(h / 10));
++            hill.lineTo(w, h);
++            p.setBrush(QColor(pal[2]).lighter(100 + layer * 25));
++            p.drawPath(hill);
++        }
++        break;
++    }
++    case 1: {   // a skyline
++        p.setBrush(QColor(pal[0]).lighter(120));
++        p.drawEllipse(QPointF(w * 0.72, h * 0.22), w * 0.09, w * 0.09);
++        p.setBrush(QColor(pal[2]).darker(130));
++        for (int x = 0; x < w; x += w / 10) {
++            const int bh = h / 6 + rng.bounded(h / 3);
++            p.drawRect(x, h * 0.78 - bh, w / 10 - 4, bh + h);
++        }
++        break;
++    }
++    case 2: {   // rings
++        p.setBrush(Qt::NoBrush);
++        for (int i = 0; i < 6; ++i) {
++            p.setPen(QPen(QColor(i % 2 ? pal[0] : pal[1]), w * 0.025));
++            p.drawEllipse(QPointF(w / 2, h * 0.4), w * (0.08 + i * 0.06), w * (0.08 + i * 0.06));
++        }
++        p.setPen(Qt::NoPen);
++        break;
++    }
++    default: {  // a figure on a horizon
++        p.setBrush(QColor(pal[2]).darker(150));
++        p.drawRect(0, h * 0.7, w, h);
++        p.drawEllipse(QPointF(w * 0.5, h * 0.52), w * 0.045, w * 0.045);
++        p.drawRoundedRect(QRectF(w * 0.46, h * 0.56, w * 0.08, h * 0.16), w * 0.03, w * 0.03);
++        break;
++    }
++    }
++    // The title.
++    QLinearGradient shade(0, h * 0.7, 0, h);
++    shade.setColorAt(0, QColor(0, 0, 0, 0));
++    shade.setColorAt(1, QColor(0, 0, 0, 170));
++    p.fillRect(QRectF(0, h * 0.7, w, h * 0.3), shade);
++    QFont f(QStringLiteral("DejaVu Serif"));
++    f.setPixelSize(w / 9);
++    f.setBold(true);
++    f.setLetterSpacing(QFont::PercentageSpacing, 104);
++    p.setFont(f);
++    p.setPen(QColor(QStringLiteral("#fbf7ef")));
++    p.drawText(QRectF(w * 0.06, h * 0.72, w * 0.88, h * 0.24), Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextWordWrap,
++               title.toUpper());
++    return img;
++}
++
++} // namespace
++
++class UiGallery : public QObject
++{
++    Q_OBJECT
++
++private slots:
++    void pictures()
++    {
++        const QString out = qEnvironmentVariable("CJ_GALLERY_OUT");
++        const QStringList size = qEnvironmentVariable("CJ_GALLERY_SIZE", QStringLiteral("default,1280,720,auto")).split(QLatin1Char(','));
++        QVERIFY2(!out.isEmpty() && size.size() == 4, "set CJ_GALLERY_OUT and CJ_GALLERY_SIZE");
++        QDir().mkpath(out);
++        PlayerApplication::useLeftToRight();
++        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
++        qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
++        qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
++        qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));
++        qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback", QStringLiteral("enums"));
++
++        QTemporaryDir root;
++        QVERIFY(root.isValid());
++
++        // The made-up add-on: three catalogs, a poster file per title.
++        FakeHttpServer server;
++        QJsonObject manifest{
++            {"id", "org.example.gallery"}, {"version", "1.0.0"}, {"name", "Example Films"},
++            {"types", QJsonArray{"movie", "series"}}, {"idPrefixes", QJsonArray{"ex"}},
++            {"resources", QJsonArray{"catalog", "meta", "stream"}},
++        };
++        QJsonArray catalogs;
++        const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};
++        int seed = 0;
++        QHash<QString, QString> posterOf;
++        auto addCatalog = [&](const char* type, const char* id, const char* name, const Title* titles, int count) {
++            catalogs.append(QJsonObject{{"type", type}, {"id", id}, {"name", name},
++                                        {"extra", QJsonArray{QJsonObject{{"name", "search"}}, QJsonObject{{"name", "skip"}},
++                                                             QJsonObject{{"name", "genre"}, {"options", genres}}}}});
++            QJsonArray metas;
++            for (int i = 0; i < count; ++i, ++seed) {
++                const QString itemId = QStringLiteral("ex%1").arg(seed);
++                const QString file = root.filePath(itemId + QStringLiteral(".png"));
++                QVERIFY(poster(QString::fromUtf8(titles[i].name), seed).save(file));
++                FakeHttpServer::Answer a;
++                a.contentType = "image/png";
++                a.filePath = file;
++                server.set(QStringLiteral("/img/%1.png").arg(itemId), a);
++                const QString url = server.base() + QStringLiteral("/img/%1.png").arg(itemId);
++                posterOf.insert(QString::fromUtf8(titles[i].name), url);
++                const QJsonObject meta{{"id", itemId}, {"type", type}, {"name", titles[i].name},
++                                       {"releaseInfo", titles[i].year}, {"genres", QJsonArray{titles[i].genre}},
++                                       {"poster", url}};
++                metas.append(meta);
++                server.setJson(QStringLiteral("/g/meta/%1/%2.json").arg(QString::fromLatin1(type), itemId),
++                               QJsonDocument(QJsonObject{{"meta", meta}}).toJson(QJsonDocument::Compact));
++            }
++            server.setJson(QStringLiteral("/g/catalog/%1/%2.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
++                           QJsonDocument(QJsonObject{{"metas", metas}}).toJson(QJsonDocument::Compact));
++        };
++        addCatalog("movie", "popular", "Popular", kFilms, 12);
++        addCatalog("series", "new", "New series", kSeries, 12);
++        addCatalog("movie", "classics", "Classics", kClassics, 12);
++        manifest.insert("catalogs", catalogs);
++        server.setJson(QStringLiteral("/g/manifest.json"), QJsonDocument(manifest).toJson(QJsonDocument::Compact));
++
++        PlayerApplication core(root.filePath(QStringLiteral("data")), root.filePath(QStringLiteral("cache")));
++        BrokerSettings s = core.brokerSettings();
++        s.loopbackOnly = true;
++        TorrentTransport torrents(s);
++        FakeTarget target;
++        core.start(&target, torrents, false);
++        core.addons().uninstallDefaults();
++        core.preferences().choosePrivacy(false, false, false, false);
++        core.browser().installAddon(server.base() + QStringLiteral("/g/manifest.json"));
++        QTRY_COMPARE(core.browser().addons().size(), 1);
++
++        // Continue Watching: three titles part-way through.
++        const struct { const char* name; int seedOf; double position, duration; } watching[] = {
++            {"Glass Harbor", 3, 2350, 6480}, {"Harbor Lights", 12, 1300, 3100}, {"The Iron Bell", 24, 4100, 5600},
++        };
++        qint64 now = QDateTime::currentMSecsSinceEpoch();
++        for (const auto& w : watching) {
++            HistoryEntry e;
++            e.adapter = QStringLiteral("stremio");
++            e.itemId = QStringLiteral("ex%1").arg(w.seedOf);
++            e.itemType = w.seedOf >= 12 && w.seedOf < 24 ? QStringLiteral("series") : QStringLiteral("movie");
++            e.itemName = QString::fromUtf8(w.name);
++            e.videoId = e.itemId;
++            e.key = QStringLiteral("stremio:%1:%1").arg(e.itemId);
++            e.position = w.position;
++            e.duration = w.duration;
++            e.updatedAt = now--;
++            e.source = PlayableSource::fromUrl(QUrl(QStringLiteral("http://127.0.0.1:1/x.mkv")), e.itemName);
++            e.poster = posterOf.value(e.itemName);
++            core.storage().record(e);
++        }
++        QTRY_COMPARE(core.library().continueWatching().size(), 3);
++
++        QQmlApplicationEngine engine;
++        core.exposeTo(engine.rootContext());
++        engine.load(QUrl(QStringLiteral("qrc:/CorporalJackie/Main.qml")));
++        QVERIFY(!engine.rootObjects().isEmpty());
++        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
++        QVERIFY(window);
++        window->show();
++        QVERIFY(QTest::qWaitForWindowExposed(window));
++        core.preferences().setProperty("interfaceSize", size.at(3));
++        window->resize(size.at(1).toInt(), size.at(2).toInt());
++        QTRY_COMPARE(window->width(), size.at(1).toInt());
++        QQuickItem* pages = window->findChild<QQuickItem*>(QStringLiteral("pages"));
++        QVERIFY(pages);
++
++        auto shoot = [&](const QString& page) {
++            QTest::qWait(1500);   // posters load, the resize double buffer settles
++            QVERIFY(window->grabWindow().save(QDir(out).filePath(size.at(0) + QLatin1Char('-') + page + QStringLiteral(".png"))));
++        };
++        QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
++        shoot(QStringLiteral("home"));
++        // Home again, scrolled past the hero to the add-on's rows.
++        QQuickItem* hero = window->findChild<QQuickItem*>(QStringLiteral("homeHero"));
++        QVERIFY(hero);
++        QQuickItem* flick = hero;
++        while (flick && !flick->inherits("QQuickFlickable"))
++            flick = flick->parentItem();
++        QVERIFY(flick);
++        const double end = qMax(0.0, flick->property("contentHeight").toDouble() - flick->height());
++        flick->setProperty("contentY", qMin(end, hero->mapToItem(flick->property("contentItem").value<QQuickItem*>(), QPointF(0, hero->height())).y()));
++        shoot(QStringLiteral("home-rows"));
++        flick->setProperty("contentY", 0);
++        // Discover with its first list open.
++        QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
++        shoot(QStringLiteral("discover"));
++        QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
++        shoot(QStringLiteral("settings"));
++    }
++};
++
++QTEST_MAIN(UiGallery)
++#include "ui_gallery.moc"
+```
+
+### `05d6d18` TV: lay the page out as at 1280 x 720, stretched to the screen
+
+Shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/src/ui/Main.qml b/src/ui/Main.qml
+index 87573a0..4bcbf09 100644
+--- a/src/ui/Main.qml
++++ b/src/ui/Main.qml
+@@ -60,11 +60,15 @@ Window {
+     // A TV is watched from 2 to 4 m, a desk monitor from about 0.6 m. On a
+-    // TV the window's size alone leaves text too small to read from the
+-    // sofa, so Auto makes everything 1.6 times larger on a screen that says
+-    // it is 45 inch or more (on a 55 inch 1080p TV seen from 2.5 m, 15 px
+-    // body text looks the size 8 px does on a 24 inch 1080p monitor at
+-    // 0.6 m; 1.6 times brings it to about 13).
+-    // "tv" in Settings does the same on any screen, for a TV that reports no
+-    // size or a small one. Capped at 3.
++    // TV the page is laid out as at 1280 x 720 and stretched to fill the
++    // screen: the window's ratio without Auto's 60% damping (1.5 on a 1080p
++    // TV, 3 on a 4K TV at 100%). Everything is then the same share of the
++    // screen on any TV. (Until 2026-11-30 the TV size was 1.6 times Auto,
++    // 2.0 on a 1080p TV: the header and hero filled the screen and the
++    // poster rows started below it.)
++    // Auto does this on a screen that says it is 45 inch or more; "tv" in
++    // Settings does it on any screen, for a TV that reports no size or a
++    // small one. Capped at 3.
+     readonly property bool tvDistance: preferences.interfaceSize === "tv"
+         || (preferences.interfaceSize === "auto" && screenInches >= 45)
++    readonly property real tvScale:
++        Math.max(0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
+     Binding {
+@@ -73,3 +77,3 @@ Window {
+         value: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
+-            ? Math.min(3, Math.round(root.fitScale * (root.tvDistance ? 1.6 : 1) * 20) / 20)
++            ? (root.tvDistance ? root.tvScale : root.fitScale)
+             : Number(preferences.interfaceSize) / 100
+diff --git a/tests/tst_ui.cpp b/tests/tst_ui.cpp
+index 107ad43..b21b287 100644
+--- a/tests/tst_ui.cpp
++++ b/tests/tst_ui.cpp
+@@ -560,5 +560,5 @@ private slots:
+             {"32in-3840x2160-at-100pc", 3840, 2081, 2.0, "auto"},
+-            {"tv-3840x2160-at-300pc", 1280, 641, 1.45, "tv"},    // 0.9 x 1.6
+-            {"tv-1920x1080-at-100pc", 1920, 1001, 2.0, "tv"},    // 1.25 x 1.6
+-            {"tv-3840x2160-at-150pc", 2560, 1361, 2.5, "tv"},    // 1.55 x 1.6
++            {"tv-3840x2160-at-300pc", 1280, 641, 0.9, "tv"},     // 641 / 720, undamped
++            {"tv-1920x1080-at-100pc", 1920, 1001, 1.4, "tv"},    // 1001 / 720
++            {"tv-3840x2160-at-150pc", 2560, 1361, 1.9, "tv"},    // 1361 / 720
+         };
+```
+
+### `d432abc` docs: new before/after pictures from ui_gallery, full colour, real pixels
+
+Removes the eleven `docs/images/gui-scaling/*-home.png` side-by-side pictures and adds 28 JPEGs, `<size>-<page>-<before|after>.jpg`.
