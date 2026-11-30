@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       bench_baseline:
-        description: "Baseline ref for the same-runner Windows playback comparison (defaults to main on manual runs)"
+        description: "Run the Windows playback benchmark against this ref, such as main (builds its mpv/FFmpeg on the same runner). Leave empty to skip it unless benchmarks is ticked."
         required: false
         default: ""
       bench_engines:
@@ -46,6 +46,12 @@ env:
   # Benchmarks take 3 to 20 minutes a job and measure, not check: they run
   # weekly and when asked for, not on every commit.
   CJ_FULL_RUN: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.benchmarks) }}
+  # The Windows playback (decoder) benchmark: for changes to mpv, FFmpeg, their
+  # build flags or the playback path, not every commit. It runs on a full run,
+  # on a manual run with bench_baseline set, or on a pull request labelled
+  # "benchmark" (read when CI starts, so push after adding the label).
+  # To make it run on every build again, set this to true.
+  CJ_DECODE_BENCH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.benchmarks || inputs.bench_baseline != '')) || contains(github.event.pull_request.labels.*.name, 'benchmark') }}
 
 jobs:
   windows:
@@ -211,6 +217,7 @@ jobs:
           ./build/src/app/CorporalJackie.exe --smoke-test
 
       - name: Select baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         env:
           BASELINE_REF: ${{ inputs.bench_baseline || github.event.pull_request.base.sha || github.event.before || 'main' }}
         run: |
@@ -221,15 +228,18 @@ jobs:
           echo "Comparing decoder builds from $(git rev-parse FETCH_HEAD) and $(git rev-parse HEAD) on $RUNNER_NAME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         uses: actions/cache@v6
         with:
           path: .deps-baseline
           key: mpv-baseline-${{ runner.os }}-${{ hashFiles('baseline/packaging/windows/build-mpv.sh', 'baseline/packaging/windows/mpv-patches/**') }}
 
       - name: Build baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         run: baseline/packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps-baseline"
 
       - name: Benchmark both decoder builds on this runner
+        if: env.CJ_DECODE_BENCH == 'true'
         run: |
           set -euo pipefail
           tests/bench/run_decode.sh build/tests/bench_decode.exe bench-decode .deps-baseline/bin .deps/bin
@@ -245,7 +255,7 @@ jobs:
           exit "$status"
 
       - name: Save both sets of playback measurements
-        if: always() && hashFiles('bench-decode/new/*.json') != ''
+        if: always() && env.CJ_DECODE_BENCH == 'true' && hashFiles('bench-decode/new/*.json') != ''
         uses: actions/upload-artifact@v7
         with:
           name: bench-decode-windows
