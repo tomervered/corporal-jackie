@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Adds the third-party notices, every bundled library's license files and
-# SOURCE.txt to the macOS package. Runs after macdeployqt.
+# Adds the app's license, the third-party notices, every bundled library's
+# license files, SOURCE.txt and the privacy and copyright documents to the
+# macOS package, all in its "Legal & Privacy" folder next to the app.
+# Runs after macdeployqt.
 #
 # Usage: collect-licenses.sh <dist> <libtorrent-prefix> <mpv-prefix>
 #   <dist>              the folder that holds CorporalJackie.app
@@ -12,17 +14,20 @@ DIST=$1
 TORRENT=$2
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
-LIC="$DIST/licenses"
+# docs/LEGAL_FOLDER.md says how to put these back at the top.
+LEGAL="$DIST/Legal & Privacy"
+LIC="$LEGAL/licenses"
 BREW=$(brew --prefix)
 REPO_URL="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-tomervered/corporal-jackie}"
 COMMIT="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 
-rm -rf "$LIC" && mkdir -p "$LIC"
-cp "$ROOT/packaging/THIRD_PARTY_NOTICES.txt" "$DIST/THIRD_PARTY_NOTICES.txt"
+rm -rf "$LEGAL" && mkdir -p "$LIC"
+cp "$ROOT/LICENSE" "$LEGAL/LICENSE.txt"
+cp "$ROOT/packaging/THIRD_PARTY_NOTICES.txt" "$LEGAL/THIRD_PARTY_NOTICES.txt"
 # What the app sends and keeps, for the person who installs it.
-cp "$ROOT/docs/PRIVACY.md" "$DIST/PRIVACY.md"
+cp "$ROOT/docs/PRIVACY.md" "$LEGAL/PRIVACY.md"
 for doc in COPYRIGHT_POLICY THIRD_PARTY_CONTENT COPYRIGHT_COMPLAINTS; do
-    cp "$ROOT/docs/$doc.md" "$DIST/$doc.md"
+    cp "$ROOT/docs/$doc.md" "$LEGAL/$doc.md"
 done
 
 # Resolve Qt's umbrella symlinks to the packages that supplied the files.
@@ -102,7 +107,7 @@ done
     echo
     echo "If any of these links stops working, open an issue at $REPO_URL/issues"
     echo "and we will send you the source code for this build."
-} > "$DIST/SOURCE.txt"
+} > "$LEGAL/SOURCE.txt"
 
 echo "License folders: $(ls "$LIC" | wc -l)"
 ls "$LIC" | tr '\n' ' '; echo
