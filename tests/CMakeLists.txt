@@ -77,6 +77,10 @@ cj_add_test(tst_ui FakeHttpServer.h FakeTarget.h)
 target_link_libraries(tst_ui PRIVATE cj_app Qt6::Gui Qt6::Quick)
 cj_add_ui_module(tst_ui)
 
+# Pictures of the window for docs and pull requests (not a test; ctest does
+# not run it). See gallery/ui_gallery.cpp for how to run it.
+add_subdirectory(gallery)
+
 # Benchmark: the player (bench_player) in its own process against a local
 # seeder, on disk and in RAM. Labelled "bench": CI runs it in a step of its
 # own and prints the numbers (ctest -L bench -V); plain ctest -LE bench skips it.

@@ -8,6 +8,6 @@ Text {
     color: Theme.link
     font.pixelSize: Theme.bodySize
     font.weight: Font.DemiBold
-    topPadding: 14
-    bottomPadding: 6
+    topPadding: Theme.s(14)
+    bottomPadding: Theme.s(6)
 }

@@ -10,8 +10,22 @@ import "Notices.js" as Notices
 // to the player behind it, so a Cast target can replace it later.
 Window {
     id: root
+    // 1280 x 720, or less where the screen's free area is smaller (a 14 inch
+    // laptop at 150% has 1280 x 720 in all, before the taskbar and the title
+    // bar), placed in the middle of it. Was a fixed 1280 x 720 at the
+    // system's chosen spot, which ran under the taskbar on such screens.
+    // Set once when the window is made, so it keeps the size it is dragged to.
     width: 1280
     height: 720
+    Component.onCompleted: {
+        const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
+        const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
+        if (freeWidth <= 0 || freeHeight <= 0) return   // no screen known (tests)
+        width = Math.max(minimumWidth, Math.min(1280, freeWidth - 40))
+        height = Math.max(minimumHeight, Math.min(720, freeHeight - 80))
+        x = Screen.virtualX + Math.max(0, (freeWidth - width) / 2)
+        y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
+    }
     minimumWidth: 640
     minimumHeight: 360
     visible: true
@@ -25,6 +39,46 @@ Window {
         value: ({ mode: preferences.colorMode, edits: preferences.colorEdits })
     }
     Binding { target: Theme; property: "playerHalo"; value: preferences.playerHalo }
+    // Interface size (docs/GUI_SCALING.md). Auto: 1 in a 1280 x 720 window,
+    // the size everything was drawn for; smaller in smaller windows (down to
+    // 0.85, below which body text gets under 13 px) and larger in larger ones
+    // (up to 2, growing at 60% of the window's pace, so a big screen shows
+    // more, not only bigger; 2 is reached by a 3840 x 2160 window, a 4K
+    // screen at 100%).
+    // The smaller of the width and height ratios wins, so the pages fit both
+    // ways. Steps of 0.05: dragging the window's edge relays the pages out
+    // now and then, not on every pixel. Settings can fix it at a percent.
+    readonly property real fitScale: {
+        const ratio = Math.min(width / 1280, height / 720)
+        const grown = ratio > 1 ? 1 + (ratio - 1) * 0.6 : ratio
+        return Math.max(0.85, Math.min(2, Math.round(grown * 20) / 20))
+    }
+    // The screen's diagonal in inches, from the size it reports (Windows
+    // reads it from the screen's EDID). 0 when it reports none.
+    readonly property real screenInches: Screen.pixelDensity > 0
+        ? Math.sqrt(Screen.width * Screen.width + Screen.height * Screen.height) / Screen.pixelDensity / 25.4 : 0
+    // A TV is watched from 2 to 4 m, a desk monitor from about 0.6 m. On a
+    // TV the page is laid out as at 1280 x 720 and stretched to fill the
+    // screen: the window's ratio without Auto's 60% damping (1.5 on a 1080p
+    // TV, 3 on a 4K TV at 100%). Everything is then the same share of the
+    // screen on any TV. (Until 2026-11-30 the TV size was 1.6 times Auto,
+    // 2.0 on a 1080p TV: the header and hero filled the screen and the
+    // poster rows started below it.)
+    // Auto does this on a screen that says it is 45 inch or more; "tv" in
+    // Settings does it on any screen, for a TV that reports no size or a
+    // small one. Capped at 3.
+    readonly property bool tvDistance: preferences.interfaceSize === "tv"
+        || (preferences.interfaceSize === "auto" && screenInches >= 45)
+    readonly property real tvScale:
+        Math.max(0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
+    Binding {
+        target: Theme
+        property: "scale"
+        value: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
+            ? (root.tvDistance ? root.tvScale : root.fitScale)
+            : Number(preferences.interfaceSize) / 100
+    }
+
     palette {
         window: Theme.panel
         windowText: Theme.text
@@ -219,7 +273,7 @@ Window {
     LinkPopup {
         id: linkPopup
         anchors.centerIn: parent
-        width: Math.min(560, root.width - 48)
+        width: Math.min(Theme.s(560), root.width - Theme.s(48))
         onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
         onClosed: inputLayer.forceActiveFocus()
     }
@@ -349,12 +403,12 @@ Window {
         id: episodesPanel
         objectName: "episodesPanel"
         visible: root.episodesVisible && !root.pagesVisible && session.hasMedia
-        anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: 16 }
+        anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: Theme.s(16) }
         // Under Back and Close, so they never cover its own ×.
-        anchors.topMargin: corner.y + corner.height + 10
+        anchors.topMargin: corner.y + corner.height + Theme.s(10)
         // Above the control bar, which stays usable while it is open.
-        anchors.bottomMargin: 72
-        width: Math.min(440, parent.width - 32)
+        anchors.bottomMargin: Theme.s(72)
+        width: Math.min(Theme.s(440), parent.width - Theme.s(32))
         onCloseRequested: root.toggleEpisodes()
         onStreamPicked: { root.episodesVisible = false; inputLayer.forceActiveFocus() }
     }
@@ -368,10 +422,10 @@ Window {
 
     // Short messages, top centre
     Toast {
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 24 }
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(24) }
         visible: root.osdText !== "" && root.errorText === ""
         text: root.osdText
-        fontSize: 16
+        fontSize: Theme.s(16)
     }
 
     // What the upscaler is doing ("NVIDIA VSR on · 720p → 1440p"), top left:
@@ -380,20 +434,20 @@ Window {
     Rectangle {
         id: upscalerBadge
         objectName: "upscalerBadge"
-        anchors { top: parent.top; left: parent.left; margins: 16 }
+        anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
-        width: badgeRow.implicitWidth + 24
-        height: badgeRow.implicitHeight + 12
+        width: badgeRow.implicitWidth + Theme.s(24)
+        height: badgeRow.implicitHeight + Theme.s(12)
         radius: height / 2
         color: "#a0000000"
         Row {
             id: badgeRow
             anchors.centerIn: parent
-            spacing: 8
+            spacing: Theme.s(8)
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 10; height: 10; radius: 5
+                width: Theme.s(10); height: Theme.s(10); radius: Theme.s(5)
                 color: session.upscalerProblem ? "#f0a030"
                      : session.upscalerStatus.indexOf(" on · ") >= 0 ? "#40c060" : "#909090"
             }
@@ -401,7 +455,7 @@ Window {
                 textFormat: Text.PlainText
                 text: session.upscalerStatus
                 color: Theme.pText
-                font.pixelSize: 14
+                font.pixelSize: Theme.s(14)
             }
         }
         Timer { id: upscalerBadgeTimer; interval: 5000 }
@@ -422,28 +476,28 @@ Window {
 
     // Error banner
     Rectangle {
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 16 }
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(16) }
         visible: root.errorText !== ""
-        width: Math.min(parent.width - 32, errorLabel.implicitWidth + 32)
-        height: errorLabel.implicitHeight + 20
-        radius: 8
+        width: Math.min(parent.width - Theme.s(32), errorLabel.implicitWidth + Theme.s(32))
+        height: errorLabel.implicitHeight + Theme.s(20)
+        radius: Theme.s(8)
         color: "#cc3b2a2a"
         border.color: "#e06c5a"
         Text {
             textFormat: Text.PlainText
             id: errorLabel
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, root.width - 64)
+            width: Math.min(implicitWidth, root.width - Theme.s(64))
             wrapMode: Text.WordWrap
             text: root.errorText
             color: Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.s(14)
         }
     }
 
     // Over the video only: the pages hide it, and it comes back with the video.
     StatsOverlay {
-        anchors { top: parent.top; left: parent.left; margins: 12 }
+        anchors { top: parent.top; left: parent.left; margins: Theme.s(12) }
         visible: root.statsVisible && !root.pagesVisible
         streaming: root.streaming
     }
@@ -452,7 +506,7 @@ Window {
     ShortcutsOverlay {
         objectName: "shortcutsSheet"
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -20
+        anchors.verticalCenterOffset: -Theme.s(20)
         visible: controlBar.openPanel === "shortcuts" && !root.pagesVisible
         onCloseRequested: { controlBar.closePanel(); inputLayer.forceActiveFocus() }
     }
@@ -464,15 +518,15 @@ Window {
     Rectangle {
         id: corner
         objectName: "playerCorner"
-        anchors { top: parent.top; right: parent.right; topMargin: 16; rightMargin: 16 }
+        anchors { top: parent.top; right: parent.right; topMargin: Theme.s(16); rightMargin: Theme.s(16) }
         // Also while a stream is still opening ("Looking for peers…"), when
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        width: cornerRow.implicitWidth + 8
-        height: cornerRow.implicitHeight + 8
+        width: cornerRow.implicitWidth + Theme.s(8)
+        height: cornerRow.implicitHeight + Theme.s(8)
         radius: height / 2
         color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.14)
@@ -481,7 +535,7 @@ Window {
         Row {
             id: cornerRow
             anchors.centerIn: parent
-            spacing: 2
+            spacing: Theme.s(2)
             IconButton {
                 onPlayer: true
                 objectName: "backToPages"

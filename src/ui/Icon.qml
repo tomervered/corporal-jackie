@@ -10,7 +10,7 @@ Item {
     id: icon
     property string name
     property color color: Theme.text
-    property real size: 20
+    property real size: Theme.s(20)
     implicitWidth: size
     implicitHeight: size
     // Recent Qt draws the curves with antialiasing directly, without a

@@ -133,6 +133,10 @@ private slots:
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow*>(m_engine->rootObjects().first());
         QVERIFY(m_window);
+        // The window fits itself to the screen's free area when made; the
+        // offscreen screen is 800 x 600. The tests below expect 1280 x 720,
+        // the size the interface is drawn at (Theme.scale 1).
+        m_window->resize(1280, 720);
         QVERIFY(QTest::qWaitForWindowExposed(m_window));
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
@@ -527,6 +531,120 @@ private slots:
                     words = c->property("color").value<QColor>();
             QCOMPARE(words.name(), QString::fromLatin1(qstrcmp(mode, "bright") == 0 ? "#ffffff" : "#000000"));
         }
+    }
+
+    // The interface follows the window's size (Auto) or the Settings
+    // choice, and every page lays out without a QML warning at the sizes
+    // of a 10 inch tablet up to a 27 inch monitor (docs/GUI_SCALING.md).
+    void interfaceFollowsTheWindow()
+    {
+        Preferences& p = m_core->preferences();
+        QQuickItem* side = m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"));
+        QVERIFY(side);
+        QCOMPARE(p.interfaceSize(), QStringLiteral("auto"));
+        QCOMPARE(side->width(), 184.0);   // 1280 x 720: the sizes as drawn
+
+        // Window (logical px) -> expected scale -> side bar width.
+        struct Size { const char* name; int w, h; double scale; const char* setting; };
+        // A maximized window: the screen at its display scaling, less the
+        // taskbar (48) and the title bar (31). The offscreen screen reports
+        // no TV size, so the TVs use the "tv" setting.
+        const Size sizes[] = {
+            {"10in-1280x800-at-150pc", 853, 454, 0.85, "auto"},   // 0.63, held at 0.85
+            {"11in-1366x768-at-100pc", 1366, 689, 0.95, "auto"},
+            {"13in-1920x1200-at-150pc", 1280, 721, 1.0, "auto"},
+            {"14in-1920x1080-at-150pc", 1280, 641, 0.9, "auto"},
+            {"15in-1920x1080-at-125pc", 1536, 785, 1.05, "auto"},
+            {"24in-1920x1080-at-100pc", 1920, 1001, 1.25, "auto"},
+            {"27in-2560x1440-at-100pc", 2560, 1361, 1.55, "auto"},
+            {"32in-3840x2160-at-100pc", 3840, 2081, 2.0, "auto"},
+            {"tv-3840x2160-at-300pc", 1280, 641, 0.9, "tv"},     // 641 / 720, undamped
+            {"tv-1920x1080-at-100pc", 1920, 1001, 1.4, "tv"},    // 1001 / 720
+            {"tv-3840x2160-at-150pc", 2560, 1361, 1.9, "tv"},    // 1361 / 720
+        };
+        for (const Size& size : sizes) {
+            p.setInterfaceSize(QString::fromLatin1(size.setting));
+            m_window->resize(size.w, size.h);
+            QTRY_COMPARE(m_window->width(), size.w);
+            // Under 1100 x scale the side bar keeps only its icons.
+            const double wide = size.w < qRound(1100 * size.scale) ? 64 : 184;
+            QTRY_COMPARE(side->width(), double(qRound(wide * size.scale)));
+            for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
+                call("goTop", top);
+                shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
+                // Discover's filters stay on one row that fits the page.
+                if (qstrcmp(top, "discover") == 0) {
+                    QQuickItem* row = m_window->findChild<QQuickItem*>(QStringLiteral("filterRow"));
+                    QVERIFY(row);
+                    QTRY_VERIFY2(row->implicitWidth() <= row->width() + 1,
+                                 qPrintable(QStringLiteral("%1 wide in %2").arg(row->implicitWidth()).arg(row->width())));
+                }
+            }
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            noWarnings();
+        }
+
+        // Between icons-only and full, every side bar name fits whole (a
+        // window just over the switch used to show "Disco…", "Setti…").
+        p.setInterfaceSize(QStringLiteral("auto"));
+        for (int w = 853; w <= 1600; w += 16) {
+            m_window->resize(w, qMax(454, w * 9 / 16));
+            QTRY_COMPARE(m_window->width(), w);
+            QTest::qWait(10);
+            const auto labels = m_window->findChildren<QQuickItem*>(QStringLiteral("navLabel"));
+            QVERIFY(!labels.isEmpty());
+            for (QQuickItem* label : labels) {
+                if (label->isVisible())
+                    QVERIFY2(!label->property("truncated").toBool(),
+                             qPrintable(QStringLiteral("\"%1\" cut at window width %2")
+                                            .arg(label->property("text").toString()).arg(w)));
+            }
+        }
+
+        // A fixed size wins over the window's.
+        p.setInterfaceSize(QStringLiteral("130"));
+        QTRY_COMPARE(side->width(), double(qRound(184 * 1.3)));
+        p.setInterfaceSize(QStringLiteral("100"));
+        QTRY_COMPARE(side->width(), 184.0);
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(side->width(), 184.0);
+        call("goTop", "home");
+    }
+
+    // While the window is dragged bigger, the interface scale and the poster
+    // sizes change many times a second. A poster keeps showing its picture
+    // through that, and gets a sharper decode once the size settles (it used
+    // to go blank on every step, showing only its name).
+    void postersStayDuringAResize()
+    {
+        call("goTop", "home");
+        QQuickItem* heroPoster = m_window->findChild<QQuickItem*>(QStringLiteral("heroPoster"));
+        QVERIFY(heroPoster);
+        QTRY_COMPARE(heroPoster->property("status").toInt(), 1);   // Image.Ready
+        const int before = heroPoster->property("neededWidth").toInt();
+        auto decoded = [&] {
+            return heroPoster->property("image").value<QQuickItem*>()->property("sourceSize").toSize().width();
+        };
+        const int firstDecode = decoded();
+        for (int w = 1280, h = 720; w <= 2560; w += 64, h += 36) {
+            m_window->resize(w, h);
+            QTest::qWait(30);
+            QCOMPARE(heroPoster->property("status").toInt(), 1);
+        }
+        QTRY_VERIFY(heroPoster->property("neededWidth").toInt() > before);
+        // Settled: the decode fits the shown width (no more than a quarter
+        // under it, no more than twice over), and the old one let go.
+        const int needed = heroPoster->property("neededWidth").toInt();
+        QTRY_VERIFY2(decoded() * 1.25 >= needed && decoded() <= needed * 2,
+                     qPrintable(QStringLiteral("decoded %1, shown %2, first %3").arg(decoded()).arg(needed).arg(firstDecode)));
+        QCOMPARE(heroPoster->property("status").toInt(), 1);
+        QVERIFY(heroPoster->property("widthA").toInt() == 0 || heroPoster->property("widthB").toInt() == 0);
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        noWarnings();
     }
 
     void playerKeys()

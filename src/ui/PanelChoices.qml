@@ -13,7 +13,7 @@ Column {
     property bool open: false
     signal picked(var value)
     signal toggled()
-    width: parent ? parent.width : 300
+    width: parent ? parent.width : Theme.s(300)
     PanelRow {
         objectName: "choice-" + choices.key
         label: choices.label
@@ -26,19 +26,19 @@ Column {
     Item {
         visible: choices.open
         width: parent.width
-        height: visible ? optionColumn.implicitHeight + 6 : 0
-        Rectangle { x: 10; y: 2; width: 1; height: optionColumn.implicitHeight; color: Theme.pLine }
+        height: visible ? optionColumn.implicitHeight + Theme.s(6) : 0
+        Rectangle { x: Theme.s(10); y: Theme.s(2); width: 1; height: optionColumn.implicitHeight; color: Theme.pLine }
         Column {
             id: optionColumn
-            x: 18
-            y: 2
-            width: parent.width - 22
+            x: Theme.s(18)
+            y: Theme.s(2)
+            width: parent.width - Theme.s(22)
             Repeater {
                 model: choices.open ? choices.options : []
                 PanelRow {
                     required property var modelData
-                    implicitHeight: 33
-                    fontSize: 13
+                    implicitHeight: Theme.s(33)
+                    fontSize: Theme.s(13)
                     label: modelData[1]
                     selected: modelData[0] === choices.current
                     tickSpace: true

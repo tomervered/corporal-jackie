@@ -10,20 +10,20 @@ Button {
     property string iconName: ""
     font.pixelSize: Theme.bodySize
     implicitHeight: Theme.controlHeight
-    leftPadding: iconName !== "" && text !== "" ? 12 : 14
-    rightPadding: 14
+    leftPadding: iconName !== "" && text !== "" ? Theme.s(12) : Theme.s(14)
+    rightPadding: Theme.s(14)
     Accessible.name: text
     // The words get cut short (…) when the button is narrower than they are.
     contentItem: Item {
-        readonly property real iconRoom: control.iconName !== "" ? 16 + (label.visible ? 8 : 0) : 0
+        readonly property real iconRoom: control.iconName !== "" ? Theme.s(16) + (label.visible ? Theme.s(8) : 0) : 0
         implicitWidth: iconRoom + (label.visible ? label.implicitWidth : 0)
-        implicitHeight: Math.max(16, label.implicitHeight)
+        implicitHeight: Math.max(Theme.s(16), label.implicitHeight)
         Icon {
             id: buttonIcon
             visible: control.iconName !== ""
             anchors.verticalCenter: parent.verticalCenter
             name: control.iconName
-            size: 16
+            size: Theme.s(16)
             color: label.color
         }
         Text {
@@ -41,11 +41,11 @@ Button {
         }
     }
     background: Rectangle {
-        implicitWidth: 40
+        implicitWidth: Theme.s(40)
         radius: Theme.radius
         color: control.primary ? (control.down ? Qt.darker(Theme.accent, 1.15) : control.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
              : control.down ? Theme.pressed : control.hovered || control.checked ? Theme.raised : Theme.panel
-        border.width: control.visualFocus ? 2 : 1
+        border.width: control.visualFocus ? Theme.s(2) : 1
         border.color: control.visualFocus ? Theme.accent : control.primary ? "transparent" : control.checked ? Theme.accent : Theme.line
         opacity: control.enabled ? 1 : 0.6
     }

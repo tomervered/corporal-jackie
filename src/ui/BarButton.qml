@@ -7,11 +7,11 @@ ToolButton {
     id: barButton
     focusPolicy: Qt.NoFocus
     palette.buttonText: Theme.pText
-    font.pixelSize: 13
-    implicitWidth: Math.max(36, implicitContentWidth + 16)
-    implicitHeight: 36
+    font.pixelSize: Theme.s(13)
+    implicitWidth: Math.max(Theme.s(36), implicitContentWidth + Theme.s(16))
+    implicitHeight: Theme.s(36)
     background: Rectangle {
-        radius: 6
+        radius: Theme.s(6)
         color: barButton.down ? "#40ffffff" : barButton.hovered ? "#26ffffff" : "transparent"
     }
 }

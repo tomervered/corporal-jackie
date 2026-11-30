@@ -15,3 +15,12 @@ The file list is in `QmlFiles.cmake`, used by the app and by `tests/tst_ui`, whi
 ## Text is plain text
 
 Every `Text` sets `textFormat: Text.PlainText`, and `Chip` replaces Basic style's label with such a `Text` (the player's panels draw their own rows). Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. A new `Text`, or a control that shows outside text, follows the same rule.
+
+## Every size goes through Theme.s()
+
+The interface scales with the window, from a 10 inch laptop to a 100 inch TV (`docs/GUI_SCALING.md`). Rules for any new or changed QML:
+
+- Write a fixed size of 2 px or more as `Theme.s(n)`, with `n` the size at a 1280 x 720 window: widths, heights, margins, padding, spacing, radii, font sizes, icon sizes, and breakpoints compared against a width. Theme's own sizes (`bodySize`, `controlHeight`, `posterWidth`...) already scale. Leave 1 px lines, multipliers (`* 1.5`, `/ 2`), timings and counts as plain numbers.
+- Do not bind an image's `sourceSize` to its shown size. Use `RoundedArtwork`, which keeps the picture on screen while a resize settles, or a fixed decode size.
+- Lay out for the narrow case too: under a page width of 1100 x scale the side bar keeps only its icons (`Pages.compactSide`), and a row of controls should fit one line (Discover's `filterRow` narrows its boxes by one share).
+- `tst_ui`'s `interfaceFollowsTheWindow` opens every top page at 11 window sizes and fails on a QML warning. Add a new page there, and look at the pictures with `CJ_UI_SHOTS=<folder>` at 10 inch, 14 inch and TV size before calling a GUI change done.

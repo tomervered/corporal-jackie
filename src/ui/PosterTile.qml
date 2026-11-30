@@ -19,7 +19,7 @@ Item {
     property real progress: -1          // 0-1 draws how far in, under the poster
     signal activated()
     width: posterWidth
-    height: topInset + posterWidth * 1.5 + 58
+    height: topInset + posterWidth * 1.5 + Theme.s(58)
     Accessible.role: Accessible.Button
     Accessible.name: tile.item.name || ""
 
@@ -54,7 +54,7 @@ Item {
         onStatusChanged: if (status === Image.Error && tile.attempt < 4) retry.start()
         Text {
             textFormat: Text.PlainText
-            anchors { fill: parent; margins: 12 }
+            anchors { fill: parent; margins: Theme.s(12) }
             visible: art.status !== Image.Ready
             text: tile.item.name || ""
             color: Theme.text
@@ -71,7 +71,7 @@ Item {
             z: 2
             radius: art.radius
             color: "transparent"
-            border.width: 2
+            border.width: Theme.s(2)
             border.color: Theme.accent
             opacity: tile.lit ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -93,7 +93,7 @@ Item {
     Text {
         textFormat: Text.PlainText
         id: tileName
-        anchors { top: art.bottom; topMargin: 8 }
+        anchors { top: art.bottom; topMargin: Theme.s(8) }
         width: parent.width
         text: tile.item.name || ""
         color: Theme.text
@@ -106,7 +106,7 @@ Item {
     }
     Text {
         textFormat: Text.PlainText
-        anchors { top: tileName.bottom; topMargin: 2 }
+        anchors { top: tileName.bottom; topMargin: Theme.s(2) }
         width: parent.width
         text: tile.detail
         color: Theme.muted

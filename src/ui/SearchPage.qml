@@ -40,13 +40,13 @@ Flickable {
     function listChips() { return wm.lists.filter(l => l.type === nav.searchType) }
     function takeFocus() { if (wmShown && wmRow.visible) wmRow.takeFocus(); else if (searchRows.count > 0 && searchRows.itemAt(0).visible) searchRows.itemAt(0).takeFocus(); else searchType.children[0].forceActiveFocus() }
 
-    contentHeight: searchColumn.implicitHeight + 24
+    contentHeight: searchColumn.implicitHeight + Theme.s(24)
     clip: true
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: searchColumn
-        width: searchPage.width - 14
-        spacing: 22
+        width: searchPage.width - Theme.s(14)
+        spacing: Theme.s(22)
         Muted {
             width: parent.width
             visible: browser.searchAllText !== ""
@@ -55,7 +55,7 @@ Flickable {
         Flow {
             id: searchType
             width: parent.width
-            spacing: 6
+            spacing: Theme.s(6)
             Repeater {
                 model: ["", "movie", "series"]
                 Chip {
@@ -69,15 +69,15 @@ Flickable {
         // Filters for WikiMaze's search; all off until one is touched.
         Column {
             width: parent.width
-            spacing: 8
+            spacing: Theme.s(8)
             visible: searchPage.wmOn
             Row {
-                spacing: 10
+                spacing: Theme.s(10)
                 Muted { text: "Genre"; height: genreBox.height; verticalAlignment: Text.AlignVCenter }
                 AppCombo {
                     id: genreBox
                     objectName: "genrePicker"
-                    width: 220
+                    width: Theme.s(220)
                     Accessible.name: "Genre"
                     readonly property var chips: searchPage.genreChips()
                     model: ["Any genre"].concat(chips.map(g => g.label))
@@ -87,8 +87,8 @@ Flickable {
             }
             Flow {
                 width: parent.width
-                spacing: 6
-                Muted { text: "Year"; height: 34; verticalAlignment: Text.AlignVCenter }
+                spacing: Theme.s(6)
+                Muted { text: "Year"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }
                 Repeater {
                     model: searchPage.yearChips()
                     Chip {
@@ -112,16 +112,16 @@ Flickable {
                     id: customField
                     objectName: "customYearField"
                     visible: searchPage.customYear
-                    width: 200
+                    width: Theme.s(200)
                     placeholderText: "1995 or 1995-2003"
                     onAccepted: { searchPage.yearOption = text.trim(); searchPage.askWikimaze(false) }
                 }
             }
             Flow {
                 width: parent.width
-                spacing: 6
+                spacing: Theme.s(6)
                 visible: nav.searchType !== "" && searchPage.listChips().length > 0
-                Muted { text: "Search in"; height: 34; verticalAlignment: Text.AlignVCenter }
+                Muted { text: "Search in"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }
                 Chip {
                     text: "Everything"
                     selected: searchPage.listId === ""

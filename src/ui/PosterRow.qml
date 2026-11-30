@@ -18,10 +18,10 @@ Column {
     signal seeAll()
     function takeFocus() { rowList.forceActiveFocus() }
     signal focusedIn()   // the keyboard moved into this row: scroll it into view
-    width: parent ? parent.width : 400
-    spacing: 12
+    width: parent ? parent.width : Theme.s(400)
+    spacing: Theme.s(12)
 
-    readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (140 + Theme.posterGap)))
+    readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
     readonly property real tileWidth: Math.floor((width - (columns - 1) * Theme.posterGap) / columns)
 
     Item {
@@ -29,7 +29,7 @@ Column {
         height: Math.max(rowTitle.implicitHeight, seeAllButton.implicitHeight)
         Heading {
             id: rowTitle
-            anchors { left: parent.left; right: seeAllButton.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; right: seeAllButton.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             text: posterRow.title
         }
         ToolButton {
@@ -38,9 +38,9 @@ Column {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             Accessible.name: "See all of " + posterRow.title
             contentItem: Row {
-                spacing: 2
+                spacing: Theme.s(2)
                 Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "See all"; color: Theme.link; font.pixelSize: Theme.smallSize + 1; font.weight: Font.DemiBold }
-                Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: 14; color: Theme.link }
+                Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: Theme.s(14); color: Theme.link }
             }
             background: Rectangle { radius: Theme.radius; color: seeAllButton.hovered ? Theme.hover : "transparent" }
             onClicked: posterRow.seeAll()
@@ -57,7 +57,7 @@ Column {
         id: rowList
         visible: posterRow.items.length > 0
         width: parent.width
-        height: posterRow.tileWidth * 1.5 + 68 + Theme.posterGlowGutter
+        height: posterRow.tileWidth * 1.5 + Theme.s(68) + Theme.posterGlowGutter
         orientation: ListView.Horizontal
         spacing: Theme.posterGap
         clip: true
@@ -75,7 +75,7 @@ Column {
             required property var entry
             required property int index
             item: entry
-            posterWidth: posterRow.tileWidth - 2
+            posterWidth: posterRow.tileWidth - Theme.s(2)
             current: ListView.isCurrentItem && rowList.activeFocus
             onActivated: { rowList.currentIndex = index; posterRow.opened(index) }
         }

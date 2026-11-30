@@ -13,9 +13,9 @@ Button {
     onToggled: checked = Qt.binding(() => chip.selected)
     focusPolicy: Qt.StrongFocus
     font.pixelSize: Theme.bodySize - 1
-    implicitHeight: 34
-    leftPadding: 14
-    rightPadding: 14
+    implicitHeight: Theme.s(34)
+    leftPadding: Theme.s(14)
+    rightPadding: Theme.s(14)
     Accessible.name: text
     Accessible.checkable: true
     Accessible.checked: selected
@@ -32,7 +32,7 @@ Button {
     background: Rectangle {
         radius: height / 2
         color: chip.checked ? Theme.raised : chip.down ? Theme.pressed : chip.hovered ? Theme.hover : Theme.panel
-        border.width: chip.visualFocus ? 2 : 1
+        border.width: chip.visualFocus ? Theme.s(2) : 1
         border.color: chip.checked || chip.visualFocus ? Theme.accent : Theme.line
     }
 }

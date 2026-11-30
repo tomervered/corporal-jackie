@@ -6,7 +6,7 @@ Column {
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     function takeFocus() { streamList.takeFocus() }
 
-    spacing: 8
+    spacing: Theme.s(8)
     StreamList {
         id: streamList
         nav: streamsPage.nav
