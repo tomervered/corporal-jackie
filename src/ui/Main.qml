@@ -39,6 +39,25 @@ Window {
         value: ({ mode: preferences.colorMode, edits: preferences.colorEdits })
     }
     Binding { target: Theme; property: "playerHalo"; value: preferences.playerHalo }
+    // Interface size (docs/GUI_SCALING.md). Auto: 1 in a 1280 x 720 window,
+    // the size everything was drawn for; smaller in smaller windows (down to
+    // 0.85, below which body text gets under 13 px) and larger in larger ones
+    // (up to 1.5, growing at 60% of the window's pace, so a big screen shows
+    // more, not only bigger).
+    // The smaller of the width and height ratios wins, so the pages fit both
+    // ways. Steps of 0.05: dragging the window's edge relays the pages out
+    // now and then, not on every pixel. Settings can fix it at a percent.
+    readonly property real fitScale: {
+        const ratio = Math.min(width / 1280, height / 720)
+        const grown = ratio > 1 ? 1 + (ratio - 1) * 0.6 : ratio
+        return Math.max(0.85, Math.min(1.5, Math.round(grown * 20) / 20))
+    }
+    Binding {
+        target: Theme
+        property: "scale"
+        value: preferences.interfaceSize === "auto" ? root.fitScale : Number(preferences.interfaceSize) / 100
+    }
+
     palette {
         window: Theme.panel
         windowText: Theme.text
