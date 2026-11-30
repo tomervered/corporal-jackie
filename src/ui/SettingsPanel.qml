@@ -99,8 +99,9 @@ Item {
                 SettingChoice {
                     objectName: "interfaceSize"
                     title: "Interface size"
-                    detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor. Pick a size to keep it fixed."
-                    options: [["auto", "Auto (fit the window)"], ["90", "90%"], ["100", "100%"], ["115", "115%"], ["130", "130%"], ["150", "150%"]]
+                    detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor, and larger again on a TV of 45 inch or more, for watching from across the room. TV does that on any screen. Pick a size to keep it fixed."
+                    options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
+                              ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
                     value: preferences.interfaceSize
                     onPicked: v => preferences.interfaceSize = v
                 }
