@@ -43,9 +43,13 @@ SettingsGroup {
             Popup {
                 id: languagePopup
                 objectName: "subtitleLanguagesPopup"
+                // Under the button, its right edge on the button's; moved up
+                // and in to stay inside the window.
+                x: languagesButton.width - width
                 y: languagesButton.height + Theme.s(4)
+                margins: Theme.s(12)
                 width: Math.max(languagesButton.width, Theme.s(260))
-                height: Math.min(languageList.contentHeight + Theme.s(8), languagesButton.Window.height - Theme.s(80))
+                height: Math.min(languageList.contentHeight + Theme.s(8), Theme.s(380))
                 padding: Theme.s(4)
                 onOpened: languageList.forceActiveFocus()
                 background: Rectangle { color: Theme.panel; radius: Theme.radius; border.color: Theme.line }

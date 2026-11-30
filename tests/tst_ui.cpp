@@ -418,8 +418,46 @@ private slots:
         QTRY_VERIFY(downloads.items().value(0).toMap().value("percent").toInt() > 20);
         QTest::qWait(600);   // the page updates twice a second
         shot("downloads");
+        // Running: Pause and Cancel. Paused: Resume, Restart and Cancel.
+        const auto shown = [this](const char* name) { return countItems(m_window->contentItem(), name); };
+        QCOMPARE(shown("pauseDownload"), 1);
+        QCOMPARE(shown("cancelDownload"), 1);
+        QCOMPARE(shown("playDownload"), 0);
+        downloads.pause(downloads.items().value(0).toMap().value("id").toInt());
+        QTRY_COMPARE(shown("resumeDownload"), 1);
+        QCOMPARE(shown("restartDownload"), 1);
+        QCOMPARE(shown("pauseDownload"), 0);
+        shot("downloads-paused");
+        QCOMPARE(downloads.resume(downloads.items().value(0).toMap().value("id").toInt()), QString());
         QTRY_COMPARE_WITH_TIMEOUT(downloads.items().value(0).toMap().value("state").toString(), QStringLiteral("done"), 20000);
+        // Done: Play and Delete, which asks in the row first.
+        QTRY_COMPARE(shown("playDownload"), 1);
+        QCOMPARE(shown("deleteDownload"), 1);
         shot("downloads-done");
+        // The rows at a 10 inch screen and on a TV.
+        Preferences& p = m_core->preferences();
+        for (const auto& [w, h, setting, name] : {std::tuple{853, 454, "auto", "10in"}, std::tuple{1920, 1001, "tv", "tv"}}) {
+            p.setInterfaceSize(QString::fromLatin1(setting));
+            m_window->resize(w, h);
+            QTRY_COMPARE(m_window->width(), w);
+            QTest::qWait(300);   // the size settles after a resize
+            shot(QStringLiteral("downloads-done-") + QString::fromLatin1(name));
+        }
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        QQuickItem* del = visibleItem(m_window->contentItem(), "deleteDownload");
+        QVERIFY(del);
+        QVERIFY(QMetaObject::invokeMethod(del, "clicked"));
+        QTRY_COMPARE(shown("confirmDelete"), 1);
+        shot("downloads-delete");
+        qputenv("XDG_DATA_HOME", m_root.filePath(QStringLiteral("xdg")).toUtf8());   // a trash of the test's own
+        QQuickItem* confirm = visibleItem(m_window->contentItem(), "confirmDelete");
+        QVERIFY(confirm);
+        QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+        QVERIFY(QDir(m_root.filePath(QStringLiteral("saved"))).entryList(QDir::Files).isEmpty());
+        noWarnings();
         downloads.clearFinished();
         call("openSettingsAt", "Downloads");
         QTRY_VERIFY(m_window->findChild<QQuickItem*>(QStringLiteral("downloadsGroup")));
@@ -429,6 +467,33 @@ private slots:
         shot("settings-downloads");
         QTest::keyClick(m_window, Qt::Key_Escape);
         call("goTop", "home");
+    }
+
+    // Settings > Subtitles > Languages: a drop-down list with a tick each.
+    void subtitleLanguagePicker()
+    {
+        call("openSettingsAt", "Subtitles");
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY((button = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguagesButton"))) && button->isVisible());
+        QCOMPARE(button->property("text").toString(), QStringLiteral("English, Arabic and 9 more"));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QQuickItem* list = nullptr;
+        QTRY_VERIFY((list = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguageList"))) && list->isVisible());
+        QCOMPARE(list->property("count").toInt(), int(m_core->preferences().subtitleLanguageChoices().size()));
+        shot("settings-subtitle-languages");
+        // Space ticks and unticks the language under the keyboard.
+        Preferences& p = m_core->preferences();
+        const QStringList before = p.subtitleLanguages();
+        list->setProperty("currentIndex", 0);   // English
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QVERIFY(!p.subtitleLanguages().contains(QStringLiteral("eng")));
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QCOMPARE(p.subtitleLanguages(), before);
+        QTest::keyClick(m_window, Qt::Key_Escape);   // closes the list
+        QTRY_VERIFY(!list->isVisible());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        call("goTop", "home");
+        noWarnings();
     }
 
     void settingsAndShortcuts()
@@ -644,6 +709,35 @@ private slots:
         QVERIFY(heroPoster->property("widthA").toInt() == 0 || heroPoster->property("widthB").toInt() == 0);
         m_window->resize(1280, 720);
         QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        noWarnings();
+    }
+
+    // A stream stuck on "Looking for peers…" has a way out: Close (and
+    // Back) show while it opens, and Close stops it.
+    void closeWhileLookingForPeers()
+    {
+        PlaybackSession& session = m_core->session();
+        m_window->setProperty("browseVisible", false);
+        session.openPath(QStringLiteral("http://127.0.0.1:1/peers.mkv"));   // the fake player keeps it opening
+        QTRY_VERIFY(session.loading());
+        QVERIFY(!session.hasMedia());
+        StreamStatus status;
+        status.phase = StreamPhase::FindingPeers;
+        status.source = session.source();
+        session.setStreamStatus(status);
+        QQuickItem* close = m_window->findChild<QQuickItem*>(QStringLiteral("closeVideo"));
+        QQuickItem* back = m_window->findChild<QQuickItem*>(QStringLiteral("backToPages"));
+        QVERIFY(close && back);
+        QTRY_VERIFY(close->isVisible() && close->isEnabled());
+        QVERIFY(back->isVisible() && back->isEnabled());
+        shot("looking-for-peers");
+        m_target.commands.clear();
+        QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+        QVERIFY(m_target.sent(QStringLiteral("stop")));
+        m_target.setState(PlaybackState::Idle);   // as the player answers a stop
+        QTRY_VERIFY(!session.loading() && !session.hasMedia());
+        QTRY_VERIFY(!close->isVisible());
+        call("goTop", "home");
         noWarnings();
     }
 
@@ -919,6 +1013,16 @@ private:
         for (QQuickItem* child : item->childItems())
             n += countItems(child, name);
         return n;
+    }
+    // The first visible item of that name under `item`, delegates included.
+    static QQuickItem* visibleItem(QQuickItem* item, const char* name)
+    {
+        if (item->objectName() == QLatin1String(name) && item->isVisible())
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = visibleItem(child, name))
+                return found;
+        return nullptr;
     }
     QVariantList rows(const char* name) const { return m_core->browser().property(name).toList(); }
 
