@@ -186,11 +186,17 @@ Rectangle {
 
     // --- Side bar ----------------------------------------------------------------
 
+    // In a narrow window (under 1100 x scale: a maximized 10 inch laptop, or a
+    // window dragged small) the side bar keeps only its icons, each with its
+    // name as a tooltip, and the page gets the room. Before: 132 px wide with
+    // names under 760 px, else 184.
+    readonly property bool compactSide: pages.width < Theme.s(1100)
+
     Rectangle {
         id: sideBar
         objectName: "sideBar"
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: pages.width < Theme.s(760) ? Theme.s(132) : Theme.sideBarWidth
+        width: pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
@@ -224,6 +230,7 @@ Rectangle {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
                     width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26)
+                    visible: !pages.compactSide
                     text: "Corporal Jackie"
                     color: Theme.text
                     font.pixelSize: Theme.s(16)
@@ -232,17 +239,19 @@ Rectangle {
                     lineHeight: 0.95
                 }
             }
-            NavButton { text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
+            NavButton { compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             NavButton {
+                compact: pages.compactSide
                 text: "Discover"
                 iconName: "discover"
                 selected: pages.shownPage === "discover"
                 onClicked: pages.openDiscover()
             }
-            NavButton { text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            NavButton { text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
-            NavButton { text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
+            NavButton { compact: pages.compactSide; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
+            NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
+            NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
             NavButton {
+                compact: pages.compactSide
                 objectName: "downloadsNav"
                 text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
                 iconName: "downloads"
@@ -257,9 +266,20 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: Theme.s(16) }
             spacing: Theme.s(4)
             // What plays behind the pages, and the way back to it.
+            // Compact side bar: only the way back to the video.
+            IconButton {
+                objectName: "backToVideoCompact"
+                visible: pages.compactSide && (session.hasMedia || session.loading)
+                anchors.horizontalCenter: parent.horizontalCenter
+                iconName: "play"
+                active: true
+                tip: "Back to video (B)"
+                takesFocus: true
+                onClicked: pages.closeRequested()
+            }
             Rectangle {
                 objectName: "nowPlaying"
-                visible: session.hasMedia || session.loading
+                visible: !pages.compactSide && (session.hasMedia || session.loading)
                 width: parent.width
                 height: nowColumn.implicitHeight + Theme.s(20)
                 radius: Theme.s(8)
@@ -327,6 +347,7 @@ Rectangle {
                 }
             }
             NavButton {
+                compact: pages.compactSide
                 text: "Settings"
                 iconName: "settings"
                 selected: pages.settingsOpen
@@ -334,6 +355,7 @@ Rectangle {
             }
             Text {
                 textFormat: Text.PlainText
+                visible: !pages.compactSide
                 leftPadding: Theme.s(14)
                 text: "Version " + appVersion
                 color: Theme.faint
@@ -347,7 +369,7 @@ Rectangle {
     Item {
         id: content
         anchors { left: sideBar.right; right: parent.right; top: parent.top; bottom: parent.bottom
-                  leftMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); rightMargin: pages.width < Theme.s(760) ? Theme.s(14) : Theme.s(32); topMargin: Theme.s(22) }
+                  leftMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); rightMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); topMargin: Theme.s(22) }
 
         // The title, Back on a page reached from another one, and search,
         // which is the same on every page: it asks every add-on.
