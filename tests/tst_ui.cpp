@@ -816,7 +816,16 @@ private slots:
         click("styleTab");
         QTRY_VERIFY(visible("choice-subOutline"));
         QVERIFY(!visible("loadSubtitle") && !visible("subtitleDelayValue"));
-        QTest::qWait(100);   // the panel grows and moves up first
+        // The panel grows and moves up first: click once it holds still
+        // (100 ms was not always enough on the macOS runner).
+        QQuickItem* outlineRow = m_window->findChild<QQuickItem*>(QStringLiteral("choice-subOutline"));
+        QPointF lastPlace(-1, -1);
+        QTRY_VERIFY([&] {
+            const QPointF place = outlineRow->mapToScene(QPointF(0, 0));
+            const bool still = place == lastPlace;
+            lastPlace = place;
+            return still;
+        }());
         click("choice-subOutline");
         QCOMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"))->property("openChoice").toString(), QStringLiteral("subOutline"));
         QTest::qWait(150);

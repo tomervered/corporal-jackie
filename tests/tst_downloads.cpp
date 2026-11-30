@@ -356,12 +356,15 @@ private slots:
         {
             Rig rig(dir.path());
             QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/v.mp4"), "V"), "tt0000001"), QString());
-            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+            // The server sends a byte at a time (slower still on the macOS
+            // runner): wait for progress, not for a speed.
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 2; }, 30000));
             rig.downloads.pause(rig.item().value("id").toInt());
             QCOMPARE(rig.item().value("state").toString(), QStringLiteral("paused"));
+            const int pausedAt = rig.item().value("percent").toInt();
             QCOMPARE(rig.downloads.resume(rig.item().value("id").toInt()), QString());
             QVERIFY(rig.waitFor("downloading", 5000));
-            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 15; }, 10000));
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() > pausedAt; }, 30000));
         }   // the app closes while it runs: paused, not cancelled
         Rig rig(dir.path());
         QCOMPARE(rig.item().value("state").toString(), QStringLiteral("paused"));
@@ -397,7 +400,7 @@ private slots:
         server.set("/r.mp4", slow);
         Rig rig(dir.path());
         QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/r.mp4"), "R")), QString());
-        QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+        QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 2; }, 30000));
         const int first = rig.item().value("id").toInt();
         rig.downloads.pause(first);
         FakeHttpServer::Answer fast = slow;
@@ -427,7 +430,7 @@ private slots:
             Rig rig(dir.path());
             QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/h.mp4"), "H", {{"Authorization", "Bearer token"}})),
                      QString());
-            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 2; }, 30000));
         }
         Rig rig(dir.path());
         QCOMPARE(rig.item().value("state").toString(), QStringLiteral("failed"));
