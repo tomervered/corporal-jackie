@@ -140,7 +140,8 @@ One concern per commit, oldest first. "Alone" says whether that commit can be re
 | 13 | `100901f` | `tst_ui`: the window opens at 1280 x 720 in the test; the new size test | Yes, but revert 3 with it or the first `tst_ui` checks run in the 800 x 600 offscreen screen |
 | 14 | `1226c16` | Shorter hero on short windows | Yes |
 | 15 | `3140bad` | Corrects a comment in Theme (1280 x 760 to 1280 x 720) | Yes |
-| 16 | (this file) | `docs/GUI_SCALING.md` | Yes |
+| 16 | `aceb905` | `docs/GUI_SCALING.md` | Yes |
+| 17 | `d87f0d5` | The before/after screenshots in `docs/images/gui-scaling` | Yes |
 
 The hashes are the ones on the branch. If the PR is squash-merged or rebased they change; find a commit by its subject with `git log --oneline --grep "<subject words>"`.
 
@@ -160,11 +161,13 @@ git revert -m 1 <merge commit>
 git revert <squash commit>
 ```
 
-**All of it, commit by commit** (newest first; checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`):
+**All of it, commit by commit.** Git reverts a range newest first by itself. With the branch's last commit as `<last>`:
 
 ```sh
-git revert --no-edit <docs commit> 3140bad 1226c16 100901f fae28df fac507f 5ae5c3a d35947a b4b1006 5eb7b75 26f3016 2c84e19 c8bef7b ccd8140 af539e2 8e2f1e0
+git revert --no-edit 78dce58..<last>
 ```
+
+Checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`. After a rebase onto main, use the new hash of the commit before "Theme: add an interface scale" in place of `78dce58`.
 
 **One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140 100901f` (13 sets the test window size that 3 made necessary). To drop the Settings choice but keep Auto: `git revert fae28df`.
 
@@ -174,7 +177,35 @@ After any revert, build and run `tst_ui` (`QT_QPA_PLATFORM=offscreen ctest --tes
 
 ## Screenshots
 
-Before and after pictures at each size are in the project's files under `screenshots/gui-scaling-2026-11-30/`. Rebuild them with `CJ_UI_SHOTS=<folder>` set when running `tst_ui`: the files are named `scale-<size>-<page>.png`.
+Home, before (base `78dce58`) and after, in a maximized window at each size. `tst_ui` took them against its fake add-on, so the posters are placeholders.
+
+**10 inch, 1280 x 800 at 150% (window 853 x 454)**
+
+![10 inch, 1280 x 800 at 150% (window 853 x 454)](images/gui-scaling/10in-1280x800-at-150pc-home.png)
+
+**13 inch, 1920 x 1200 at 150% (1280 x 721)**
+
+![13 inch, 1920 x 1200 at 150% (1280 x 721)](images/gui-scaling/13in-1920x1200-at-150pc-home.png)
+
+**14 inch, 1920 x 1080 at 150% (1280 x 641)**
+
+![14 inch, 1920 x 1080 at 150% (1280 x 641)](images/gui-scaling/14in-1920x1080-at-150pc-home.png)
+
+**15.6 inch, 1920 x 1080 at 125% (1536 x 785)**
+
+![15.6 inch, 1920 x 1080 at 125% (1536 x 785)](images/gui-scaling/15in-1920x1080-at-125pc-home.png)
+
+**24 inch, 1920 x 1080 at 100% (1920 x 1001)**
+
+![24 inch, 1920 x 1080 at 100% (1920 x 1001)](images/gui-scaling/24in-1920x1080-at-100pc-home.png)
+
+**27 inch, 2560 x 1440 at 100% (2560 x 1361)**
+
+![27 inch, 2560 x 1440 at 100% (2560 x 1361)](images/gui-scaling/27in-2560x1440-at-100pc-home.png)
+
+The images are added by their own commit, so they can be dropped without touching the rest (`git rm -r docs/images/gui-scaling`).
+
+The full sets (Home, Discover, Library, Add-ons, Downloads and Settings at every size, before and after) are in the project's files under `screenshots/gui-scaling-2026-11-30/`. Rebuild the "after" set by running `tst_ui` with `CJ_UI_SHOTS=<folder>`: the files are named `scale-<size>-<page>.png`. The player's control bar is not in them, because the test sizes the window with no video playing.
 
 ## Appendix: every changed line
 
