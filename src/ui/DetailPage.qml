@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic
 
 // An item's details and, for a series, its episodes. For a movie, the ways
 // to play it are listed here once the person presses Find streams: opening
-// a movie asks the add-ons nothing.
+// a movie asks the add-ons nothing, unless "Find streams automatically" is
+// on in Settings. The button shows at once, while the details still load:
+// a movie's streams need only its id, which the poster already had.
 Item {
     id: detailPage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
@@ -18,15 +20,18 @@ Item {
     // The movie the person asked streams for. The key keeps the list on a
     // return to the page (after playing), and hides another movie's list.
     property string streamsAskedFor: ""
-    readonly property bool streamsAsked: !browser.detailLoading && !!browser.detail.key
+    readonly property bool streamsAsked: !!browser.detail.key
                                          && streamsAskedFor === browser.detail.key
                                          && browser.streamsTitle !== ""
     // The browser forgets the list when the item is opened again (back from
     // the player, or from a download): ask again for the movie that was
     // asked for, rather than show an empty list.
     function askAgain() {
-        if (isMovie && !browser.detailLoading && !!browser.detail.key
+        if (isMovie && !!browser.detail.key
                 && streamsAskedFor === browser.detail.key && browser.streamsTitle === "")
+            askForStreams()
+        else if (isMovie && !!browser.detail.key && streamsAskedFor !== browser.detail.key
+                 && preferences.findStreamsAutomatically && visible)
             askForStreams()
     }
     Connections {
@@ -35,12 +40,13 @@ Item {
         function onDetailChanged() { detailPage.askAgain() }
     }
     function askForStreams() {
-        if (browser.detailLoading || !browser.detail.key || !isMovie)
+        if (!browser.detail.key || !isMovie)
             return
         streamsAskedFor = browser.detail.key
         browser.openVideo(-1)
         movieStreams.takeFocus()
     }
+    onVisibleChanged: if (visible) askAgain()
 
 
     // The item's backdrop, faded into the page
@@ -95,7 +101,7 @@ Item {
                 AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
-                    visible: detailPage.isMovie && !browser.detailLoading && !detailPage.streamsAsked
+                    visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
                     iconName: "play"
                     text: "Find streams"
@@ -117,6 +123,11 @@ Item {
                 width: parent.width
                 visible: findStreamsButton.visible
                 text: "Find streams asks the add-ons you installed. Play only what you have the right to watch."
+            }
+            Muted {
+                width: parent.width
+                visible: detailPage.isMovie && detailPage.streamsAsked && preferences.findStreamsAutomatically
+                text: "Streams are found automatically (Settings, Torrents and copyright). Play only what you have the right to watch."
             }
             Muted {
                 width: parent.width

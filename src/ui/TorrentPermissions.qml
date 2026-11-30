@@ -22,4 +22,11 @@ SettingsGroup {
         checked: preferences.allowUploads
         onToggled: on => preferences.allowUploads = on
     }
+    SettingSwitch {
+        objectName: "settingsFindStreams"
+        title: "Find streams automatically when I open a movie"
+        detail: "Off: a movie's page shows a Find streams button, and the add-ons are asked only when you press it. On: they are asked as soon as you open the movie. They receive the same thing either way: the movie's id and your IP address."
+        checked: preferences.findStreamsAutomatically
+        onToggled: on => preferences.findStreamsAutomatically = on
+    }
 }

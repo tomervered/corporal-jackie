@@ -54,6 +54,10 @@ class Preferences : public QObject
     // same, always as for a TV) or a fixed percent ("90" to "250"). See
     // docs/GUI_SCALING.md.
     Q_PROPERTY(QString interfaceSize READ interfaceSize WRITE setInterfaceSize NOTIFY interfaceSizeChanged)
+    // Opening a movie asks the add-ons for its streams at once, without the
+    // Find streams button. Off unless the person turns it on (the button is
+    // the deliberate step; see docs/PRIVACY.md).
+    Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)
 
@@ -102,6 +106,8 @@ public:
     void setPlayerHalo(const QString& level);
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
+    bool findStreamsAutomatically() const { return m_findStreams; }
+    void setFindStreamsAutomatically(bool on);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
     // or what went wrong.
@@ -142,6 +148,7 @@ signals:
     void playerHaloChanged();
     void interfaceSizeChanged();
     void savedPalettesChanged();
+    void findStreamsAutomaticallyChanged();
 
 private:
     void save();
@@ -169,6 +176,7 @@ private:
     QString m_playerHalo = QStringLiteral("full");
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
+    bool m_findStreams = false;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;
 };

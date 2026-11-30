@@ -48,6 +48,7 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("150"), QStringLiteral("175"), QStringLiteral("200"),
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
+const QString kFindStreams = QStringLiteral("streams/findAutomatically");
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
 const QString kColorEdits = QStringLiteral("ui/colorEdits");   // JSON text
@@ -137,6 +138,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_colorMode = knownMode(mode) ? mode : QStringLiteral("dark");
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
+    m_findStreams = value(kFindStreams, false).toBool();
     {
         const QString halo = value(kPlayerHalo, QStringLiteral("full")).toString();
         m_playerHalo = kHaloLevels.contains(halo) ? halo : QStringLiteral("full");
@@ -327,6 +329,15 @@ void Preferences::setScreenshots(bool on)
     m_screenshots = on;
     m_storage.setSetting(kScreenshots, on);
     emit screenshotsChanged();
+}
+
+void Preferences::setFindStreamsAutomatically(bool on)
+{
+    if (on == m_findStreams)
+        return;
+    m_findStreams = on;
+    m_storage.setSetting(kFindStreams, on);
+    emit findStreamsAutomaticallyChanged();
 }
 
 void Preferences::setShowUpscalerBadge(bool on)

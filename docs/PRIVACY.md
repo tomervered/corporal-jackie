@@ -26,7 +26,7 @@ The answers are stored in the local database (`privacy/*`). A missing answer cou
 | Recipient | What it receives | When |
 |---|---|---|
 | WikiMaze (`wikimaze-seven.vercel.app`, run by the app's author on Vercel), installed by default. It asks Wikidata and TVmaze for the data, from its own server | The IMDb-style id of each title opened, catalog and search requests (search words included), the user's IP address | Browsing Home and Search, opening a title |
-| Public Domain Movies (`caching.stremio.net`, Stremio's server), installed by default | Its catalog and search requests (search words included), the IMDb-style id of a movie whose streams are asked for, the user's IP address | Browsing Home and Search, pressing Find streams on a movie |
+| Public Domain Movies (`caching.stremio.net`, Stremio's server), installed by default | Its catalog and search requests (search words included), the IMDb-style id of a movie whose streams are asked for, the user's IP address | Browsing Home and Search, pressing Find streams on a movie (or opening it, with "Find streams automatically" on) |
 | Each installed add-on | The same requests, for the types and id prefixes its manifest claims; the add-on's own install link, which may hold settings or a key the user pasted | Browsing, opening a title, asking for streams or subtitles |
 | Image hosts named by add-ons | Requests for poster and background images, the IP address | Showing lists and details |
 | The server of a web stream or subtitle | The request, the IP address, and the headers or login the add-on attached to that stream. Those go only to the stream's own origin (scheme, host and port), at every redirect; a hop to another server gets none of them | Playing |
