@@ -245,6 +245,10 @@ private slots:
         QCOMPARE(p.interfaceSize(), QStringLiteral("130"));
         p.setInterfaceSize(QStringLiteral("999"));   // not a size
         QCOMPARE(p.interfaceSize(), QStringLiteral("130"));
+        p.setInterfaceSize(QStringLiteral("tv"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("tv"));
+        p.setInterfaceSize(QStringLiteral("250"));
+        QCOMPARE(p.interfaceSize(), QStringLiteral("250"));
         p.setInterfaceSize(QStringLiteral("auto"));
 
         QFile other(dir.filePath(QStringLiteral("other.json")));

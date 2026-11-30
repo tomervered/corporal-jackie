@@ -49,8 +49,10 @@ class Preferences : public QObject
     // With white or near-white panels the player's controls turn charcoal,
     // unless this is on.
     Q_PROPERTY(QString playerHalo READ playerHalo WRITE setPlayerHalo NOTIFY playerHaloChanged)
-    // How big the whole interface is: "auto" (follows the window's size) or a
-    // fixed percent ("90", "100", "115", "130", "150"). See docs/GUI_SCALING.md.
+    // How big the whole interface is: "auto" (follows the window's size, and
+    // a TV's distance when the screen reports 45 inch or more), "tv" (the
+    // same, always as for a TV) or a fixed percent ("90" to "250"). See
+    // docs/GUI_SCALING.md.
     Q_PROPERTY(QString interfaceSize READ interfaceSize WRITE setInterfaceSize NOTIFY interfaceSizeChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)

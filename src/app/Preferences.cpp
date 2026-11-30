@@ -43,8 +43,10 @@ const QString kScreenshots = QStringLiteral("ui/screenshots");
 const QString kPlayerHalo = QStringLiteral("ui/playerHalo");
 const QStringList kHaloLevels = {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")};
 const QString kInterfaceSize = QStringLiteral("ui/interfaceSize");
-const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("90"), QStringLiteral("100"),
-                                     QStringLiteral("115"), QStringLiteral("130"), QStringLiteral("150")};
+const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"), QStringLiteral("90"),
+                                     QStringLiteral("100"), QStringLiteral("115"), QStringLiteral("130"),
+                                     QStringLiteral("150"), QStringLiteral("175"), QStringLiteral("200"),
+                                     QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
