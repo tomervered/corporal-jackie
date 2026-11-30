@@ -545,22 +545,30 @@ private slots:
         QCOMPARE(side->width(), 184.0);   // 1280 x 720: the sizes as drawn
 
         // Window (logical px) -> expected scale -> side bar width.
-        struct Size { const char* name; int w, h; double scale; };
+        struct Size { const char* name; int w, h; double scale; const char* setting; };
         // A maximized window: the screen at its display scaling, less the
-        // taskbar (48) and the title bar (31).
+        // taskbar (48) and the title bar (31). The offscreen screen reports
+        // no TV size, so the TVs use the "tv" setting.
         const Size sizes[] = {
-            {"10in-1280x800-at-150pc", 853, 454, 0.85},   // 0.63, held at 0.85
-            {"13in-1920x1200-at-150pc", 1280, 721, 1.0},
-            {"14in-1920x1080-at-150pc", 1280, 641, 0.9},
-            {"15in-1920x1080-at-125pc", 1536, 785, 1.05},
-            {"24in-1920x1080-at-100pc", 1920, 1001, 1.25},
-            {"27in-2560x1440-at-100pc", 2560, 1361, 1.5},
+            {"10in-1280x800-at-150pc", 853, 454, 0.85, "auto"},   // 0.63, held at 0.85
+            {"11in-1366x768-at-100pc", 1366, 689, 0.95, "auto"},
+            {"13in-1920x1200-at-150pc", 1280, 721, 1.0, "auto"},
+            {"14in-1920x1080-at-150pc", 1280, 641, 0.9, "auto"},
+            {"15in-1920x1080-at-125pc", 1536, 785, 1.05, "auto"},
+            {"24in-1920x1080-at-100pc", 1920, 1001, 1.25, "auto"},
+            {"27in-2560x1440-at-100pc", 2560, 1361, 1.55, "auto"},
+            {"32in-3840x2160-at-100pc", 3840, 2081, 2.0, "auto"},
+            {"tv-3840x2160-at-300pc", 1280, 641, 1.45, "tv"},    // 0.9 x 1.6
+            {"tv-1920x1080-at-100pc", 1920, 1001, 2.0, "tv"},    // 1.25 x 1.6
+            {"tv-3840x2160-at-150pc", 2560, 1361, 2.5, "tv"},    // 1.55 x 1.6
         };
         for (const Size& size : sizes) {
+            p.setInterfaceSize(QString::fromLatin1(size.setting));
             m_window->resize(size.w, size.h);
             QTRY_COMPARE(m_window->width(), size.w);
-            const double narrow = size.w < qRound(760 * size.scale) ? 132 : 184;
-            QTRY_COMPARE(side->width(), double(qRound(narrow * size.scale)));
+            // Under 1100 x scale the side bar keeps only its icons.
+            const double wide = size.w < qRound(1100 * size.scale) ? 64 : 184;
+            QTRY_COMPARE(side->width(), double(qRound(wide * size.scale)));
             for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
                 call("goTop", top);
                 shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
