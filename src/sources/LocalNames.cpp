@@ -6,6 +6,8 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 
+#include <optional>
+
 namespace cj::local {
 namespace {
 
@@ -196,6 +198,20 @@ QList<SubtitleSource> findSubtitlesFor(const QString& videoPath)
 
     // A Subs/ folder: "Subs/<video name>/*.srt" for a season pack, or the
     // subtitle files directly inside when the folder holds a single video.
+    // How many videos share the folder (2 means "more than one"), counted
+    // once, and only if a Subs folder asks.
+    std::optional<int> videoCount;
+    auto videos = [&] {
+        if (!videoCount) {
+            int n = 0;
+            for (const QFileInfo& file : dir.entryInfoList(QDir::Files)) {
+                if (isVideoFile(file.fileName()) && ++n == 2)
+                    break;
+            }
+            videoCount = n;
+        }
+        return *videoCount;
+    };
     for (const QFileInfo& sub : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         const QString name = sub.fileName().toLower();
         if (name != QLatin1String("subs") && name != QLatin1String("subtitles") && name != QLatin1String("sub"))
@@ -211,17 +227,12 @@ QList<SubtitleSource> findSubtitlesFor(const QString& videoPath)
             }
             continue;
         }
-        int videos = 0;
-        for (const QFileInfo& file : dir.entryInfoList(QDir::Files)) {
-            if (isVideoFile(file.fileName()) && ++videos == 2)
-                break;
-        }
         for (const QFileInfo& f : subs.entryInfoList(QDir::Files | QDir::Readable, QDir::Name | QDir::IgnoreCase)) {
             if (!isSubtitleFile(f.fileName()))
                 continue;
             if (f.completeBaseName().startsWith(stem, Qt::CaseInsensitive))
                 add(f, f.completeBaseName().mid(stem.size()));
-            else if (videos <= 1)
+            else if (videos() <= 1)
                 add(f, f.completeBaseName());
             if (out.size() == kMaxSubtitles)
                 return out;
