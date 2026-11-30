@@ -10,8 +10,22 @@ import "Notices.js" as Notices
 // to the player behind it, so a Cast target can replace it later.
 Window {
     id: root
+    // 1280 x 720, or less where the screen's free area is smaller (a 14 inch
+    // laptop at 150% has 1280 x 720 in all, before the taskbar and the title
+    // bar), placed in the middle of it. Was a fixed 1280 x 720 at the
+    // system's chosen spot, which ran under the taskbar on such screens.
+    // Set once when the window is made, so it keeps the size it is dragged to.
     width: 1280
     height: 720
+    Component.onCompleted: {
+        const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
+        const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
+        if (freeWidth <= 0 || freeHeight <= 0) return   // no screen known (tests)
+        width = Math.max(minimumWidth, Math.min(1280, freeWidth - 40))
+        height = Math.max(minimumHeight, Math.min(720, freeHeight - 80))
+        x = Screen.virtualX + Math.max(0, (freeWidth - width) / 2)
+        y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
+    }
     minimumWidth: 640
     minimumHeight: 360
     visible: true
