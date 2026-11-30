@@ -352,6 +352,57 @@ private slots:
         QCOMPARE(all(QStringLiteral("7")), sorted(withSeven));
     }
 
+    // The download folder is its own pair of lists, Downloaded, apart from
+    // the person's folders, and each video is listed once even when one of
+    // their folders holds the download folder.
+    void downloadFolderIsListedOnItsOwn()
+    {
+        QTemporaryDir videos;
+        touch(videos.filePath("Mine/Alpha.2001.mkv"));
+        touch(videos.filePath("Downloads/Beta.1999.mkv"));
+        touch(videos.filePath("Downloads/Gamma.S01E01.mkv"));
+        touch(videos.filePath("Downloads/Gamma.S01E02.mkv"));
+        touch(videos.filePath("Downloads/Half.2020.mkv.part"));   // still downloading: not a video yet
+        LocalLibrary lib;
+        QSignalSpy changed(&lib, &LocalLibrary::libraryChanged);
+        lib.setDownloadFolder(videos.filePath("Downloads"));
+        QVERIFY(changed.wait(10000));
+        const auto names = [&](const CatalogRef& c) {
+            Waiter<QList<MetaPreview>> page;
+            lib.fetchCatalog(c, {}, 0, [&](const QList<MetaPreview>& items, const QString&) { page.value = items; });
+            QStringList got;
+            if (page.wait())
+                for (const MetaPreview& m : *page.value)
+                    got << m.name;
+            return got;
+        };
+        // No folders of the person's: only the Downloaded lists.
+        QList<CatalogRef> lists = lib.catalogs();
+        QCOMPARE(lists.size(), 2);
+        QCOMPARE(lists[0].name, QStringLiteral("Downloaded · Movies"));
+        QCOMPARE(lists[1].name, QStringLiteral("Downloaded · Shows"));
+        QCOMPARE(names(lists[0]), QStringList{"Beta"});
+        QCOMPARE(names(lists[1]), QStringList{"Gamma"});
+        QCOMPARE(lib.downloadedCount(), 3);
+
+        // A folder of the person's next to it: its own lists, nothing mixed.
+        QVERIFY(lib.addFolder(videos.filePath("Mine")));
+        QVERIFY(changed.wait(10000));
+        lists = lib.catalogs();
+        QCOMPARE(lists.size(), 4);
+        QCOMPARE(names(lists[0]), QStringList{"Alpha"});
+        QCOMPARE(names(lists[2]), QStringList{"Beta"});
+
+        // A folder of the person's that holds the download folder: each video once.
+        QVERIFY(lib.removeFolder(videos.filePath("Mine")));
+        QVERIFY(changed.wait(10000));
+        QVERIFY(lib.addFolder(videos.path()));
+        QVERIFY(changed.wait(10000));
+        QCOMPARE(lib.videos().size(), 4);
+        QCOMPARE(names(lib.catalogs()[0]), (QStringList{"Alpha", "Beta"}));
+        QCOMPARE(names(lib.catalogs()[2]), QStringList{"Beta"});
+    }
+
     void localLibraryScansWatchesAndServes()
     {
         QTemporaryDir data, videos;

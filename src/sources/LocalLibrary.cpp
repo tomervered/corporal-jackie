@@ -13,6 +13,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 
 #include <algorithm>
 
@@ -107,6 +108,16 @@ bool LocalLibrary::addFolder(const QString& path)
     return true;
 }
 
+void LocalLibrary::setDownloadFolder(const QString& path)
+{
+    const QString folder = path.isEmpty() ? QString() : clean(path);
+    if (folder == m_downloadFolder)
+        return;
+    m_downloadFolder = folder;
+    emit foldersChanged();
+    rescan();
+}
+
 bool LocalLibrary::removeFolder(const QString& path)
 {
     if (!m_folders.removeOne(path) && !m_folders.removeOne(clean(path)))
@@ -128,14 +139,21 @@ void LocalLibrary::rescan()
         m_scanning = true;
         emit scanningChanged();
     }
+    // The download folder too, unless one of the person's folders holds it
+    // already (scanning it twice would list its videos twice).
     const QStringList folders = m_folders;
+    const QString downloads = m_downloadFolder;
+    QStringList scanned = folders;
+    if (!downloads.isEmpty() && QFileInfo(downloads).isDir()
+        && std::none_of(folders.begin(), folders.end(), [&](const QString& f) { return insideFolder(downloads, f); }))
+        scanned << downloads;
     auto cancel = m_cancel;
     m_mailbox.run(
         this,
-        [folders, cancel, generation] {
-            ScanResult r = scan(folders, cancel);
+        [scanned, folders, downloads, cancel, generation] {
+            ScanResult r = scan(scanned, cancel);
             if (!*cancel)
-                buildIndex(r);
+                buildIndex(r, folders, downloads);
             r.generation = generation;
             return r;
         },
@@ -145,6 +163,7 @@ void LocalLibrary::rescan()
 LocalLibrary::ScanResult LocalLibrary::scan(const QStringList& folders, const std::shared_ptr<std::atomic<bool>>& cancel)
 {
     ScanResult r;
+    QSet<QString> seen;   // a person's folder inside the download folder: each video once
     for (const QString& folder : folders) {
         r.dirs << folder;
         QDirIterator it(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Readable,
@@ -171,6 +190,9 @@ LocalLibrary::ScanResult LocalLibrary::scan(const QStringList& folders, const st
             if (info.size() < 50 * 1024 * 1024
                 && info.completeBaseName().contains(kSampleName))
                 continue;
+            if (seen.contains(info.absoluteFilePath()))
+                continue;
+            seen.insert(info.absoluteFilePath());
             LocalVideo v;
             v.path = info.absoluteFilePath();
             v.size = info.size();
@@ -195,6 +217,9 @@ void LocalLibrary::applyScan(ScanResult r)
     m_shows = std::move(r.shows);
     m_showVideos = std::move(r.showVideos);
     m_byPath = std::move(r.byPath);
+    m_downloadedMovies = std::move(r.downloadedMovies);
+    m_downloadedShows = std::move(r.downloadedShows);
+    m_downloadedEpisodes = r.downloadedEpisodes;
     if (r.truncated)
         qCWarning(lcSources) << "Local scan stopped at" << kMaxFiles << "videos";
     qCInfo(lcSources) << "Local scan found" << m_videos.size() << "videos in" << m_folders.size() << "folders";
@@ -221,8 +246,7 @@ QString LocalLibrary::seriesKey(const QString& title)
 
 QList<CatalogRef> LocalLibrary::catalogs() const
 {
-    if (m_folders.isEmpty())
-        return {};
+    QList<CatalogRef> out;
     CatalogRef movies;
     movies.adapter = id();
     movies.id = QStringLiteral("movies");
@@ -233,24 +257,57 @@ QList<CatalogRef> LocalLibrary::catalogs() const
     shows.id = QStringLiteral("series");
     shows.type = QStringLiteral("series");
     shows.name = QStringLiteral("This computer · Shows");
-    return {movies, shows};
+    if (!m_folders.isEmpty())
+        out << movies << shows;
+    // What was downloaded, while there is something.
+    if (!m_downloadedMovies.isEmpty()) {
+        CatalogRef downloaded = movies;
+        downloaded.provider = QStringLiteral("downloaded");
+        downloaded.id = QStringLiteral("downloaded-movies");
+        downloaded.name = QStringLiteral("Downloaded · Movies");
+        out << downloaded;
+    }
+    if (!m_downloadedShows.isEmpty()) {
+        CatalogRef downloaded = shows;
+        downloaded.provider = QStringLiteral("downloaded");
+        downloaded.id = QStringLiteral("downloaded-series");
+        downloaded.name = QStringLiteral("Downloaded · Shows");
+        out << downloaded;
+    }
+    return out;
 }
 
 // The catalog lists of a scan: movies, and the first video of each show,
 // each sorted by name, and every video by path. Before, every page built and
 // sorted the catalog from all the videos on the UI thread.
-void LocalLibrary::buildIndex(ScanResult& r)
+void LocalLibrary::buildIndex(ScanResult& r, const QStringList& folders, const QString& downloads)
 {
+    QSet<QString> downloadedShows;
     for (int i = 0; i < r.videos.size(); ++i) {
         const LocalVideo& v = r.videos[i];
         r.byPath << i;
+        const bool mine = std::any_of(folders.begin(), folders.end(), [&](const QString& f) { return insideFolder(v.path, f); });
+        const bool downloaded = !downloads.isEmpty() && insideFolder(v.path, downloads);
         if (!v.parsed.isEpisode()) {
-            r.movies << i;
+            if (mine)
+                r.movies << i;
+            if (downloaded)
+                r.downloadedMovies << i;
             continue;
         }
-        QList<int>& episodes = r.showVideos[seriesKey(v.parsed.title)];
-        if (episodes.isEmpty())
+        const QString key = seriesKey(v.parsed.title);
+        QList<int>& episodes = r.showVideos[key];
+        if (mine && std::none_of(episodes.begin(), episodes.end(), [&](int e) {
+                return std::any_of(folders.begin(), folders.end(), [&](const QString& f) { return insideFolder(r.videos[e].path, f); });
+            }))
             r.shows << i;
+        if (downloaded) {
+            ++r.downloadedEpisodes;
+            if (!downloadedShows.contains(key)) {
+                downloadedShows.insert(key);
+                r.downloadedShows << i;
+            }
+        }
         episodes << i;
     }
     const QList<LocalVideo>& videos = r.videos;
@@ -259,6 +316,8 @@ void LocalLibrary::buildIndex(ScanResult& r)
     };
     std::stable_sort(r.movies.begin(), r.movies.end(), byName);
     std::stable_sort(r.shows.begin(), r.shows.end(), byName);
+    std::stable_sort(r.downloadedMovies.begin(), r.downloadedMovies.end(), byName);
+    std::stable_sort(r.downloadedShows.begin(), r.downloadedShows.end(), byName);
     std::stable_sort(r.byPath.begin(), r.byPath.end(), [&](int a, int b) { return videos[a].path < videos[b].path; });
 }
 
@@ -284,7 +343,9 @@ MetaPreview LocalLibrary::previewOf(int video) const
 void LocalLibrary::fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done)
 {
     const QString needle = search.trimmed();
-    const QList<int>& all = catalog.type == QLatin1String("movie") ? m_movies : m_shows;
+    const bool downloaded = catalog.id.startsWith(QLatin1String("downloaded-"));
+    const bool movies = catalog.type == QLatin1String("movie");
+    const QList<int>& all = downloaded ? (movies ? m_downloadedMovies : m_downloadedShows) : (movies ? m_movies : m_shows);
     QList<int> page;
     if (needle.isEmpty()) {
         page = all.mid(skip, kPageSize);

@@ -18,6 +18,25 @@ Column {
         text: "You can also drop a video, a subtitle file or a magnet link anywhere on the window."
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider }
+    // The download folder: scanned as the Downloaded lists. It follows the
+    // setting, so it has no Remove.
+    Item {
+        width: parent.width
+        height: openDownloadsButton.height
+        Heading { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: "Downloaded" }
+        AppButton {
+            id: openDownloadsButton
+            objectName: "openDownloadFolder"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            iconName: "folder"
+            text: "Open the download folder"
+            onClicked: downloads.openFolder()
+        }
+    }
+    Muted {
+        width: parent.width
+        text: "Videos you download, in " + downloads.folder + ", show up as the Downloaded lists on Home and in Discover. This is the download folder from Settings, so it can't be removed here."
+    }
     Item {
         width: parent.width
         height: addFolderButton.height
