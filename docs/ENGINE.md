@@ -36,7 +36,7 @@ The scheduling changes in the app go with the patch. Three deadline pieces ahead
 
 ## Building and updating the patch
 
-`third_party/libtorrent/build.sh <prefix>` downloads the pinned release tarball (checksum checked), applies the patch with `git apply` and installs a static libtorrent into `<prefix>`. It records the version and the patch hash in `<prefix>/share/corporal-jackie/`. CMake looks for libtorrent in `CMAKE_PREFIX_PATH`, tells the build whether it is the patched one, and fails when `CJ_REQUIRE_PATCHED_LIBTORRENT` is on (CI sets it everywhere). The Windows and macOS packages link it statically and ship its license and the patch (`licenses/libtorrent`).
+`third_party/libtorrent/build.sh <prefix>` downloads the pinned release tarball (checksum checked), applies the patch with `git apply` and installs a static libtorrent into `<prefix>`. It records the version and the patch hash in `<prefix>/share/corporal-jackie/`. CMake looks for libtorrent in `CMAKE_PREFIX_PATH`, tells the build whether it is the patched one, and fails when `CJ_REQUIRE_PATCHED_LIBTORRENT` is on (CI sets it everywhere). The Windows and macOS packages link it statically and ship its license and the patch (`Legal & Privacy/licenses/libtorrent`).
 
 To move to a newer libtorrent:
 

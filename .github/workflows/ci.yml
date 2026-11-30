@@ -252,8 +252,9 @@ jobs:
           path: bench-decode/
           retention-days: 90
 
-      # The shipped folder: the small launcher and the license at the top, and
-      # the real app with all its DLLs, plugins and QML in app\.
+      # The shipped folder: the small launcher and the updater at the top, the
+      # real app with all its DLLs, plugins and QML in app\, and every license,
+      # notice and policy in "Legal & Privacy" (docs/LEGAL_FOLDER.md).
       - name: Package
         run: |
           export PATH="$(cygpath -u "$GITHUB_WORKSPACE")/.deps/bin:$PATH"
@@ -307,7 +308,6 @@ jobs:
           cp build/launcher/CorporalJackie.exe dist/
           # The launcher must not need any DLL that is not part of Windows.
           if ldd dist/CorporalJackie.exe | grep -i ucrt64; then echo "launcher depends on MSYS2 DLLs"; exit 1; fi
-          cp LICENSE dist/LICENSE.txt
           # The updater ships with the app, so an update package carries only
           # data: the checks it must pass come from the installed copy.
           mkdir -p dist/app/updater
@@ -317,6 +317,10 @@ jobs:
           else echo "No packaging/windows/update-key.xml: this build will refuse every update (docs/RELEASE_SIGNING.md)"; fi
           packaging/windows/collect-licenses.sh dist "$(cygpath -u "$GITHUB_WORKSPACE")/.deps" "$(cygpath -u "$GITHUB_WORKSPACE")/.deps-torrent"
           echo "Top level:"; ls dist
+          # Only these sit at the top; build.txt and the manifest join them in
+          # the next steps. Anything else belongs in app\ or "Legal & Privacy".
+          extra=$(ls -A dist | grep -vxF -e CorporalJackie.exe -e app -e 'Legal & Privacy' -e 'Update Corporal Jackie.cmd' || true)
+          if [ -n "$extra" ]; then echo "Unexpected at the top of the package: $extra"; exit 1; fi
           echo "Files in app: $(find dist/app -type f | wc -l)"
           echo "Total size:"; du -sh dist
           # The full list, to check against docs/DEPENDENCIES.md.
@@ -482,7 +486,7 @@ jobs:
           cp -r dist upd-new
           cp "$key" upd-old/app/updater/update-key.xml
           cp "$key" upd-new/app/updater/update-key.xml
-          echo "Changed by the update test." >> upd-new/LICENSE.txt
+          echo "Changed by the update test." >> "upd-new/Legal & Privacy/LICENSE.txt"
           echo "Added by the update test." > upd-new/app/updater/update-test.txt
           echo "build $(( ${{ github.run_number }} + 1 )) (update test)" > upd-new/build.txt
           (cd upd-new && find . -type f ! -name manifest.txt ! -name manifest.sig | sed 's|^\./||' | LC_ALL=C sort \
@@ -507,7 +511,7 @@ jobs:
           $build = (Get-Content upd-old\build.txt -Raw).Trim()
           if ($build -ne "build $(${{ github.run_number }} + 1) (update test)") { throw "build.txt says '$build'" }
           if (-not (Test-Path upd-old\app\updater\update-test.txt)) { throw "the new file is missing" }
-          if ((Get-FileHash upd-old\LICENSE.txt).Hash -ne (Get-FileHash upd-new\LICENSE.txt).Hash) { throw "LICENSE.txt was not replaced" }
+          if ((Get-FileHash 'upd-old\Legal & Privacy\LICENSE.txt').Hash -ne (Get-FileHash 'upd-new\Legal & Privacy\LICENSE.txt').Hash) { throw "LICENSE.txt was not replaced" }
           if (Test-Path upd-old\.update-journal) { throw "a journal was left" }
           # The same package again is refused: it is not newer.
           & upd-old\app\updater\apply-update.ps1 -Package upd-pkg -Root upd-old -NoPause
@@ -683,7 +687,6 @@ jobs:
           done
           # MetalFX, if this runner's GPU has it (the log says either way).
           CJ_SMOKE_UPSCALER=metalfx ./dist/CorporalJackie.app/Contents/MacOS/CorporalJackie --smoke-test tests/data/testsrc-10s.mkv
-          cp LICENSE dist/LICENSE.txt
           packaging/macos/collect-licenses.sh dist "$CJ_LT_PREFIX" "$GITHUB_WORKSPACE/.deps"
           ditto -c -k --zlibCompressionLevel 9 --keepParent dist CorporalJackie-macos-arm64.zip
 

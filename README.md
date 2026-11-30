@@ -8,7 +8,7 @@ Built with C++20, Qt 6/QML, libmpv, libtorrent-rasterbar and SQLite. Windows and
 
 When nothing plays, the window shows Home: the video you were last watching with a Resume button, the rest of Continue Watching, then a row for each list of your add-ons and folders. The side bar has Discover (one list at a time, filtered by type, add-on, list and genre), Library, Add-ons (install, order, remove), Local (open a file or link, and your folders) and Settings. The search box at the top of every page searches every add-on at once. Pick a movie and press Find streams to list its ways to play, best first; for a series, pick an episode. The list can be sorted by seeders or size, and an add-on's results can be hidden. Press **Browse** (B) while watching to open the same pages over the video; the side bar then has a Back to video button. Everything works by keyboard: Tab moves between controls and rows, arrow keys move inside them, Enter opens and Escape goes back. Two add-ons come installed: WikiMaze (lists and details from Wikidata and TVmaze, no streams) and Public Domain Movies (Stremio's list of films whose copyright has run out, with their torrents). One switch on the first-run screen, or in Settings, removes both. Subtitle files next to a video load with it. How it works: [src/sources/README.md](src/sources/README.md).
 
-What the app sends and keeps is listed in [docs/PRIVACY.md](docs/PRIVACY.md), which also ships in the Windows and macOS packages.
+What the app sends and keeps is listed in [docs/PRIVACY.md](docs/PRIVACY.md), which also ships in the Windows and macOS packages, in their `Legal & Privacy` folder.
 
 How the app handles files and links from strangers (torrents, add-ons, shared exports) is in [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -131,4 +131,4 @@ Logs are written to the `logs` folder inside the app's data folder (for example 
 
 GPL-3.0-or-later. See [LICENSE](LICENSE) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-Where borrowed code and assets come from: [docs/PROVENANCE.md](docs/PROVENANCE.md). Each package also holds `THIRD_PARTY_NOTICES.txt`, a `licenses` folder with the license files of every library it ships, and `SOURCE.txt`, which links the exact source of the build and of each library.
+Where borrowed code and assets come from: [docs/PROVENANCE.md](docs/PROVENANCE.md). Each package also holds a `Legal & Privacy` folder ([docs/LEGAL_FOLDER.md](docs/LEGAL_FOLDER.md)) with the app's `LICENSE.txt`, `THIRD_PARTY_NOTICES.txt`, a `licenses` folder with the license files of every library it ships, and `SOURCE.txt`, which links the exact source of the build and of each library.
