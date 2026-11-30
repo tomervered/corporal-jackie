@@ -8,6 +8,8 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QVariantList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -58,6 +60,9 @@ class Preferences : public QObject
     // Find streams button. Off unless the person turns it on (the button is
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
+    // Subtitle languages shown from add-ons (OpenSubtitles' codes, see
+    // SubtitleLanguages.h). At first WikiMaze's 11 languages.
+    Q_PROPERTY(QStringList subtitleLanguages READ subtitleLanguages WRITE setSubtitleLanguages NOTIFY subtitleLanguagesChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)
 
@@ -107,6 +112,11 @@ public:
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
     bool findStreamsAutomatically() const { return m_findStreams; }
+    QStringList subtitleLanguages() const { return m_subtitleLanguages; }
+    void setSubtitleLanguages(const QStringList& codes);
+    Q_INVOKABLE void setSubtitleLanguage(const QString& code, bool ticked);
+    // Every language to pick from: [{code, name}], English first.
+    Q_INVOKABLE QVariantList subtitleLanguageChoices() const;
     void setFindStreamsAutomatically(bool on);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
@@ -149,6 +159,7 @@ signals:
     void interfaceSizeChanged();
     void savedPalettesChanged();
     void findStreamsAutomaticallyChanged();
+    void subtitleLanguagesChanged();
 
 private:
     void save();
@@ -177,6 +188,7 @@ private:
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
     bool m_findStreams = false;
+    QStringList m_subtitleLanguages;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;
 };

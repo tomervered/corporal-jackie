@@ -157,6 +157,9 @@ public:
     QString streamsVideoId() const { return m_streamsVideoId; }
     // Where a finished download of a film or episode is ("" if none): its
     // streams then start with "On this computer", which plays that file.
+    // The subtitle languages the person ticked (codes from
+    // SubtitleLanguages); add-on subtitles are filtered and ordered by them.
+    void setSubtitleLanguages(std::function<QStringList()> ticked) { m_subtitleLanguages = std::move(ticked); }
     void setDownloadedFileLookup(std::function<QString(const QString& videoId)> lookup)
     {
         m_downloadedFile = std::move(lookup);
@@ -232,6 +235,7 @@ private:
     QString m_streamsType;
     QString m_streamsVideoId;
     std::function<QString(const QString&)> m_downloadedFile;
+    std::function<QStringList()> m_subtitleLanguages;
     QString m_streamsAdapter;  // the adapter whose item the streams are for
     VideoEntry m_streamsVideo;
     QList<StreamOption> m_streams;

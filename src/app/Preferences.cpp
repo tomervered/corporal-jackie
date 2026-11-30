@@ -2,6 +2,7 @@
 
 #include "Logging.h"
 #include "LibraryDatabase.h"
+#include "SubtitleLanguages.h"
 
 #include <QDir>
 #include <QFile>
@@ -16,6 +17,16 @@
 namespace cj {
 
 namespace {
+
+// The known codes among `codes`, in the list's order, each once.
+QStringList knownLanguages(const QStringList& codes)
+{
+    QStringList out;
+    for (const subtitleLanguages::Language& l : subtitleLanguages::all())
+        if (codes.contains(l.code))
+            out << l.code;
+    return out;
+}
 const QString kInMemory = QStringLiteral("torrents/inMemory");
 // Bumped when a storage default changes, so installs that saved the old one
 // move to the new one once. 2: disk instead of RAM only (2026-11-14).
@@ -49,6 +60,7 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
+const QString kSubtitleLanguages = QStringLiteral("subtitles/languages");
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
 const QString kColorEdits = QStringLiteral("ui/colorEdits");   // JSON text
@@ -139,6 +151,12 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
+    {
+        // Never set: WikiMaze's languages. Set to none: none.
+        const QVariant stored = value(kSubtitleLanguages, QVariant());
+        m_subtitleLanguages = knownLanguages(stored.isNull() ? subtitleLanguages::defaults()
+                                                             : stored.toString().split(QLatin1Char(','), Qt::SkipEmptyParts));
+    }
     {
         const QString halo = value(kPlayerHalo, QStringLiteral("full")).toString();
         m_playerHalo = kHaloLevels.contains(halo) ? halo : QStringLiteral("full");
@@ -338,6 +356,33 @@ void Preferences::setFindStreamsAutomatically(bool on)
     m_findStreams = on;
     m_storage.setSetting(kFindStreams, on);
     emit findStreamsAutomaticallyChanged();
+}
+
+void Preferences::setSubtitleLanguages(const QStringList& codes)
+{
+    const QStringList known = knownLanguages(codes);
+    if (known == m_subtitleLanguages)
+        return;
+    m_subtitleLanguages = known;
+    m_storage.setSetting(kSubtitleLanguages, known.join(QLatin1Char(',')));
+    emit subtitleLanguagesChanged();
+}
+
+void Preferences::setSubtitleLanguage(const QString& code, bool ticked)
+{
+    QStringList codes = m_subtitleLanguages;
+    codes.removeAll(code);
+    if (ticked)
+        codes << code;
+    setSubtitleLanguages(codes);
+}
+
+QVariantList Preferences::subtitleLanguageChoices() const
+{
+    QVariantList out;
+    for (const subtitleLanguages::Language& l : subtitleLanguages::all())
+        out << QVariantMap{{QStringLiteral("code"), l.code}, {QStringLiteral("name"), l.name}};
+    return out;
 }
 
 void Preferences::setShowUpscalerBadge(bool on)

@@ -712,7 +712,8 @@ void MpvPlayer::addSubtitleNow(const SubtitleSource& subtitle, const char* flag)
         }
         path = routed.toString(QUrl::FullyEncoded).toUtf8();
     }
-    addSubtitleFile(path, flag, subtitle);
+    // An add-on subtitle in the person's first language is turned on.
+    addSubtitleFile(path, subtitle.select ? "select" : flag, subtitle);
 }
 
 void MpvPlayer::addSubtitleFile(const QByteArray& path, const char* flag, const SubtitleSource& subtitle)

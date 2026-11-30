@@ -2,6 +2,7 @@
 #include "Logging.h"
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
+#include "SubtitleLanguages.h"
 
 #include <QFileInfo>
 #include <QLocale>
@@ -162,13 +163,25 @@ void CatalogBrowser::play(int streamIndex)
     emit playStarted(choice.source.title);
 
     // Subtitle add-ons answer after the video starts; their files are added
-    // as tracks to this item only.
+    // as tracks to this item only, once every add-on has answered: in the
+    // ticked languages, English first (Settings > Subtitles > Languages).
+    // The first is turned on, unless the video already shows a subtitle.
     const QUrl playing = m_session->source();
-    for (SourceAdapter* a : adaptersAskedAbout(m_streamsAdapter)) {
+    const QList<SourceAdapter*> asked = adaptersAskedAbout(m_streamsAdapter);
+    auto left = std::make_shared<int>(int(asked.size()));
+    auto gathered = std::make_shared<QList<SubtitleSource>>();
+    const QStringList ticked = m_subtitleLanguages ? m_subtitleLanguages() : subtitleLanguages::defaults();
+    for (SourceAdapter* a : asked) {
         QPointer<PlaybackSession> session(m_session);
-        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing](const QList<SubtitleSource>& subs) {
-            if (session && !subs.isEmpty())
-                session->addSubtitleTracks(subs, playing);
+        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing, left, gathered, ticked](const QList<SubtitleSource>& subs) {
+            *gathered << subs;
+            if (--*left > 0 || !session || gathered->isEmpty())
+                return;
+            QList<SubtitleSource> chosen = subtitleLanguages::chooseAndOrder(*gathered, ticked);
+            if (!chosen.isEmpty() && session->subtitleTrack() >= 0)
+                chosen.first().select = false;
+            if (!chosen.isEmpty())
+                session->addSubtitleTracks(chosen, playing);
         });
     }
 }

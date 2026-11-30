@@ -7,6 +7,7 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "LocalLibrary.h"
+#include "SubtitleLanguages.h"
 #include "JspClient.h"
 #include "JspProtocol.h"
 #include "LocalNames.h"
@@ -303,6 +304,60 @@ private slots:
         touch(season.filePath("Subs/Random.srt"));
         QCOMPARE(local::findSubtitlesFor(season.filePath("Show.S01E01.mkv")).size(), 0);
         QCOMPARE(local::findSubtitlesFor(season.filePath("Show.S01E02.mkv")).size(), 1);
+    }
+
+    // --- Subtitle languages -----------------------------------------------------------
+
+    // Add-ons label languages many ways; each is read into OpenSubtitles' code.
+    void subtitleLanguageLabelsAreRead()
+    {
+        using subtitleLanguages::codeOf;
+        QCOMPARE(codeOf("en"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("eng"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("English"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("en-US"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("ell"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("gre"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("el"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("cze"), QStringLiteral("cze"));
+        QCOMPARE(codeOf("ces"), QStringLiteral("cze"));
+        QCOMPARE(codeOf("pob"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("pt-BR"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("pt"), QStringLiteral("por"));
+        QCOMPARE(codeOf("iw"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("fra"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("deu"), QStringLiteral("ger"));
+        QCOMPARE(codeOf("klingon"), QString());
+        QCOMPARE(codeOf(""), QString());
+        QCOMPARE(subtitleLanguages::defaults().size(), 11);
+        for (const QString& code : subtitleLanguages::defaults())
+            QCOMPARE(codeOf(code), code);   // each default is on the list
+        QCOMPARE(subtitleLanguages::all().first().code, QStringLiteral("eng"));
+    }
+
+    // Only ticked languages; English first and turned on while it is
+    // ticked; otherwise the first ticked language there is.
+    void subtitlesAreChosenAndOrdered()
+    {
+        const auto sub = [](const char* language, const char* label) {
+            return SubtitleSource{QUrl(QStringLiteral("https://subs.example/") + label), language, label};
+        };
+        const QList<SubtitleSource> sent = {sub("heb", "he1"), sub("cze", "cz1"), sub("eng", "en1"), sub("gre", "el1"),
+                                            sub("", "unknown"), sub("en", "en2"), sub("rus", "ru1")};
+        const auto labels = [](const QList<SubtitleSource>& list) {
+            QStringList out;
+            for (const SubtitleSource& s : list)
+                out << s.label + (s.select ? QStringLiteral("*") : QString());
+            return out;
+        };
+        using subtitleLanguages::chooseAndOrder;
+        QCOMPARE(labels(chooseAndOrder(sent, subtitleLanguages::defaults())),
+                 (QStringList{"en1*", "en2", "he1", "ru1", "unknown"}));
+        // English off: the first ticked language in the list's order is on.
+        QCOMPARE(labels(chooseAndOrder(sent, {"heb", "rus", "ell"})), (QStringList{"el1*", "he1", "ru1", "unknown"}));
+        QCOMPARE(labels(chooseAndOrder(sent, {"cze"})), (QStringList{"cz1*", "unknown"}));
+        // Nothing ticked: only what nobody can read, and nothing turned on.
+        QCOMPARE(labels(chooseAndOrder(sent, {})), QStringList{"unknown"});
     }
 
     // --- Local library -------------------------------------------------------------
