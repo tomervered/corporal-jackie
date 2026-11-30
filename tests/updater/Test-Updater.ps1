@@ -65,7 +65,8 @@ $v11 = @{
     'app\CorporalJackie.exe' = 'exe 11'
     'app\Qt6Core.dll'        = 'qt same'
     'app\qml\New\new.qml'    = 'new file'
-    'LICENSE.txt'            = 'license'
+    # Moved into a folder whose name has a space and an ampersand.
+    'Legal & Privacy\LICENSE.txt' = 'license'
 }
 
 # An installed copy of build 10, with the updater and the test key in app\updater.
@@ -141,6 +142,8 @@ Check $case ($result.Code -eq 0) "exit $($result.Code)" $result
 Check $case ([IO.File]::ReadAllText((Join-Path $root 'app\CorporalJackie.exe')) -eq 'exe 11') 'exe not replaced' $result
 Check $case (Test-Path (Join-Path $root 'app\qml\New\new.qml')) 'new file missing' $result
 Check $case (-not (Test-Path (Join-Path $root 'app\old-plugin.dll'))) 'removed file still there' $result
+Check $case (Test-Path -LiteralPath (Join-Path $root 'Legal & Privacy\LICENSE.txt')) 'moved license missing' $result
+Check $case (-not (Test-Path -LiteralPath (Join-Path $root 'LICENSE.txt'))) 'license left at the top' $result
 Check $case (([IO.File]::ReadAllText((Join-Path $root 'build.txt'))).Trim() -eq 'build 11 (abc11)') 'build marker not advanced' $result
 Check $case (-not (Test-Path (Join-Path $root '.update-backup'))) 'backup left behind' $result
 # The same package again: not newer, refused.

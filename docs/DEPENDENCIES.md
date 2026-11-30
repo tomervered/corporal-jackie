@@ -38,7 +38,7 @@ Not used, though the build plan named it: KDE MpvQt. Step 1 wrote its own bridge
 
 ## Notices in the packages
 
-CI adds three things to each package: `THIRD_PARTY_NOTICES.txt` (from `packaging/`), a `licenses` folder with the license files of every library in the package, and `SOURCE.txt` with the exact versions and where to get their source. `packaging/windows/collect-licenses.sh` finds the MSYS2 package behind each shipped DLL and fetches the license files of FFmpeg, libplacebo and mpv at the tags `build-mpv.sh` builds. `packaging/macos/collect-licenses.sh` does the same for the Homebrew formulae behind each bundled library. A few packages ship no license file (MSYS2's ICU and libass, Homebrew's Qt and GLib); `packaging/licenses` holds theirs, taken from upstream. The Package step fails when a shipped library has no license file at all. When a dependency with a new license joins, add it to `THIRD_PARTY_NOTICES.txt` too.
+CI adds three things to each package, in its `Legal & Privacy` folder ([LEGAL_FOLDER.md](LEGAL_FOLDER.md)): `THIRD_PARTY_NOTICES.txt` (from `packaging/`), a `licenses` folder with the license files of every library in the package, and `SOURCE.txt` with the exact versions and where to get their source. `packaging/windows/collect-licenses.sh` finds the MSYS2 package behind each shipped DLL and fetches the license files of FFmpeg, libplacebo and mpv at the tags `build-mpv.sh` builds. `packaging/macos/collect-licenses.sh` does the same for the Homebrew formulae behind each bundled library. A few packages ship no license file (MSYS2's ICU and libass, Homebrew's Qt and GLib); `packaging/licenses` holds theirs, taken from upstream. The Package step fails when a shipped library has no license file at all. When a dependency with a new license joins, add it to `THIRD_PARTY_NOTICES.txt` too.
 
 ## Version pinning
 
@@ -48,4 +48,10 @@ Before the first public release (Step 9), pin the rest: a fixed Qt, fixed libmpv
 
 ## Playback benchmark
 
-`tests/bench/bench_decode.cpp` runs libmpv headless on three 1080p clips in `tests/data/bench` (H.264, HEVC 10-bit, AV1) and reports decode speed, CPU time, peak memory and seek time. The Windows CI job runs it on every build and compares it with the latest main run (`compare_decode.sh`, tolerance 25 %, reported in the job summary but not failing the job, because shared runners are noisy). To measure a change to mpv, FFmpeg or their build flags exactly, start the CI workflow by hand with `bench_baseline` set to a ref such as `main`: it builds that ref's libraries (cached) and benchmarks both on the same machine in the same run.
+`tests/bench/bench_decode.cpp` runs libmpv headless on three 1080p clips in `tests/data/bench` (H.264, HEVC 10-bit, AV1) and reports decode speed, CPU time, peak memory and seek time. The Windows CI job builds a baseline ref's libraries (cached) and benchmarks both on the same machine in the same run, then compares them (`compare_decode.sh`, tolerance 25 %, results in the job summary). It is opt-in, for changes to mpv, FFmpeg, their build flags or the playback path, and does not run on ordinary pushes and pull requests. To run it:
+
+- **By hand:** Actions, CI, "Run workflow", pick the branch and set `bench_baseline` to a ref such as `main`. Ticking `benchmarks` runs it too, along with the torrent benchmarks (about 20 minutes more).
+- **On a pull request:** add the label `benchmark`, then push. The label is read when CI starts, so it applies from the next push.
+- **Weekly:** the Monday scheduled run on main includes it.
+
+To make it run on every build again, set `CJ_DECODE_BENCH` to `true` at the top of `.github/workflows/ci.yml` (or revert the commit that made it opt-in).

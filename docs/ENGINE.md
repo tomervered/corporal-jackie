@@ -36,7 +36,7 @@ The scheduling changes in the app go with the patch. Three deadline pieces ahead
 
 ## Building and updating the patch
 
-`third_party/libtorrent/build.sh <prefix>` downloads the pinned release tarball (checksum checked), applies the patch with `git apply` and installs a static libtorrent into `<prefix>`. It records the version and the patch hash in `<prefix>/share/corporal-jackie/`. CMake looks for libtorrent in `CMAKE_PREFIX_PATH`, tells the build whether it is the patched one, and fails when `CJ_REQUIRE_PATCHED_LIBTORRENT` is on (CI sets it everywhere). The Windows and macOS packages link it statically and ship its license and the patch (`licenses/libtorrent`).
+`third_party/libtorrent/build.sh <prefix>` downloads the pinned release tarball (checksum checked), applies the patch with `git apply` and installs a static libtorrent into `<prefix>`. It records the version and the patch hash in `<prefix>/share/corporal-jackie/`. CMake looks for libtorrent in `CMAKE_PREFIX_PATH`, tells the build whether it is the patched one, and fails when `CJ_REQUIRE_PATCHED_LIBTORRENT` is on (CI sets it everywhere). The Windows and macOS packages link it statically and ship its license and the patch (`Legal & Privacy/licenses/libtorrent`).
 
 To move to a newer libtorrent:
 
@@ -46,4 +46,4 @@ To move to a newer libtorrent:
 
 ## Measuring
 
-`tests/tst_bench.cpp` plays a 96 MiB file in a separate process (`bench_player`) from local seeders and records stalls, seeks, CPU, memory and bytes fetched. The "swarm" rows are the departure case. `tests/bench/competitor.cjs` runs the same rows against WebTorrent and other clients, and `tests/bench/summarize.py` makes the tables. CI runs the comparison on every push (`bench-compare`), and the ordinary `Benchmark` steps fail when the app itself stalls for more than 2.5 s after a seeder leaves. The measurements behind the patch, and the commands to repeat them, are in [tests/bench/peer-departure](../tests/bench/peer-departure/README.md).
+`tests/tst_bench.cpp` plays a 96 MiB file in a separate process (`bench_player`) from local seeders and records stalls, seeks, CPU, memory and bytes fetched. The "swarm" rows are the departure case. `tests/bench/competitor.cjs` runs the same rows against WebTorrent and other clients, and `tests/bench/summarize.py` makes the tables. CI runs the comparison weekly and on manual runs with `benchmarks` ticked (`bench-compare`), and the ordinary `Benchmark` steps fail when the app itself stalls for more than 2.5 s after a seeder leaves. The measurements behind the patch, and the commands to repeat them, are in [tests/bench/peer-departure](../tests/bench/peer-departure/README.md).

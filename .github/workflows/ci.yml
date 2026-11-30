@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       bench_baseline:
-        description: "Baseline ref for the same-runner Windows playback comparison (defaults to main on manual runs)"
+        description: "Run the Windows playback benchmark against this ref, such as main (builds its mpv/FFmpeg on the same runner). Leave empty to skip it unless benchmarks is ticked."
         required: false
         default: ""
       bench_engines:
@@ -46,6 +46,12 @@ env:
   # Benchmarks take 3 to 20 minutes a job and measure, not check: they run
   # weekly and when asked for, not on every commit.
   CJ_FULL_RUN: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.benchmarks) }}
+  # The Windows playback (decoder) benchmark: for changes to mpv, FFmpeg, their
+  # build flags or the playback path, not every commit. It runs on a full run,
+  # on a manual run with bench_baseline set, or on a pull request labelled
+  # "benchmark" (read when CI starts, so push after adding the label).
+  # To make it run on every build again, set this to true.
+  CJ_DECODE_BENCH: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.benchmarks || inputs.bench_baseline != '')) || contains(github.event.pull_request.labels.*.name, 'benchmark') }}
 
 jobs:
   windows:
@@ -211,6 +217,7 @@ jobs:
           ./build/src/app/CorporalJackie.exe --smoke-test
 
       - name: Select baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         env:
           BASELINE_REF: ${{ inputs.bench_baseline || github.event.pull_request.base.sha || github.event.before || 'main' }}
         run: |
@@ -221,15 +228,18 @@ jobs:
           echo "Comparing decoder builds from $(git rev-parse FETCH_HEAD) and $(git rev-parse HEAD) on $RUNNER_NAME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         uses: actions/cache@v6
         with:
           path: .deps-baseline
           key: mpv-baseline-${{ runner.os }}-${{ hashFiles('baseline/packaging/windows/build-mpv.sh', 'baseline/packaging/windows/mpv-patches/**') }}
 
       - name: Build baseline playback libraries
+        if: env.CJ_DECODE_BENCH == 'true'
         run: baseline/packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps-baseline"
 
       - name: Benchmark both decoder builds on this runner
+        if: env.CJ_DECODE_BENCH == 'true'
         run: |
           set -euo pipefail
           tests/bench/run_decode.sh build/tests/bench_decode.exe bench-decode .deps-baseline/bin .deps/bin
@@ -245,15 +255,16 @@ jobs:
           exit "$status"
 
       - name: Save both sets of playback measurements
-        if: always() && hashFiles('bench-decode/new/*.json') != ''
+        if: always() && env.CJ_DECODE_BENCH == 'true' && hashFiles('bench-decode/new/*.json') != ''
         uses: actions/upload-artifact@v7
         with:
           name: bench-decode-windows
           path: bench-decode/
           retention-days: 90
 
-      # The shipped folder: the small launcher and the license at the top, and
-      # the real app with all its DLLs, plugins and QML in app\.
+      # The shipped folder: the small launcher and the updater at the top, the
+      # real app with all its DLLs, plugins and QML in app\, and every license,
+      # notice and policy in "Legal & Privacy" (docs/LEGAL_FOLDER.md).
       - name: Package
         run: |
           export PATH="$(cygpath -u "$GITHUB_WORKSPACE")/.deps/bin:$PATH"
@@ -307,7 +318,6 @@ jobs:
           cp build/launcher/CorporalJackie.exe dist/
           # The launcher must not need any DLL that is not part of Windows.
           if ldd dist/CorporalJackie.exe | grep -i ucrt64; then echo "launcher depends on MSYS2 DLLs"; exit 1; fi
-          cp LICENSE dist/LICENSE.txt
           # The updater ships with the app, so an update package carries only
           # data: the checks it must pass come from the installed copy.
           mkdir -p dist/app/updater
@@ -317,6 +327,10 @@ jobs:
           else echo "No packaging/windows/update-key.xml: this build will refuse every update (docs/RELEASE_SIGNING.md)"; fi
           packaging/windows/collect-licenses.sh dist "$(cygpath -u "$GITHUB_WORKSPACE")/.deps" "$(cygpath -u "$GITHUB_WORKSPACE")/.deps-torrent"
           echo "Top level:"; ls dist
+          # Only these sit at the top; build.txt and the manifest join them in
+          # the next steps. Anything else belongs in app\ or "Legal & Privacy".
+          extra=$(ls -A dist | grep -vxF -e CorporalJackie.exe -e app -e 'Legal & Privacy' -e 'Update Corporal Jackie.cmd' || true)
+          if [ -n "$extra" ]; then echo "Unexpected at the top of the package: $extra"; exit 1; fi
           echo "Files in app: $(find dist/app -type f | wc -l)"
           echo "Total size:"; du -sh dist
           # The full list, to check against docs/DEPENDENCIES.md.
@@ -482,7 +496,7 @@ jobs:
           cp -r dist upd-new
           cp "$key" upd-old/app/updater/update-key.xml
           cp "$key" upd-new/app/updater/update-key.xml
-          echo "Changed by the update test." >> upd-new/LICENSE.txt
+          echo "Changed by the update test." >> "upd-new/Legal & Privacy/LICENSE.txt"
           echo "Added by the update test." > upd-new/app/updater/update-test.txt
           echo "build $(( ${{ github.run_number }} + 1 )) (update test)" > upd-new/build.txt
           (cd upd-new && find . -type f ! -name manifest.txt ! -name manifest.sig | sed 's|^\./||' | LC_ALL=C sort \
@@ -507,7 +521,7 @@ jobs:
           $build = (Get-Content upd-old\build.txt -Raw).Trim()
           if ($build -ne "build $(${{ github.run_number }} + 1) (update test)") { throw "build.txt says '$build'" }
           if (-not (Test-Path upd-old\app\updater\update-test.txt)) { throw "the new file is missing" }
-          if ((Get-FileHash upd-old\LICENSE.txt).Hash -ne (Get-FileHash upd-new\LICENSE.txt).Hash) { throw "LICENSE.txt was not replaced" }
+          if ((Get-FileHash 'upd-old\Legal & Privacy\LICENSE.txt').Hash -ne (Get-FileHash 'upd-new\Legal & Privacy\LICENSE.txt').Hash) { throw "LICENSE.txt was not replaced" }
           if (Test-Path upd-old\.update-journal) { throw "a journal was left" }
           # The same package again is refused: it is not newer.
           & upd-old\app\updater\apply-update.ps1 -Package upd-pkg -Root upd-old -NoPause
@@ -683,7 +697,6 @@ jobs:
           done
           # MetalFX, if this runner's GPU has it (the log says either way).
           CJ_SMOKE_UPSCALER=metalfx ./dist/CorporalJackie.app/Contents/MacOS/CorporalJackie --smoke-test tests/data/testsrc-10s.mkv
-          cp LICENSE dist/LICENSE.txt
           packaging/macos/collect-licenses.sh dist "$CJ_LT_PREFIX" "$GITHUB_WORKSPACE/.deps"
           ditto -c -k --zlibCompressionLevel 9 --keepParent dist CorporalJackie-macos-arm64.zip
 

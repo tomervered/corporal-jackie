@@ -2,7 +2,7 @@ import QtQuick
 
 SettingsGroup {
     title: "Privacy"
-    SettingNote { text: "What Corporal Jackie may contact. Each applies at once. A VPN hides your IP address from torrent peers; this app does not. PRIVACY.md, next to the app, lists everything."; bottomPadding: Theme.s(10) }
+    SettingNote { text: "What Corporal Jackie may contact. Each applies at once. A VPN hides your IP address from torrent peers; this app does not. PRIVACY.md, in the Legal & Privacy folder next to the app, lists everything."; bottomPadding: Theme.s(10) }
     SettingSwitch {
         title: "Use the built-in add-ons: WikiMaze and Public Domain Movies"
         detail: "WikiMaze (on Vercel, from this app's author) sees your IP address and every title you search for or open. Public Domain Movies (on Stremio's server) sees your IP address, its list pages and your searches in it. Off removes both from Add-ons."
