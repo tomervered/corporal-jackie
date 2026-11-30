@@ -49,6 +49,9 @@ class Preferences : public QObject
     // With white or near-white panels the player's controls turn charcoal,
     // unless this is on.
     Q_PROPERTY(QString playerHalo READ playerHalo WRITE setPlayerHalo NOTIFY playerHaloChanged)
+    // How big the whole interface is: "auto" (follows the window's size) or a
+    // fixed percent ("90", "100", "115", "130", "150"). See docs/GUI_SCALING.md.
+    Q_PROPERTY(QString interfaceSize READ interfaceSize WRITE setInterfaceSize NOTIFY interfaceSizeChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)
 
@@ -95,6 +98,8 @@ public:
     // How strong the fade behind the player's controls is: full, half, little or off.
     QString playerHalo() const { return m_playerHalo; }
     void setPlayerHalo(const QString& level);
+    QString interfaceSize() const { return m_interfaceSize; }
+    void setInterfaceSize(const QString& size);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
     // or what went wrong.
@@ -133,6 +138,7 @@ signals:
     void upscalerBadgeChanged();
     void screenshotsChanged();
     void playerHaloChanged();
+    void interfaceSizeChanged();
     void savedPalettesChanged();
 
 private:
@@ -159,6 +165,7 @@ private:
     bool m_upscalerBadge = true;
     bool m_screenshots = true;
     QString m_playerHalo = QStringLiteral("full");
+    QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;

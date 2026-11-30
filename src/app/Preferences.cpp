@@ -42,6 +42,9 @@ const QString kUpscalerBadge = QStringLiteral("ui/showUpscalerBadge");
 const QString kScreenshots = QStringLiteral("ui/screenshots");
 const QString kPlayerHalo = QStringLiteral("ui/playerHalo");
 const QStringList kHaloLevels = {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")};
+const QString kInterfaceSize = QStringLiteral("ui/interfaceSize");
+const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("90"), QStringLiteral("100"),
+                                     QStringLiteral("115"), QStringLiteral("130"), QStringLiteral("150")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
@@ -135,6 +138,10 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     {
         const QString halo = value(kPlayerHalo, QStringLiteral("full")).toString();
         m_playerHalo = kHaloLevels.contains(halo) ? halo : QStringLiteral("full");
+    }
+    {
+        const QString size = value(kInterfaceSize, QStringLiteral("auto")).toString();
+        m_interfaceSize = kInterfaceSizes.contains(size) ? size : QStringLiteral("auto");
     }
     for (const QJsonValue& v : QJsonDocument::fromJson(value(kSavedPalettes, QString()).toString().toUtf8()).array()) {
         const QVariantMap given = v.toObject().toVariantMap();
@@ -362,6 +369,15 @@ void Preferences::setPlayerHalo(const QString& level)
     m_storage.setSetting(kPlayerHalo, level);
     emit playerHaloChanged();
     emit appearanceChanged();
+}
+
+void Preferences::setInterfaceSize(const QString& size)
+{
+    if (!kInterfaceSizes.contains(size) || size == m_interfaceSize)
+        return;
+    m_interfaceSize = size;
+    m_storage.setSetting(kInterfaceSize, size);
+    emit interfaceSizeChanged();
 }
 
 void Preferences::storePalettes()
