@@ -3,7 +3,7 @@ import "Notices.js" as Notices
 
 SettingsGroup {
     title: "Torrents and copyright"
-    SettingNote { text: Notices.copyright; topPadding: 4; bottomPadding: 10 }
+    SettingNote { text: Notices.copyright; topPadding: Theme.s(4); bottomPadding: Theme.s(10) }
     SettingSwitch {
         objectName: "settingsTorrents"
         title: Notices.torrentsTitle

@@ -14,14 +14,14 @@ SettingsGroup {
     // A sample line, drawn the way the player will draw it, over a
     // drawing from Gertie the Dinosaur (Winsor McCay, 1914, public
     // domain; images/README.md).
-    Item { width: 1; height: 12 }
+    Item { width: 1; height: Theme.s(12) }
     Loader {
-        width: Math.min(parent.width, 560)
+        width: Math.min(parent.width, Theme.s(560))
         height: active ? Math.round(width * 9 / 16) : 0
         active: subtitleSettings.visible && subtitleSettings.expanded
         sourceComponent: SubtitlePreview {}
     }
-    Item { width: 1; height: 12 }
+    Item { width: 1; height: Theme.s(12) }
     SettingChoice {
         title: "Font"
         enabledHere: session.supports("SubtitleStyle")

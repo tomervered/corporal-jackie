@@ -78,15 +78,15 @@ Item {
     Flickable {
         id: flick
         anchors.fill: parent
-        contentHeight: body.implicitHeight + 24
+        contentHeight: body.implicitHeight + Theme.s(24)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
         Column {
             id: body
-            width: Math.min(920, flick.width - 14)
-            spacing: 8
+            width: Math.min(Theme.s(920), flick.width - Theme.s(14))
+            spacing: Theme.s(8)
 
             // --- Appearance ----------------------------------------------------------
             SettingsGroup {
@@ -104,8 +104,8 @@ Item {
                     Flow {
                         id: palettePicker
                         readonly property string liveKey: Theme.mode === "custom" ? panel.paletteKey(panel.currentColors()) : ""
-                        width: 440
-                        spacing: 8
+                        width: Theme.s(440)
+                        spacing: Theme.s(8)
                         Repeater {
                             model: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))
                             AbstractButton {
@@ -117,39 +117,39 @@ Item {
                                 readonly property bool chosen: Theme.mode === mode && (mode === "custom"
                                     ? key === palettePicker.liveKey : !(preferences.colorEdits || {})[mode])
                                 objectName: "palette-" + modelData[0]
-                                width: 104; height: 58
+                                width: Theme.s(104); height: Theme.s(58)
                                 hoverEnabled: true
                                 Accessible.name: modelData[0] + " palette" + (chosen ? ", chosen" : "")
                                 onClicked: panel.usePalette(modelData)
                                 background: Rectangle {
-                                    radius: 7
+                                    radius: Theme.s(7)
                                     color: paletteButton.colors.canvas
-                                    border.width: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? 2 : 1
+                                    border.width: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
                                     border.color: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
                                     Rectangle {
-                                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 5 }
-                                        height: 20
-                                        radius: 4
+                                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(5) }
+                                        height: Theme.s(20)
+                                        radius: Theme.s(4)
                                         color: paletteButton.colors.panel
                                         Rectangle {
-                                            anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter }
-                                            width: 26; height: 8; radius: 4
+                                            anchors { left: parent.left; leftMargin: Theme.s(6); verticalCenter: parent.verticalCenter }
+                                            width: Theme.s(26); height: Theme.s(8); radius: Theme.s(4)
                                             color: paletteButton.colors.accent
                                         }
                                         Icon {
                                             visible: paletteButton.chosen
-                                            anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                            anchors { right: parent.right; rightMargin: Theme.s(4); verticalCenter: parent.verticalCenter }
                                             name: "check"
-                                            size: 14
+                                            size: Theme.s(14)
                                             color: paletteButton.colors.text
                                         }
                                     }
                                     Text {
                                         textFormat: Text.PlainText
-                                        anchors { left: parent.left; right: parent.right; leftMargin: 8; rightMargin: 6; bottom: parent.bottom; bottomMargin: 4 }
+                                        anchors { left: parent.left; right: parent.right; leftMargin: Theme.s(8); rightMargin: Theme.s(6); bottom: parent.bottom; bottomMargin: Theme.s(4) }
                                         text: paletteButton.modelData[0]
                                         color: paletteButton.colors.text
-                                        font.pixelSize: 11
+                                        font.pixelSize: Theme.s(11)
                                         lineHeight: 0.95
                                         wrapMode: Text.WordWrap
                                         maximumLineCount: 2
@@ -159,12 +159,12 @@ Item {
                                 // A saved palette can be taken off the list.
                                 IconButton {
                                     visible: paletteButton.modelData[3] === true && paletteButton.hovered
-                                    x: parent.width - width + 6; y: -6
-                                    width: 22; height: 22
+                                    x: parent.width - width + Theme.s(6); y: -Theme.s(6)
+                                    width: Theme.s(22); height: Theme.s(22)
                                     iconName: "close"
-                                    iconSize: 11
+                                    iconSize: Theme.s(11)
                                     tip: "Remove " + paletteButton.modelData[0]
-                                    background: Rectangle { radius: 11; color: Theme.panel; border.color: Theme.line }
+                                    background: Rectangle { radius: Theme.s(11); color: Theme.panel; border.color: Theme.line }
                                     onClicked: preferences.removePalette(paletteButton.modelData[0])
                                 }
                             }
@@ -176,37 +176,37 @@ Item {
                     detail: "Changes the palette in use, in the pages and on the player."
                     Grid {
                         columns: 2
-                        columnSpacing: 18
-                        rowSpacing: 8
+                        columnSpacing: Theme.s(18)
+                        rowSpacing: Theme.s(8)
                         Repeater {
                             model: [["accent", "Accent"], ["canvas", "Background"], ["panel", "Panels"], ["text", "Text"]]
                             Row {
                                 id: swatchRow
                                 required property var modelData
                                 readonly property bool locked: Theme.mode === "oled" && (modelData[0] === "canvas" || modelData[0] === "panel")
-                                spacing: 8
+                                spacing: Theme.s(8)
                                 opacity: locked ? 0.45 : 1
                                 AbstractButton {
                                     id: swatch
                                     objectName: "swatch-" + swatchRow.modelData[0]
-                                    width: 34; height: 30
+                                    width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: swatchRow.modelData[1] + " color"
                                     ToolTip.visible: hovered
                                     ToolTip.text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color"
                                     background: Rectangle {
-                                        radius: 5
+                                        radius: Theme.s(5)
                                         color: Theme.canvas
-                                        border.width: swatch.visualFocus ? 2 : 1
+                                        border.width: swatch.visualFocus ? Theme.s(2) : 1
                                         border.color: swatch.visualFocus ? Theme.accent : Theme.line
-                                        Rectangle { anchors { fill: parent; margins: 4 } radius: 3; color: Theme[swatchRow.modelData[0]] }
+                                        Rectangle { anchors { fill: parent; margins: Theme.s(4) } radius: Theme.s(3); color: Theme[swatchRow.modelData[0]] }
                                     }
                                     onClicked: { colorPopup.key = swatchRow.modelData[0]; colorPopup.parent = swatch; colorPopup.open() }
                                 }
                                 Text {
                                     textFormat: Text.PlainText
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 86
+                                    width: Theme.s(86)
                                     text: swatchRow.modelData[1]
                                     color: Theme.text
                                     font.pixelSize: Theme.smallSize + 1
@@ -238,11 +238,11 @@ Item {
                     detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
                     Row {
-                        spacing: 6
+                        spacing: Theme.s(6)
                         AppField {
                             id: paletteName
                             objectName: "paletteName"
-                            width: 170
+                            width: Theme.s(170)
                             placeholderText: "Palette name"
                             maximumLength: 40
                             onAccepted: saveButton.clicked()
@@ -355,16 +355,16 @@ Item {
                 // and library items import either way.
                 Column {
                     width: parent.width
-                    spacing: 8
+                    spacing: Theme.s(8)
                     visible: panel.importAsks.length > 0
-                    bottomPadding: 8
+                    bottomPadding: Theme.s(8)
                     SettingNote { text: "This file also adds these. Add them only if you know where the file came from:" }
                     Repeater {
                         model: panel.importAsks
                         SettingNote { required property string modelData; text: "•  " + modelData }
                     }
                     Row {
-                        spacing: 8
+                        spacing: Theme.s(8)
                         AppButton { text: "Add them too"; onClicked: panel.finishImport(true) }
                         AppButton { text: "Import without them"; onClicked: panel.finishImport(false) }
                         AppButton { text: "Cancel"; onClicked: { panel.importAsks = []; panel.importFile = "" } }
@@ -394,30 +394,30 @@ Item {
         id: colorPopup
         objectName: "colorPopup"
         property string key
-        y: parent ? parent.height + 6 : 0
-        padding: 12
-        background: Rectangle { radius: 10; color: Theme.overlay; border.color: Theme.line }
+        y: parent ? parent.height + Theme.s(6) : 0
+        padding: Theme.s(12)
+        background: Rectangle { radius: Theme.s(10); color: Theme.overlay; border.color: Theme.line }
         Column {
-            spacing: 10
+            spacing: Theme.s(10)
             Grid {
                 columns: 6
-                spacing: 6
+                spacing: Theme.s(6)
                 Repeater {
                     model: Format.colorPresets
                     AbstractButton {
                         id: presetButton
                         required property var modelData
                         objectName: "colorPreset-" + modelData[1]
-                        width: 34; height: 30
+                        width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
                         Accessible.name: modelData[1]
                         ToolTip.visible: hovered
                         ToolTip.text: modelData[1]
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {
-                            radius: 5
+                            radius: Theme.s(5)
                             color: presetButton.modelData[0]
-                            border.width: presetButton.hovered || presetButton.visualFocus ? 2 : 1
+                            border.width: presetButton.hovered || presetButton.visualFocus ? Theme.s(2) : 1
                             border.color: presetButton.hovered || presetButton.visualFocus ? Theme.accent : Theme.line
                         }
                     }
