@@ -10,14 +10,17 @@ ItemDelegate {
     property real progress: -1     // 0-1 shows a bar; 1 shows "Watched"
     width: ListView.view ? ListView.view.width : implicitWidth
     highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+    // Qt's Basic style gives 12 and 8, unscaled.
+    padding: Theme.s(12)
+    verticalPadding: Theme.s(8)
     contentItem: Column {
-        spacing: 2
+        spacing: Theme.s(2)
         Text {
             textFormat: Text.PlainText
             width: parent.width
             text: rowItem.primary + (rowItem.progress >= 1 ? "   ✓ Watched" : "")
             color: rowItem.onPlayer ? Theme.pText : Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.s(14)
             elide: Text.ElideRight
         }
         Text {
@@ -26,20 +29,20 @@ ItemDelegate {
             visible: text !== ""
             text: rowItem.secondary
             color: rowItem.onPlayer ? Theme.pMuted : Theme.muted
-            font.pixelSize: 12
+            font.pixelSize: Theme.s(12)
             wrapMode: Text.WordWrap
             maximumLineCount: 3
             elide: Text.ElideRight
         }
         Rectangle {
             visible: rowItem.progress > 0 && rowItem.progress < 1
-            width: Math.min(200, parent.width); height: 3; radius: 1
+            width: Math.min(Theme.s(200), parent.width); height: Theme.s(3); radius: 1
             color: rowItem.onPlayer ? Theme.pDivider : Theme.divider
             Rectangle { width: parent.width * Math.max(0, rowItem.progress); height: parent.height; color: Theme.accent }
         }
     }
     background: Rectangle {
-        radius: 6
+        radius: Theme.s(6)
         color: rowItem.down ? (rowItem.onPlayer ? Theme.pPressed : Theme.pressed) : rowItem.highlighted ? (rowItem.onPlayer ? Theme.pRaised : Theme.raised)
              : rowItem.hovered ? (rowItem.onPlayer ? Theme.pHover : Theme.hover) : "transparent"
         border.color: rowItem.highlighted ? Theme.accent : "transparent"

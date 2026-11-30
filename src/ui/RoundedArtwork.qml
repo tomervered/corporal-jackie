@@ -58,7 +58,7 @@ Item {
             Rectangle {
                 visible: art.progress > 0
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                height: 4
+                height: Theme.s(4)
                 color: "#a0000000"
                 Rectangle { width: parent.width * Math.min(1, art.progress); height: parent.height; color: Theme.accent }
             }

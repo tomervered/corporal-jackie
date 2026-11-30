@@ -7,8 +7,8 @@ ComboBox {
     id: control
     font.pixelSize: Theme.bodySize
     implicitHeight: Theme.controlHeight
-    leftPadding: 12
-    rightPadding: 34
+    leftPadding: Theme.s(12)
+    rightPadding: Theme.s(34)
     Accessible.name: displayText
     contentItem: Text {
         textFormat: Text.PlainText
@@ -19,17 +19,17 @@ ComboBox {
         elide: Text.ElideRight
     }
     indicator: Icon {
-        x: control.width - width - 12
+        x: control.width - width - Theme.s(12)
         y: (control.height - height) / 2
         name: "chevronDown"
-        size: 15
+        size: Theme.s(15)
         color: Theme.muted
     }
     background: Rectangle {
-        implicitWidth: 140
+        implicitWidth: Theme.s(140)
         radius: Theme.radius
         color: control.down ? Theme.pressed : control.hovered ? Theme.raised : Theme.panel
-        border.width: control.visualFocus ? 2 : 1
+        border.width: control.visualFocus ? Theme.s(2) : 1
         border.color: control.visualFocus ? Theme.accent : Theme.line
         opacity: control.enabled ? 1 : 0.6
     }
@@ -50,10 +50,10 @@ ComboBox {
         background: Rectangle { color: entry.highlighted ? Theme.raised : "transparent" }
     }
     popup: Popup {
-        y: control.height + 4
-        width: Math.max(control.width, 200)
-        height: Math.min(contentItem.implicitHeight + 8, control.Window.height - 40)
-        padding: 4
+        y: control.height + Theme.s(4)
+        width: Math.max(control.width, Theme.s(200))
+        height: Math.min(contentItem.implicitHeight + Theme.s(8), control.Window.height - Theme.s(40))
+        padding: Theme.s(4)
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight
