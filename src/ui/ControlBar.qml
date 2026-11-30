@@ -18,7 +18,7 @@ Item {
     property string jumpCue: ""
     property bool fullScreen: false
     property bool statsShown: false
-    // "", "chapters", "volume", "tracks", "settings" or "shortcuts".
+    // "", "chapters", "volume", "tracks", "settings", "picture" or "shortcuts".
     property string openPanel: ""
     // The playback setting showing its choices, or "".
     property string openChoice: ""
@@ -310,10 +310,12 @@ Item {
             id: gearButton
             objectName: "optionsButton"
             iconName: "gear"
-            tip: controlBar.openPanel === "settings" ? "" : "Playback settings"
+            // The picture panel opens from the playback settings, in their place.
+            readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
+            tip: open ? "" : "Playback settings"
             Accessible.name: "Playback settings"
-            active: controlBar.openPanel === "settings"
-            onClicked: controlBar.togglePanel("settings")
+            active: open
+            onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
         IconButton {
             onPlayer: true
@@ -696,6 +698,13 @@ Item {
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
+        PanelRow {
+            objectName: "pictureItem"
+            label: "Picture adjustments"
+            value: controlBar.pictureChanged ? "Changed  ›" : "›"
+            enabled: session.supports("VideoEqualizer")
+            onClicked: controlBar.togglePanel("picture")
+        }
         Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
         PanelRow {
             label: "Reset picture"
@@ -729,6 +738,103 @@ Item {
             label: "All settings"
             value: "↗"
             onClicked: { controlBar.closePanel(); controlBar.settingsRequested() }
+        }
+    }
+
+    // Picture adjustments: brightness, contrast, saturation, gamma and hue,
+    // each -100 to 100 with 0 as the video's own. Keys 1 to 8 move the same
+    // values (the sliders follow them). A double click on a slider puts it
+    // back to 0.
+    readonly property bool pictureChanged: session.brightness !== 0 || session.contrast !== 0
+                                           || session.saturation !== 0 || session.gamma !== 0 || session.hue !== 0
+    component PictureSlider: Item {
+        id: pictureRow
+        required property string name
+        required property string label
+        required property int amount
+        width: parent ? parent.width : Theme.s(300)
+        height: Theme.s(56)
+        Text {
+            textFormat: Text.PlainText
+            anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
+            text: pictureRow.label
+            color: Theme.pText
+            font.pixelSize: Theme.s(14)
+        }
+        Text {
+            textFormat: Text.PlainText
+            anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
+            text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
+            color: pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
+            font.pixelSize: Theme.s(14)
+        }
+        Slider {
+            id: pictureSlider
+            objectName: pictureRow.name + "Slider"
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.s(4); rightMargin: Theme.s(4) }
+            height: Theme.s(28)
+            from: -100; to: 100; stepSize: 1
+            value: pictureRow.amount
+            focusPolicy: Qt.NoFocus
+            Accessible.name: pictureRow.label
+            onMoved: session.setEqualizer(pictureRow.name, Math.round(value))
+            background: Item {
+                x: pictureSlider.leftPadding
+                y: pictureSlider.topPadding + pictureSlider.availableHeight / 2 - height / 2
+                width: pictureSlider.availableWidth
+                height: Theme.s(4)
+                Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
+                // Filled from the middle (0) to the value, either way.
+                Rectangle {
+                    x: Math.min(parent.width / 2, pictureSlider.visualPosition * parent.width)
+                    width: Math.abs(pictureSlider.visualPosition - 0.5) * parent.width
+                    height: parent.height
+                    radius: Theme.s(2)
+                    color: Theme.accent
+                }
+                Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: Theme.pText; opacity: 0.6 }
+            }
+            handle: Rectangle {
+                x: pictureSlider.leftPadding + pictureSlider.visualPosition * (pictureSlider.availableWidth - width)
+                y: pictureSlider.topPadding + pictureSlider.availableHeight / 2 - height / 2
+                width: pictureSlider.pressed ? Theme.s(16) : Theme.s(14)
+                height: width
+                radius: width / 2
+                color: Theme.pText
+                border.color: "#80000000"
+            }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onDoubleTapped: session.setEqualizer(pictureRow.name, 0)
+            }
+        }
+    }
+    PlayerPanel {
+        id: picturePanel
+        objectName: "picturePanel"
+        visible: controlBar.openPanel === "picture"
+        title: "Picture adjustments"
+        width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
+        maxHeight: controlBar.panelMaxHeight
+        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
+        y: controlBar.panelBottom - height
+
+        PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
+        PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
+        PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
+        PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
+        PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
+        Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
+        PanelRow {
+            objectName: "resetPictureAdjustments"
+            label: "Reset all to 0"
+            enabled: controlBar.pictureChanged
+            onClicked: session.resetEqualizer()
+        }
+        PanelRow {
+            label: "Back to playback settings"
+            value: "‹"
+            onClicked: controlBar.togglePanel("settings")
         }
     }
 }
