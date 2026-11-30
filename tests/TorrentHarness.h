@@ -196,6 +196,15 @@ public:
             m_logger.join();
     }
 
+    // Takes connections but makes none, so it trades only with peers that
+    // dial it, never with one it heard of from another (peer exchange).
+    void incomingOnly()
+    {
+        lt::port_filter filter;
+        filter.add_rule(0, 65535, lt::port_filter::blocked);
+        m_session->set_port_filter(filter);
+    }
+
     // The listen socket opens in the background; wait for it.
     int port() const
     {
