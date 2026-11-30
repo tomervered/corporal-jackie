@@ -104,8 +104,8 @@ QtObject {
     // Old names, kept for the pieces that use them.
     readonly property color background: canvas
 
-    // Interface size. Every size in the UI is written for a window of about
-    // 1280 x 760 (logical pixels, after the system's display scaling) and
+    // Interface size. Every size in the UI is written for a 1280 x 720
+    // window (logical pixels, after the system's display scaling) and
     // goes through s(), so the whole interface grows and shrinks together.
     // Main.qml sets `scale` from the window size, or from Settings >
     // Appearance > Interface size. 1 = the sizes as written. See
