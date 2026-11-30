@@ -12,6 +12,8 @@
 
 #include <QObject>
 #include <QVariantList>
+
+#include <functional>
 #include <QVariantMap>
 
 namespace cj {
@@ -151,6 +153,14 @@ public:
     QList<CatalogRef> catalogRefs() const { return m_catalogs; }
     QList<MetaPreview> itemList() const { return m_items; }
     QList<StreamOption> streamList() const { return m_streams; }
+    // The film or episode whose streams are listed.
+    QString streamsVideoId() const { return m_streamsVideoId; }
+    // Where a finished download of a film or episode is ("" if none): its
+    // streams then start with "On this computer", which plays that file.
+    void setDownloadedFileLookup(std::function<QString(const QString& videoId)> lookup)
+    {
+        m_downloadedFile = std::move(lookup);
+    }
 
 signals:
     void addonsChanged();
@@ -221,6 +231,7 @@ private:
     QString m_streamsTitle;
     QString m_streamsType;
     QString m_streamsVideoId;
+    std::function<QString(const QString&)> m_downloadedFile;
     QString m_streamsAdapter;  // the adapter whose item the streams are for
     VideoEntry m_streamsVideo;
     QList<StreamOption> m_streams;

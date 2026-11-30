@@ -51,7 +51,7 @@ A download shares pieces with other peers only if its "Share with peers" switch 
 
 A web download sends the stream's headers only to the server its link names: a redirect to another server is refused (`tst_downloads headersNeverFollowARedirectElsewhere`).
 
-The app stores the download folder and the normal-torrent choice, and the list of downloads (each one's name, size, state and where the file is) in the local database, so the list is there after a restart; one still running when the app closes comes back as interrupted. The list is kept only while "Remember what I watch" is on, and "Clear finished" removes the finished entries (`tst_downloads theListSurvivesARestart`). The log says that download number N started or ended, without its name or link; a streamable torrent download goes through the stream broker, which logs the torrent's info hash as it does for playback.
+The app stores the download folder and the normal-torrent choice, and the list of downloads (each one's name, size, state, where the file is, the link it came from and which film or episode it was) in the local database, so the list is there after a restart and a paused download can be resumed; one still running when the app closes comes back as paused, with its half-written file kept, and nothing resumes by itself. A web link with a password or headers of its own is never stored: after a restart that download can't be resumed and its half-written file is deleted (`tst_downloads aLinkWithHeadersIsNotKept`). The list is kept only while "Remember what I watch" is on (with it off, closing the app cancels running downloads and deletes what they wrote), and "Clear finished" removes the finished, failed and cancelled entries (`tst_downloads theListSurvivesARestart`, `aWebDownloadPausesAndResumesAfterARestart`). Delete on a finished download moves its file to the Recycle Bin (Trash on a Mac). The log says that download number N started or ended, without its name or link; a streamable torrent download goes through the stream broker, which logs the torrent's info hash as it does for playback.
 
 ## What stays on this computer
 
@@ -66,7 +66,7 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 | Torrent pieces (disk mode, default) | `torrents/` in the cache folder, or the folder chosen in Settings | The cache cap (10 GB default), oldest torrent first; Clear in Settings |
 | Torrent pieces (RAM mode) | Memory only; each torrent's file list is written to the torrent cache | Closing the torrent |
 | Exports | A file the user picks | The user deletes it |
-| Downloaded videos | The download folder (default: "Corporal Jackie" in the user's Downloads), chosen in Settings | The user deletes them. An unfinished download is deleted when it is cancelled or the app closes |
+| Downloaded videos | The download folder (default: "Corporal Jackie" in the user's Downloads), chosen in Settings | The user deletes them (Delete on the Downloads page moves one to the Recycle Bin). An unfinished download's file is deleted when it is cancelled or restarted; a paused one's stays until it is resumed, cancelled or restarted |
 
 ### Turning history off
 

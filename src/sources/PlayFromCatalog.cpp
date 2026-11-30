@@ -3,14 +3,18 @@
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
 
+#include <QFileInfo>
 #include <QLocale>
 #include <QPointer>
 
+#include <algorithm>
 #include <memory>
 
 namespace cj {
 
 namespace {
+constexpr auto kOnThisComputer = "On this computer";
+
 QString sizeText(qint64 bytes)
 {
     return bytes > 0 ? QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat) : QString();
@@ -45,6 +49,17 @@ void CatalogBrowser::openVideo(int index)
     m_streams.clear();
     m_streamProblems.clear();
     m_streamsLoading = true;
+    // Downloaded before: the file on this computer comes first.
+    if (const QString path = m_downloadedFile ? m_downloadedFile(videoId) : QString(); !path.isEmpty()) {
+        StreamOption s;
+        s.source = PlayableSource::fromUrl(QUrl::fromLocalFile(path), title);
+        s.source.adapter = QStringLiteral("local");
+        s.providerName = QString::fromLatin1(kOnThisComputer);
+        s.name = QStringLiteral("Downloaded");
+        s.description = QFileInfo(path).fileName();
+        s.sizeBytes = QFileInfo(path).size();
+        m_streams << s;
+    }
     emit streamsChanged();
 
     // Every adapter is asked; each answers for what it knows. Results are
@@ -65,6 +80,9 @@ void CatalogBrowser::openVideo(int index)
                     m_streams << s;
                 }
                 ranking::sortBest(m_streams);
+                std::stable_partition(m_streams.begin(), m_streams.end(), [](const StreamOption& o) {
+                    return o.providerName == QLatin1String(kOnThisComputer) && o.source.kind == PlayableSource::Kind::LocalFile;
+                });
                 if (m_streams.size() > 500)
                     m_streams.resize(500);
                 emit streamsChanged();

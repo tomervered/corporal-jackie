@@ -2,12 +2,16 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
-// Downloads: what is being saved and what was saved this time the app is
-// open, with progress, sharing with peers, and the folder. Binds to
-// `downloads`; the folder and the normal-torrent choice are in Settings.
+// Downloads: what is being saved and what was saved, with progress, pause,
+// resume and restart, sharing with peers, play and delete, and the folder.
+// Binds to `downloads`; the folder and the normal-torrent choice are in
+// Settings.
 Column {
     id: downloadsPage
-    required property Item nav   // the Pages: openSettingsAt(), message()
+    required property Item nav   // the Pages: openSettingsAt(), message(), closeRequested()
+    readonly property string bin: Qt.platform.os === "osx" ? "Trash" : "Recycle Bin"
+    function playDownload(d) { if (d && d.canPlay && downloads.play(d.id)) nav.closeRequested() }
+    function report(error) { if (error !== "") nav.message(error, true) }
     function takeFocus() { if (downloadList.count > 0) downloadList.forceActiveFocus(); else folderButton.forceActiveFocus() }
 
     spacing: Theme.s(14)
@@ -66,6 +70,9 @@ Column {
             required property var entry
             required property int index
             readonly property bool running: entry.state === "starting" || entry.state === "downloading"
+            readonly property bool paused: entry.state === "paused"
+            // Delete asks first, in the row.
+            property bool askDelete: false
             width: ListView.view.width
             height: rowColumn.implicitHeight + Theme.s(24)
             radius: Theme.s(8)
@@ -77,7 +84,8 @@ Column {
                 id: stateIcon
                 anchors { left: parent.left; leftMargin: Theme.s(14); top: parent.top; topMargin: Theme.s(14) }
                 name: row.entry.state === "done" || row.entry.state === "seeding" ? "check"
-                    : row.entry.state === "failed" || row.entry.state === "cancelled" ? "close" : "downloads"
+                    : row.entry.state === "failed" || row.entry.state === "cancelled" ? "close"
+                    : row.paused ? "pause" : "downloads"
                 color: row.entry.state === "failed" ? Theme.error : row.running ? Theme.accent : Theme.muted
             }
             Column {
@@ -94,7 +102,7 @@ Column {
                 }
                 // Progress: the bar fills as the file arrives.
                 Rectangle {
-                    visible: row.running
+                    visible: row.running || (row.paused && row.entry.percent > 0)
                     width: parent.width
                     height: Theme.s(6)
                     radius: Theme.s(3)
@@ -103,14 +111,15 @@ Column {
                         width: parent.width * Math.min(1, row.entry.percent / 100)
                         height: parent.height
                         radius: Theme.s(3)
-                        color: Theme.accent
+                        color: row.paused ? Theme.muted : Theme.accent
                         Behavior on width { NumberAnimation { duration: 300 } }
                     }
                 }
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
-                    text: (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
+                    text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
+                        : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
                     color: row.entry.state === "failed" ? Theme.error : Theme.muted
                     font.pixelSize: Theme.smallSize
                     wrapMode: Text.WordWrap
@@ -142,8 +151,59 @@ Column {
                         onToggled: downloads.setSharing(row.entry.id, checked)
                     }
                 }
+                // Delete, asked in the row: the file goes to the bin.
+                AppButton {
+                    objectName: "confirmDelete"
+                    visible: row.askDelete
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "trash"
+                    text: "Move to the " + downloadsPage.bin
+                    onClicked: { row.askDelete = false; downloadsPage.report(downloads.moveToTrash(row.entry.id)) }
+                }
+                AppButton {
+                    visible: row.askDelete
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Keep"
+                    onClicked: row.askDelete = false
+                }
                 IconButton {
-                    visible: row.entry.state === "done" || row.entry.state === "seeding"
+                    objectName: "playDownload"
+                    visible: row.entry.canPlay && !row.askDelete
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "play"
+                    iconSize: Theme.s(18)
+                    tip: "Play"
+                    onClicked: downloadsPage.playDownload(row.entry)
+                }
+                IconButton {
+                    objectName: "pauseDownload"
+                    visible: row.entry.canPause
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "pause"
+                    iconSize: Theme.s(18)
+                    tip: "Pause"
+                    onClicked: downloads.pause(row.entry.id)
+                }
+                IconButton {
+                    objectName: "resumeDownload"
+                    visible: row.entry.canResume
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "download"
+                    iconSize: Theme.s(18)
+                    tip: "Resume"
+                    onClicked: downloadsPage.report(downloads.resume(row.entry.id))
+                }
+                IconButton {
+                    objectName: "restartDownload"
+                    visible: row.entry.canRestart
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "refresh"
+                    iconSize: Theme.s(18)
+                    tip: "Restart from the beginning"
+                    onClicked: downloadsPage.report(downloads.restart(row.entry.id))
+                }
+                IconButton {
+                    visible: (row.entry.state === "done" || row.entry.state === "seeding") && !row.askDelete
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "folder"
                     iconSize: Theme.s(18)
@@ -151,8 +211,17 @@ Column {
                     onClicked: downloads.openFolder()
                 }
                 IconButton {
+                    objectName: "deleteDownload"
+                    visible: row.entry.canPlay && !row.askDelete
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "trash"
+                    iconSize: Theme.s(18)
+                    tip: "Delete the file"
+                    onClicked: row.askDelete = true
+                }
+                IconButton {
                     objectName: "cancelDownload"
-                    visible: row.running
+                    visible: row.running || row.paused
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "close"
                     iconSize: Theme.s(18)
@@ -163,7 +232,11 @@ Column {
         }
         Keys.onDeletePressed: {
             const d = downloads.items[currentIndex]
-            if (d) downloads.cancel(d.id)
+            if (!d) return
+            if (d.canPlay && currentItem) currentItem.askDelete = true
+            else downloads.cancel(d.id)
         }
+        Keys.onReturnPressed: downloadsPage.playDownload(downloads.items[currentIndex])
+        Keys.onEnterPressed: downloadsPage.playDownload(downloads.items[currentIndex])
     }
 }

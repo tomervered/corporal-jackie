@@ -292,6 +292,170 @@ private slots:
         QCOMPARE(rig.downloads.items().size(), 0);
     }
 
+    // Pause keeps the half-written file; resume goes on from its end.
+    void aTorrentPausesAndResumes()
+    {
+        QTemporaryDir dir;
+        const TestTorrent t = harness::makeTorrent(dir.filePath("seed"), "Slow.bin", {2 * 1024 * 1024}, kPiece, 13);
+        Seeder seeder(t, t.root, 256 * 1024);   // slow, so it is still running
+        Rig rig(dir.path());
+        QCOMPARE(rig.downloads.start(torrentSource(harness::magnet(t, {seeder.port()}), "Slow")), QString());
+        QVERIFY(rig.waitFor("downloading"));
+        QVERIFY(rig.item().value("canPause").toBool());
+        QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 30000));
+        rig.downloads.pause(rig.item().value("id").toInt());
+        QVERIFY(rig.waitFor("paused", 10000));
+        const QStringList left = filesIn(dir.filePath("Downloads"));
+        QCOMPARE(left.size(), 1);
+        QVERIFY(left.first().endsWith(".part"));
+        const qint64 kept = QFileInfo(QDir(dir.filePath("Downloads")).filePath(left.first())).size();
+        QVERIFY(kept > 0);
+        QVERIFY(rig.item().value("canResume").toBool());
+        QVERIFY(rig.item().value("canRestart").toBool());
+        QCOMPARE(rig.downloads.activeCount(), 0);
+
+        QCOMPARE(rig.downloads.resume(rig.item().value("id").toInt()), QString());
+        QVERIFY(rig.waitFor("done"));
+        QCOMPARE(readAll(rig.item().value("path").toString()), t.data[0]);
+        QCOMPARE(filesIn(dir.filePath("Downloads")), QStringList{"Slow.bin"});
+    }
+
+    void aNormalTorrentPausesAndResumes()
+    {
+        QTemporaryDir dir;
+        const TestTorrent t = harness::makeTorrent(dir.filePath("seed"), "Pack", {2 * 1024 * 1024}, kPiece, 17);
+        Seeder seeder(t, t.root, 256 * 1024);
+        Rig rig(dir.path());
+        rig.downloads.setNormalTorrents(true);
+        QCOMPARE(rig.downloads.start(torrentSource(harness::magnet(t, {seeder.port()}), "Pack")), QString());
+        QVERIFY(rig.waitFor("downloading"));
+        rig.downloads.pause(rig.item().value("id").toInt());
+        QCOMPARE(rig.item().value("state").toString(), QStringLiteral("paused"));
+        QCOMPARE(rig.downloads.resume(rig.item().value("id").toInt()), QString());
+        QVERIFY(rig.waitFor("done"));
+        QCOMPARE(readAll(rig.item().value("path").toString()), t.data[0]);
+    }
+
+    // A web link resumes with a Range request, and survives closing the app.
+    void aWebDownloadPausesAndResumesAfterARestart()
+    {
+        QTemporaryDir dir;
+        const QByteArray body = harness::testBytes(4000, 9);
+        const QString file = dir.filePath("served.mp4");
+        {
+            QFile f(file);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(body);
+        }
+        FakeHttpServer server;
+        FakeHttpServer::Answer slow;
+        slow.filePath = file;
+        slow.contentType = "video/mp4";
+        slow.trickleMs = 1;
+        server.set("/v.mp4", slow);
+        {
+            Rig rig(dir.path());
+            QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/v.mp4"), "V"), "tt0000001"), QString());
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+            rig.downloads.pause(rig.item().value("id").toInt());
+            QCOMPARE(rig.item().value("state").toString(), QStringLiteral("paused"));
+            QCOMPARE(rig.downloads.resume(rig.item().value("id").toInt()), QString());
+            QVERIFY(rig.waitFor("downloading", 5000));
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 15; }, 10000));
+        }   // the app closes while it runs: paused, not cancelled
+        Rig rig(dir.path());
+        QCOMPARE(rig.item().value("state").toString(), QStringLiteral("paused"));
+        QVERIFY(rig.item().value("canResume").toBool());
+        const QStringList left = filesIn(dir.filePath("Downloads"));
+        QCOMPARE(left, QStringList{"v.mp4.part"});
+        const qint64 kept = QFileInfo(QDir(dir.filePath("Downloads")).filePath(left.first())).size();
+        QVERIFY(kept > 0);
+
+        FakeHttpServer::Answer fast = slow;
+        fast.trickleMs = 0;
+        server.set("/v.mp4", fast);
+        QCOMPARE(rig.downloads.resume(rig.item().value("id").toInt()), QString());
+        QVERIFY(rig.waitFor("done", 10000));
+        QCOMPARE(server.requests.last().headers.value("range"), "bytes=" + QByteArray::number(kept) + "-");
+        const QString saved = rig.item().value("path").toString();
+        QCOMPARE(readAll(saved), body);
+        QVERIFY(rig.item().value("canPlay").toBool());
+        // Which film it was is kept too.
+        QCOMPARE(rig.downloads.downloadedFile("tt0000001"), saved);
+        QCOMPARE(rig.downloads.downloadedFile("tt0000002"), QString());
+    }
+
+    void restartStartsFromZero()
+    {
+        QTemporaryDir dir;
+        const QByteArray body = harness::testBytes(3000, 4);
+        FakeHttpServer server;
+        FakeHttpServer::Answer slow;
+        slow.body = body;
+        slow.contentType = "video/mp4";
+        slow.trickleMs = 1;
+        server.set("/r.mp4", slow);
+        Rig rig(dir.path());
+        QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/r.mp4"), "R")), QString());
+        QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+        const int first = rig.item().value("id").toInt();
+        rig.downloads.pause(first);
+        FakeHttpServer::Answer fast = slow;
+        fast.trickleMs = 0;
+        server.set("/r.mp4", fast);
+        QCOMPARE(rig.downloads.restart(first), QString());
+        QCOMPARE(rig.downloads.items().size(), 1);
+        QVERIFY(rig.item().value("id").toInt() != first);
+        QVERIFY(rig.waitFor("done", 10000));
+        QVERIFY(!server.requests.last().headers.contains("range"));
+        QCOMPARE(readAll(rig.item().value("path").toString()), body);
+        QCOMPARE(filesIn(dir.filePath("Downloads")), QStringList{"r.mp4"});
+    }
+
+    // A link with headers of its own is never stored: after a restart it
+    // can't be resumed, and what it wrote is deleted.
+    void aLinkWithHeadersIsNotKept()
+    {
+        QTemporaryDir dir;
+        FakeHttpServer server;
+        FakeHttpServer::Answer slow;
+        slow.body = harness::testBytes(4000, 2);
+        slow.contentType = "video/mp4";
+        slow.trickleMs = 1;
+        server.set("/h.mp4", slow);
+        {
+            Rig rig(dir.path());
+            QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/h.mp4"), "H", {{"Authorization", "Bearer token"}})),
+                     QString());
+            QVERIFY(QTest::qWaitFor([&] { return rig.item().value("percent").toInt() >= 5; }, 10000));
+        }
+        Rig rig(dir.path());
+        QCOMPARE(rig.item().value("state").toString(), QStringLiteral("failed"));
+        QVERIFY(!rig.item().value("canResume").toBool());
+        QVERIFY(!rig.item().value("canRestart").toBool());
+        QCOMPARE(filesIn(dir.filePath("Downloads")), QStringList());
+        QVERIFY(!rig.storage.setting("downloads/list").toString().contains(server.base()));
+    }
+
+    void aFinishedDownloadGoesToTheBin()
+    {
+        QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.filePath("xdg").toUtf8());   // a trash of the test's own
+        FakeHttpServer server;
+        FakeHttpServer::Answer a;
+        a.body = QByteArray(1000, 'x');
+        a.contentType = "video/mp4";
+        server.set("/t.mp4", a);
+        Rig rig(dir.path());
+        QCOMPARE(rig.downloads.start(webSource(QUrl(server.base() + "/t.mp4"), "T")), QString());
+        QVERIFY(rig.waitFor("done", 10000));
+        QSignalSpy changed(&rig.downloads, &Downloads::savedFilesChanged);
+        QCOMPARE(rig.downloads.moveToTrash(rig.item().value("id").toInt()), QString());
+        QCOMPARE(rig.downloads.items().size(), 0);
+        QCOMPARE(filesIn(dir.filePath("Downloads")), QStringList());
+        QCOMPARE(changed.count(), 1);
+    }
+
     void torrentsOffAreRefused()
     {
         QTemporaryDir dir;

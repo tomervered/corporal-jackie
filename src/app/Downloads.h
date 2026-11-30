@@ -15,11 +15,18 @@
 // A web link is fetched with Qt's network stack; its headers go only to the
 // server it names.
 //
+// A download can be paused and resumed: the half-written file stays, and a
+// resume goes on from where it ends (a torrent reads on from there, or the
+// normal engine checks what is on disk; a web link asks the server for the
+// rest). Closing the app pauses what runs; nothing resumes by itself.
+//
 // Privacy: the folder, the normal-torrent choice and the list of downloads
-// (name, size, state, where the file is) are kept in the local database; the
-// list only while "Remember what I watch" is on, and "Clear finished" empties
-// it. The log says that a download started or ended with a number, never what
-// it was or where it came from.
+// (name, size, state, where the file is, the link it came from and which
+// film or episode it was) are kept in the local database; the list only
+// while "Remember what I watch" is on, and "Clear finished" empties it. A web
+// link with a password or headers of its own is never stored. The log says
+// that a download started or ended with a number, never what it was or where
+// it came from.
 
 #include "BrokerTypes.h"
 #include "PlaybackTypes.h"
@@ -57,9 +64,10 @@ class Downloads : public QObject
     // Advanced: torrents download like in a torrent program, not in order.
     Q_PROPERTY(bool normalTorrents READ normalTorrents WRITE setNormalTorrents NOTIFY normalTorrentsChanged)
     // One map per download, newest first: id, name, state ("starting",
-    // "downloading", "seeding", "done", "failed", "cancelled"), percent,
-    // detail (sizes, speed or the error), path (once done), torrent (bool),
-    // mode ("stream", "normal" or "web"), sharing (bool) and canShare.
+    // "downloading", "paused", "seeding", "done", "failed", "cancelled"),
+    // percent, detail (sizes, speed or the error), path (once done), torrent
+    // (bool), mode ("stream", "normal" or "web"), sharing (bool), and what
+    // its row offers: canShare, canPause, canResume, canRestart, canPlay.
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
     Q_PROPERTY(int activeCount READ activeCount NOTIFY itemsChanged)
 
@@ -101,11 +109,27 @@ public:
     Q_INVOKABLE bool canDownloadPlaying() const;
 
     // Start saving. Each returns an empty string, or why it cannot start.
-    QString start(const PlayableSource& source);
+    // `videoId`: the film or episode it is (see downloadedFile()).
+    QString start(const PlayableSource& source, const QString& videoId = {});
     Q_INVOKABLE QString downloadStream(int streamIndex);   // from browser.streams
     Q_INVOKABLE QString downloadPlaying();                 // what the PlaybackSession has open
 
     Q_INVOKABLE void cancel(int id);
+    // Stops a running download and keeps what it has; resume() goes on.
+    Q_INVOKABLE void pause(int id);
+    // Each returns an empty string, or why it cannot.
+    Q_INVOKABLE QString resume(int id);
+    // From zero with the same link (a failed, paused or cancelled one); the
+    // half-written file is deleted.
+    Q_INVOKABLE QString restart(int id);
+    // Plays a finished download.
+    Q_INVOKABLE bool play(int id);
+    // Moves a finished download's file to the Recycle Bin (Trash on a Mac)
+    // and takes it off the list. Returns "" or why not.
+    Q_INVOKABLE QString moveToTrash(int id);
+    // The newest finished download of a film or episode that is still in its
+    // place, or "".
+    QString downloadedFile(const QString& videoId) const;
     // Sends pieces of this torrent to other peers, or stops. A finished
     // normal download keeps sharing until switched off.
     Q_INVOKABLE void setSharing(int id, bool on);
@@ -127,6 +151,8 @@ signals:
     void normalTorrentsChanged();
     // Finished or failed, for a toast.
     void notice(const QString& text, bool isError);
+    // A file arrived in, or left, the download folder.
+    void savedFilesChanged();
 
 public:
     struct Job;   // one download; defined in the .cpp
@@ -134,11 +160,16 @@ public:
 private:
     QString effectiveFolder() const;
     void saveTorrentToFolder(const std::shared_ptr<Job>& job, const OpenRequest& request, const QString& folder);
-    static QString copyTorrentBytes(Job& job, StreamHandle& stream, const QString& part, qint64 size);
-    QString startTorrent(const PlayableSource& source);
+    static QString copyTorrentBytes(Job& job, StreamHandle& stream, const QString& part, qint64 size, qint64 from);
+    QString torrentLink(const PlayableSource& source, QString* uri, int* fileIndex, QString* hash) const;
+    QString startTorrent(const PlayableSource& source, const QString& videoId);
+    void runStream(const std::shared_ptr<Job>& job, const QString& uri, int fileIndex);
     QString startNormal(const std::shared_ptr<Job>& job, const QString& uri, int fileIndex);
-    QString startWeb(const PlayableSource& source);
+    QString startWeb(const PlayableSource& source, const QString& videoId);
+    void beginWebTransfer(const std::shared_ptr<Job>& job, qint64 from);
     void cancelJob(const std::shared_ptr<Job>& job);
+    void pauseJob(const std::shared_ptr<Job>& job);
+    std::shared_ptr<Job> find(int id) const;
     void finish(const std::shared_ptr<Job>& job);
     void refresh();
     void save();   // the list, to the database
