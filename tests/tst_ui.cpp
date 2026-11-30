@@ -18,6 +18,7 @@
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
 
+#include <algorithm>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -816,15 +817,19 @@ private slots:
         click("styleTab");
         QTRY_VERIFY(visible("choice-subOutline"));
         QVERIFY(!visible("loadSubtitle") && !visible("subtitleDelayValue"));
-        // The panel grows and moves up first: click once it holds still
-        // (100 ms was not always enough on the macOS runner).
+        // The panel grows and moves up first, and its rows are placed a
+        // frame or two later: until then they lie on top of each other and
+        // the click lands on the last one, Font (the macOS and Windows
+        // runners). Click once the row is the one under its own middle.
         QQuickItem* outlineRow = m_window->findChild<QQuickItem*>(QStringLiteral("choice-subOutline"));
+        const auto middle = [outlineRow] { return outlineRow->mapToScene(QPointF(outlineRow->width() / 2, outlineRow->height() / 2)); };
+        QTRY_VERIFY(topItemAt(m_window->contentItem(), middle()) == outlineRow);
         QPointF lastPlace(-1, -1);
         QTRY_VERIFY([&] {
-            const QPointF place = outlineRow->mapToScene(QPointF(0, 0));
+            const QPointF place = middle();
             const bool still = place == lastPlace;
             lastPlace = place;
-            return still;
+            return still && topItemAt(m_window->contentItem(), place) == outlineRow;
         }());
         click("choice-subOutline");
         QCOMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"))->property("openChoice").toString(), QStringLiteral("subOutline"));
@@ -1031,6 +1036,22 @@ private:
         for (QQuickItem* child : item->childItems())
             if (QQuickItem* found = visibleItem(child, name))
                 return found;
+        return nullptr;
+    }
+    // The top-most visible item that takes the mouse at a point of the
+    // scene, as a click there would find it (children above their parent,
+    // and in z order).
+    static QQuickItem* topItemAt(QQuickItem* item, const QPointF& scenePoint)
+    {
+        if (!item->isVisible() || !item->isEnabled())
+            return nullptr;
+        QList<QQuickItem*> children = item->childItems();
+        std::stable_sort(children.begin(), children.end(), [](QQuickItem* a, QQuickItem* b) { return a->z() < b->z(); });
+        for (auto it = children.crbegin(); it != children.crend(); ++it)
+            if (QQuickItem* found = topItemAt(*it, scenePoint))
+                return found;
+        if (item->acceptedMouseButtons() && item->contains(item->mapFromScene(scenePoint)))
+            return item;
         return nullptr;
     }
     QVariantList rows(const char* name) const { return m_core->browser().property(name).toList(); }
