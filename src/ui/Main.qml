@@ -53,10 +53,26 @@ Window {
         const grown = ratio > 1 ? 1 + (ratio - 1) * 0.6 : ratio
         return Math.max(0.85, Math.min(2, Math.round(grown * 20) / 20))
     }
+    // The screen's diagonal in inches, from the size it reports (Windows
+    // reads it from the screen's EDID). 0 when it reports none.
+    readonly property real screenInches: Screen.pixelDensity > 0
+        ? Math.sqrt(Screen.width * Screen.width + Screen.height * Screen.height) / Screen.pixelDensity / 25.4 : 0
+    // A TV is watched from 2 to 4 m, a desk monitor from about 0.6 m. On a
+    // TV the window's size alone leaves text too small to read from the
+    // sofa, so Auto makes everything 1.6 times larger on a screen that says
+    // it is 45 inch or more (on a 55 inch 1080p TV seen from 2.5 m, 15 px
+    // body text looks the size 8 px does on a 24 inch 1080p monitor at
+    // 0.6 m; 1.6 times brings it to about 13).
+    // "tv" in Settings does the same on any screen, for a TV that reports no
+    // size or a small one. Capped at 3.
+    readonly property bool tvDistance: preferences.interfaceSize === "tv"
+        || (preferences.interfaceSize === "auto" && screenInches >= 45)
     Binding {
         target: Theme
         property: "scale"
-        value: preferences.interfaceSize === "auto" ? root.fitScale : Number(preferences.interfaceSize) / 100
+        value: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
+            ? Math.min(3, Math.round(root.fitScale * (root.tvDistance ? 1.6 : 1) * 20) / 20)
+            : Number(preferences.interfaceSize) / 100
     }
 
     palette {
