@@ -14,12 +14,12 @@ AbstractButton {
     property bool tickSpace: false
     property bool expandable: false
     property bool expanded: false
-    property real fontSize: 14
+    property real fontSize: Theme.s(14)
 
-    width: parent ? parent.width : 300
-    implicitHeight: detail !== "" ? 48 : 38
-    leftPadding: 10
-    rightPadding: 10
+    width: parent ? parent.width : Theme.s(300)
+    implicitHeight: detail !== "" ? Theme.s(48) : Theme.s(38)
+    leftPadding: Theme.s(10)
+    rightPadding: Theme.s(10)
     focusPolicy: Qt.NoFocus
     hoverEnabled: true
     Accessible.name: label + (value !== "" ? ", " + value : "") + (selected ? ", chosen" : "")
@@ -27,7 +27,7 @@ AbstractButton {
 
     contentItem: Item {
         Column {
-            anchors { left: parent.left; right: endRow.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; right: endRow.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
             spacing: 1
             Text {
                 textFormat: Text.PlainText
@@ -44,28 +44,28 @@ AbstractButton {
                 width: parent.width
                 text: row.detail
                 color: Theme.pMuted
-                font.pixelSize: 11
+                font.pixelSize: Theme.s(11)
                 elide: Text.ElideRight
             }
         }
         Row {
             id: endRow
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            spacing: 6
+            spacing: Theme.s(6)
             Text {
                 textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
                 text: row.value
                 color: Theme.pMuted
-                font.pixelSize: 12
+                font.pixelSize: Theme.s(12)
                 opacity: row.enabled ? 1 : 0.45
             }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: row.expandable
                 name: "chevronDown"
-                size: 13
+                size: Theme.s(13)
                 color: Theme.pMuted
                 rotation: row.expanded ? 180 : 0
             }
@@ -74,13 +74,13 @@ AbstractButton {
                 visible: row.selected || row.tickSpace
                 opacity: row.selected ? 1 : 0
                 name: "check"
-                size: 15
+                size: Theme.s(15)
                 color: Theme.link
             }
         }
     }
     background: Rectangle {
-        radius: 7
+        radius: Theme.s(7)
         color: row.selected ? Theme.pPressed : row.down ? Theme.pPressed : row.hovered && row.enabled ? Theme.pHover : "transparent"
     }
 }

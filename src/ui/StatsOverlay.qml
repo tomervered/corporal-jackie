@@ -4,9 +4,9 @@ import "Format.js" as Format
 // What the player is doing, in numbers (press I).
 Rectangle {
     property bool streaming: false
-    width: stats.implicitWidth + 24
-    height: stats.implicitHeight + 16
-    radius: 6
+    width: stats.implicitWidth + Theme.s(24)
+    height: stats.implicitHeight + Theme.s(16)
+    radius: Theme.s(6)
     color: "#b0000000"
     Text {
         textFormat: Text.PlainText
@@ -14,7 +14,7 @@ Rectangle {
         anchors.centerIn: parent
         color: Theme.pText
         font.family: "monospace"
-        font.pixelSize: 13
+        font.pixelSize: Theme.s(13)
         text: {
             if (!visible) return ""
             let lines = ["Playing on: " + session.targetName]

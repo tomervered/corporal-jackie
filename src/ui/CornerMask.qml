@@ -7,7 +7,7 @@ import QtQuick.Window
 // without the compatibility module.) Lay it over the picture, the same size.
 Shape {
     id: mask
-    property real radius: 10
+    property real radius: Theme.s(10)
     property color color: Theme.canvas
     readonly property bool usesCurveRenderer: "preferredRendererType" in mask
     Component.onCompleted: if (usesCurveRenderer) mask.preferredRendererType = Shape.CurveRenderer

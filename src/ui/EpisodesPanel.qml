@@ -17,7 +17,7 @@ Rectangle {
 
     color: Theme.pPanel
     border.color: Theme.pLine
-    radius: 10
+    radius: Theme.s(10)
 
     // Clicks and scrolls on the panel stay here, away from the video below.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
@@ -50,8 +50,8 @@ Rectangle {
     // Title row: the show, or the episode with a way back.
     Item {
         id: header
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
-        height: 36
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(16) }
+        height: Theme.s(36)
         BarButton {
             id: backButton
             visible: panel.pickedEpisode >= 0
@@ -62,10 +62,10 @@ Rectangle {
         Text {
             textFormat: Text.PlainText
             anchors { left: backButton.visible ? backButton.right : parent.left; right: closeButton.left
-                      leftMargin: backButton.visible ? 8 : 0; verticalCenter: parent.verticalCenter }
+                      leftMargin: backButton.visible ? Theme.s(8) : 0; verticalCenter: parent.verticalCenter }
             text: panel.pickedEpisode >= 0 ? browser.streamsTitle : browser.playingShowName
             color: Theme.pText
-            font.pixelSize: 17
+            font.pixelSize: Theme.s(17)
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
@@ -83,7 +83,7 @@ Rectangle {
         id: episodeList
         objectName: "episodeList"
         visible: panel.pickedEpisode < 0
-        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 12 }
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: Theme.s(12) }
         clip: true
         keyNavigationEnabled: true
         model: browser.playingEpisodes
@@ -108,8 +108,8 @@ Rectangle {
     Column {
         id: streamsView
         visible: panel.pickedEpisode >= 0
-        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: 12 }
-        spacing: 6
+        anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; margins: Theme.s(12) }
+        spacing: Theme.s(6)
         Muted {
             color: Theme.pMuted
             width: parent.width
