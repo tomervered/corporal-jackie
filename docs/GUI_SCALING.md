@@ -60,12 +60,14 @@ What Auto picks for a maximized window (screen at its usual Windows display scal
 
 ## Changes outside plain scaling
 
-Four changes do more than wrap a number in `Theme.s()`:
+Six changes do more than wrap a number in `Theme.s()`:
 
 1. **The window opens inside the screen's free area** (`ccd8140`). Before: always 1280 x 720 at a spot the system picked. After: 1280 x 720, or 40 px narrower and 80 px shorter than the free area when that is smaller, centered in it. It is set once when the window is made, so a window the person resizes keeps its size.
 2. **A shorter hero on short windows** (`1226c16`). Before: the Continue Watching hero was 250 px tall at any window height. After: 42% of the page's height, between `Theme.s(170)` and `Theme.s(250)`. From about 600 px of page height up it is 250 x scale, as before.
 3. **`RowItem.qml` sets its padding** (`26f3016`). Qt's Basic style gave it 12 (8 top and bottom) in fixed pixels. It now sets the same numbers through `Theme.s()`.
 4. **An icons-only side bar in narrow windows** (`8bcb8b6`). Under a page width of 1100 x scale (a maximized 10 inch laptop, a TV, or any window dragged narrow) the side bar is 64 x scale wide: icons only, each name as a tooltip, the app name and version hidden, and one round Back to video button in place of the now-playing card. Page margins go from 32 to 20 x scale. Before: under 760 px the side bar was 132 px with names and the margins 14 px; once sizes scaled, no window above the 640 px minimum reached that.
+5. **Posters keep their picture while the window is resized** (`bd5e9e0`). Before: `RoundedArtwork` bound the image's decode width to its shown width, so every resize step (the scale changes many times a second while dragging) threw the picture away and re-decoded it, and posters flashed to their name tiles. After: two images, front and back. The shown one stays; a new decode starts only after the size has been still for 300 ms, and only if the needed width (rounded up to 32 px) is over 1.25 times or under half of the decoded one. When the new decode is ready it swaps to the front and the old one is let go. Peak memory is two decodes of one poster for a moment, then one.
+6. **Discover's filters stay on one row** (`8328e78`). Before: a `Flow`, so on narrower pages "Filter this list" wrapped to a second line. After: a `Row` whose boxes (add-on 190, catalog, genre 180, year 150, filter this list 240, times scale) shrink in proportion when the page is narrower than their sum, each at least 90 x scale.
 
 The other breakpoint (`controlBar.width > 640` for the player's total time) now compares against a scaled value, so it trips at the same layout, not the same pixel count.
 
@@ -88,7 +90,7 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 | `src/ui/ControlBar.qml` | +69 / -69 | 69 | 5ae5c3a |
 | `src/ui/CornerMask.qml` | +1 / -1 | 1 | 5ae5c3a |
 | `src/ui/DetailPage.qml` | +7 / -7 | 7 | b4b1006 |
-| `src/ui/DiscoverPage.qml` | +13 / -13 | 13 | b4b1006 |
+| `src/ui/DiscoverPage.qml` | +36 / -22 | 13 | b4b1006, 8328e78 |
 | `src/ui/DownloadsPage.qml` | +17 / -17 | 17 | b4b1006 |
 | `src/ui/EpisodesPanel.qml` | +8 / -8 | 8 | 5ae5c3a |
 | `src/ui/FoldersPage.qml` | +11 / -11 | 11 | b4b1006 |
@@ -98,7 +100,7 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 | `src/ui/LibraryPage.qml` | +7 / -7 | 7 | b4b1006 |
 | `src/ui/LinkPopup.qml` | +6 / -6 | 6 | fac507f |
 | `src/ui/Main.qml` | +75 / -25 | 25 | ccd8140, c8bef7b, fac507f, 73060c0, d7bf3bf |
-| `src/ui/NavButton.qml` | +31 / -11 | 12 | 2c84e19, 8bcb8b6 |
+| `src/ui/NavButton.qml` | +32 / -11 | 12 | 2c84e19, 8bcb8b6, 43c8324 |
 | `src/ui/Pages.qml` | +64 / -42 | 38 | 2c84e19, 8bcb8b6 |
 | `src/ui/PanelChoices.qml` | +8 / -8 | 8 | 5ae5c3a |
 | `src/ui/PanelRow.qml` | +12 / -12 | 12 | 5ae5c3a |
@@ -107,7 +109,8 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 | `src/ui/PosterTile.qml` | +5 / -5 | 5 | 5eb7b75 |
 | `src/ui/PrivacyScreen.qml` | +18 / -18 | 18 | fac507f |
 | `src/ui/PrivacySettings.qml` | +1 / -1 | 1 | d35947a |
-| `src/ui/RoundedArtwork.qml` | +1 / -1 | 1 | 26f3016 |
+| `src/ui/RoundedArtwork.qml` | +67 / -13 | 1 | 26f3016, bd5e9e0 |
+| `src/ui/README.md` | +9 / -0 | 0 | 764f881 |
 | `src/ui/RowItem.qml` | +8 / -5 | 7 | 26f3016 |
 | `src/ui/SearchPage.qml` | +12 / -12 | 12 | b4b1006 |
 | `src/ui/SectionLabel.qml` | +2 / -2 | 2 | 2c84e19 |
@@ -128,7 +131,7 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 | `src/ui/TorrentPermissions.qml` | +1 / -1 | 1 | d35947a |
 | `src/ui/TorrentStorageSettings.qml` | +3 / -3 | 3 | d35947a |
 | `tests/tst_app.cpp` | +10 / -0 | 0 | af539e2, 4e93112 |
-| `tests/tst_ui.cpp` | +61 / -0 | 0 | 100901f, f9a5921 |
+| `tests/tst_ui.cpp` | +118 / -0 | 0 | 100901f, f9a5921, 3eb622f, 43c8324 |
 
 `docs/GUI_SCALING.md` (this file) and the screenshots in `docs/images/gui-scaling/` come from the docs commits.
 
@@ -163,13 +166,19 @@ One concern per commit, oldest first. "Alone" says whether that commit can be re
 | 23 | `8bcb8b6` | Icons-only side bar in narrow windows | Yes (`tst_ui` then expects the wrong widths: revert `f9a5921` too) |
 | 24 | `f9a5921` | `tst_ui`: 11 inch, 4K and TV sizes; icons-only side bar widths | Yes |
 | 25 | `79764d2` | Replaces the screenshots with the eleven-size set | Yes |
-| 26 | (this doc's update) | `docs/GUI_SCALING.md` for the TV and narrow-window work | Yes |
+| 26 | `ca5ce6f` | `docs/GUI_SCALING.md` for the TV and narrow-window work | Yes |
+| 27 | `bd5e9e0` | Posters keep their picture while resizing (double-buffered `RoundedArtwork`) | Yes (then revert `3eb622f` too: its resize test reads the new properties) |
+| 28 | `8328e78` | Discover's filters on one row | Yes (then revert `3eb622f` too: it looks for `filterRow`) |
+| 29 | `3eb622f` | `tst_ui`: posters stay shown during a resize; filters fit one row | Yes |
+| 30 | `764f881` | `src/ui/README.md`: the sizing rules for later GUI work | Yes |
+| 31 | `43c8324` | `tst_ui`: side bar names are never cut off from 853 to 1600 px wide | Yes |
+| 32 | (this doc's update) | `docs/GUI_SCALING.md` for commits 27 to 31 | Yes |
 
 The hashes are the ones on the branch. If the PR is squash-merged or rebased they change; find a commit by its subject with `git log --oneline --grep "<subject words>"`.
 
 ## How to undo it
 
-**Without touching code.** Settings > Appearance > Interface size > 100% puts every size back to what it was. Three changes stay: the window opens centered inside the free screen area, the hero is shorter on windows under about 600 px of page height, and the side bar keeps only its icons in windows under 1100 px wide.
+**Without touching code.** Settings > Appearance > Interface size > 100% puts every size back to what it was. Five changes stay: the window opens centered inside the free screen area, the hero is shorter on windows under about 600 px of page height, the side bar keeps only its icons in windows under 1100 px wide, posters keep their picture while resizing, and Discover's filters stay on one row.
 
 **All of it, if the PR was merged with a merge commit.**
 
@@ -191,9 +200,9 @@ git revert --no-edit 78dce58..<last>
 
 Checked on the branch: the chain applies without conflicts and leaves the tree identical to `78dce58`. After a rebase onto main, use the new hash of the commit before "Theme: add an interface scale" in place of `78dce58`.
 
-**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140` and drop the `m_window->resize(1280, 720)` line it made necessary in `tst_ui`'s `initTestCase`. To drop the TV boost but keep the rest: `git revert d7bf3bf` (the TV choice in Settings then acts like Auto). To go back to the side bar with names at every width: `git revert 8bcb8b6`, then adjust the expected widths in `tst_ui` (`f9a5921`).
+**One part.** Revert its commit from the table. For example, to keep the scaling but go back to the window opening at a fixed 1280 x 720: `git revert ccd8140` and drop the `m_window->resize(1280, 720)` line it made necessary in `tst_ui`'s `initTestCase`. To drop the TV boost but keep the rest: `git revert d7bf3bf` (the TV choice in Settings then acts like Auto). To go back to the side bar with names at every width: `git revert 8bcb8b6`, then adjust the expected widths in `tst_ui` (`f9a5921`). To go back to the old poster image or the wrapping filters: `git revert 3eb622f bd5e9e0` or `git revert 3eb622f 8328e78`.
 
-**By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the four changes in "Changes outside plain scaling" by hand, since that command does not undo them.
+**By hand, for one file.** The appendix below lists every changed line with its old and new text. Each `Theme.s(n)` holds the old number `n`, so `sed -E 's/Theme\.s\(([0-9]+)\)/\1/g' <file>` turns a file back into fixed sizes. Check the six changes in "Changes outside plain scaling" by hand, since that command does not undo them.
 
 After any revert, build and run `tst_ui` (`QT_QPA_PLATFORM=offscreen ctest --test-dir build -R tst_ui`). It fails on any QML warning, which catches a `Theme.s` left calling a `Theme` that no longer has it.
 
@@ -1436,3 +1445,292 @@ Generated from `git show` for each commit. "Line" is the line number after the c
 | 569 | (new) | `// Under 1100 x scale the side bar keeps only its icons.` |
 | 570 | (new) | `const double wide = size.w < qRound(1100 * size.scale) ? 64 : 184;` |
 | 571 | (new) | `QTRY_COMPARE(side->width(), double(qRound(wide * size.scale)));` |
+
+### `bd5e9e0` Posters keep their picture while the window is resized
+
+This change is more than single-line swaps, so it is shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/src/ui/RoundedArtwork.qml b/src/ui/RoundedArtwork.qml
+index 1175cf9..315f7ff 100644
+--- a/src/ui/RoundedArtwork.qml
++++ b/src/ui/RoundedArtwork.qml
+@@ -5,6 +5,3 @@ Item {
+     id: art
+-    property alias source: image.source
+-    property alias fillMode: image.fillMode
+-    property alias cache: image.cache
+-    readonly property alias status: image.status
++    property url source
+     property real radius: Theme.posterRadius
+@@ -22,9 +19,66 @@ Item {
+     }
++    // The picture is decoded at about its shown width. A new decode empties
++    // an Image until it is done, which made every poster blink while the
++    // window was resized (the interface scale and the poster widths change
++    // many times a second). So there are two Images: the one on screen keeps
++    // its decode (stretched) while the other decodes the new width, and they
++    // swap once it is ready. A new decode starts 300 ms after the size stops
++    // changing, and only if the picture grew by more than a quarter or shrank
++    // to under half, in steps of 32 px. The idle Image holds nothing.
++    // Was: one Image with sourceSize.width bound to art.width x the
++    // device pixel ratio.
++    property int fillMode: Image.PreserveAspectCrop
++    property bool cache: true
++    readonly property int neededWidth: Math.ceil(art.width * Screen.devicePixelRatio / 32) * 32
++    property int front: 0          // which Image is on screen
++    property int widthA: 0         // 0 = holds nothing
++    property int widthB: 0
++    readonly property Image image: front === 0 ? imageA : imageB
++    readonly property int status: image.status
++    function settleDecode() {
++        if (neededWidth <= 0) return
++        if (widthA <= 0 && widthB <= 0) { front = 0; widthA = neededWidth }   // first layout: at once
++        else redecode.restart()
++    }
++    onNeededWidthChanged: settleDecode()
++    Component.onCompleted: settleDecode()
++    Timer {
++        id: redecode
++        interval: 300
++        onTriggered: {
++            const shown = art.front === 0 ? art.widthA : art.widthB
++            if (art.neededWidth <= shown * 1.25 && art.neededWidth >= shown * 0.5) return
++            if (art.front === 0) art.widthB = art.neededWidth
++            else art.widthA = art.neededWidth
++        }
++    }
++    // The other one is ready: show it and let the old decode go.
++    function swapTo(which) {
++        if (which === front) return
++        front = which
++        if (which === 0) widthB = 0
++        else widthA = 0
++    }
+     Image {
+-        id: image
++        id: imageA
+         anchors.fill: parent
+-        visible: art.software
+-        fillMode: Image.PreserveAspectCrop
+-        sourceSize.width: Math.ceil(art.width * Screen.devicePixelRatio)
++        visible: art.software && art.front === 0
++        fillMode: art.fillMode
++        cache: art.cache
++        sourceSize.width: art.widthA
++        // Nothing is decoded before a width is set: 0 would mean full size.
++        source: art.widthA > 0 ? art.source : ""
++        asynchronous: true
++        onStatusChanged: if (status === Image.Ready && art.widthA > 0) art.swapTo(0)
++    }
++    Image {
++        id: imageB
++        anchors.fill: parent
++        visible: art.software && art.front === 1
++        fillMode: art.fillMode
++        cache: art.cache
++        sourceSize.width: art.widthB
++        source: art.widthB > 0 ? art.source : ""
+         asynchronous: true
++        onStatusChanged: if (status === Image.Ready && art.widthB > 0) art.swapTo(1)
+     }
+@@ -34,6 +88,6 @@ Item {
+         visible: !art.software
+-        property Item source: image
++        property Item source: art.image
+         property size artSize: Qt.size(art.width, art.height)
+-        property size imageScale: Qt.size(art.width / Math.max(1, image.paintedWidth),
+-                                          art.height / Math.max(1, image.paintedHeight))
++        property size imageScale: Qt.size(art.width / Math.max(1, art.image.paintedWidth),
++                                          art.height / Math.max(1, art.image.paintedHeight))
+         property real cornerRadius: art.radius
+@@ -43,3 +97,3 @@ Item {
+         property real highlight: art.highlight
+-        property real imageReady: image.status === Image.Ready ? 1 : 0
++        property real imageReady: art.status === Image.Ready ? 1 : 0
+         fragmentShader: "shaders/rounded-clip.frag.qsb"
+```
+
+### `8328e78` Discover: the filters stay on one row at any width
+
+This change is more than single-line swaps, so it is shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/src/ui/DiscoverPage.qml b/src/ui/DiscoverPage.qml
+index 01858fe..8b50aca 100644
+--- a/src/ui/DiscoverPage.qml
++++ b/src/ui/DiscoverPage.qml
+@@ -5,5 +5,5 @@ import CorporalJackie.Player   // KeyedList
+ // Discover: one list at a time, the whole of it (more loads as it
+-// scrolls). Filters on one row: the type, the add-on, its list, the genre,
+-// and a filter of this list when the list can be searched. Searching every
+-// add-on is the box at the top of the page.
++// scrolls). The type chips, then one row of filters: the add-on, its list,
++// the genre, the year, and a filter of this list when the list can be
++// searched. Searching every add-on is the box at the top of the page.
+ Item {
+@@ -74,5 +74,19 @@ Item {
+         }
+-        Flow {
++        // One row at any width: the boxes keep their usual widths when they
++        // fit and all narrow by the same share when they do not, down to
++        // 90 x scale each. Was a Flow, which wrapped Filter this list (and
++        // on narrow windows the year and genre) to a second line.
++        Row {
++            id: filterRow
++            objectName: "filterRow"
+             width: parent.width
+             spacing: Theme.s(8)
++            readonly property real catalogWidth: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
++            readonly property var wanted: [
++                addonBox.visible ? Theme.s(190) : 0, catalogWidth, genreBox.visible ? Theme.s(180) : 0,
++                yearBox.visible ? Theme.s(150) : 0, listSearch.visible ? Theme.s(240) : 0]
++            readonly property int shown: wanted.filter(w => w > 0).length
++            readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
++                                                      / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
++            function fit(i) { return Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
+             AppCombo {
+@@ -81,3 +95,3 @@ Item {
+                 visible: discoverPage.addons.length > 1
+-                width: Theme.s(190)
++                width: filterRow.fit(0)
+                 Accessible.name: "Add-on"
+@@ -93,3 +107,3 @@ Item {
+                 objectName: "catalogPicker"
+-                width: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
++                width: filterRow.fit(1)
+                 Accessible.name: "List"
+@@ -104,3 +118,3 @@ Item {
+                 visible: browser.genres.length > 0
+-                width: Theme.s(180)
++                width: filterRow.fit(2)
+                 Accessible.name: "Genre"
+@@ -115,3 +129,3 @@ Item {
+                 visible: browser.years.length > 0
+-                width: Theme.s(150)
++                width: filterRow.fit(3)
+                 Accessible.name: "Year"
+@@ -127,3 +141,3 @@ Item {
+                 visible: discoverPage.open !== null && discoverPage.open.searchable
+-                width: Theme.s(240)
++                width: filterRow.fit(4)
+                 search: true
+```
+
+### `3eb622f` tst_ui: posters stay shown during a resize; Discover filters fit one row
+
+This change is more than single-line swaps, so it is shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/tests/tst_ui.cpp b/tests/tst_ui.cpp
+index 6b5ce5e..680f076 100644
+--- a/tests/tst_ui.cpp
++++ b/tests/tst_ui.cpp
+@@ -574,2 +574,9 @@ private slots:
+                 shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
++                // Discover's filters stay on one row that fits the page.
++                if (qstrcmp(top, "discover") == 0) {
++                    QQuickItem* row = m_window->findChild<QQuickItem*>(QStringLiteral("filterRow"));
++                    QVERIFY(row);
++                    QTRY_VERIFY2(row->implicitWidth() <= row->width() + 1,
++                                 qPrintable(QStringLiteral("%1 wide in %2").arg(row->implicitWidth()).arg(row->width())));
++                }
+             }
+@@ -592,2 +599,35 @@ private slots:
+ 
++    // While the window is dragged bigger, the interface scale and the poster
++    // sizes change many times a second. A poster keeps showing its picture
++    // through that, and gets a sharper decode once the size settles (it used
++    // to go blank on every step, showing only its name).
++    void postersStayDuringAResize()
++    {
++        call("goTop", "home");
++        QQuickItem* heroPoster = m_window->findChild<QQuickItem*>(QStringLiteral("heroPoster"));
++        QVERIFY(heroPoster);
++        QTRY_COMPARE(heroPoster->property("status").toInt(), 1);   // Image.Ready
++        const int before = heroPoster->property("neededWidth").toInt();
++        auto decoded = [&] {
++            return heroPoster->property("image").value<QQuickItem*>()->property("sourceSize").toSize().width();
++        };
++        const int firstDecode = decoded();
++        for (int w = 1280, h = 720; w <= 2560; w += 64, h += 36) {
++            m_window->resize(w, h);
++            QTest::qWait(30);
++            QCOMPARE(heroPoster->property("status").toInt(), 1);
++        }
++        QTRY_VERIFY(heroPoster->property("neededWidth").toInt() > before);
++        // Settled: the decode fits the shown width (no more than a quarter
++        // under it, no more than twice over), and the old one let go.
++        const int needed = heroPoster->property("neededWidth").toInt();
++        QTRY_VERIFY2(decoded() * 1.25 >= needed && decoded() <= needed * 2,
++                     qPrintable(QStringLiteral("decoded %1, shown %2, first %3").arg(decoded()).arg(needed).arg(firstDecode)));
++        QCOMPARE(heroPoster->property("status").toInt(), 1);
++        QVERIFY(heroPoster->property("widthA").toInt() == 0 || heroPoster->property("widthB").toInt() == 0);
++        m_window->resize(1280, 720);
++        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
++        noWarnings();
++    }
++
+     void playerKeys()
+```
+
+### `764f881` ui/README: the sizing rules for future GUI changes
+
+This change is more than single-line swaps, so it is shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/src/ui/README.md b/src/ui/README.md
+index dcca501..8a85d1c 100644
+--- a/src/ui/README.md
++++ b/src/ui/README.md
+@@ -17 +17,10 @@ The file list is in `QmlFiles.cmake`, used by the app and by `tests/tst_ui`, whi
+ Every `Text` sets `textFormat: Text.PlainText`, and `Chip` replaces Basic style's label with such a `Text` (the player's panels draw their own rows). Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. A new `Text`, or a control that shows outside text, follows the same rule.
++
++## Every size goes through Theme.s()
++
++The interface scales with the window, from a 10 inch laptop to a 100 inch TV (`docs/GUI_SCALING.md`). Rules for any new or changed QML:
++
++- Write a fixed size of 2 px or more as `Theme.s(n)`, with `n` the size at a 1280 x 720 window: widths, heights, margins, padding, spacing, radii, font sizes, icon sizes, and breakpoints compared against a width. Theme's own sizes (`bodySize`, `controlHeight`, `posterWidth`...) already scale. Leave 1 px lines, multipliers (`* 1.5`, `/ 2`), timings and counts as plain numbers.
++- Do not bind an image's `sourceSize` to its shown size. Use `RoundedArtwork`, which keeps the picture on screen while a resize settles, or a fixed decode size.
++- Lay out for the narrow case too: under a page width of 1100 x scale the side bar keeps only its icons (`Pages.compactSide`), and a row of controls should fit one line (Discover's `filterRow` narrows its boxes by one share).
++- `tst_ui`'s `interfaceFollowsTheWindow` opens every top page at 11 window sizes and fails on a QML warning. Add a new page there, and look at the pictures with `CJ_UI_SHOTS=<folder>` at 10 inch, 14 inch and TV size before calling a GUI change done.
+```
+
+### `43c8324` tst_ui: side bar names never cut off between icons-only and full
+
+This change is more than single-line swaps, so it is shown as a diff (`-` before, `+` after).
+
+```diff
+diff --git a/src/ui/NavButton.qml b/src/ui/NavButton.qml
+index a000e33..7884c1a 100644
+--- a/src/ui/NavButton.qml
++++ b/src/ui/NavButton.qml
+@@ -29,2 +29,3 @@ ItemDelegate {
+         Text {
++            objectName: "navLabel"
+             textFormat: Text.PlainText
+diff --git a/tests/tst_ui.cpp b/tests/tst_ui.cpp
+index 680f076..107ad43 100644
+--- a/tests/tst_ui.cpp
++++ b/tests/tst_ui.cpp
+@@ -588,2 +588,19 @@ private slots:
+ 
++        // Between icons-only and full, every side bar name fits whole (a
++        // window just over the switch used to show "Disco…", "Setti…").
++        p.setInterfaceSize(QStringLiteral("auto"));
++        for (int w = 853; w <= 1600; w += 16) {
++            m_window->resize(w, qMax(454, w * 9 / 16));
++            QTRY_COMPARE(m_window->width(), w);
++            QTest::qWait(10);
++            const auto labels = m_window->findChildren<QQuickItem*>(QStringLiteral("navLabel"));
++            QVERIFY(!labels.isEmpty());
++            for (QQuickItem* label : labels) {
++                if (label->isVisible())
++                    QVERIFY2(!label->property("truncated").toBool(),
++                             qPrintable(QStringLiteral("\"%1\" cut at window width %2")
++                                            .arg(label->property("text").toString()).arg(w)));
++            }
++        }
++
+         // A fixed size wins over the window's.
+```
