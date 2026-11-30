@@ -252,7 +252,7 @@ Window {
     LinkPopup {
         id: linkPopup
         anchors.centerIn: parent
-        width: Math.min(560, root.width - 48)
+        width: Math.min(Theme.s(560), root.width - Theme.s(48))
         onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
         onClosed: inputLayer.forceActiveFocus()
     }
@@ -382,12 +382,12 @@ Window {
         id: episodesPanel
         objectName: "episodesPanel"
         visible: root.episodesVisible && !root.pagesVisible && session.hasMedia
-        anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: 16 }
+        anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: Theme.s(16) }
         // Under Back and Close, so they never cover its own ×.
-        anchors.topMargin: corner.y + corner.height + 10
+        anchors.topMargin: corner.y + corner.height + Theme.s(10)
         // Above the control bar, which stays usable while it is open.
-        anchors.bottomMargin: 72
-        width: Math.min(440, parent.width - 32)
+        anchors.bottomMargin: Theme.s(72)
+        width: Math.min(Theme.s(440), parent.width - Theme.s(32))
         onCloseRequested: root.toggleEpisodes()
         onStreamPicked: { root.episodesVisible = false; inputLayer.forceActiveFocus() }
     }
@@ -401,10 +401,10 @@ Window {
 
     // Short messages, top centre
     Toast {
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 24 }
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(24) }
         visible: root.osdText !== "" && root.errorText === ""
         text: root.osdText
-        fontSize: 16
+        fontSize: Theme.s(16)
     }
 
     // What the upscaler is doing ("NVIDIA VSR on · 720p → 1440p"), top left:
@@ -413,20 +413,20 @@ Window {
     Rectangle {
         id: upscalerBadge
         objectName: "upscalerBadge"
-        anchors { top: parent.top; left: parent.left; margins: 16 }
+        anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
-        width: badgeRow.implicitWidth + 24
-        height: badgeRow.implicitHeight + 12
+        width: badgeRow.implicitWidth + Theme.s(24)
+        height: badgeRow.implicitHeight + Theme.s(12)
         radius: height / 2
         color: "#a0000000"
         Row {
             id: badgeRow
             anchors.centerIn: parent
-            spacing: 8
+            spacing: Theme.s(8)
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: 10; height: 10; radius: 5
+                width: Theme.s(10); height: Theme.s(10); radius: Theme.s(5)
                 color: session.upscalerProblem ? "#f0a030"
                      : session.upscalerStatus.indexOf(" on · ") >= 0 ? "#40c060" : "#909090"
             }
@@ -434,7 +434,7 @@ Window {
                 textFormat: Text.PlainText
                 text: session.upscalerStatus
                 color: Theme.pText
-                font.pixelSize: 14
+                font.pixelSize: Theme.s(14)
             }
         }
         Timer { id: upscalerBadgeTimer; interval: 5000 }
@@ -455,28 +455,28 @@ Window {
 
     // Error banner
     Rectangle {
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 16 }
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(16) }
         visible: root.errorText !== ""
-        width: Math.min(parent.width - 32, errorLabel.implicitWidth + 32)
-        height: errorLabel.implicitHeight + 20
-        radius: 8
+        width: Math.min(parent.width - Theme.s(32), errorLabel.implicitWidth + Theme.s(32))
+        height: errorLabel.implicitHeight + Theme.s(20)
+        radius: Theme.s(8)
         color: "#cc3b2a2a"
         border.color: "#e06c5a"
         Text {
             textFormat: Text.PlainText
             id: errorLabel
             anchors.centerIn: parent
-            width: Math.min(implicitWidth, root.width - 64)
+            width: Math.min(implicitWidth, root.width - Theme.s(64))
             wrapMode: Text.WordWrap
             text: root.errorText
             color: Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.s(14)
         }
     }
 
     // Over the video only: the pages hide it, and it comes back with the video.
     StatsOverlay {
-        anchors { top: parent.top; left: parent.left; margins: 12 }
+        anchors { top: parent.top; left: parent.left; margins: Theme.s(12) }
         visible: root.statsVisible && !root.pagesVisible
         streaming: root.streaming
     }
@@ -485,7 +485,7 @@ Window {
     ShortcutsOverlay {
         objectName: "shortcutsSheet"
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: -20
+        anchors.verticalCenterOffset: -Theme.s(20)
         visible: controlBar.openPanel === "shortcuts" && !root.pagesVisible
         onCloseRequested: { controlBar.closePanel(); inputLayer.forceActiveFocus() }
     }
@@ -497,15 +497,15 @@ Window {
     Rectangle {
         id: corner
         objectName: "playerCorner"
-        anchors { top: parent.top; right: parent.right; topMargin: 16; rightMargin: 16 }
+        anchors { top: parent.top; right: parent.right; topMargin: Theme.s(16); rightMargin: Theme.s(16) }
         // Also while a stream is still opening ("Looking for peers…"), when
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        width: cornerRow.implicitWidth + 8
-        height: cornerRow.implicitHeight + 8
+        width: cornerRow.implicitWidth + Theme.s(8)
+        height: cornerRow.implicitHeight + Theme.s(8)
         radius: height / 2
         color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.14)
@@ -514,7 +514,7 @@ Window {
         Row {
             id: cornerRow
             anchors.centerIn: parent
-            spacing: 2
+            spacing: Theme.s(2)
             IconButton {
                 onPlayer: true
                 objectName: "backToPages"
