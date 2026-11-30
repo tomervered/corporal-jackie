@@ -23,7 +23,7 @@
 // Privacy: the folder, the normal-torrent choice and the list of downloads
 // (name, size, state, where the file is, the link it came from and which
 // film or episode it was) are kept in the local database; the list only
-// while "Remember what I watch" is on, and "Clear finished" empties it. A web
+// while "Save watch history" is on, and "Clear finished" empties it. A web
 // link with a password or headers of its own is never stored. The log says
 // that a download started or ended with a number, never what it was or where
 // it came from.

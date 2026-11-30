@@ -17,7 +17,7 @@ Column {
     spacing: Theme.s(14)
     Row {
         spacing: Theme.s(8)
-        AppButton { id: folderButton; iconName: "folder"; text: "Open the download folder"; onClicked: downloads.openFolder() }
+        AppButton { id: folderButton; iconName: "folder"; text: "Open download folder"; onClicked: downloads.openFolder() }
         AppButton { iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
         AppButton {
             objectName: "downloadPlaying"
@@ -44,13 +44,13 @@ Column {
         width: parent.width
         visible: !library.keepHistory
         color: Theme.error
-        text: "\"Remember what I watch\" is off in Settings, so this list is not kept: it is empty again after you close the app. The files stay in the download folder."
+        text: "Watch history is disabled in Settings. This list is cleared when you close the app. Downloaded files are kept."
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider }
     Muted {
         width: parent.width
         visible: downloadList.count === 0
-        text: "Nothing downloading. Press the download button next to a way to play on a film or episode."
+        text: "No active downloads. Select the download button next to a stream to start downloading."
     }
     ListView {
         id: downloadList

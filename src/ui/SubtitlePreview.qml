@@ -45,7 +45,7 @@ Rectangle {
         textFormat: Text.PlainText
         id: sample
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.round(parent.height * 0.05) }
-        text: "This is how subtitles look"
+        text: "This is what subtitles look like"
         font.family: session.subtitleStyle.font !== "" ? session.subtitleStyle.font : "sans-serif"
         font.pixelSize: Math.max(8, Math.round(55 * parent.unit * session.subtitleScale))
         color: session.subtitleStyle.color

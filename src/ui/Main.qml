@@ -561,7 +561,7 @@ Window {
                 objectName: "backToPages"
                 enabled: root.controlsVisible || corner.opening
                 iconName: "arrowLeft"
-                tip: "Back to browsing (B)"
+                tip: "Main Menu (B)"
                 onClicked: { controlBar.closePanel(); root.toggleBrowse() }
             }
             IconButton {
@@ -569,7 +569,7 @@ Window {
                 objectName: "closeVideo"
                 enabled: root.controlsVisible || corner.opening
                 iconName: "close"
-                tip: "Close video (Q)"
+                tip: "Close Video (Q)"
                 onClicked: { controlBar.closePanel(); session.stop() }
             }
         }

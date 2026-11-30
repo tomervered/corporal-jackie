@@ -20,7 +20,7 @@ Column {
     spacing: Theme.s(12)
     Muted {
         width: parent.width
-        text: "Add-ons give the lists, details and streams. Paste an add-on's install link (it ends in manifest.json). Two come installed unless you turned them off on the first-run screen or in Settings: WikiMaze, with lists and details but no streams, and Public Domain Movies, with films whose copyright has run out and their torrents. Add-ons higher up are asked first, and their lists come first on Home."
+        text: "Add-ons provide catalogs, media details and streams. To install an add-on, paste its manifest.json URL. The order of add-ons determines their request priority and the order of their catalogs on Home."
     }
     Row {
         width: parent.width
@@ -77,7 +77,7 @@ Column {
             }
         }
     }
-    Heading { text: "Installed add-ons"; topPadding: Theme.s(6) }
+    Heading { text: "Installed Add-Ons"; topPadding: Theme.s(6) }
     ListView {
         width: parent.width
         height: parent.height - y
@@ -172,8 +172,8 @@ Column {
                     ToolTip.text: modelData.enabled ? "On: switch off without removing" : "Off: switch on"
                     onToggled: browser.setAddonEnabled(modelData.id, checked)
                 }
-                IconButton { iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move up (asked earlier)"; onClicked: browser.moveAddon(modelData.id, -1) }
-                IconButton { iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move down"; onClicked: browser.moveAddon(modelData.id, 1) }
+                IconButton { iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
+                IconButton { iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
                 AppButton { text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
             }
         }

@@ -15,7 +15,7 @@ Column {
     }
     Muted {
         width: parent.width
-        text: "You can also drop a video, a subtitle file or a magnet link anywhere on the window."
+        text: "Drag and drop video files, subtitle files or magnet links anywhere in the window."
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider }
     // The download folder: scanned as the Downloaded lists. It follows the

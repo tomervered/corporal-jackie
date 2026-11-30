@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 
 // An item's details and, for a series, its episodes. For a movie, the ways
 // to play it are listed here once the person presses Find streams: opening
-// a movie asks the add-ons nothing, unless "Find streams automatically" is
+// a movie asks the add-ons nothing, unless "Automatically search for streams" is
 // on in Settings. The button shows at once, while the details still load:
 // a movie's streams need only its id, which the poster already had.
 Item {
@@ -104,7 +104,7 @@ Item {
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
                     iconName: "play"
-                    text: "Find streams"
+                    text: "Find Streams"
                     onClicked: detailPage.askForStreams()
                     Keys.onReturnPressed: detailPage.askForStreams()
                     Keys.onEnterPressed: detailPage.askForStreams()
@@ -122,7 +122,7 @@ Item {
             Muted {
                 width: parent.width
                 visible: findStreamsButton.visible
-                text: "Find streams asks the add-ons you installed. Play only what you have the right to watch."
+                text: "Find Streams asks the add-ons you installed. Play only what you have the right to watch."
             }
             Muted {
                 width: parent.width

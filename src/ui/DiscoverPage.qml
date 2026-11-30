@@ -156,7 +156,7 @@ Item {
                 width: filterRow.fit(4)
                 search: true
                 text: browser.search
-                placeholderText: "Filter this list"
+                placeholderText: "Search List"
                 onAccepted: { browser.openCatalog(browser.catalogIndex, text, browser.genre, browser.year); discoverPage.takeFocus() }
             }
         }

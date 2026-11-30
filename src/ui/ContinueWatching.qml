@@ -76,7 +76,7 @@ ListView {
             iconName: "close"
             iconSize: Theme.s(15)
             iconColor: "white"
-            tip: "Remove from Continue Watching"
+            tip: "Remove"
             background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }
             onClicked: library.forget(tile.entry.itemKey)
         }

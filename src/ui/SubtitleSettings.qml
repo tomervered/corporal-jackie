@@ -28,7 +28,7 @@ SettingsGroup {
     SettingRow {
         id: languagesRow
         title: "Languages"
-        detail: "Subtitles from add-ons (like OpenSubtitles) in these languages. English comes first and turns on by itself while it is ticked; with English off, the first ticked language there is."
+        detail: "Preferred subtitle languages for add-ons. English takes priority when enabled. Otherwise, subtitles are automatically selected in the first enabled language available."
         readonly property var choices: subtitleSettings.visible && subtitleSettings.expanded ? preferences.subtitleLanguageChoices() : []
         readonly property var tickedNames: choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) >= 0).map(c => c.name)
         AppButton {
@@ -109,7 +109,7 @@ SettingsGroup {
     SettingNote {
         objectName: "pictureSubtitleSettingsNote"
         visible: session.pictureSubtitle
-        text: "The subtitle playing now is a picture (from a Blu-ray or DVD): only its size, and White, change it. White turns it grey-white."
+        text: "The current subtitle track uses image-based subtitles (Blu-ray or DVD). Only size and the White option apply. White converts subtitles to off-white."
     }
     SettingChoice {
         title: "Font"
@@ -121,7 +121,7 @@ SettingsGroup {
     }
     SettingChoice {
         title: "Size"
-        detail: "While watching, G makes subtitles bigger and Shift+G smaller."
+        detail: "During playback, press G to increase subtitle size or Shift+G to decrease it."
         options: Format.subtitleSizes
         value: Math.round(session.subtitleScale * 100) / 100
         onPicked: v => session.subtitleScale = v
@@ -147,9 +147,9 @@ SettingsGroup {
         onPicked: v => subtitleSettings.setSubtitleStyle("background", v)
     }
     SettingSwitch {
-        title: "Also restyle subtitles that have their own look"
+        title: "Override embedded subtitle styling"
         enabledHere: !session.pictureSubtitle
-        detail: "Some subtitles (often anime) come with their own fonts and placement. Off keeps those as they are."
+        detail: "Override custom subtitle fonts, styling and positioning (often used in anime). When disabled, the original styling is preserved."
         checked: session.subtitleStyle.restyleAll
         onToggled: on => subtitleSettings.setSubtitleStyle("restyleAll", on)
     }

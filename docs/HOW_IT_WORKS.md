@@ -18,7 +18,7 @@ Say you pick a movie from an add-on, and the add-on offers a torrent.
 4. **The player asks for the file.** The video player inside the app is mpv, a well-known open-source player. mpv sees the address and asks the app for the first bytes of the video.
 5. **The torrent engine finds people who have the file.** It asks the torrent network, downloads the missing pieces from other people, and checks each piece is genuine. The code is in `src/broker/`, and it is the only place that talks to the torrent library.
 6. **mpv gets its bytes, draws the picture, and plays the sound.** If the next piece has not arrived yet, mpv waits, and the app shows "buffering".
-7. **The app remembers where you stopped**, if "Remember what I watch" is on. That list lives in a small database file on your computer (`src/storage/`).
+7. **The app remembers where you stopped**, if "Save watch history" is on. That list lives in a small database file on your computer (`src/storage/`).
 
 ## The main parts, and the folder each lives in
 

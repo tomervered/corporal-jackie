@@ -26,7 +26,7 @@ The answers are stored in the local database (`privacy/*`). A missing answer cou
 | Recipient | What it receives | When |
 |---|---|---|
 | WikiMaze (`wikimaze-seven.vercel.app`, run by the app's author on Vercel), installed by default. It asks Wikidata and TVmaze for the data, from its own server | The IMDb-style id of each title opened, catalog and search requests (search words included), the user's IP address | Browsing Home and Search, opening a title |
-| Public Domain Movies (`caching.stremio.net`, Stremio's server), installed by default | Its catalog and search requests (search words included), the IMDb-style id of a movie whose streams are asked for, the user's IP address | Browsing Home and Search, pressing Find streams on a movie (or opening it, with "Find streams automatically" on) |
+| Public Domain Movies (`caching.stremio.net`, Stremio's server), installed by default | Its catalog and search requests (search words included), the IMDb-style id of a movie whose streams are asked for, the user's IP address | Browsing Home and Search, pressing Find streams on a movie (or opening it, with "Automatically search for streams" on) |
 | Each installed add-on | The same requests, for the types and id prefixes its manifest claims; the add-on's own install link, which may hold settings or a key the user pasted | Browsing, opening a title, asking for streams or subtitles |
 | Image hosts named by add-ons | Requests for poster and background images, the IP address | Showing lists and details |
 | The server of a web stream or subtitle | The request, the IP address, and the headers or login the add-on attached to that stream. Those go only to the stream's own origin (scheme, host and port), at every redirect; a hop to another server gets none of them | Playing |
@@ -51,7 +51,7 @@ A download shares pieces with other peers only if its "Share with peers" switch 
 
 A web download sends the stream's headers only to the server its link names: a redirect to another server is refused (`tst_downloads headersNeverFollowARedirectElsewhere`).
 
-The app stores the download folder and the normal-torrent choice, and the list of downloads (each one's name, size, state, where the file is, the link it came from and which film or episode it was) in the local database, so the list is there after a restart and a paused download can be resumed; one still running when the app closes comes back as paused, with its half-written file kept, and nothing resumes by itself. A web link with a password or headers of its own is never stored: after a restart that download can't be resumed and its half-written file is deleted (`tst_downloads aLinkWithHeadersIsNotKept`). The list is kept only while "Remember what I watch" is on (with it off, closing the app cancels running downloads and deletes what they wrote), and "Clear finished" removes the finished, failed and cancelled entries (`tst_downloads theListSurvivesARestart`, `aWebDownloadPausesAndResumesAfterARestart`). Delete on a finished download moves its file to the Recycle Bin (Trash on a Mac). The log says that download number N started or ended, without its name or link; a streamable torrent download goes through the stream broker, which logs the torrent's info hash as it does for playback.
+The app stores the download folder and the normal-torrent choice, and the list of downloads (each one's name, size, state, where the file is, the link it came from and which film or episode it was) in the local database, so the list is there after a restart and a paused download can be resumed; one still running when the app closes comes back as paused, with its half-written file kept, and nothing resumes by itself. A web link with a password or headers of its own is never stored: after a restart that download can't be resumed and its half-written file is deleted (`tst_downloads aLinkWithHeadersIsNotKept`). The list is kept only while "Save watch history" is on (with it off, closing the app cancels running downloads and deletes what they wrote), and "Clear finished" removes the finished, failed and cancelled entries (`tst_downloads theListSurvivesARestart`, `aWebDownloadPausesAndResumesAfterARestart`). Delete on a finished download moves its file to the Recycle Bin (Trash on a Mac). The log says that download number N started or ended, without its name or link; a streamable torrent download goes through the stream broker, which logs the torrent's info hash as it does for playback.
 
 ## What stays on this computer
 
@@ -70,7 +70,7 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 
 ### Turning history off
 
-"Remember what I watch" in Settings stops new history entries. Nothing that plays is recorded, Continue Watching does not change, and resume positions are not saved. Entries already saved stay until the user forgets or clears them. Logs are still written; Clear history empties them.
+"Save watch history" in Settings stops new history entries. Nothing that plays is recorded, Continue Watching does not change, and resume positions are not saved. Entries already saved stay until the user forgets or clears them. Logs are still written; Clear history empties them.
 
 ### Deleting
 

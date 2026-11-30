@@ -172,7 +172,7 @@ Downloads::Downloads(LibraryDatabase& storage, Preferences& preferences, Torrent
 Downloads::~Downloads() { stop(); }
 
 // The list of downloads is kept between runs (names, sizes, where the files
-// are), unless "Remember what I watch" is off. One that was still running
+// are), unless "Save watch history" is off. One that was still running
 // when the app closed comes back as interrupted: it is not resumed.
 void Downloads::save()
 {
@@ -215,7 +215,7 @@ void Downloads::save()
 void Downloads::load()
 {
     if (!m_storage.keepsHistory()) {
-        qCInfo(lcApp) << "Downloads: the list is not kept (\"Remember what I watch\" is off)";
+        qCInfo(lcApp) << "Downloads: the list is not kept (\"Save watch history\" is off)";
         return;
     }
     const QJsonArray list = QJsonDocument::fromJson(m_storage.setting(QString::fromLatin1(kListKey)).toString().toUtf8()).array();

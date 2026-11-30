@@ -102,7 +102,7 @@ Item {
             enabled: session.currentChapter < session.chapters.length - 1
             iconName: "next"
             iconSize: Theme.s(18)
-            tip: "Next chapter"
+            tip: "Next Chapter"
             onClicked: session.nextChapter()
         }
         IconButton {
@@ -167,7 +167,7 @@ Item {
         value: pressed ? value : session.position
         focusPolicy: Qt.NoFocus
         onMoved: session.seek(value)
-        Accessible.name: "Playback position"
+        Accessible.name: "Playback Position"
         Accessible.description: Format.time(session.position) + " of " + Format.time(session.duration)
         HoverHandler { id: seekHover }
 
@@ -301,7 +301,7 @@ Item {
             objectName: "captionsButton"
             iconName: "captions"
             tip: controlBar.openPanel === "tracks" ? "" : "Audio and subtitles"
-            Accessible.name: "Audio and subtitles"
+            Accessible.name: "Audio and Subtitles"
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -313,7 +313,7 @@ Item {
             // The picture panel opens from the playback settings, in their place.
             readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
             tip: open ? "" : "Playback settings"
-            Accessible.name: "Playback settings"
+            Accessible.name: "Playback Settings"
             active: open
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
@@ -393,7 +393,7 @@ Item {
                 session.volume = Math.abs(value - 100) < 3 ? 100 : value
                 if (session.muted) session.muted = false
             }
-            Accessible.name: "Player volume"
+            Accessible.name: "Player Volume"
             Accessible.description: Math.round(session.volume) + "%"
             background: Item {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
@@ -585,7 +585,7 @@ Item {
         PanelRow {
             visible: tracksPanel.subtitles
             label: "Off"
-            detail: "Hide subtitles"
+            detail: "Hide Subtitles"
             selected: session.subtitleTrack < 0
             onClicked: session.setSubtitleTrack(-1)
         }
@@ -625,7 +625,7 @@ Item {
             Text {
                 textFormat: Text.PlainText
                 topPadding: Theme.s(4)
-                text: "Subtitle timing"
+                text: "Subtitle Timing"
                 color: Theme.pText
                 font.pixelSize: Theme.s(13)
                 font.weight: Font.DemiBold
@@ -656,7 +656,7 @@ Item {
         id: settingsPanel
         objectName: "settingsPopup"
         visible: controlBar.openPanel === "settings"
-        title: "Playback settings"
+        title: "Playback Settings"
         width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
         x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
@@ -677,7 +677,7 @@ Item {
             key: "aspect"
             open: controlBar.openChoice === "aspect"
             onToggled: controlBar.openChoice = open ? "" : key
-            label: "Aspect ratio"
+            label: "Aspect Ratio"
             enabled: session.supports("AspectRatio")
             options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
                      .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
@@ -708,7 +708,7 @@ Item {
             key: "upscaleTo"
             open: controlBar.openChoice === "upscaleTo"
             onToggled: controlBar.openChoice = open ? "" : key
-            label: "Upscale to"
+            label: "Upscale Resolution"
             visible: session.upscalers.length > 1
             enabled: session.upscaler !== "off"
             options: Format.upscaleTargets
@@ -717,14 +717,14 @@ Item {
         }
         PanelRow {
             objectName: "pictureItem"
-            label: "Picture adjustments"
+            label: "Picture Adjustments"
             value: controlBar.pictureChanged ? "Changed  ›" : "›"
             enabled: session.supports("VideoEqualizer")
             onClicked: controlBar.togglePanel("picture")
         }
         Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
         PanelRow {
-            label: "Reset picture"
+            label: "Reset Picture"
             enabled: session.supports("AspectRatio") || session.supports("VideoEqualizer")
             onClicked: {
                 if (session.supports("AspectRatio")) session.setAspectRatio("")
@@ -734,25 +734,25 @@ Item {
         }
         PanelRow {
             objectName: "diagnosticsItem"
-            label: "Playback diagnostics"
+            label: "Playback Diagnostics"
             value: "I"
             selected: controlBar.statsShown
             onClicked: controlBar.statsRequested()
         }
         PanelRow {
             visible: preferences.screenshots
-            label: "Take screenshot"
+            label: "Take Screenshot"
             value: "S"
             enabled: session.supports("Screenshot")
             onClicked: session.screenshot()
         }
         PanelRow {
             objectName: "shortcutsItem"
-            label: "Keyboard shortcuts"
+            label: "Keyboard Shortcuts"
             onClicked: controlBar.togglePanel("shortcuts")
         }
         PanelRow {
-            label: "All settings"
+            label: "All Settings"
             value: "↗"
             onClicked: { controlBar.closePanel(); controlBar.settingsRequested() }
         }
@@ -830,7 +830,7 @@ Item {
         id: picturePanel
         objectName: "picturePanel"
         visible: controlBar.openPanel === "picture"
-        title: "Picture adjustments"
+        title: "Picture Adjustments"
         width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
         x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
@@ -849,7 +849,7 @@ Item {
             onClicked: session.resetEqualizer()
         }
         PanelRow {
-            label: "Back to playback settings"
+            label: "Back to Playback Settings"
             value: "‹"
             onClicked: controlBar.togglePanel("settings")
         }

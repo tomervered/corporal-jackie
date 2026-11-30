@@ -5,7 +5,7 @@ SettingsGroup {
     title: "Picture"
     SettingSwitch {
         title: "Hardware decoding"
-        detail: "Lets the graphics card decode the video. Turn off only if the picture shows glitches."
+        detail: "Uses the GPU to decode the video. Disable if playback shows visual glitches."
         enabledHere: session.supports("HardwareDecoding")
         checked: session.hardwareDecoding
         onToggled: on => session.hardwareDecoding = on
@@ -13,7 +13,7 @@ SettingsGroup {
     // Laptops with two graphics cards (Windows): which one the app runs on.
     SettingChoice {
         visible: graphics.canChoose
-        title: "Graphics card"
+        title: "Graphics Card"
         detail: (graphics.restartNeeded ? "Restart the app to switch. " : "")
               + "Power saving: " + graphics.savingName + ". High performance: " + graphics.performanceName + "."
               + (graphics.activeName !== "" ? " Now running on " + graphics.activeName + "." : "")
@@ -39,13 +39,13 @@ SettingsGroup {
         visible: session.upscalers.indexOf("intel") >= 0
         objectName: "intelVsrCopybackToggle"
         title: "Intel VSR compatibility mode"
-        detail: "On by default, because Intel VSR can tear or show blocks on some screens without it. Each frame is copied through memory instead of straight to the graphics card, which is slower: 1080p60 upscaled to 4K can stutter. Turn it off then, or use AMD FSR."
+        detail: "Prevents tearing and visual artifacts on some displays at the cost of performance. Enabled by default. If upscaling causes stuttering, disable this option or switch to AMD FSR."
         checked: session.intelVsrCopyback
         onToggled: on => session.intelVsrCopyback = on
     }
     SettingChoice {
         visible: session.upscaler !== "off"
-        title: "Upscale to"
+        title: "Upscale Resolution"
         options: Format.upscaleTargets
         value: session.upscaleHeight
         onPicked: v => session.upscaleHeight = v
@@ -53,10 +53,10 @@ SettingsGroup {
     SettingSwitch {
         visible: session.upscalers.length > 1
         objectName: "upscalerBadgeToggle"
-        title: "Show upscaling indicator during playback"
-        detail: "The note at the top left of the video that says what the upscaler is doing."
+        title: "Show upscaling indicator."
+        detail: "Display upscaling status in the top-left corner of the video."
         checked: preferences.showUpscalerBadge
         onToggled: on => preferences.showUpscalerBadge = on
     }
-    SettingNote { text: "Press I while playing to see dropped and late frames." }
+    SettingNote { text: "Press I during playback to view dropped and late frame statistics." }
 }

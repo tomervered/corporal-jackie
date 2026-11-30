@@ -74,7 +74,7 @@ Rectangle {
             id: closeButton
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             iconName: "close"
-            tip: "Close episodes"
+            tip: "Close Episodes"
             onClicked: panel.closeRequested()
         }
     }
