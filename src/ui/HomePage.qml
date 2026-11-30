@@ -45,7 +45,10 @@ Flickable {
             objectName: "homeHero"
             visible: homePage.latest !== null
             width: parent.width
-            height: Theme.s(250)
+            // Shorter on a short window (a maximized 10 inch laptop), so the
+            // first row of posters starts on screen. 250 from about 600 px
+            // of page height up, as before.
+            height: Math.min(Theme.s(250), Math.max(Theme.s(170), Math.round(homePage.height * 0.42)))
             radius: Theme.s(12)
             color: Theme.panel
             clip: true
