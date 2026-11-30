@@ -141,7 +141,7 @@ Rectangle {
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: "A VPN hides your address from peers; this app does not. With the DHT, trackers and port mapping off, only the peers and trackers in a magnet link are used, so some torrents will not start. The servers and peers belong to others and may be in other countries. Posters come from the servers your add-ons name. The full list is in PRIVACY.md, and the copyright policy in COPYRIGHT_POLICY.md, next to the app."
+                text: "A VPN hides your address from peers; this app does not. With the DHT, trackers and port mapping off, only the peers and trackers in a magnet link are used, so some torrents will not start. The servers and peers belong to others and may be in other countries. Posters come from the servers your add-ons name. The full list is in PRIVACY.md, and the copyright policy in COPYRIGHT_POLICY.md, in the Legal & Privacy folder next to the app."
                 color: Theme.muted
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
