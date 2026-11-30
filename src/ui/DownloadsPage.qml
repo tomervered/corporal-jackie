@@ -10,9 +10,9 @@ Column {
     required property Item nav   // the Pages: openSettingsAt(), message()
     function takeFocus() { if (downloadList.count > 0) downloadList.forceActiveFocus(); else folderButton.forceActiveFocus() }
 
-    spacing: 14
+    spacing: Theme.s(14)
     Row {
-        spacing: 8
+        spacing: Theme.s(8)
         AppButton { id: folderButton; iconName: "folder"; text: "Open the download folder"; onClicked: downloads.openFolder() }
         AppButton { iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
         AppButton {
@@ -54,7 +54,7 @@ Column {
         width: parent.width
         height: parent.height - y
         clip: true
-        spacing: 8
+        spacing: Theme.s(8)
         activeFocusOnTab: true
         keyNavigationEnabled: true
         // Updated in place twice a second, so a switch or the keyboard
@@ -67,23 +67,23 @@ Column {
             required property int index
             readonly property bool running: entry.state === "starting" || entry.state === "downloading"
             width: ListView.view.width
-            height: rowColumn.implicitHeight + 24
-            radius: 8
+            height: rowColumn.implicitHeight + Theme.s(24)
+            radius: Theme.s(8)
             color: Theme.panel
-            border.width: ListView.isCurrentItem && downloadList.activeFocus ? 2 : 1
+            border.width: ListView.isCurrentItem && downloadList.activeFocus ? Theme.s(2) : 1
             border.color: ListView.isCurrentItem && downloadList.activeFocus ? Theme.accent : Theme.divider
 
             Icon {
                 id: stateIcon
-                anchors { left: parent.left; leftMargin: 14; top: parent.top; topMargin: 14 }
+                anchors { left: parent.left; leftMargin: Theme.s(14); top: parent.top; topMargin: Theme.s(14) }
                 name: row.entry.state === "done" || row.entry.state === "seeding" ? "check"
                     : row.entry.state === "failed" || row.entry.state === "cancelled" ? "close" : "downloads"
                 color: row.entry.state === "failed" ? Theme.error : row.running ? Theme.accent : Theme.muted
             }
             Column {
                 id: rowColumn
-                anchors { left: stateIcon.right; leftMargin: 12; right: rowTools.left; rightMargin: 12; top: parent.top; topMargin: 12 }
-                spacing: 6
+                anchors { left: stateIcon.right; leftMargin: Theme.s(12); right: rowTools.left; rightMargin: Theme.s(12); top: parent.top; topMargin: Theme.s(12) }
+                spacing: Theme.s(6)
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
@@ -96,13 +96,13 @@ Column {
                 Rectangle {
                     visible: row.running
                     width: parent.width
-                    height: 6
-                    radius: 3
+                    height: Theme.s(6)
+                    radius: Theme.s(3)
                     color: Theme.divider
                     Rectangle {
                         width: parent.width * Math.min(1, row.entry.percent / 100)
                         height: parent.height
-                        radius: 3
+                        radius: Theme.s(3)
                         color: Theme.accent
                         Behavior on width { NumberAnimation { duration: 300 } }
                     }
@@ -120,12 +120,12 @@ Column {
             }
             Row {
                 id: rowTools
-                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                spacing: 10
+                anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
+                spacing: Theme.s(10)
                 // Sending pieces to other peers, for this download only.
                 Row {
                     visible: row.entry.canShare
-                    spacing: 8
+                    spacing: Theme.s(8)
                     anchors.verticalCenter: parent.verticalCenter
                     Text {
                         textFormat: Text.PlainText
@@ -146,7 +146,7 @@ Column {
                     visible: row.entry.state === "done" || row.entry.state === "seeding"
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "folder"
-                    iconSize: 18
+                    iconSize: Theme.s(18)
                     tip: "Open the download folder"
                     onClicked: downloads.openFolder()
                 }
@@ -155,7 +155,7 @@ Column {
                     visible: row.running
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "close"
-                    iconSize: 18
+                    iconSize: Theme.s(18)
                     tip: "Cancel this download"
                     onClicked: downloads.cancel(row.entry.id)
                 }

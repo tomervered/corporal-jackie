@@ -17,17 +17,17 @@ Column {
         return m ? m[1] : link.trim()
     }
 
-    spacing: 12
+    spacing: Theme.s(12)
     Muted {
         width: parent.width
         text: "Add-ons give the lists, details and streams. Paste an add-on's install link (it ends in manifest.json). Two come installed unless you turned them off on the first-run screen or in Settings: WikiMaze, with lists and details but no streams, and Public Domain Movies, with films whose copyright has run out and their torrents. Add-ons higher up are asked first, and their lists come first on Home."
     }
     Row {
         width: parent.width
-        spacing: 8
+        spacing: Theme.s(8)
         AppField {
             id: addonField
-            width: parent.width - installButton.width - 8
+            width: parent.width - installButton.width - Theme.s(8)
             placeholderText: "https://…/manifest.json"
             onAccepted: installButton.clicked()
         }
@@ -44,25 +44,25 @@ Column {
         objectName: "addonConsent"
         visible: addonsPage.pendingLink !== ""
         width: parent.width
-        height: visible ? consentColumn.implicitHeight + 24 : 0
-        radius: 8
+        height: visible ? consentColumn.implicitHeight + Theme.s(24) : 0
+        radius: Theme.s(8)
         color: Theme.raised
         border.color: Theme.accent
         Column {
             id: consentColumn
-            x: 12; y: 12
-            width: parent.width - 24
-            spacing: 10
+            x: Theme.s(12); y: Theme.s(12)
+            width: parent.width - Theme.s(24)
+            spacing: Theme.s(10)
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
                 text: Notices.addonConsent(addonsPage.siteOf(addonsPage.pendingLink))
                 color: Theme.text
-                font.pixelSize: 13
+                font.pixelSize: Theme.s(13)
                 wrapMode: Text.WordWrap
             }
             Row {
-                spacing: 8
+                spacing: Theme.s(8)
                 AppButton {
                     primary: true
                     objectName: "addonConsentInstall"
@@ -77,29 +77,29 @@ Column {
             }
         }
     }
-    Heading { text: "Installed add-ons"; topPadding: 6 }
+    Heading { text: "Installed add-ons"; topPadding: Theme.s(6) }
     ListView {
         width: parent.width
         height: parent.height - y
         clip: true
         model: browser.addons
-        spacing: 6
+        spacing: Theme.s(6)
         ScrollBar.vertical: ScrollBar {}
         delegate: Rectangle {
             id: addonCard
             required property var modelData
             required property int index
             width: ListView.view.width
-            height: addonText.implicitHeight + 28
-            radius: 8
+            height: addonText.implicitHeight + Theme.s(28)
+            radius: Theme.s(8)
             color: Theme.panel
             border.color: Theme.divider
             // A switched-off add-on stays here, dimmed.
             opacity: modelData.enabled ? 1 : 0.6
             Column {
                 id: addonText
-                anchors { left: parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: 14 }
-                spacing: 3
+                anchors { left: parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: Theme.s(14) }
+                spacing: Theme.s(3)
                 Text { textFormat: Text.PlainText; text: modelData.name + "  " + modelData.version; color: Theme.text; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
                 Muted { width: parent.width; text: modelData.description; visible: text !== ""; maximumLineCount: 2; elide: Text.ElideRight }
                 Muted { width: parent.width; text: "Protocol: " + modelData.protocol }
@@ -128,11 +128,11 @@ Column {
                     Keys.onReturnPressed: expanded = !expanded
                     Keys.onEnterPressed: expanded = !expanded
                     Rectangle {
-                        anchors { fill: parent; margins: -3 }
+                        anchors { fill: parent; margins: -Theme.s(3) }
                         visible: listsToggle.activeFocus
                         color: "transparent"
-                        radius: 3
-                        border.width: 2
+                        radius: Theme.s(3)
+                        border.width: Theme.s(2)
                         border.color: Theme.accent
                     }
                     TapHandler { onTapped: listsToggle.expanded = !listsToggle.expanded }
@@ -140,12 +140,12 @@ Column {
                 Column {
                     width: parent.width
                     visible: listsToggle.visible && listsToggle.expanded
-                    spacing: 2
+                    spacing: Theme.s(2)
                     Repeater {
                         model: modelData.catalogs
                         Row {
                             required property var modelData
-                            spacing: 8
+                            spacing: Theme.s(8)
                             AppSwitch {
                                 objectName: "catalogSwitch-" + parent.modelData.id + "-" + parent.modelData.type
                                 anchors.verticalCenter: parent.verticalCenter
@@ -160,8 +160,8 @@ Column {
             }
             Row {
                 id: addonButtons
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
-                spacing: 4
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(12) }
+                spacing: Theme.s(4)
                 AppSwitch {
                     objectName: "addonSwitch-" + modelData.id
                     anchors.verticalCenter: parent.verticalCenter

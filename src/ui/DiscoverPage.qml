@@ -58,10 +58,10 @@ Item {
     Column {
         id: discoverBar
         width: parent.width
-        spacing: 12
+        spacing: Theme.s(12)
         Flow {
             width: parent.width
-            spacing: 6
+            spacing: Theme.s(6)
             Repeater {
                 model: discoverPage.types
                 Chip {
@@ -74,12 +74,12 @@ Item {
         }
         Flow {
             width: parent.width
-            spacing: 8
+            spacing: Theme.s(8)
             AppCombo {
                 id: addonBox
                 objectName: "addonFilter"
                 visible: discoverPage.addons.length > 1
-                width: 190
+                width: Theme.s(190)
                 Accessible.name: "Add-on"
                 model: ["All add-ons"].concat(discoverPage.addons.map(a => a.name))
                 currentIndex: discoverPage.addonKey === "" ? 0 : 1 + discoverPage.addons.findIndex(a => a.key === discoverPage.addonKey)
@@ -91,7 +91,7 @@ Item {
             AppCombo {
                 id: catalogBox
                 objectName: "catalogPicker"
-                width: Math.min(340, Math.max(220, discoverPage.width * 0.32))
+                width: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
                 Accessible.name: "List"
                 model: discoverPage.typeCatalogs.map(c => c[0])
                 currentIndex: discoverPage.typeCatalogs.findIndex(c => c[1] === browser.catalogIndex)
@@ -102,7 +102,7 @@ Item {
                 id: genreBox
                 objectName: "genrePicker"
                 visible: browser.genres.length > 0
-                width: 180
+                width: Theme.s(180)
                 Accessible.name: "Genre"
                 model: (discoverPage.open && discoverPage.open.genreRequired ? [] : ["All genres"]).concat(browser.genres)
                 currentIndex: Math.max(0, model.indexOf(browser.genre === "" ? "All genres" : browser.genre))
@@ -113,7 +113,7 @@ Item {
                 id: yearBox
                 objectName: "yearPicker"
                 visible: browser.years.length > 0
-                width: 150
+                width: Theme.s(150)
                 Accessible.name: "Year"
                 model: ["Any year"].concat(browser.years)
                 currentIndex: Math.max(0, model.indexOf(browser.year === "" ? "Any year" : browser.year))
@@ -125,7 +125,7 @@ Item {
                 id: listSearch
                 objectName: "listFilter"
                 visible: discoverPage.open !== null && discoverPage.open.searchable
-                width: 240
+                width: Theme.s(240)
                 search: true
                 text: browser.search
                 placeholderText: "Filter this list"
@@ -147,10 +147,10 @@ Item {
     KeyedList { id: gridModel; values: browser.items }
     GridView {
         id: grid
-        anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: 18 }
-        readonly property int columns: Math.max(2, Math.floor((width - 14 + Theme.posterGap) / (140 + Theme.posterGap)))
-        cellWidth: Math.floor((width - 26) / columns)
-        cellHeight: (cellWidth - Theme.posterGap) * 1.5 + 58 + 20
+        anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
+        readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
+        cellWidth: Math.floor((width - Theme.s(26)) / columns)
+        cellHeight: (cellWidth - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)
         clip: true
         activeFocusOnTab: true
         keyNavigationEnabled: true
@@ -170,6 +170,6 @@ Item {
         Keys.onReturnPressed: nav.openItem(() => browser.openItem(currentIndex))
         Keys.onEnterPressed: nav.openItem(() => browser.openItem(currentIndex))
         onAtYEndChanged: if (atYEnd && count > 0) browser.loadMore()
-        footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? 28 : 0; text: height > 0 ? "Loading more…" : "" }
+        footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }
     }
 }

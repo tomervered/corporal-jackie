@@ -9,7 +9,7 @@ Column {
     required property Item nav   // the Pages: streamSort, hiddenProviders
     function takeFocus() { streamList.forceActiveFocus() }
 
-    spacing: 8
+    spacing: Theme.s(8)
 
     readonly property var sorts: [
         { key: "best", label: "Best" },
@@ -72,9 +72,9 @@ Column {
     }
     Flow {
         width: parent.width
-        spacing: 6
+        spacing: Theme.s(6)
         visible: browser.streams.length > 1
-        Muted { text: "Sort"; height: 40; verticalAlignment: Text.AlignVCenter; rightPadding: 4 }
+        Muted { text: "Sort"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
         Repeater {
             model: streamPane.sorts
             Chip {
@@ -87,10 +87,10 @@ Column {
     }
     Flow {
         width: parent.width
-        spacing: 6
+        spacing: Theme.s(6)
         // Shown when there is a choice, or when a filter hides something.
         visible: streamPane.providers.length > 1 || streamPane.hiddenCount > 0
-        Muted { text: "Add-ons"; height: 40; verticalAlignment: Text.AlignVCenter; rightPadding: 4 }
+        Muted { text: "Add-ons"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
         Repeater {
             model: streamPane.providers
             Chip {
@@ -124,17 +124,17 @@ Column {
             readonly property bool canSave: downloads.canDownloadStream(modelData.index)
             primary: modelData.provider + " · " + modelData.name
             secondary: (modelData.description ? modelData.description.replace(/\n/g, "  ") + "\n" : "") + modelData.facts
-            rightPadding: canSave ? 64 : 12
+            rightPadding: canSave ? Theme.s(64) : Theme.s(12)
             onClicked: browser.play(modelData.index)
             // Save it to the download folder instead of playing it.
             IconButton {
                 objectName: "downloadButton"
                 visible: streamRow.canSave
-                anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                 iconName: "download"
-                iconSize: 26
-                implicitWidth: 44
-                implicitHeight: 44
+                iconSize: Theme.s(26)
+                implicitWidth: Theme.s(44)
+                implicitHeight: Theme.s(44)
                 tip: "Download"
                 takesFocus: true
                 onClicked: streamPane.download(streamRow.modelData.index)
