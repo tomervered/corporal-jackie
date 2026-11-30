@@ -27,6 +27,7 @@ ItemDelegate {
             color: nav.selected || nav.hovered ? Theme.text : Theme.muted
         }
         Text {
+            objectName: "navLabel"
             textFormat: Text.PlainText
             visible: !nav.compact
             anchors.verticalCenter: parent.verticalCenter

@@ -586,6 +586,23 @@ private slots:
             noWarnings();
         }
 
+        // Between icons-only and full, every side bar name fits whole (a
+        // window just over the switch used to show "Disco…", "Setti…").
+        p.setInterfaceSize(QStringLiteral("auto"));
+        for (int w = 853; w <= 1600; w += 16) {
+            m_window->resize(w, qMax(454, w * 9 / 16));
+            QTRY_COMPARE(m_window->width(), w);
+            QTest::qWait(10);
+            const auto labels = m_window->findChildren<QQuickItem*>(QStringLiteral("navLabel"));
+            QVERIFY(!labels.isEmpty());
+            for (QQuickItem* label : labels) {
+                if (label->isVisible())
+                    QVERIFY2(!label->property("truncated").toBool(),
+                             qPrintable(QStringLiteral("\"%1\" cut at window width %2")
+                                            .arg(label->property("text").toString()).arg(w)));
+            }
+        }
+
         // A fixed size wins over the window's.
         p.setInterfaceSize(QStringLiteral("130"));
         QTRY_COMPARE(side->width(), double(qRound(184 * 1.3)));
