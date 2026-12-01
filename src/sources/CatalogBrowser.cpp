@@ -184,6 +184,21 @@ int CatalogBrowser::localVideoCount() const
     return m_local ? int(m_local->videos().size()) : 0;
 }
 
+QVariantList CatalogBrowser::localVideos() const
+{
+    return m_local ? m_local->videoList() : QVariantList{};
+}
+
+bool CatalogBrowser::playLocal(const QString& path)
+{
+    if (!m_local || !m_session)
+        return false;
+    const std::optional<PlayableSource> source = m_local->sourceFor(path);
+    if (!source)
+        return false;
+    return m_session->playSource(*source, 0, [this, title = source->title] { emit playStarted(title); });
+}
+
 bool CatalogBrowser::addFolder(const QUrl& folder)
 {
     if (!m_local)

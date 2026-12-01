@@ -18,6 +18,7 @@
 #include <QTimer>
 
 #include <atomic>
+#include <optional>
 #include <memory>
 
 namespace cj {
@@ -70,6 +71,12 @@ public:
 
     bool scanning() const { return m_scanning; }
     QList<LocalVideo> videos() const { return m_videos; }
+    // Every video found, for the Local page: [{path, title, detail, file,
+    // downloaded}], by title, then season and episode.
+    QVariantList videoList() const;
+    // What plays a found video, with the subtitle files next to it; nothing
+    // for a path the scan did not find (a path is not a way to open any file).
+    std::optional<PlayableSource> sourceFor(const QString& path) const;
 
     // Changes on disk are picked up after this quiet time.
     void setRescanDelay(int ms) { m_rescanTimer.setInterval(ms); }

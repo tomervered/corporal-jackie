@@ -510,6 +510,23 @@ private slots:
         QVERIFY2(lib.videos().size() == 5, qPrintable(found.join(", ")));
         QCOMPARE(lib.catalogs().size(), 2);
 
+        // The Local page's list: by title, a show's episodes in order, and
+        // what plays one (with the subtitle next to it). Only found files.
+        const QVariantList listed = lib.videoList();
+        QCOMPARE(listed.size(), 5);
+        QStringList titles;
+        for (const QVariant& v : listed)
+            titles << v.toMap().value("title").toString();
+        QCOMPARE(titles.first(), QStringLiteral("Alpha (2001)"));
+        QCOMPARE(titles.mid(2), (QStringList{"Gamma", "Gamma", "Gamma"}));
+        QVERIFY(listed[2].toMap().value("detail").toString().startsWith("Season 1, episode 1"));
+        const auto alpha = lib.sourceFor(videos.filePath("Movies/Alpha.2001.1080p.mkv"));
+        QVERIFY(alpha);
+        QCOMPARE(alpha->url, QUrl::fromLocalFile(videos.filePath("Movies/Alpha.2001.1080p.mkv")));
+        QCOMPARE(alpha->subtitles.size(), 1);
+        QVERIFY(!lib.sourceFor(videos.filePath("Movies/notes.txt")));
+        QVERIFY(!lib.sourceFor(videos.filePath(".hidden/Delta.mkv")));
+
         Waiter<QList<MetaPreview>> movies;
         lib.fetchCatalog(lib.catalogs()[0], {}, 0, [&](const QList<MetaPreview>& items, const QString&) { movies.value = items; });
         QVERIFY(movies.wait());

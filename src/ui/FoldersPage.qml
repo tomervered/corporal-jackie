@@ -67,7 +67,9 @@ Column {
     ListView {
         id: folderList
         width: parent.width
-        height: parent.height - y
+        // Up to three folders show; more scroll. The videos get the rest.
+        height: Math.min(contentHeight, 3 * Theme.s(52) + 2 * Theme.s(6))
+        visible: count > 0
         clip: true
         spacing: Theme.s(6)
         activeFocusOnTab: true
@@ -102,6 +104,40 @@ Column {
             }
         }
         Keys.onDeletePressed: if (currentIndex >= 0) browser.removeFolder(browser.folders[currentIndex])
+    }
+
+    // The videos found, in the folders and the download folder: a click plays one.
+    Heading {
+        visible: videoList.count > 0
+        text: "Videos"
+    }
+    ListView {
+        id: videoList
+        objectName: "localVideos"
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        visible: count > 0
+        clip: true
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        model: browser.localVideos
+        ScrollBar.vertical: ScrollBar {}
+        delegate: RowItem {
+            required property var modelData
+            required property int index
+            objectName: "localVideo"
+            primary: modelData.title
+            secondary: (modelData.downloaded ? "Downloaded  ·  " : "") + modelData.detail
+            onClicked: { videoList.currentIndex = index; browser.playLocal(modelData.path) }
+            Icon {
+                anchors { right: parent.right; rightMargin: Theme.s(14); verticalCenter: parent.verticalCenter }
+                name: "play"
+                size: Theme.s(16)
+                color: Theme.muted
+            }
+        }
+        Keys.onReturnPressed: if (currentIndex >= 0) browser.playLocal(browser.localVideos[currentIndex].path)
+        Keys.onEnterPressed: if (currentIndex >= 0) browser.playLocal(browser.localVideos[currentIndex].path)
     }
 
     FolderDialog {

@@ -31,6 +31,8 @@ class CatalogBrowser : public QObject
     Q_PROPERTY(QStringList folders READ folders NOTIFY foldersChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY foldersChanged)
     Q_PROPERTY(int localVideoCount READ localVideoCount NOTIFY foldersChanged)
+    // The videos found in the folders and the download folder, for the Local page.
+    Q_PROPERTY(QVariantList localVideos READ localVideos NOTIFY foldersChanged)
     Q_PROPERTY(QVariantList catalogs READ catalogs NOTIFY catalogsChanged)
     Q_PROPERTY(int catalogIndex READ catalogIndex NOTIFY itemsChanged)
     Q_PROPERTY(QString search READ search NOTIFY itemsChanged)
@@ -81,6 +83,9 @@ public:
     QStringList folders() const;
     bool scanning() const;
     int localVideoCount() const;
+    QVariantList localVideos() const;
+    // Plays one of localVideos (by its path), with the subtitles next to it.
+    Q_INVOKABLE bool playLocal(const QString& path);
     QVariantList catalogs() const;
     int catalogIndex() const { return m_catalogIndex; }
     QString search() const { return m_search; }

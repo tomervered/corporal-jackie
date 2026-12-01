@@ -16,6 +16,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <numeric>
 
 namespace cj {
 namespace {
@@ -385,6 +386,59 @@ void LocalLibrary::fetchMeta(const MetaPreview& item, MetaDone done)
         });
     }
     QTimer::singleShot(0, this, [done, d] { done(d, {}); });
+}
+
+QVariantList LocalLibrary::videoList() const
+{
+    QList<int> order(m_videos.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::sort(order.begin(), order.end(), [this](int a, int b) {
+        const local::ParsedName& x = m_videos[a].parsed;
+        const local::ParsedName& y = m_videos[b].parsed;
+        if (const int c = QString::compare(x.title, y.title, Qt::CaseInsensitive); c != 0)
+            return c < 0;
+        if (x.season != y.season)
+            return x.season < y.season;
+        if (x.episode != y.episode)
+            return x.episode < y.episode;
+        return m_videos[a].path < m_videos[b].path;
+    });
+    QVariantList out;
+    out.reserve(order.size());
+    for (int i : order) {
+        const LocalVideo& v = m_videos[i];
+        QStringList detail;
+        if (v.parsed.isEpisode()) {
+            detail << (v.parsed.season > 0 ? QStringLiteral("Season %1, episode %2").arg(v.parsed.season).arg(v.parsed.episode)
+                                           : QStringLiteral("Episode %1").arg(v.parsed.episode));
+            if (!v.parsed.episodeTitle.isEmpty())
+                detail << v.parsed.episodeTitle;
+        }
+        if (v.parsed.quality > 0)
+            detail << QStringLiteral("%1p").arg(v.parsed.quality);
+        detail << QFileInfo(v.path).fileName();
+        out << QVariantMap{{"path", v.path},
+                           {"title", displayTitle(v.parsed)},
+                           {"detail", detail.join(QStringLiteral("  ·  "))},
+                           {"downloaded", !m_downloadFolder.isEmpty() && insideFolder(v.path, m_downloadFolder)}};
+    }
+    return out;
+}
+
+std::optional<PlayableSource> LocalLibrary::sourceFor(const QString& path) const
+{
+    const auto found = std::lower_bound(m_byPath.cbegin(), m_byPath.cend(), path,
+                                        [&](int i, const QString& p) { return m_videos[i].path < p; });
+    if (found == m_byPath.cend() || m_videos[*found].path != path || !QFileInfo::exists(path))
+        return std::nullopt;
+    const LocalVideo& video = m_videos[*found];
+    PlayableSource s = PlayableSource::fromUrl(QUrl::fromLocalFile(video.path),
+                                               video.parsed.isEpisode()
+                                                   ? QStringLiteral("%1 %2x%3").arg(video.parsed.title).arg(video.parsed.season).arg(video.parsed.episode, 2, 10, QLatin1Char('0'))
+                                                   : displayTitle(video.parsed));
+    s.adapter = QStringLiteral("local");
+    s.subtitles = local::findSubtitlesFor(video.path);   // one folder read, on a click
+    return s;
 }
 
 void LocalLibrary::fetchStreams(const QString& /*type*/, const QString& videoId, StreamsPart part,
