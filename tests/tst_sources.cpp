@@ -329,6 +329,26 @@ private slots:
         QCOMPARE(codeOf("deu"), QStringLiteral("ger"));
         QCOMPARE(codeOf("klingon"), QString());
         QCOMPARE(codeOf(""), QString());
+        // Wider labels: own names, brackets, words around the name.
+        QCOMPARE(codeOf("עברית"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("Français"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("Ελληνικά"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("pt_BR"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("Hebrew (forced)"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("English [SDH]"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("French - Canada"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("Subtitles English SDH"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("Spanish Latin America"), QStringLiteral("spa"));
+        QCOMPARE(codeOf("it is not a language"), QString());   // short words are not read as codes
+        // The file name, when the label says nothing.
+        SubtitleSource fromName;
+        fromName.url = QUrl(QStringLiteral("https://example.org/subs/The.Movie.2020.he.srt"));
+        QCOMPARE(codeOf(fromName), QStringLiteral("heb"));
+        fromName.language = QStringLiteral("Russian");
+        QCOMPARE(codeOf(fromName), QStringLiteral("rus"));   // the label first
+        SubtitleSource noName;
+        noName.url = QUrl(QStringLiteral("https://example.org/subs/12345.srt"));
+        QCOMPARE(codeOf(noName), QString());
         QCOMPARE(subtitleLanguages::defaults().size(), 11);
         for (const QString& code : subtitleLanguages::defaults())
             QCOMPARE(codeOf(code), code);   // each default is on the list
@@ -733,6 +753,22 @@ private slots:
         // first and turned on.
         QTRY_VERIFY_WITH_TIMEOUT(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"), 1000);
         QVERIFY(target.sent("subtitleTrack+ http://127.0.0.1:1/cz.srt cze"));
+        const auto at = [&target](const QString& prefix) {
+            for (int i = 0; i < target.commands.size(); ++i)
+                if (target.commands[i].startsWith(prefix))
+                    return i;
+            return -1;
+        };
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/en.srt") < at("subtitleTrack+ http://127.0.0.1:1/cz.srt"));
+
+        // "Preferred languages first" off: the add-on's own order (Czech first).
+        browser.setSubtitleLanguages([] { return subtitleLanguages::defaults(); }, [] { return false; });
+        target.commands.clear();
+        browser.play(1);
+        QTRY_VERIFY_WITH_TIMEOUT(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"), 1000);
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/cz.srt") >= 0);
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/cz.srt") < at("subtitleTrack+ http://127.0.0.1:1/en.srt"));
+        browser.setSubtitleLanguages({});
     }
 
     // An add-on's subtitle must be a web link: not a file on this computer,

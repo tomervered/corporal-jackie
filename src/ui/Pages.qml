@@ -170,6 +170,14 @@ Rectangle {
     })
 
     // Incubate on first visit and retain scroll position on return.
+    // A movie's page is built ahead, in the background, a moment after the
+    // app starts: built on the first open, it showed empty for about half a
+    // second before its title and Find Streams button.
+    Timer {
+        interval: 500
+        running: true
+        onTriggered: { detailPage.active = true; streamsPage.active = true }
+    }
     component PageLoader: Loader {
         required property string route
         anchors.fill: pageArea
@@ -190,7 +198,10 @@ Rectangle {
     // window dragged small) the side bar keeps only its icons, each with its
     // name as a tooltip, and the page gets the room. Before: 132 px wide with
     // names under 760 px, else 184.
-    readonly property bool compactSide: pages.width < Theme.s(1100)
+    // The side bar's own button folds it to the icons in any window, and
+    // the choice is kept (Preferences.sideBarCollapsed).
+    readonly property bool narrowSide: pages.width < Theme.s(1100)
+    readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed
 
     Rectangle {
         id: sideBar
@@ -345,6 +356,16 @@ Rectangle {
                         onClicked: pages.closeRequested()
                     }
                 }
+            }
+            // Folds the side bar to its icons and back. A narrow window shows
+            // only the icons anyway, so the button is not there.
+            NavButton {
+                objectName: "sideBarToggle"
+                visible: !pages.narrowSide
+                compact: pages.compactSide
+                text: preferences.sideBarCollapsed ? "Expand" : "Collapse"
+                iconName: preferences.sideBarCollapsed ? "chevronRight" : "back"
+                onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
             }
             NavButton {
                 compact: pages.compactSide

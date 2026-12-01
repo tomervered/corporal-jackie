@@ -273,6 +273,8 @@ private slots:
     {
         call("goTop", "home");
         QTRY_COMPARE(rows("homeRows").value(0).toMap().value("items").toList().size(), 2);
+        // The movie page is built ahead, so the first open shows it at once.
+        QTRY_VERIFY(m_window->findChild<QQuickItem*>(QStringLiteral("findStreams")));
         QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         call("go", "detail");
         QTRY_VERIFY(!m_core->browser().detailLoading());
@@ -460,6 +462,20 @@ private slots:
         p.setInterfaceSize(QStringLiteral("auto"));
         m_window->resize(1280, 720);
         QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        // The side bar's button folds it to its icons and back, and the
+        // choice is kept.
+        {
+            QQuickItem* toggle = m_window->findChild<QQuickItem*>(QStringLiteral("sideBarToggle"));
+            QVERIFY(toggle && toggle->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 64.0);
+            QVERIFY(p.sideBarCollapsed());
+            QVERIFY(toggle->isVisible());
+            shot("side-bar-collapsed");
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+            QVERIFY(!p.sideBarCollapsed());
+        }
         QQuickItem* del = visibleItem(m_window->contentItem(), "deleteDownload");
         QVERIFY(del);
         QVERIFY(QMetaObject::invokeMethod(del, "clicked"));
@@ -802,6 +818,11 @@ private slots:
         // What the player's keys change shows in the window.
         m_target.requestAppAction(QStringLiteral("stats"));
         QVERIFY(m_window->property("statsVisible").toBool());
+        // B over the video shows the pages; B on the pages goes back.
+        m_target.requestAppAction(QStringLiteral("browse"));
+        QTRY_VERIFY(m_pages->isVisible());
+        QTest::keyClick(m_window, Qt::Key_B);
+        QTRY_VERIFY(!m_pages->isVisible());
         m_target.changeSetting(QStringLiteral("speed"), 1.5);
         QCOMPARE(session.speed(), 1.5);
 

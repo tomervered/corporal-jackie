@@ -60,6 +60,12 @@ class Preferences : public QObject
     // Find streams button. Off unless the person turns it on (the button is
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
+    // Settings > Subtitles: put the ticked languages first and turn one on.
+    // Off: the add-ons' subtitles in the order they sent, none turned on.
+    Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
+    // The side bar folded to its icons by its own button (a narrow window
+    // shows only the icons anyway).
+    Q_PROPERTY(bool sideBarCollapsed READ sideBarCollapsed WRITE setSideBarCollapsed NOTIFY sideBarCollapsedChanged)
     // Subtitle languages shown from add-ons (OpenSubtitles' codes, see
     // SubtitleLanguages.h). At first WikiMaze's 11 languages.
     Q_PROPERTY(QStringList subtitleLanguages READ subtitleLanguages WRITE setSubtitleLanguages NOTIFY subtitleLanguagesChanged)
@@ -112,6 +118,10 @@ public:
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
     bool findStreamsAutomatically() const { return m_findStreams; }
+    bool subtitleLanguagesFirst() const { return m_subtitleLanguagesFirst; }
+    void setSubtitleLanguagesFirst(bool on);
+    bool sideBarCollapsed() const { return m_sideBarCollapsed; }
+    void setSideBarCollapsed(bool on);
     QStringList subtitleLanguages() const { return m_subtitleLanguages; }
     void setSubtitleLanguages(const QStringList& codes);
     Q_INVOKABLE void setSubtitleLanguage(const QString& code, bool ticked);
@@ -159,6 +169,8 @@ signals:
     void interfaceSizeChanged();
     void savedPalettesChanged();
     void findStreamsAutomaticallyChanged();
+    void subtitleLanguagesFirstChanged();
+    void sideBarCollapsedChanged();
     void subtitleLanguagesChanged();
 
 private:
@@ -188,6 +200,8 @@ private:
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
     bool m_findStreams = false;
+    bool m_subtitleLanguagesFirst = true;
+    bool m_sideBarCollapsed = false;
     QStringList m_subtitleLanguages;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;

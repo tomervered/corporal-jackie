@@ -60,6 +60,8 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
+const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
+const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
 const QString kSubtitleLanguages = QStringLiteral("subtitles/languages");
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
@@ -151,6 +153,8 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
+    m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
+    m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
     {
         // Never set: WikiMaze's languages. Set to none: none.
         const QVariant stored = value(kSubtitleLanguages, QVariant());
@@ -347,6 +351,24 @@ void Preferences::setScreenshots(bool on)
     m_screenshots = on;
     m_storage.setSetting(kScreenshots, on);
     emit screenshotsChanged();
+}
+
+void Preferences::setSubtitleLanguagesFirst(bool on)
+{
+    if (on == m_subtitleLanguagesFirst)
+        return;
+    m_subtitleLanguagesFirst = on;
+    m_storage.setSetting(kSubtitleLanguagesFirst, on);
+    emit subtitleLanguagesFirstChanged();
+}
+
+void Preferences::setSideBarCollapsed(bool on)
+{
+    if (on == m_sideBarCollapsed)
+        return;
+    m_sideBarCollapsed = on;
+    m_storage.setSetting(kSideBarCollapsed, on);
+    emit sideBarCollapsedChanged();
 }
 
 void Preferences::setFindStreamsAutomatically(bool on)

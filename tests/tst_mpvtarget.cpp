@@ -414,6 +414,9 @@ private slots:
         press(Qt::Key_I, "i");
         QTRY_COMPARE_WITH_TIMEOUT(actions.count(), 1, 5000);
         QCOMPARE(actions.first().first().toString(), QStringLiteral("stats"));
+        press(Qt::Key_B, "b");
+        QTRY_COMPARE_WITH_TIMEOUT(actions.count(), 2, 5000);
+        QCOMPARE(actions.last().first().toString(), QStringLiteral("browse"));
         press(Qt::Key_Q, "q");
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Idle, 5000);
         // mpv is still there for the next item.

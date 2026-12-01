@@ -259,7 +259,11 @@ Window {
                 root.visibility = session.fullScreen ? Window.FullScreen : root.windowedVisibility
         }
         // mpv's I key: mpv's own stats need a script, so the app shows its own.
-        function onAppActionRequested(action) { if (action === "stats") root.statsVisible = !root.statsVisible }
+        // B: the pages (Main Menu), as the corner's Back button does.
+        function onAppActionRequested(action) {
+            if (action === "stats") root.statsVisible = !root.statsVisible
+            else if (action === "browse") { controlBar.closePanel(); root.toggleBrowse() }
+        }
     }
 
     Timer { id: errorTimer; interval: 8000; onTriggered: root.errorText = "" }

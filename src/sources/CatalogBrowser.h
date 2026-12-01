@@ -155,11 +155,17 @@ public:
     QList<StreamOption> streamList() const { return m_streams; }
     // The film or episode whose streams are listed.
     QString streamsVideoId() const { return m_streamsVideoId; }
+    // The subtitle languages the person ticked (codes from
+    // SubtitleLanguages); add-on subtitles are ordered by them, and the first
+    // ticked one is turned on. `first` says whether to do that at all
+    // (Settings > Subtitles); without it, the add-ons' order, none turned on.
+    void setSubtitleLanguages(std::function<QStringList()> ticked, std::function<bool()> first = {})
+    {
+        m_subtitleLanguages = std::move(ticked);
+        m_subtitleLanguagesFirst = std::move(first);
+    }
     // Where a finished download of a film or episode is ("" if none): its
     // streams then start with "On this computer", which plays that file.
-    // The subtitle languages the person ticked (codes from
-    // SubtitleLanguages); add-on subtitles are filtered and ordered by them.
-    void setSubtitleLanguages(std::function<QStringList()> ticked) { m_subtitleLanguages = std::move(ticked); }
     void setDownloadedFileLookup(std::function<QString(const QString& videoId)> lookup)
     {
         m_downloadedFile = std::move(lookup);
@@ -236,6 +242,7 @@ private:
     QString m_streamsVideoId;
     std::function<QString(const QString&)> m_downloadedFile;
     std::function<QStringList()> m_subtitleLanguages;
+    std::function<bool()> m_subtitleLanguagesFirst;
     QString m_streamsAdapter;  // the adapter whose item the streams are for
     VideoEntry m_streamsVideo;
     QList<StreamOption> m_streams;

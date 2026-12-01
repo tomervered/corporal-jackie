@@ -100,7 +100,8 @@ signals:
     // plays. problem: it could not run (the line then says why).
     void upscalerStatusChanged(const QString& status, bool problem);
     // Its own key bindings asked for something only the app can do:
-    // "stop" (close the video) or "stats" (show or hide the stats).
+    // "stop" (close the video), "stats" (show or hide the stats) or
+    // "browse" (show the pages).
     void appActionRequested(const QString& action);
 };
 

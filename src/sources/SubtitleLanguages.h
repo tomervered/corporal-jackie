@@ -33,7 +33,13 @@ const QList<Language>& all();
 QStringList defaults();
 
 // The code of a subtitle's language label, or "" when it is not known.
+// Reads codes ("he", "heb", "pt-BR"), names in English or in the language
+// itself ("Hebrew", "עברית"), and labels with more in them ("Hebrew
+// (forced)", "English [SDH]", "French - Canada").
 QString codeOf(const QString& label);
+// A subtitle's language: its language field, else its label, else a part
+// of its file name ("movie.he.srt").
+QString codeOf(const SubtitleSource& subtitle);
 
 // Every subtitle an add-on sent, in the order the person sees: the ticked
 // languages first (English first while it is ticked, then the others in

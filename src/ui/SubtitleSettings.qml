@@ -23,9 +23,19 @@ SettingsGroup {
         sourceComponent: SubtitlePreview {}
     }
     Item { width: 1; height: Theme.s(12) }
+    // Off: the add-ons' subtitles in the order they sent them, none turned
+    // on by itself; the languages below then change nothing.
+    SettingSwitch {
+        objectName: "subtitleLanguagesFirst"
+        title: "Preferred languages first"
+        detail: "When enabled, your preferred languages come first and one is selected automatically. Otherwise, subtitles are listed as the add-ons send them."
+        checked: preferences.subtitleLanguagesFirst
+        onToggled: on => preferences.subtitleLanguagesFirst = on
+    }
     // Which add-on subtitles show (OpenSubtitles sends many languages):
     // a drop-down list with a tick per language.
     SettingRow {
+        visible: preferences.subtitleLanguagesFirst
         id: languagesRow
         title: "Languages"
         detail: "Preferred subtitle languages for add-ons. They come first in the subtitle list, and English takes priority when enabled. The first one found is selected automatically. Other languages stay in the list after them."

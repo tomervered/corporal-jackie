@@ -167,15 +167,24 @@ void CatalogBrowser::play(int streamIndex)
     // add-on. All of them are kept: the ticked languages first, English first
     // (Settings > Subtitles > Languages). One is turned on, the first of the
     // first answer that has a ticked language, unless the video already
-    // shows a subtitle.
+    // shows a subtitle. With "Preferred languages first" off, each add-on's
+    // subtitles are added in the order it sent them, and none is turned on.
     const QUrl playing = m_session->source();
     const QStringList ticked = m_subtitleLanguages ? m_subtitleLanguages() : subtitleLanguages::defaults();
+    const bool languagesFirst = !m_subtitleLanguagesFirst || m_subtitleLanguagesFirst();
     auto turnedOn = std::make_shared<bool>(false);
     for (SourceAdapter* a : adaptersAskedAbout(m_streamsAdapter)) {
         QPointer<PlaybackSession> session(m_session);
-        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing, ticked, turnedOn](const QList<SubtitleSource>& subs) {
+        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing, ticked, turnedOn, languagesFirst](const QList<SubtitleSource>& subs) {
             if (!session || subs.isEmpty())
                 return;
+            if (!languagesFirst) {
+                QList<SubtitleSource> asSent = subs;
+                for (SubtitleSource& s : asSent)
+                    s.select = false;
+                session->addSubtitleTracks(asSent, playing);
+                return;
+            }
             QList<SubtitleSource> ordered = subtitleLanguages::order(subs, ticked);
             if (*turnedOn || session->subtitleTrack() >= 0)
                 ordered.first().select = false;
