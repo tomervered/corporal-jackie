@@ -26,7 +26,6 @@ var paths = {
     fullscreen: ["M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6", false],
     windowed: ["M9 3v6H3m12-6v6h6m0 6h-6v6M3 15h6v6", false],
     arrowLeft: ["M20 12H5m6-6-6 6 6 6", false],
-    minimize: ["M5 18h14", false],
     close: ["M6 6l12 12M18 6 6 18", false],
     episodes: ["M6.5 4h12a2.5 2.5 0 0 1 2.5 2.5v9M4.9 7.5h10.7a2.4 2.4 0 0 1 2.4 2.4v7.2a2.4 2.4 0 0 1-2.4 2.4H4.9a2.4 2.4 0 0 1-2.4-2.4V9.9a2.4 2.4 0 0 1 2.4-2.4z", false, "m8.7 10.5 4.6 3-4.6 3z"],
     link: ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", false],

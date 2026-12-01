@@ -531,7 +531,7 @@ Window {
         onCloseRequested: { controlBar.closePanel(); inputLayer.forceActiveFocus() }
     }
 
-    // --- Back, Minimize and Close, top right ---------------------------------------------
+    // --- Back and Close, top right ---------------------------------------------
 
     // Back shows the pages (the video keeps its place to come back to);
     // Close stops the video and lets go of it (Q does the same).
@@ -563,14 +563,6 @@ Window {
                 iconName: "arrowLeft"
                 tip: "Main Menu (B)"
                 onClicked: { controlBar.closePanel(); root.toggleBrowse() }
-            }
-            IconButton {
-                onPlayer: true
-                objectName: "minimizeWindow"
-                enabled: root.controlsVisible || corner.opening
-                iconName: "minimize"
-                tip: "Minimize"
-                onClicked: root.showMinimized()   // full screen has no title bar to do it
             }
             IconButton {
                 onPlayer: true

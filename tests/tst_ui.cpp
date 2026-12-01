@@ -954,7 +954,7 @@ private slots:
         session.setVolume(100);
 
         // Back and Close sit at the top right.
-        QVERIFY(visible("backToPages") && visible("minimizeWindow") && visible("closeVideo"));
+        QVERIFY(visible("backToPages") && visible("closeVideo"));
 
         // Keyboard shortcuts replaces the settings panel and fits the window.
         QQuickItem* sheet = m_window->findChild<QQuickItem*>(QStringLiteral("shortcutsSheet"));
