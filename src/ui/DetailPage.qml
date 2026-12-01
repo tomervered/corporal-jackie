@@ -47,6 +47,13 @@ Item {
         movieStreams.takeFocus()
     }
     onVisibleChanged: if (visible) askAgain()
+    // Leaving for another page ends the ask. Without this, opening the same
+    // movie later would search again, even with the setting off. The player
+    // hides the pages without changing the page, so a return keeps the list.
+    Connections {
+        target: detailPage.nav
+        function onPageChanged() { if (detailPage.nav.page !== "detail") detailPage.streamsAskedFor = "" }
+    }
 
 
     // The item's backdrop, faded into the page

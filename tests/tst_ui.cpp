@@ -320,6 +320,18 @@ private slots:
         // Escape goes back.
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(page() != QStringLiteral("detail"));
+
+        // Opening the same movie again does not search: the ask ended when
+        // the page was left, and the setting is off.
+        QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+        call("go", "detail");
+        QTRY_VERIFY(!m_core->browser().detailLoading());
+        QTRY_VERIFY(find->isVisible());
+        QTest::qWait(300);
+        QVERIFY(m_core->browser().streams().isEmpty());
+        QVERIFY(!m_core->browser().streamsLoading());
+        QVERIFY(!list->isVisible());
+        QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
     void libraryAndContinueWatching()
@@ -942,7 +954,7 @@ private slots:
         session.setVolume(100);
 
         // Back and Close sit at the top right.
-        QVERIFY(visible("backToPages") && visible("closeVideo"));
+        QVERIFY(visible("backToPages") && visible("minimizeWindow") && visible("closeVideo"));
 
         // Keyboard shortcuts replaces the settings panel and fits the window.
         QQuickItem* sheet = m_window->findChild<QQuickItem*>(QStringLiteral("shortcutsSheet"));
