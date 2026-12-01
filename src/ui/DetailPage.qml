@@ -56,96 +56,47 @@ Item {
     }
 
 
-    // The item's backdrop. Three looks to choose from (Tomer, 2026-12-01):
-    // "card"    a rounded panel like Home's Continue Watching: the poster
-    //           inset on the left, the wide art on the right fading in;
-    // "rounded" the wide art over the page's width with rounded corners,
-    //           the poster and words inside it;
-    // "fade"    no edges: the art fades into the page on every side;
-    // "soft"    the fade of "fade", inside a rounded panel.
-    property string backdropStyle: "card"
-    readonly property bool boxed: backdropStyle === "card" || backdropStyle === "rounded" || backdropStyle === "soft"
-    readonly property bool fades: backdropStyle === "fade" || backdropStyle === "soft"
-    // What the art fades into: the page, or the panel it sits in.
-    readonly property color fadeColor: backdropStyle === "soft" ? Theme.panel : Theme.background
-    readonly property real pad: boxed ? Theme.s(22) : 0
+    // The item's backdrop, with no edges: it fades into the page at the
+    // bottom and at both sides (Tomer picked this look, 2026-12-01; the
+    // others tried were a rounded card like Home's and a rounded box).
     Item {
         id: backdropBox
         objectName: "detailBackdrop"
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: detailPage.backdropStyle === "card" || detailPage.backdropStyle === "soft" ? detailHeader.height + 2 * detailPage.pad
-              : Math.max(detailHeader.height + 2 * detailPage.pad, Math.min(detailPage.height * 0.5, width * 9 / 16))
-        Rectangle {
-            anchors.fill: parent
-            visible: detailPage.backdropStyle === "card" || detailPage.backdropStyle === "soft"
-            color: Theme.panel
-        }
+        height: Math.min(detailPage.height * 0.5, width * 9 / 16)
         Image {
             id: backdrop
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
-            width: detailPage.backdropStyle === "card" ? parent.width * 0.68 : parent.width
+            anchors.fill: parent
             source: browser.detail.background || ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: detailPage.backdropStyle === "card" ? 1 : detailPage.backdropStyle === "rounded" ? 0.45
-                   : detailPage.backdropStyle === "soft" ? 0.45 : 0.35
+            opacity: 0.35
             sourceSize.width: 1280
         }
-        // card: the panel fades over the art behind the words.
         Rectangle {
             anchors.fill: parent
-            visible: detailPage.backdropStyle === "card"
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.96) }
-                GradientStop { position: 0.42; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.88) }
-                GradientStop { position: 0.75; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.25) }
-                GradientStop { position: 1.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.05) }
-            }
-        }
-        // rounded: darker behind the words, on the left.
-        Rectangle {
-            anchors.fill: parent
-            visible: detailPage.backdropStyle === "rounded"
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(Theme.background.r, Theme.background.g, Theme.background.b, 0.6) }
-                GradientStop { position: 0.6; color: Qt.rgba(Theme.background.r, Theme.background.g, Theme.background.b, 0.15) }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-        // fade: into the page at the bottom and at both sides.
-        Rectangle {
-            anchors.fill: parent
-            visible: detailPage.fades && backdrop.status === Image.Ready
+            visible: backdrop.status === Image.Ready
             gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 1.0; color: detailPage.fadeColor }
+                GradientStop { position: 1.0; color: Theme.background }
             }
         }
         Rectangle {
             anchors.fill: parent
-            visible: detailPage.fades && backdrop.status === Image.Ready
+            visible: backdrop.status === Image.Ready
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: detailPage.fadeColor }
+                GradientStop { position: 0.0; color: Theme.background }
                 GradientStop { position: 0.15; color: "transparent" }
                 GradientStop { position: 0.85; color: "transparent" }
-                GradientStop { position: 1.0; color: detailPage.fadeColor }
+                GradientStop { position: 1.0; color: Theme.background }
             }
-        }
-        CornerMask {
-            anchors.fill: parent
-            visible: detailPage.boxed
-            radius: Theme.s(12)
         }
     }
 
     Row {
         id: detailHeader
-        x: detailPage.pad
-        y: detailPage.pad
-        width: parent.width - 2 * detailPage.pad
+        width: parent.width
         spacing: Theme.s(24)
         RoundedArtwork {
             id: detailPoster
@@ -214,12 +165,12 @@ Item {
         id: movieStreams
         objectName: "movieStreams"
         nav: detailPage.nav
-        anchors { left: parent.left; right: parent.right; top: detailPage.backdropStyle === "card" || detailPage.backdropStyle === "soft" ? backdropBox.bottom : detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: detailPage.isMovie && detailPage.streamsAsked
     }
     ListView {
         id: episodes
-        anchors { left: parent.left; right: parent.right; top: detailPage.backdropStyle === "card" || detailPage.backdropStyle === "soft" ? backdropBox.bottom : detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: browser.detail.isSeries === true
         clip: true
         activeFocusOnTab: true

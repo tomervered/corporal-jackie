@@ -309,21 +309,11 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         shoot(QStringLiteral("settings"));
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
-        // A film's details, in each backdrop look (CJ_GALLERY_BACKDROPS,
-        // comma-separated; default: the page's own).
+        // A film's details.
         QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
         QTRY_VERIFY(!core.browser().detailLoading());
-        QQuickItem* backdrop = nullptr;
-        QTRY_VERIFY((backdrop = window->findChild<QQuickItem*>(QStringLiteral("detailBackdrop"))));
-        QQuickItem* detail = backdrop->parentItem();
-        const QStringList looks = qEnvironmentVariable("CJ_GALLERY_BACKDROPS").split(QLatin1Char(','), Qt::SkipEmptyParts);
-        if (looks.isEmpty())
-            shoot(QStringLiteral("detail"));
-        for (const QString& look : looks) {
-            detail->setProperty("backdropStyle", look);
-            shoot(QStringLiteral("detail-") + look);
-        }
+        shoot(QStringLiteral("detail"));
     }
 };
 
