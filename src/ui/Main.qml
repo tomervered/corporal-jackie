@@ -117,7 +117,7 @@ Window {
         toolTipBase: Theme.panel
         toolTipText: Theme.text
     }
-    title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " — Corporal Jackie" : "Corporal Jackie"
+    title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : "Corporal Jackie"
 
     property bool controlsVisible: true
     property bool statsVisible: false

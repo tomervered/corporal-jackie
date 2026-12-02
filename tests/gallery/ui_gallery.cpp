@@ -292,6 +292,10 @@ private slots:
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
         shoot(QStringLiteral("home"));
+        // The side bar folded to its icons.
+        core.preferences().setProperty("sideBarCollapsed", true);
+        shoot(QStringLiteral("home-folded"));
+        core.preferences().setProperty("sideBarCollapsed", false);
         // Home again, scrolled past the hero to the add-on's rows.
         QQuickItem* hero = window->findChild<QQuickItem*>(QStringLiteral("homeHero"));
         QVERIFY(hero);

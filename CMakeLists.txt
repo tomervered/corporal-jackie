@@ -7,6 +7,9 @@ project(CorporalJackie
 if(APPLE)
     enable_language(OBJCXX)  # MetalFX upscaling (src/targets/MetalFxUpscaler.mm)
 endif()
+if(WIN32)
+    enable_language(RC)  # the .exe's icon (packaging/icons/corporal-jackie.rc)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

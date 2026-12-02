@@ -27,6 +27,16 @@ elseif(MINGW)
     target_link_options(corporal-jackie PRIVATE "$<$<CONFIG:Release>:LINKER:--gc-sections>")
 endif()
 
+# The file icon: Explorer reads it from the .exe, Finder from the bundle.
+if(WIN32)
+    target_sources(corporal-jackie PRIVATE ${PROJECT_SOURCE_DIR}/packaging/icons/corporal-jackie.rc)
+elseif(APPLE)
+    set(cj_icns ${PROJECT_SOURCE_DIR}/packaging/icons/corporal-jackie.icns)
+    target_sources(corporal-jackie PRIVATE ${cj_icns})
+    set_source_files_properties(${cj_icns} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(corporal-jackie PROPERTIES MACOSX_BUNDLE_ICON_FILE corporal-jackie.icns)
+endif()
+
 if(WIN32)
     find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
     target_link_libraries(corporal-jackie PRIVATE Qt6::GuiPrivate)

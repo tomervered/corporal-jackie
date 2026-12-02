@@ -1437,7 +1437,7 @@ void MpvPlayer::emitStats()
         {QStringLiteral("Late frames"), QStringLiteral("%1 delayed, %2 mistimed").arg(m_delayed).arg(m_mistimed)},
         {QStringLiteral("Qt presentation gaps"), m_mode == Mode::Video
             ? QStringLiteral("%1 (%2 ms longest)").arg(m_presentationGaps).arg(m_longestPresentationGap)
-            : QStringLiteral("—")},
+            : QStringLiteral("-")},
     });
 }
 
