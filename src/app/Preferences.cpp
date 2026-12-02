@@ -62,6 +62,10 @@ const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON tex
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
+const QString kLibrarySort = QStringLiteral("ui/librarySort");
+const QStringList kLibrarySorts = {QStringLiteral("added"), QStringLiteral("name"), QStringLiteral("watched")};
+const QString kLibraryType = QStringLiteral("ui/libraryType");
+const QStringList kLibraryTypes = {QString(), QStringLiteral("movie"), QStringLiteral("series")};
 const QString kSubtitleLanguages = QStringLiteral("subtitles/languages");
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
@@ -155,6 +159,12 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_findStreams = value(kFindStreams, false).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
+    {
+        const QString sort = value(kLibrarySort, QStringLiteral("added")).toString();
+        m_librarySort = kLibrarySorts.contains(sort) ? sort : QStringLiteral("added");
+        const QString type = value(kLibraryType, QString()).toString();
+        m_libraryType = kLibraryTypes.contains(type) ? type : QString();
+    }
     {
         // Never set: WikiMaze's languages. Set to none: none.
         const QVariant stored = value(kSubtitleLanguages, QVariant());
@@ -369,6 +379,24 @@ void Preferences::setSideBarCollapsed(bool on)
     m_sideBarCollapsed = on;
     m_storage.setSetting(kSideBarCollapsed, on);
     emit sideBarCollapsedChanged();
+}
+
+void Preferences::setLibrarySort(const QString& sort)
+{
+    if (sort == m_librarySort || !kLibrarySorts.contains(sort))
+        return;
+    m_librarySort = sort;
+    m_storage.setSetting(kLibrarySort, sort);
+    emit libraryViewChanged();
+}
+
+void Preferences::setLibraryType(const QString& type)
+{
+    if (type == m_libraryType || !kLibraryTypes.contains(type))
+        return;
+    m_libraryType = type;
+    m_storage.setSetting(kLibraryType, type);
+    emit libraryViewChanged();
 }
 
 void Preferences::setFindStreamsAutomatically(bool on)

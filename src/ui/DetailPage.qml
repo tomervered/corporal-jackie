@@ -225,6 +225,7 @@ Item {
                     iconName: "check"
                     active: episodeRow.watched
                     iconColor: episodeRow.watched ? Theme.accent : Theme.muted
+                    opacity: episodeRow.watched || hovered ? 1 : 0.5
                     tip: episodeRow.watched ? "Mark unwatched (W)" : "Mark watched (W)"
                     onClicked: library.setWatched(episodeRow.modelData.id, !episodeRow.watched)
                 }

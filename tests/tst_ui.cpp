@@ -432,6 +432,49 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
+    // The Library's saved row by type and in three orders; the choice is kept.
+    void librarySortAndFilter()
+    {
+        Library& library = m_core->library();
+        Preferences& p = m_core->preferences();
+        const QVariantMap film = library.items().value(0).toMap();
+        QCOMPARE(film.value("name").toString(), QStringLiteral("First Film"));
+        library.add(QVariantMap{{"adapter", film.value("adapter")}, {"provider", film.value("provider")},
+                                {"id", QStringLiteral("tt9")}, {"type", QStringLiteral("series")},
+                                {"name", QStringLiteral("A Show")}});
+        QTRY_COMPARE(library.items().size(), 2);
+        call("goTop", "library");
+        QQuickItem* row = m_window->findChild<QQuickItem*>(QStringLiteral("savedRow"));
+        QQuickItem* filters = m_window->findChild<QQuickItem*>(QStringLiteral("libraryFilters"));
+        QVERIFY(row && filters);
+        QTRY_VERIFY(filters->isVisible());
+        const auto names = [row] {
+            QStringList out;
+            const QVariantList shown = row->parentItem()->parentItem()->property("shownItems").toList();
+            for (const QVariant& v : shown)
+                out << v.toMap().value("name").toString();
+            return out;
+        };
+        QTRY_COMPARE(row->property("count").toInt(), 2);
+        QCOMPARE(names(), (QStringList{"A Show", "First Film"}));   // newest first
+        p.setLibrarySort(QStringLiteral("name"));
+        QCOMPARE(names(), (QStringList{"A Show", "First Film"}));
+        // First Film played (Continue Watching), A Show never did.
+        p.setLibrarySort(QStringLiteral("watched"));
+        QCOMPARE(names(), (QStringList{"First Film", "A Show"}));
+        p.setLibraryType(QStringLiteral("movie"));
+        QTRY_COMPARE(row->property("count").toInt(), 1);
+        QCOMPARE(names(), QStringList{"First Film"});
+        shot("library-filtered");
+        p.setLibraryType(QStringLiteral("nonsense"));   // ignored
+        QCOMPARE(p.libraryType(), QStringLiteral("movie"));
+        p.setLibraryType(QString());
+        p.setLibrarySort(QStringLiteral("added"));
+        QTRY_COMPARE(row->property("count").toInt(), 2);
+        library.remove(film.value("adapter").toString() + QStringLiteral(":tt9"));
+        QTRY_COMPARE(library.items().size(), 1);
+    }
+
     void addonsAndFolders()
     {
         call("goTop", "addons");

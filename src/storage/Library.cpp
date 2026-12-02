@@ -166,11 +166,18 @@ QVariantList Library::continueWatching() const
 
 QVariantList Library::items() const
 {
+    // When each show or movie last played (ms since the epoch), for sorting
+    // the Library by it. The history is newest first: the first one counts.
+    QHash<QString, qint64> lastWatched;
+    for (const HistoryEntry& e : m_storage.history())
+        if (!e.adapter.isEmpty() && !lastWatched.contains(e.itemKey()))
+            lastWatched.insert(e.itemKey(), e.updatedAt);
     QVariantList out;
     for (const LibraryItem& i : m_storage.library()) {
         out.append(QVariantMap{
             {"key", i.key()}, {"adapter", i.adapter}, {"provider", i.provider}, {"id", i.itemId},
             {"type", i.type}, {"name", i.name}, {"poster", i.poster}, {"releaseInfo", i.releaseInfo},
+            {"addedAt", i.addedAt}, {"watchedAt", lastWatched.value(i.key(), 0)},
         });
     }
     return out;
