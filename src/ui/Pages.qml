@@ -211,6 +211,26 @@ Rectangle {
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
+        // Folds the side bar to its icons and back: small, at the top right,
+        // level with the logo; folded, under the logo. A narrow window shows
+        // only the icons anyway, so it is not there.
+        IconButton {
+            id: sideBarToggle
+            objectName: "sideBarToggle"
+            z: 1
+            visible: !pages.narrowSide
+            width: Theme.s(26); height: Theme.s(26)
+            iconSize: Theme.s(16)
+            iconColor: Theme.muted
+            takesFocus: true
+            x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
+            // The logo is 36 high, 22 from the top.
+            y: preferences.sideBarCollapsed ? Theme.s(22) + Theme.s(36) + Theme.s(2) : Theme.s(22) + Theme.s(18) - height / 2
+            iconName: preferences.sideBarCollapsed ? "chevronRight" : "back"
+            tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
+            onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
+        }
+
         // The pages list scrolls when the window is too short to show it all
         // above Settings and the version.
         Flickable {
@@ -240,7 +260,8 @@ Rectangle {
                 Text {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
-                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26)
+                    // Room on the right for the fold button.
+                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
                     visible: !pages.compactSide
                     text: "Corporal Jackie"
                     color: Theme.text
@@ -356,16 +377,6 @@ Rectangle {
                         onClicked: pages.closeRequested()
                     }
                 }
-            }
-            // Folds the side bar to its icons and back. A narrow window shows
-            // only the icons anyway, so the button is not there.
-            NavButton {
-                objectName: "sideBarToggle"
-                visible: !pages.narrowSide
-                compact: pages.compactSide
-                text: preferences.sideBarCollapsed ? "Expand" : "Collapse"
-                iconName: preferences.sideBarCollapsed ? "chevronRight" : "back"
-                onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
             }
             NavButton {
                 compact: pages.compactSide

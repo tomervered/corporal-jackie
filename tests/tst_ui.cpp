@@ -974,6 +974,30 @@ private slots:
         QCOMPARE(speaker->property("iconColor").value<QColor>().name(), QStringLiteral("#eaeee5"));
         session.setVolume(100);
 
+        // The picture sliders: the knob reaches both ends of the slider, and
+        // the line ends under the knob's centre.
+        {
+            click("optionsButton");
+            QTRY_VERIFY(visible("settingsPopup"));
+            click("pictureItem");
+            QTRY_VERIFY(visible("picturePanel"));
+            QQuickItem* slider = m_window->findChild<QQuickItem*>(QStringLiteral("saturationSlider"));
+            QVERIFY(slider);
+            auto* handle = slider->property("handle").value<QQuickItem*>();
+            auto* track = slider->property("background").value<QQuickItem*>();
+            QVERIFY(handle && track);
+            session.setEqualizer(QStringLiteral("saturation"), 100);
+            QTRY_COMPARE(handle->x() + handle->width(), slider->width());
+            QCOMPARE(track->x() + track->width(), handle->x() + handle->width() / 2);
+            shot("player-picture-max");
+            session.setEqualizer(QStringLiteral("saturation"), -100);
+            QTRY_COMPARE(handle->x(), 0.0);
+            QCOMPARE(track->x(), handle->x() + handle->width() / 2);
+            session.resetEqualizer();
+            QVERIFY(QMetaObject::invokeMethod(m_window->findChild<QQuickItem*>(QStringLiteral("controlBar")), "closePanel"));
+            QTRY_VERIFY(!visible("picturePanel"));
+        }
+
         // Back and Close sit at the top right.
         QVERIFY(visible("backToPages") && visible("closeVideo"));
 

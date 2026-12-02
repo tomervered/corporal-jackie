@@ -697,6 +697,7 @@ private slots:
         QTemporaryDir data;
         StremioAdapter addons(data.filePath("addons.json"), false);
         addons.fetcher().setTimeout(1500);
+        addons.subtitleFetcher().setTimeout(1500);
         for (const char* name : {"list", "meta", "fast", "slow", "broken", "kitsu", "subs", "slowsubs"}) {
             Waiter<QString> w;
             addons.install(server.base() + "/" + name + "/manifest.json", [&](const QString& e) { w.value = e; });

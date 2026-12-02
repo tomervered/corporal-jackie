@@ -65,6 +65,8 @@ StremioAdapter::StremioAdapter(const QString& storeFile, bool preinstall, QObjec
     : SourceAdapter(parent)
     , m_storeFile(storeFile)
 {
+    m_subtitleFetcher.setTimeout(kSubtitleTimeoutMs);
+    m_subtitleFetcher.setDeadline(kSubtitleDeadlineMs);
     load(preinstall);
 }
 
@@ -200,10 +202,11 @@ void StremioAdapter::setManifest(const QUrl& url, const stremio::Manifest& manif
 }
 
 void StremioAdapter::ask(const InstalledAddon& addon, const QUrl& stremioUrl, const QString& jspPath,
-                         QJsonObject (*asStremio)(const QJsonObject&), JsonFetcher::Done done)
+                         QJsonObject (*asStremio)(const QJsonObject&), JsonFetcher::Done done,
+                         JsonFetcher* fetcher)
 {
     if (!addon.jsp) {
-        m_fetcher.get(stremioUrl, std::move(done));
+        (fetcher ? *fetcher : m_fetcher).get(stremioUrl, std::move(done));
         return;
     }
     const QString addonId = addon.manifest.id;
@@ -456,7 +459,7 @@ void StremioAdapter::fetchSubtitles(const QString& type, const QString& videoId,
                 answer << s;
             }
             done(answer);
-        });
+        }, &m_subtitleFetcher);
     }
 }
 

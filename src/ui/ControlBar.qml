@@ -768,7 +768,8 @@ Item {
     }
 
     // Picture adjustments: brightness, contrast, saturation, gamma and hue,
-    // each -100 to 100 with 0 as the video's own. Keys 1 to 8 move the same
+    // each -100 to 100 with 0 as the video's own (mpv gets 40% of it: its
+    // 40 is the app's 100, see MpvPlayer::kEqualizerScale). Keys 1 to 8 move the same
     // values (the sliders follow them). A double click on a slider puts it
     // back to 0.
     readonly property bool pictureChanged: session.brightness !== 0 || session.contrast !== 0
@@ -804,10 +805,15 @@ Item {
             focusPolicy: Qt.NoFocus
             Accessible.name: pictureRow.label
             onMoved: session.setEqualizer(pictureRow.name, Math.round(value))
+            // No padding, and the line runs from the knob's centre at -100
+            // to its centre at +100: the line and the knob end together (the
+            // line went on past the knob at the ends, as the volume's did).
+            padding: 0
+            readonly property real knobSize: Theme.s(14)
             background: Item {
-                x: pictureSlider.leftPadding
-                y: pictureSlider.topPadding + pictureSlider.availableHeight / 2 - height / 2
-                width: pictureSlider.availableWidth
+                x: pictureSlider.knobSize / 2
+                y: pictureSlider.height / 2 - height / 2
+                width: pictureSlider.width - pictureSlider.knobSize
                 height: Theme.s(4)
                 Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
                 // Filled from the middle (0) to the value, either way.
@@ -821,11 +827,12 @@ Item {
                 Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: Theme.pText; opacity: 0.6 }
             }
             handle: Rectangle {
-                x: pictureSlider.leftPadding + pictureSlider.visualPosition * (pictureSlider.availableWidth - width)
-                y: pictureSlider.topPadding + pictureSlider.availableHeight / 2 - height / 2
-                width: pictureSlider.pressed ? Theme.s(16) : Theme.s(14)
+                x: pictureSlider.visualPosition * (pictureSlider.width - pictureSlider.knobSize)
+                y: pictureSlider.height / 2 - height / 2
+                width: pictureSlider.knobSize
                 height: width
                 radius: width / 2
+                scale: pictureSlider.pressed ? 1.15 : 1
                 color: Theme.pText
                 border.color: "#80000000"
             }

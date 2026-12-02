@@ -86,6 +86,10 @@ public:
     QVariantList localVideos() const;
     // Plays one of localVideos (by its path), with the subtitles next to it.
     Q_INVOKABLE bool playLocal(const QString& path);
+    // Asks the subtitle add-ons about the video that just started (as
+    // play() does; Continue Watching too): `owner` is the item's adapter,
+    // whose ids may be private.
+    void fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId);
     QVariantList catalogs() const;
     int catalogIndex() const { return m_catalogIndex; }
     QString search() const { return m_search; }

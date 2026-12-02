@@ -16,7 +16,9 @@
 #include <mpv/client.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -819,13 +821,93 @@ void MpvPlayer::applyCrop()
     setProperty("video-crop", crop);
 }
 
+namespace {
+int toMpv(int value) { return qRound(value * MpvPlayer::kEqualizerScale); }
+}
+
 void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
 {
-    setProperty("brightness", QByteArray::number(eq.brightness));
-    setProperty("contrast",   QByteArray::number(eq.contrast));
-    setProperty("saturation", QByteArray::number(eq.saturation));
-    setProperty("gamma",      QByteArray::number(eq.gamma));
-    setProperty("hue",        QByteArray::number(eq.hue));
+    const bool colorChanged = eq.saturation != m_eq.saturation || eq.hue != m_eq.hue;
+    m_eq = eq;
+    setProperty("brightness", QByteArray::number(toMpv(eq.brightness)));
+    setProperty("contrast",   QByteArray::number(toMpv(eq.contrast)));
+    setProperty("gamma",      QByteArray::number(toMpv(eq.gamma)));
+    // mpv's own stay at 0: the shader does these two (see colorShader).
+    setProperty("saturation", "0");
+    setProperty("hue",        "0");
+    if (colorChanged)
+        applyColorShader();
+}
+
+QByteArray MpvPlayer::colorShader(int saturation, int hue)
+{
+    if (saturation == 0 && hue == 0)
+        return {};
+    // Saturation: 1 is the video's own, 0 grey; hue: mpv's -100..100 is
+    // -180..180 degrees. Both at 40% of the app's value, as mpv's others.
+    const double s = 1.0 + saturation * kEqualizerScale / 100.0;
+    const double angle = hue * kEqualizerScale * 1.8 * std::numbers::pi / 180.0;
+    const double c = std::cos(angle), n = std::sin(angle);
+    // A hue turn around the grey axis (keeps the luma), then the saturation
+    // pulled to or away from that luma, as one 3x3 matrix.
+    const double lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    const double h[3][3] = {
+        {0.213 + 0.787 * c - 0.213 * n, 0.715 - 0.715 * c - 0.715 * n, 0.072 - 0.072 * c + 0.928 * n},
+        {0.213 - 0.213 * c + 0.143 * n, 0.715 + 0.285 * c + 0.140 * n, 0.072 - 0.072 * c - 0.283 * n},
+        {0.213 - 0.213 * c - 0.787 * n, 0.715 - 0.715 * c + 0.715 * n, 0.072 + 0.928 * c + 0.072 * n},
+    };
+    const double l[3] = {lr, lg, lb};
+    QByteArray rows[3];
+    for (int r = 0; r < 3; ++r) {
+        double m[3];
+        for (int k = 0; k < 3; ++k) {
+            // (s * I + (1 - s) * L) * H, where every row of L is the luma weights.
+            double v = 0;
+            for (int j = 0; j < 3; ++j)
+                v += ((r == j ? s : 0.0) + (1.0 - s) * l[j]) * h[j][k];
+            m[k] = v;
+        }
+        rows[r] = "vec3(" + QByteArray::number(m[0], 'f', 6) + ", " + QByteArray::number(m[1], 'f', 6) + ", "
+                + QByteArray::number(m[2], 'f', 6) + ")";
+    }
+    return "//!HOOK OUTPUT\n"
+           "//!BIND HOOKED\n"
+           "//!DESC Corporal Jackie saturation and hue\n"
+           "vec4 hook() {\n"
+           "    vec4 color = HOOKED_texOff(0);\n"
+           "    vec3 rgb = color.rgb;\n"
+           "    color.rgb = clamp(vec3(dot(" + rows[0] + ", rgb), dot(" + rows[1] + ", rgb), dot(" + rows[2]
+           + ", rgb)), 0.0, 1.0);\n"
+           "    return color;\n"
+           "}\n";
+}
+
+void MpvPlayer::applyColorShader()
+{
+    const QByteArray text = colorShader(m_eq.saturation, m_eq.hue);
+    std::unique_ptr<QTemporaryFile> file;
+    if (!text.isEmpty()) {
+        file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/cj-color-XXXXXX.glsl"));
+        if (!file->open() || file->write(text) != text.size() || !file->flush()) {
+            qCWarning(lcTargets) << "Could not write the saturation and hue shader";
+            file.reset();
+        } else {
+            file->close();
+        }
+    }
+    // The old file is kept until mpv has the new list.
+    std::unique_ptr<QTemporaryFile> old = std::move(m_colorShaderFile);
+    m_colorShaderFile = std::move(file);
+    applyShaders();
+}
+
+void MpvPlayer::applyShaders()
+{
+    command({"change-list", "glsl-shaders", "clr", ""});
+    if (m_shaderFile && isShader(m_upscaler))
+        command({"change-list", "glsl-shaders", "append", m_shaderFile->fileName().toUtf8().constData()});
+    if (m_colorShaderFile)
+        command({"change-list", "glsl-shaders", "append", m_colorShaderFile->fileName().toUtf8().constData()});
 }
 
 void MpvPlayer::setHardwareDecoding(bool enabled)
@@ -891,14 +973,13 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
     if (upscaler == m_upscaler && targetHeight == m_upscaleHeight)
         return;
     const bool wasVsr = isVsr(m_upscaler);
-    command({"change-list", "glsl-shaders", "clr", ""});
+    // Kept until mpv has the new list (applyShaders below).
+    std::unique_ptr<QTemporaryFile> oldShader = std::move(m_shaderFile);
     m_upscaler = Upscaler::Off;
     m_upscaleHeight = targetHeight;
     if (isShader(upscaler)) {
-        // Kept until mpv has dropped it: the new file replaces it below.
         std::unique_ptr<QTemporaryFile> file = writeShader(upscaler, targetHeight);
         if (file) {
-            command({"change-list", "glsl-shaders", "append", file->fileName().toUtf8().constData()});
             m_shaderFile = std::move(file);
             m_upscaler = upscaler;
         } else {
@@ -914,6 +995,8 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
     }
     if (!isShader(m_upscaler))
         m_shaderFile.reset();
+    applyShaders();
+    oldShader.reset();
 
     // VSR decodes into Direct3D 11 frames, so the filter can work on them.
     if (isVsr(m_upscaler) != wasVsr && m_hwdecEnabled)
@@ -1265,11 +1348,33 @@ void MpvPlayer::handleProperty(uint64_t id, const mpv_event_property* p)
         // "16:9", "1.777778", or "-1"/"no" for the file's own.
         emit settingChanged(QStringLiteral("aspectRatio"), qMax(0.0, parseRatio(stringOf(p))));
         break;
-    case PropBrightness: emit settingChanged(QStringLiteral("brightness"), int(intOf(p))); break;
-    case PropContrast:   emit settingChanged(QStringLiteral("contrast"), int(intOf(p))); break;
-    case PropSaturation: emit settingChanged(QStringLiteral("saturation"), int(intOf(p))); break;
-    case PropGamma:      emit settingChanged(QStringLiteral("gamma"), int(intOf(p))); break;
-    case PropHue:        emit settingChanged(QStringLiteral("hue"), int(intOf(p))); break;
+    // mpv reports its own values (40% of the app's). The value the app
+    // set comes back as it was set; one mpv's keys changed is scaled up.
+    case PropBrightness:
+    case PropContrast:
+    case PropGamma: {
+        int& field = id == PropBrightness ? m_eq.brightness : id == PropContrast ? m_eq.contrast : m_eq.gamma;
+        const int mpvValue = int(intOf(p));
+        if (toMpv(field) != mpvValue)
+            field = qBound(-100, qRound(mpvValue / kEqualizerScale), 100);
+        emit settingChanged(id == PropBrightness ? QStringLiteral("brightness")
+                            : id == PropContrast ? QStringLiteral("contrast") : QStringLiteral("gamma"), field);
+        break;
+    }
+    // mpv's own stay at 0; its keys (7 and 8 for saturation) move them by
+    // one: that becomes a step of 5 in the shader, and mpv's goes back to 0.
+    case PropSaturation:
+    case PropHue: {
+        const int step = int(intOf(p));
+        if (step == 0)
+            break;
+        int& field = id == PropSaturation ? m_eq.saturation : m_eq.hue;
+        field = qBound(-100, field + (step > 0 ? 5 : -5), 100);
+        setProperty(id == PropSaturation ? "saturation" : "hue", "0");
+        applyColorShader();
+        emit settingChanged(id == PropSaturation ? QStringLiteral("saturation") : QStringLiteral("hue"), field);
+        break;
+    }
     case PropHwdec: {
         const QString hwdec = stringOf(p);
         if (hwdec.isEmpty())

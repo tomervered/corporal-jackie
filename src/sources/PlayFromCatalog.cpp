@@ -162,6 +162,13 @@ void CatalogBrowser::play(int streamIndex)
     emit playingShowChanged();
     emit playStarted(choice.source.title);
 
+    fetchAddonSubtitles(m_streamsAdapter, m_streamsType, m_streamsVideoId);
+}
+
+void CatalogBrowser::fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId)
+{
+    if (!m_session)
+        return;
     // Subtitle add-ons answer after the video starts; each answer is added
     // as tracks to this item as it arrives, without waiting for the slowest
     // add-on. All of them are kept: the ticked languages first, English first
@@ -173,9 +180,9 @@ void CatalogBrowser::play(int streamIndex)
     const QStringList ticked = m_subtitleLanguages ? m_subtitleLanguages() : subtitleLanguages::defaults();
     const bool languagesFirst = !m_subtitleLanguagesFirst || m_subtitleLanguagesFirst();
     auto turnedOn = std::make_shared<bool>(false);
-    for (SourceAdapter* a : adaptersAskedAbout(m_streamsAdapter)) {
+    for (SourceAdapter* a : adaptersAskedAbout(owner)) {
         QPointer<PlaybackSession> session(m_session);
-        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing, ticked, turnedOn, languagesFirst](const QList<SubtitleSource>& subs) {
+        a->fetchSubtitles(type, videoId, [session, playing, ticked, turnedOn, languagesFirst](const QList<SubtitleSource>& subs) {
             if (!session || subs.isEmpty())
                 return;
             if (!languagesFirst) {

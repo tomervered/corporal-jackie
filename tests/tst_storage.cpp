@@ -7,6 +7,7 @@
 #include "Library.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
+#include "SourceAdapter.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -24,6 +25,27 @@
 using namespace cj;
 
 namespace {
+
+// An adapter that only answers subtitles, and remembers what it was asked.
+class SubtitlesOnly : public SourceAdapter
+{
+public:
+    QStringList asked;
+    QString id() const override { return QStringLiteral("subs"); }
+    QString name() const override { return QStringLiteral("Subs"); }
+    QList<CatalogRef> catalogs() const override { return {}; }
+    void fetchCatalog(const CatalogRef&, const QString&, int, CatalogDone done) override { done({}, {}); }
+    void fetchMeta(const MetaPreview&, MetaDone done) override { done(std::nullopt, {}); }
+    void fetchStreams(const QString&, const QString&, StreamsPart, std::function<void()> finished) override { finished(); }
+    void fetchSubtitles(const QString& type, const QString& videoId, SubtitlesDone done) override
+    {
+        asked << type + QLatin1Char(' ') + videoId;
+        SubtitleSource s;
+        s.url = QUrl(QStringLiteral("https://subs.example/en.srt"));
+        s.language = QStringLiteral("eng");
+        done({s});
+    }
+};
 
 HistoryEntry episode(int n, double position, qint64 at, double duration = 1500)
 {
@@ -181,6 +203,25 @@ private slots:
         QCOMPARE(opened.count(), 1);
         QVERIFY(lastLoad(target).isEmpty());
         QCOMPARE(to.find(entry.key)->position, 600.0);
+    }
+
+    // Continue Watching asks the subtitle add-ons too, as picking a stream
+    // on the item's page does (Tomer, 2026-12-02: resuming had none).
+    void resumeAsksForSubtitles()
+    {
+        LibraryDatabase storage({});
+        const auto entry = episode(2, 600, 1000);
+        storage.record(entry);
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        SubtitlesOnly subs;
+        browser.addAdapter(&subs);
+        Library library(storage, session, browser);
+        library.resume(entry.key);
+        QVERIFY2(lastLoad(target).startsWith(QStringLiteral("load https://example.com/2.mkv")), qPrintable(lastLoad(target)));
+        QCOMPARE(subs.asked, QStringList{QStringLiteral("series tt100:1:2")});
+        QTRY_VERIFY(target.sent(QStringLiteral("subtitleTrack+ https://subs.example/en.srt")));
     }
 
     // A private tracker's announce link carries a passkey: the export keeps

@@ -194,6 +194,39 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Playing, 5000);
     }
 
+    // The app's 100 is mpv's 40; saturation and hue are a shader on the RGB
+    // picture (mpv's own two did nothing on RGB frames, as VSR gives).
+    void pictureAdjustmentsScaleAndShader()
+    {
+        const auto number = [](MpvPlayer& target, const char* name) {
+            int64_t value = 0;
+            return mpv_get_property(target.handle(), name, MPV_FORMAT_INT64, &value) < 0 ? int64_t(-999) : value;
+        };
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        PlaybackSession s(&target);
+        s.openPath(kTestPattern);
+        QTRY_VERIFY_WITH_TIMEOUT(s.hasMedia(), 10000);
+        s.setEqualizer(QStringLiteral("gamma"), 100);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "gamma"), int64_t(40), 5000);
+        QTest::qWait(200);
+        QCOMPARE(s.gamma(), 100);   // what mpv reports back is the app's value again
+        s.setEqualizer(QStringLiteral("brightness"), -37);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "brightness"), int64_t(-15), 5000);
+        QTest::qWait(200);
+        QCOMPARE(s.brightness(), -37);
+
+        QVERIFY(MpvPlayer::colorShader(0, 0).isEmpty());
+        QVERIFY(MpvPlayer::colorShader(50, 0).contains("//!HOOK OUTPUT"));
+        s.setEqualizer(QStringLiteral("saturation"), 60);
+        QTRY_VERIFY_WITH_TIMEOUT(!shaders(target).isEmpty(), 5000);
+        QVERIFY(shaders(target).last().contains("cj-color"));
+        QCOMPARE(number(target, "saturation"), int64_t(0));
+        s.setEqualizer(QStringLiteral("hue"), -20);
+        QTRY_VERIFY_WITH_TIMEOUT(shaders(target).size() == 1 && shaders(target).last().contains("cj-color"), 5000);
+        s.resetEqualizer();
+        QTRY_VERIFY_WITH_TIMEOUT(shaders(target).isEmpty(), 5000);
+    }
+
     // mpv crops the frame after the video filters. With an upscaler on (804p
     // to 2170p) the crop was worked out from the source size and cut a small
     // corner out of the big frame, for every crop (Tomer, 2026-11-30). A

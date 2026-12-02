@@ -85,6 +85,14 @@ public:
     void setAspectRatio(const QString& ratio) override;
     void setCrop(const QString& ratio) override;
     void setVideoEqualizer(const VideoEqualizer& eq) override;
+    // The app's picture adjustments go from -100 to 100; mpv gets 40% of
+    // that (Tomer, 2026-12-02: more than mpv's 40 is never wanted, and the
+    // whole slider should be the useful range).
+    static constexpr double kEqualizerScale = 0.4;
+    // Saturation and hue as an mpv shader on the finished RGB picture:
+    // mpv's own two change only YUV video, so they did nothing on RGB
+    // frames (NVIDIA and Intel VSR hand mpv RGB). Empty when both are 0.
+    static QByteArray colorShader(int saturation, int hue);
     void setHardwareDecoding(bool enabled) override;
     void setUpscaler(Upscaler upscaler, int targetHeight) override;
     void setIntelVsrCopyback(bool on) override;
@@ -151,6 +159,9 @@ private:
     void turnUpscalerOff(const QString& why);
     void updateUpscalerStatus();
     static std::unique_ptr<QTemporaryFile> writeShader(Upscaler upscaler, int targetHeight);
+    // Sends mpv the shader list: the upscaler's, then the colour one.
+    void applyShaders();
+    void applyColorShader();
     static QList<Track> parseTracks(const ::mpv_node* node);
     static QList<Chapter> parseChapters(const ::mpv_node* node);
 
@@ -191,6 +202,10 @@ private:
     // out when it is picked and removed when it is turned off: mpv loads shaders from files
     // (and caches them by name, so each size gets a new file).
     std::unique_ptr<QTemporaryFile> m_shaderFile;
+    // The picture adjustments as the app gave them (-100..100), and the
+    // saturation and hue shader written from them.
+    VideoEqualizer m_eq;
+    std::unique_ptr<QTemporaryFile> m_colorShaderFile;
     bool m_pausedForCache = false;
     int m_cachePercent = 100;
     QString m_cropRatio;
