@@ -219,14 +219,14 @@ Rectangle {
             objectName: "sideBarToggle"
             z: 1
             visible: !pages.narrowSide
-            width: Theme.s(26); height: Theme.s(26)
-            iconSize: Theme.s(16)
-            iconColor: Theme.muted
+            width: Theme.s(28); height: Theme.s(28)
+            iconSize: Theme.s(20)
+            iconColor: Theme.accent
             takesFocus: true
             x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
             // The logo is 36 high, 22 from the top.
-            y: preferences.sideBarCollapsed ? Theme.s(22) + Theme.s(36) + Theme.s(2) : Theme.s(22) + Theme.s(18) - height / 2
-            iconName: preferences.sideBarCollapsed ? "chevronRight" : "back"
+            y: preferences.sideBarCollapsed ? Theme.s(22) + Theme.s(36) + Theme.s(1) : Theme.s(22) + Theme.s(18) - height / 2
+            iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
             tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
             onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
         }
