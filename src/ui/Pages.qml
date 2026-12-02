@@ -212,10 +212,10 @@ Rectangle {
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
         // Folds the side bar to its icons and back: small, at the top right,
-        // level with the logo; folded, in a row of its own between the logo
-        // and Home, clear of Home's highlight. Its tip opens to the right, off
-        // the logo. A narrow window shows only the icons anyway, so it is not
-        // there.
+        // level with the logo; folded, in a row of its own above the logo.
+        // Only the stripes, no round highlight behind them (Tomer). Its tip
+        // opens to the right, off the logo. A narrow window shows only the
+        // icons anyway, so it is not there.
         IconButton {
             id: sideBarToggle
             objectName: "sideBarToggle"
@@ -224,12 +224,13 @@ Rectangle {
             width: Theme.s(28); height: Theme.s(28)
             iconSize: Theme.s(20)
             iconColor: Theme.accent
+            plain: true
             takesFocus: true
             x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
             // Level with the middle of the logo (and of the two-line name), or
-            // in the middle of the gap between the logo and Home.
+            // in the row kept for it above the logo.
             readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
-            y: preferences.sideBarCollapsed ? logoTop + logoImage.height + Theme.s(3) : logoTop + logoImage.height / 2 - height / 2
+            y: preferences.sideBarCollapsed ? sideTop.y - sideScroll.contentY - Theme.s(6) : logoTop + logoImage.height / 2 - height / 2
             iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
             tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
             tipOnRight: true
@@ -250,6 +251,8 @@ Rectangle {
             x: Theme.s(12); y: Theme.s(22)
             width: parent.width - Theme.s(24)
             spacing: Theme.s(4)
+            // Folded: the room for the fold button's row, above the logo.
+            Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide }
             Row {
                 id: logoRow
                 spacing: Theme.s(10)
@@ -257,6 +260,7 @@ Rectangle {
                 bottomPadding: Theme.s(26)
                 Image {
                     id: logoImage
+                    objectName: "sideLogo"
                     anchors.verticalCenter: parent.verticalCenter
                     source: "images/logo.png"
                     width: Theme.s(36); height: Theme.s(36)
@@ -278,8 +282,6 @@ Rectangle {
                     lineHeight: 0.95
                 }
             }
-            // Folded: the room for the fold button's row.
-            Item { width: 1; height: Theme.s(24); visible: preferences.sideBarCollapsed && !pages.narrowSide }
             NavButton { objectName: "homeNav"; compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             NavButton {
                 compact: pages.compactSide

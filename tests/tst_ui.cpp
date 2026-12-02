@@ -471,10 +471,11 @@ private slots:
             QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 64.0);
             QVERIFY(p.sideBarCollapsed());
             QVERIFY(toggle->isVisible());
-            // Folded, its round highlight stays clear of Home's.
-            QQuickItem* home = m_window->findChild<QQuickItem*>(QStringLiteral("homeNav"));
-            QVERIFY(home);
-            QTRY_VERIFY(toggle->mapToScene(QPointF(0, toggle->height())).y() + 8 <= home->mapToScene(QPointF(0, 0)).y());
+            // Folded, it sits above the logo, clear of it.
+            QQuickItem* logo = m_window->findChild<QQuickItem*>(QStringLiteral("sideLogo"));
+            QVERIFY(logo);
+            QTRY_VERIFY(toggle->mapToScene(QPointF(0, toggle->height())).y() + 4 <= logo->mapToScene(QPointF(0, 0)).y());
+            QVERIFY(toggle->mapToScene(QPointF(0, 0)).y() >= 0);
             shot("side-bar-collapsed");
             QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
             QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
