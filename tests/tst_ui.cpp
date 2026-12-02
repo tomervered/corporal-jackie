@@ -6,6 +6,7 @@
 // Set CJ_UI_SHOTS to a folder to save a picture of each page there.
 
 #include "PlayerApplication.h"
+#include "LinkInbox.h"
 #include "CatalogBrowser.h"
 #include "Downloads.h"
 #include "FakeHttpServer.h"
@@ -404,6 +405,18 @@ private slots:
         click(install);
         QTRY_VERIFY(!m_server.requests.isEmpty());
         QTRY_VERIFY(!m_core->browser().installing());
+
+        // A stremio:// link clicked in the browser lands here with the same
+        // question, from any page; nothing is contacted before Install.
+        call("goTop", "library");
+        m_server.requests.clear();
+        m_core->inbox().deliver(QStringLiteral("stremio://example.org/x/manifest.json"));
+        QTRY_COMPARE(m_pages->property("page").toString(), QStringLiteral("addons"));
+        QTRY_VERIFY(consent->isVisible());
+        QCOMPARE(addons->property("pendingLink").toString(), QStringLiteral("stremio://example.org/x/manifest.json"));
+        click(cancel);
+        QTRY_VERIFY(!consent->isVisible());
+        QVERIFY(m_server.requests.isEmpty());
         call("goTop", "folders");
         shot("folders");
     }

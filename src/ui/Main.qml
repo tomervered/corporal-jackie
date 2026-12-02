@@ -176,6 +176,29 @@ Window {
         return true
     }
 
+    // A link from outside: the command line, or another copy of the app
+    // (a magnet or stremio:// link clicked in the browser). Arrives after
+    // the first-run answer.
+    function openFromOutside(link) {
+        if (/^stremio:\/\//i.test(link)) {
+            if (session.hasMedia || session.loading) root.browseVisible = true
+            root.settingsVisible = false
+            pagesView.offerAddon(link)
+            return
+        }
+        openText(link)
+    }
+    function bringToFront() {
+        if (root.visibility === Window.Minimized) root.showNormal()
+        root.raise()
+        root.requestActivate()
+    }
+    Connections {
+        target: inbox
+        function onLinkArrived(link) { root.openFromOutside(link) }
+        function onRaiseRequested() { root.bringToFront() }
+    }
+
     function osd(text) {
         root.osdText = text
         osdTimer.restart()

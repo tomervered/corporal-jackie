@@ -401,6 +401,28 @@ Item {
                     checked: preferences.screenshots
                     onToggled: on => preferences.screenshots = on
                 }
+                SettingSwitch {
+                    objectName: "startMenuToggle"
+                    visible: desktop.available
+                    title: "Show in the Start menu"
+                    detail: "Adds Corporal Jackie to the Start menu, so Windows search finds it. If you move the app's folder, the shortcut follows the next time the app opens."
+                    checked: desktop.startMenuShortcut
+                    onToggled: on => desktop.startMenuShortcut = on
+                }
+                SettingSwitch {
+                    objectName: "openLinksToggle"
+                    visible: desktop.available
+                    title: "Open magnet and Stremio links from the browser"
+                    detail: "Clicking a magnet: or stremio:// link opens it in Corporal Jackie. Add-on links still ask before they install. Turning this off gives the links back to the app that had them."
+                    checked: desktop.openLinks
+                    onToggled: on => desktop.openLinks = on
+                }
+                SettingActions {
+                    visible: desktop.available && desktop.linksNeedWindowsChoice
+                    title: "Windows sends these links to another app"
+                    detail: "Pick Corporal Jackie for MAGNET and STREMIO in Windows Settings › Default apps."
+                    AppButton { text: "Open Default apps"; onClicked: desktop.openWindowsDefaultApps() }
+                }
             }
         }
     }

@@ -11,6 +11,18 @@ Column {
     function takeFocus() { addonField.forceActiveFocus() }
 
     property string pendingLink: ""
+    // A link offered from outside (Pages.offerAddon) goes through the same
+    // question as a pasted one.
+    function takeOffer() {
+        if (nav.addonOffer === "") return
+        pendingLink = nav.addonOffer
+        nav.addonOffer = ""
+    }
+    Component.onCompleted: takeOffer()
+    Connections {
+        target: addonsPage.nav
+        function onAddonOfferChanged() { addonsPage.takeOffer() }
+    }
     // scheme://host of a link: the rest can hold an add-on's settings or a login.
     function siteOf(link) {
         const m = /^\s*([a-z][a-z0-9+.-]*:\/\/[^\/?#]+)/i.exec(link)

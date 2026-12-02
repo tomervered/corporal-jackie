@@ -6,6 +6,8 @@
 #include "PlayerApplication.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
+#include "DesktopIntegration.h"
+#include "LinkInbox.h"
 #include "FakeTarget.h"
 #include "KeyedListModel.h"
 #include "LocalLibrary.h"
@@ -18,6 +20,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -692,6 +695,98 @@ private slots:
         QCOMPARE(Caches::describe(0), QStringLiteral("under 1 MB"));
         QCOMPARE(Caches::describe(5LL * 1024 * 1024), QStringLiteral("5 MB"));
         QCOMPARE(Caches::describe(5LL * 1024 * 1024 * 1024), QStringLiteral("5.0 GB"));
+    }
+
+    // A second copy of the app hands its link to the one running, which
+    // opens it once the first-run question is answered.
+    void linksFromAnotherCopyArrive()
+    {
+        Run run(m_root->path());
+        LinkInbox& inbox = run.core.inbox();
+        const QString name = LinkInbox::serverName(QDir(m_root->path()).filePath(QStringLiteral("data")));
+        QVERIFY(!LinkInbox::handOff(name, {QStringLiteral("magnet:?xt=urn:btih:abc")}, 300));  // none running yet
+        QVERIFY(inbox.listen());
+        QSignalSpy arrived(&inbox, &LinkInbox::linkArrived);
+        QSignalSpy raised(&inbox, &LinkInbox::raiseRequested);
+
+        QVERIFY(LinkInbox::handOff(name, {QStringLiteral("magnet:?xt=urn:btih:abc")}));
+        QTRY_COMPARE(raised.size(), 1);
+        QCOMPARE(arrived.size(), 0);  // held: no first-run answer yet
+
+        run.core.preferences().choosePrivacy(false, false, false, false);
+        QCOMPARE(arrived.size(), 1);
+        QCOMPARE(arrived.at(0).at(0).toString(), QStringLiteral("magnet:?xt=urn:btih:abc"));
+
+        // Starting the app again with nothing to open only brings it forward.
+        QVERIFY(LinkInbox::handOff(name, {}));
+        QTRY_COMPARE(raised.size(), 2);
+        QVERIFY(LinkInbox::handOff(name, {QStringLiteral("stremio://example.org/manifest.json"), QStringLiteral(" ")}));
+        QTRY_COMPARE(arrived.size(), 2);
+        QCOMPARE(arrived.at(1).at(0).toString(), QStringLiteral("stremio://example.org/manifest.json"));
+    }
+
+    // Two data folders (a test, a second profile) never share a socket.
+    void linkInboxNamesFollowTheDataFolder()
+    {
+        QVERIFY(LinkInbox::serverName(QStringLiteral("/a")) != LinkInbox::serverName(QStringLiteral("/b")));
+        QCOMPARE(LinkInbox::serverName(QStringLiteral("/a")), LinkInbox::serverName(QStringLiteral("/a")));
+        QVERIFY(LinkInbox::serverName(QStringLiteral("/a")).startsWith(QStringLiteral("CorporalJackie-")));
+    }
+
+    // Start menu shortcut on by default, link handler off; both remembered.
+    // On Windows the entries are made in a test folder and a test registry
+    // key, and taken away again.
+    void desktopEntriesFollowTheSettings()
+    {
+        QTemporaryDir menu;
+        DesktopIntegration::Places places;
+        places.startMenuFolder = menu.path();
+        places.registryRoot = QStringLiteral("HKEY_CURRENT_USER\\Software\\CorporalJackieTests");
+        places.userChoiceRoot = QStringLiteral("HKEY_CURRENT_USER\\Software\\CorporalJackieTests\\UrlAssociations");
+        places.target = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+        {
+            Run run(m_root->path());
+            DesktopIntegration desktop(run.core.storage(), places);
+            QVERIFY(desktop.startMenuShortcut());
+            QVERIFY(!desktop.openLinks());
+            desktop.applyAtStart();
+#ifdef Q_OS_WIN
+            QVERIFY(desktop.available());
+            QVERIFY(QFileInfo(desktop.shortcutPath()).isShortcut());
+            QCOMPARE(QDir::toNativeSeparators(QFileInfo(desktop.shortcutPath()).symLinkTarget()), places.target);
+            QVERIFY(!desktop.linksRegistered());
+
+            desktop.setOpenLinks(true);
+            QVERIFY(desktop.linksRegistered());
+            QSettings magnet(places.registryRoot + QStringLiteral("\\Classes\\magnet"), QSettings::NativeFormat);
+            QVERIFY(magnet.value(QStringLiteral("shell/open/command/Default")).toString().contains(places.target));
+            QVERIFY(!desktop.linksNeedWindowsChoice());
+            QSettings choice(places.userChoiceRoot + QStringLiteral("\\magnet\\UserChoice"), QSettings::NativeFormat);
+            choice.setValue(QStringLiteral("ProgId"), QStringLiteral("qBittorrent.magnet"));
+            choice.sync();
+            QVERIFY(desktop.linksNeedWindowsChoice());
+
+            desktop.setStartMenuShortcut(false);
+            QVERIFY(!QFile::exists(desktop.shortcutPath()));
+#else
+            QVERIFY(!desktop.available());
+            QVERIFY(!QFile::exists(desktop.shortcutPath()));  // nothing outside Windows
+            desktop.setStartMenuShortcut(false);
+            desktop.setOpenLinks(true);
+#endif
+            run.core.storage().flush();
+        }
+        Run run(m_root->path());
+        DesktopIntegration desktop(run.core.storage(), places);
+        QVERIFY(!desktop.startMenuShortcut());
+        QVERIFY(desktop.openLinks());
+        desktop.setOpenLinks(false);
+#ifdef Q_OS_WIN
+        QVERIFY(!desktop.linksRegistered());
+        QSettings magnet(places.registryRoot + QStringLiteral("\\Classes\\magnet"), QSettings::NativeFormat);
+        QVERIFY(magnet.value(QStringLiteral("shell/open/command/Default")).toString().isEmpty());
+        QSettings(QStringLiteral("HKEY_CURRENT_USER\\Software\\CorporalJackieTests"), QSettings::NativeFormat).remove(QString());
+#endif
     }
 
 private:
