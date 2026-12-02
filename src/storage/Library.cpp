@@ -248,6 +248,81 @@ double Library::progress(const QString& key) const
     return m_progress->value(key, -1);
 }
 
+namespace {
+
+// The season label CatalogBrowser::videos() shows for an episode.
+QString seasonLabel(const VideoEntry& v)
+{
+    return v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials");
+}
+
+} // namespace
+
+QList<PlayContext> Library::detailVideos(const QString& season, const QString& videoId) const
+{
+    QList<PlayContext> out;
+    const std::optional<MetaDetail>& detail = m_browser.currentDetail();
+    if (!detail || detail->preview.adapter.isEmpty())
+        return out;
+    if (detail->videos.isEmpty()) {
+        if (season.isEmpty() && (videoId.isEmpty() || videoId == detail->preview.id))
+            out << PlayContext{detail->preview, {}};
+        return out;
+    }
+    for (const VideoEntry& v : detail->videos)
+        if (season.isEmpty() ? v.id == videoId : seasonLabel(v) == season)
+            out << PlayContext{detail->preview, v};
+    return out;
+}
+
+void Library::setWatched(const QList<PlayContext>& videos, bool watched)
+{
+    if (videos.isEmpty() || !keepHistory())
+        return;
+    if (!watched) {
+        QStringList keys;
+        for (const PlayContext& c : videos)
+            keys << entryFor(c).key;
+        m_storage.forgetEntries(keys);
+        return;
+    }
+    QList<HistoryEntry> entries;
+    for (const PlayContext& c : videos) {
+        HistoryEntry e = entryFor(c);
+        if (const auto before = m_storage.find(e.key)) {
+            if (before->finished)
+                continue;
+            e.source = before->source;  // to play it again later
+            e.duration = before->duration;
+        }
+        e.position = e.duration;
+        e.finished = true;
+        entries << e;
+    }
+    m_storage.recordAll(entries);
+}
+
+void Library::setWatched(const QString& videoId, bool watched)
+{
+    setWatched(detailVideos({}, videoId), watched);
+}
+
+void Library::setSeasonWatched(const QString& season, bool watched)
+{
+    if (!season.isEmpty())
+        setWatched(detailVideos(season, {}), watched);
+}
+
+bool Library::seasonWatched(const QString& season) const
+{
+    const QList<PlayContext> videos = season.isEmpty() ? QList<PlayContext>{} : detailVideos(season, {});
+    if (videos.isEmpty())
+        return false;
+    return std::all_of(videos.begin(), videos.end(), [this](const PlayContext& c) {
+        return progress(entryFor(c).key) >= 1.0;
+    });
+}
+
 void Library::add(const QVariantMap& item)
 {
     LibraryItem i;

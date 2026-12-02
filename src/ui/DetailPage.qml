@@ -135,6 +135,17 @@ Item {
                     Keys.onEnterPressed: detailPage.askForStreams()
                 }
                 AppButton {
+                    id: watchedButton
+                    objectName: "movieWatched"
+                    // Reads historyCount so it updates when the history changes.
+                    readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
+                        && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
+                    visible: detailPage.isMovie && library.keepHistory && (browser.detail.id || "") !== ""
+                    iconName: watched ? "check" : "eye"
+                    text: watched ? "Watched" : "Mark watched"
+                    onClicked: library.setWatched("", !watched)
+                }
+                AppButton {
                     id: libraryButton
                     // Reads library.items so it updates when the library changes.
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
@@ -178,16 +189,58 @@ Item {
         model: browser.videos
         ScrollBar.vertical: ScrollBar {}
         section.property: "season"
-        section.delegate: SectionLabel {}
+        // The season's name, and a button that marks all of it watched or not.
+        section.delegate: Item {
+            id: seasonHeading
+            required property string section
+            // Reads historyCount so it updates when the history changes.
+            readonly property bool allWatched: library.historyCount >= 0 && library.seasonWatched(section)
+            width: ListView.view ? ListView.view.width : 0
+            height: Math.max(seasonLabel.height, seasonButton.visible ? seasonButton.height + Theme.s(10) : 0)
+            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; section: seasonHeading.section }
+            AppButton {
+                id: seasonButton
+                objectName: "seasonWatched"
+                visible: library.keepHistory
+                anchors { right: parent.right; rightMargin: Theme.s(8); bottom: parent.bottom; bottomMargin: Theme.s(2) }
+                iconName: seasonHeading.allWatched ? "check" : "eye"
+                text: seasonHeading.allWatched ? "Season watched" : "Mark season watched"
+                onClicked: library.setSeasonWatched(seasonHeading.section, !seasonHeading.allWatched)
+            }
+        }
         delegate: RowItem {
+            id: episodeRow
             required property var modelData
             required property int index
+            readonly property bool watched: progress >= 1
             primary: modelData.label
             secondary: modelData.released
             progress: library.historyCount >= 0 ? library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + modelData.id) : -1
             onClicked: { episodes.currentIndex = index; browser.openVideo(index); nav.go("streams") }
+            trailing: library.keepHistory ? watchedToggle : null
+            Component {
+                id: watchedToggle
+                IconButton {
+                    objectName: "episodeWatched"
+                    iconName: "check"
+                    active: episodeRow.watched
+                    iconColor: episodeRow.watched ? Theme.accent : Theme.muted
+                    tip: episodeRow.watched ? "Mark unwatched (W)" : "Mark watched (W)"
+                    onClicked: library.setWatched(episodeRow.modelData.id, !episodeRow.watched)
+                }
+            }
         }
         Keys.onReturnPressed: { browser.openVideo(currentIndex); nav.go("streams") }
         Keys.onEnterPressed: { browser.openVideo(currentIndex); nav.go("streams") }
+        // W marks the selected episode watched, or not (the keyboard and TV
+        // remote way to the check button on each row).
+        Keys.onPressed: event => {
+            if (event.key !== Qt.Key_W || !library.keepHistory || currentIndex < 0) return
+            const video = browser.videos[currentIndex]
+            if (!video) return
+            const key = browser.detail.adapter + ":" + browser.detail.id + ":" + video.id
+            library.setWatched(video.id, library.progress(key) < 1)
+            event.accepted = true
+        }
     }
 }

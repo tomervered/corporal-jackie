@@ -110,6 +110,10 @@ public:
     // Both overwrite the deleted rows (secure_delete) and empty the WAL, so
     // the entries do not linger in the database files.
     void forget(const QString& itemKey);     // every entry of one show or movie
+    // Several entries by their keys (an episode or a movie marked unwatched).
+    void forgetEntries(const QStringList& keys);
+    // Several entries in one write and one historyChanged (a season marked watched).
+    void recordAll(const QList<HistoryEntry>& entries);
     void clearHistory();
     // One entry per show or movie, newest first: unfinished ones past
     // kMinResumeSeconds.

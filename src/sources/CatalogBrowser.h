@@ -105,6 +105,8 @@ public:
     QString itemsError() const { return m_itemsError; }
     bool canLoadMore() const { return m_canLoadMore; }
     QVariantMap detail() const;
+    // The item on the details page, as the add-on sent it (nullopt: none yet).
+    const std::optional<MetaDetail>& currentDetail() const { return m_detail; }
     QVariantList videos() const;
     bool detailLoading() const { return m_detailLoading; }
     QString detailError() const { return m_detailError; }

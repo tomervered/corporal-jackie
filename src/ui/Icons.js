@@ -35,6 +35,7 @@ var paths = {
     chevronDown: ["M5 9l7 7 7-7", false],
     plus: ["M12 5v14M5 12h14", false],
     check: ["M5 12l5 5 9-10", false],
+    eye: ["M2 12q10-12 20 0q-10 12-20 0zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", false],
     up: ["M6 15l6-6 6 6", false],
     down: ["M6 9l6 6 6-6", false],
     trash: ["M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", false],

@@ -795,6 +795,52 @@ void LibraryDatabase::forget(const QString& itemKey)
     emit historyChanged();
 }
 
+void LibraryDatabase::forgetEntries(const QStringList& keys)
+{
+    const QSet<QString> gone(keys.begin(), keys.end());
+    const auto before = m_history.size();
+    m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
+                                   [&](const HistoryEntry& e) { return gone.contains(e.key); }),
+                    m_history.end());
+    if (m_history.size() == before)
+        return;
+    write([keys](sqlite3* db) {
+        return transaction(db, [&] {
+            for (const QString& k : keys)
+                if (!Statement(db, "DELETE FROM history WHERE key = ?1").bind(1, k).run())
+                    return false;
+            return true;
+        }) && emptyWal(db);
+    });
+    emit historyChanged();
+}
+
+void LibraryDatabase::recordAll(const QList<HistoryEntry>& entries)
+{
+    if (entries.isEmpty() || !keepsHistory())
+        return;
+    QList<HistoryEntry> stamped;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (HistoryEntry e : entries) {
+        if (e.key.isEmpty())
+            continue;
+        if (e.updatedAt == 0)
+            e.updatedAt = now;
+        keepInMemory(e);
+        stamped << e;
+    }
+    write([stamped](sqlite3* db) {
+        return transaction(db, [&] {
+            for (const HistoryEntry& e : stamped)
+                if (!writeEntry(db, e))
+                    return false;
+            return true;
+        });
+    });
+    trimHistory();
+    emit historyChanged();
+}
+
 void LibraryDatabase::clearHistory()
 {
     m_history.clear();

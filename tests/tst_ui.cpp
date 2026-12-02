@@ -378,6 +378,60 @@ private slots:
         shot("home-continue");
     }
 
+    // Episodes and seasons, and a movie, marked watched by hand, and back.
+    void markWatchedByHand()
+    {
+        CatalogBrowser& browser = m_core->browser();
+        Library& library = m_core->library();
+        const QVariantMap first = rows("homeRows").value(0).toMap().value("items").toList().value(0).toMap();
+        const QString adapter = first.value("adapter").toString();
+        browser.openPreview(MetaPreview{adapter, first.value("provider").toString(),
+                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}});
+        call("go", "detail");
+        QTRY_VERIFY(!browser.detailLoading());
+        const QString ep1 = adapter + QStringLiteral(":tt9:tt9:1:1");
+        const QString ep2 = adapter + QStringLiteral(":tt9:tt9:1:2");
+        QCOMPARE(library.progress(ep1), -1.0);
+
+        QTRY_VERIFY(countItems(m_pages, "episodeWatched") == 2);
+        QQuickItem* toggle = findVisible(m_pages, "episodeWatched");
+        QVERIFY(toggle);
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QTRY_COMPARE(library.progress(ep1), 1.0);
+        QCOMPARE(library.progress(ep2), -1.0);
+        QVERIFY(!library.seasonWatched(QStringLiteral("Season 1")));
+        shot("episode-watched");
+
+        QQuickItem* season = findVisible(m_pages, "seasonWatched");
+        QVERIFY(season);
+        QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
+        QTRY_COMPARE(library.progress(ep2), 1.0);
+        QVERIFY(library.seasonWatched(QStringLiteral("Season 1")));
+        QVERIFY(m_core->library().continueWatching().isEmpty() || !m_core->library().continueWatching().first().toMap().value("key").toString().contains(QStringLiteral("tt9")));
+        // Clicked again: the whole season is unwatched, gone from the history.
+        QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
+        QTRY_COMPARE(library.progress(ep1), -1.0);
+        QCOMPARE(library.progress(ep2), -1.0);
+
+        // A movie: the button next to Add to library. It is in Continue
+        // Watching (libraryAndContinueWatching): put back afterwards.
+        const std::optional<HistoryEntry> inProgress = m_core->storage().find(adapter + QStringLiteral(":tt1:tt1"));
+        QVERIFY(QMetaObject::invokeMethod(&browser, "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+        QTRY_VERIFY(!browser.detailLoading());
+        const QString movie = adapter + QStringLiteral(":tt1:tt1");
+        QQuickItem* movieButton = m_window->findChild<QQuickItem*>(QStringLiteral("movieWatched"));
+        QVERIFY(movieButton);
+        QTRY_VERIFY(movieButton->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(movieButton, "clicked"));
+        QTRY_COMPARE(library.progress(movie), 1.0);
+        QCOMPARE(movieButton->property("text").toString(), QStringLiteral("Watched"));
+        QVERIFY(QMetaObject::invokeMethod(movieButton, "clicked"));
+        QTRY_COMPARE(library.progress(movie), -1.0);
+        if (inProgress)
+            m_core->storage().record(*inProgress);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
     void addonsAndFolders()
     {
         call("goTop", "addons");
@@ -1144,6 +1198,15 @@ private:
         return n;
     }
     // The first visible item of that name under `item`, delegates included.
+    static QQuickItem* findVisible(QQuickItem* item, const char* name)
+    {
+        if (item->objectName() == QLatin1String(name) && item->isVisible())
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = findVisible(child, name))
+                return found;
+        return nullptr;
+    }
     // How many columns the palette tiles in Settings > Appearance sit in.
     int paletteColumns() const
     {
