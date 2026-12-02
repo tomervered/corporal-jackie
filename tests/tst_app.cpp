@@ -29,6 +29,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <future>
 #include <memory>
 
 using namespace cj;
@@ -699,6 +700,16 @@ private slots:
 
     // A second copy of the app hands its link to the one running, which
     // opens it once the first-run question is answered.
+    // The other copy is another process; here it is another thread, so this
+    // one keeps answering (a Windows pipe write waits for the reader).
+    static bool handOffWhileListening(const QString& name, const QStringList& links)
+    {
+        auto sent = std::async(std::launch::async, [name, links] { return LinkInbox::handOff(name, links); });
+        while (sent.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+            QTest::qWait(10);
+        return sent.get();
+    }
+
     void linksFromAnotherCopyArrive()
     {
         Run run(m_root->path());
@@ -709,7 +720,7 @@ private slots:
         QSignalSpy arrived(&inbox, &LinkInbox::linkArrived);
         QSignalSpy raised(&inbox, &LinkInbox::raiseRequested);
 
-        QVERIFY(LinkInbox::handOff(name, {QStringLiteral("magnet:?xt=urn:btih:abc")}));
+        QVERIFY(handOffWhileListening(name, {QStringLiteral("magnet:?xt=urn:btih:abc")}));
         QTRY_COMPARE(raised.size(), 1);
         QCOMPARE(arrived.size(), 0);  // held: no first-run answer yet
 
@@ -718,9 +729,9 @@ private slots:
         QCOMPARE(arrived.at(0).at(0).toString(), QStringLiteral("magnet:?xt=urn:btih:abc"));
 
         // Starting the app again with nothing to open only brings it forward.
-        QVERIFY(LinkInbox::handOff(name, {}));
+        QVERIFY(handOffWhileListening(name, {}));
         QTRY_COMPARE(raised.size(), 2);
-        QVERIFY(LinkInbox::handOff(name, {QStringLiteral("stremio://example.org/manifest.json"), QStringLiteral(" ")}));
+        QVERIFY(handOffWhileListening(name, {QStringLiteral("stremio://example.org/manifest.json"), QStringLiteral(" ")}));
         QTRY_COMPARE(arrived.size(), 2);
         QCOMPARE(arrived.at(1).at(0).toString(), QStringLiteral("stremio://example.org/manifest.json"));
     }

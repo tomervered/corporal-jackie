@@ -126,6 +126,12 @@ QString DesktopIntegration::command() const
     return QStringLiteral("\"%1\" \"%2\"").arg(m_places.target, QStringLiteral("%1"));
 }
 
+// A command this app wrote: this copy's, or another copy's (moved or older).
+bool DesktopIntegration::isOurs(const QString& openCommand) const
+{
+    return openCommand == command() || openCommand.contains(QLatin1String("CorporalJackie.exe"), Qt::CaseInsensitive);
+}
+
 void DesktopIntegration::writeShortcut() const
 {
     if (!available())
@@ -210,7 +216,7 @@ void DesktopIntegration::registerLinks()
     for (const QString& scheme : kSchemes) {
         QSettings key(classes + scheme, QSettings::NativeFormat);
         const QString before = openCommandIn(key);
-        if (!before.isEmpty() && before != command() && !before.contains(QLatin1String("CorporalJackie.exe"), Qt::CaseInsensitive))
+        if (!before.isEmpty() && !isOurs(before))
             m_storage.setSetting(kPreviousCommand + scheme, before);
         key.setValue(QStringLiteral("Default"), QStringLiteral("URL:%1 link").arg(scheme));
         key.setValue(QStringLiteral("URL Protocol"), QString());
@@ -229,7 +235,7 @@ void DesktopIntegration::unregisterLinks()
     for (const QString& scheme : kSchemes) {
         QSettings key(classes + scheme, QSettings::NativeFormat);
         // Someone else took it since: leave theirs alone.
-        if (!openCommandIn(key).contains(QLatin1String("CorporalJackie.exe"), Qt::CaseInsensitive))
+        if (!isOurs(openCommandIn(key)))
             continue;
         const QString before = m_storage.setting(kPreviousCommand + scheme).toString();
         if (before.isEmpty()) {

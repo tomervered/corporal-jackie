@@ -75,6 +75,7 @@ private:
     void registerLinks();
     void unregisterLinks();
     QString command() const;
+    bool isOurs(const QString& openCommand) const;
 
     LibraryDatabase& m_storage;
     Places m_places;
