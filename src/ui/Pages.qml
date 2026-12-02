@@ -224,8 +224,9 @@ Rectangle {
             iconColor: Theme.accent
             takesFocus: true
             x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
-            // The logo is 36 high, 22 from the top.
-            y: preferences.sideBarCollapsed ? Theme.s(22) + Theme.s(36) + Theme.s(1) : Theme.s(22) + Theme.s(18) - height / 2
+            // Level with the middle of the logo (and of the two-line name), or under it.
+            readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
+            y: preferences.sideBarCollapsed ? logoTop + logoImage.height + Theme.s(1) : logoTop + logoImage.height / 2 - height / 2
             iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
             tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
             onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
@@ -246,10 +247,12 @@ Rectangle {
             width: parent.width - Theme.s(24)
             spacing: Theme.s(4)
             Row {
+                id: logoRow
                 spacing: Theme.s(10)
                 leftPadding: Theme.s(2)
                 bottomPadding: Theme.s(26)
                 Image {
+                    id: logoImage
                     anchors.verticalCenter: parent.verticalCenter
                     source: "images/logo.png"
                     width: Theme.s(36); height: Theme.s(36)
