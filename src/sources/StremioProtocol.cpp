@@ -6,6 +6,7 @@
 #include "StreamRanking.h"
 
 #include <QJsonArray>
+#include <QRegularExpression>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -175,6 +176,55 @@ QList<MetaPreview> parseMetas(const QJsonObject& json)
     return out;
 }
 
+namespace {
+
+// Stremio's newer meta format names people and the rating in `links`
+// ({name, category, url}); the older one in `cast`, `director`, `imdbRating`.
+QStringList namesFromLinks(const QJsonArray& links, QLatin1String category)
+{
+    QStringList out;
+    for (const QJsonValue& v : links) {
+        const QJsonObject l = v.toObject();
+        if (l.value("category").toString().compare(category, Qt::CaseInsensitive) == 0 && l.value("name").isString())
+            out << l.value("name").toString();
+    }
+    return out;
+}
+
+// Only IMDb's own title pages: the link opens in the person's browser.
+QUrl imdbPageOf(const QString& id, const QJsonArray& links)
+{
+    static const QRegularExpression titleId(QStringLiteral("^tt\\d{1,10}$"));
+    const QString tt = id.section(QLatin1Char(':'), 0, 0);
+    if (titleId.match(tt).hasMatch())
+        return QUrl(QStringLiteral("https://www.imdb.com/title/%1/").arg(tt));
+    for (const QJsonValue& v : links) {
+        const QUrl url(v.toObject().value("url").toString());
+        const QString host = url.host().toLower();
+        if (url.scheme() == QLatin1String("https") && (host == QLatin1String("imdb.com") || host == QLatin1String("www.imdb.com"))
+            && titleId.match(url.path().section(QLatin1Char('/'), 2, 2)).hasMatch()
+            && url.path().startsWith(QLatin1String("/title/")))
+            return QUrl(QStringLiteral("https://www.imdb.com/title/%1/").arg(url.path().section(QLatin1Char('/'), 2, 2)));
+    }
+    return {};
+}
+
+// A list of names, trimmed, without repeats, at most `most`.
+QStringList tidyNames(const QStringList& names, int most)
+{
+    QStringList out;
+    for (const QString& n : names) {
+        const QString name = n.simplified().left(80);
+        if (!name.isEmpty() && !out.contains(name))
+            out << name;
+        if (out.size() >= most)
+            break;
+    }
+    return out;
+}
+
+} // namespace
+
 std::optional<MetaDetail> parseMeta(const QJsonObject& json)
 {
     const QJsonObject o = json.value("meta").toObject();
@@ -185,6 +235,23 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
     d.background = links::imageLinkOrEmpty(o.value("background").toString());
     d.runtime = o.value("runtime").toString();
     d.genres = stringList(o.value("genres"));
+    const QJsonArray links = o.value("links").toArray();
+    d.directors = tidyNames(o.value("director").isArray() ? stringList(o.value("director"))
+                                                          : namesFromLinks(links, QLatin1String("Directors")), 3);
+    d.cast = tidyNames(o.value("cast").isArray() ? stringList(o.value("cast")) : namesFromLinks(links, QLatin1String("Cast")), 6);
+    {
+        // "7.4", or "7.4/10" in some add-ons; anything else is not shown.
+        QString rating = o.value("imdbRating").toVariant().toString();
+        if (rating.isEmpty()) {
+            const QStringList fromLinks = namesFromLinks(links, QLatin1String("imdb"));
+            rating = fromLinks.value(0);
+        }
+        static const QRegularExpression number(QStringLiteral("^(\\d{1,2}(?:\\.\\d)?)(?:/10)?$"));
+        const QRegularExpressionMatch m = number.match(rating.trimmed());
+        if (m.hasMatch() && m.captured(1).toDouble() <= 10)
+            d.rating = m.captured(1);
+    }
+    d.imdbPage = imdbPageOf(d.preview.id, links);
     for (const QJsonValue& v : o.value("videos").toArray()) {
         const QJsonObject vo = v.toObject();
         VideoEntry e;

@@ -99,7 +99,8 @@ private slots:
                          R"({"metas":[{"id":"tt1","type":"movie","name":"First Film"}]})");
         m_server.setJson("/films/meta/movie/tt1.json",
                          R"({"meta":{"id":"tt1","type":"movie","name":"First Film","description":"A film.",
-                                     "releaseInfo":"2001","genres":["Drama"]}})");
+                                     "releaseInfo":"2001","genres":["Drama"],
+                                     "cast":["Ann Actor","Bo Actor"],"director":["Dee Rector"],"imdbRating":"7.4"}})");
         m_server.setJson("/films/meta/series/tt9.json",
                          R"({"meta":{"id":"tt9","type":"series","name":"A Show","videos":[
                                {"id":"tt9:1:1","season":1,"episode":1,"title":"Pilot"},
@@ -280,6 +281,14 @@ private slots:
         call("go", "detail");
         QTRY_VERIFY(!m_core->browser().detailLoading());
         QCOMPARE(m_core->browser().detail().value("name").toString(), QStringLiteral("First Film"));
+        // Who made it and the rating, from the add-on's details.
+        QCOMPARE(m_core->browser().detail().value("rating").toString(), QStringLiteral("7.4"));
+        QQuickItem* people = m_window->findChild<QQuickItem*>(QStringLiteral("detailPeople"));
+        QVERIFY(people);
+        QTRY_COMPARE(people->property("text").toString(), QStringLiteral("Director: Dee Rector\nCast: Ann Actor, Bo Actor"));
+        QQuickItem* imdb = m_window->findChild<QQuickItem*>(QStringLiteral("imdbButton"));
+        QVERIFY(imdb && imdb->isVisible());
+        QCOMPARE(m_core->browser().detail().value("imdbPage").toString(), QStringLiteral("https://www.imdb.com/title/tt1/"));
         // Opening a movie asks the add-ons nothing; Find streams does.
         QQuickItem* find = m_window->findChild<QQuickItem*>(QStringLiteral("findStreams"));
         QQuickItem* list = m_window->findChild<QQuickItem*>(QStringLiteral("movieStreams"));

@@ -111,7 +111,18 @@ Item {
             Muted {
                 width: parent.width
                 visible: text !== ""
-                text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres].filter(s => s).join("  ·  ")
+                text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
+                       browser.detail.rating ? "IMDb " + browser.detail.rating : ""].filter(s => s).join("  ·  ")
+            }
+            Muted {
+                objectName: "detailPeople"
+                width: parent.width
+                visible: text !== ""
+                text: [browser.detail.directors ? "Director: " + browser.detail.directors : "",
+                       browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
             }
             Muted {
                 width: parent.width
@@ -121,7 +132,9 @@ Item {
                 maximumLineCount: 6
                 elide: Text.ElideRight
             }
-            Row {
+            // Wraps on a narrow page: up to five buttons.
+            Flow {
+                width: parent.width
                 spacing: Theme.s(8)
                 AppButton {
                     id: findStreamsButton
@@ -144,6 +157,15 @@ Item {
                     iconName: watched ? "check" : "eye"
                     text: watched ? "Watched" : "Mark watched"
                     onClicked: library.setWatched("", !watched)
+                }
+                // IMDb's page for the title, in the browser (only IMDb's own
+                // title pages: CatalogBrowser checks the link).
+                AppButton {
+                    objectName: "imdbButton"
+                    visible: (browser.detail.imdbPage || "") !== ""
+                    iconName: "link"
+                    text: "IMDb"
+                    onClicked: Qt.openUrlExternally(browser.detail.imdbPage)
                 }
                 AppButton {
                     id: libraryButton

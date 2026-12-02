@@ -154,6 +154,39 @@ private slots:
         QVERIFY(!stremio::parseMeta(json(R"({"meta": {}})")));
     }
 
+    // People and the rating, from the older fields or from `links`; only
+    // IMDb's own title pages become a link.
+    void parsesCastDirectorAndRating()
+    {
+        auto d = stremio::parseMeta(json(R"({"meta": {"id": "tt0111161", "type": "movie", "name": "Film",
+            "cast": ["A", " A ", "B", "C", "D", "E", "F", "G"], "director": ["Dee"], "imdbRating": "9.3"}})"));
+        QVERIFY(d);
+        QCOMPARE(d->cast, (QStringList{"A", "B", "C", "D", "E", "F"}));
+        QCOMPARE(d->directors, QStringList{"Dee"});
+        QCOMPARE(d->rating, QStringLiteral("9.3"));
+        QCOMPARE(d->imdbPage, QUrl(QStringLiteral("https://www.imdb.com/title/tt0111161/")));
+
+        d = stremio::parseMeta(json(R"({"meta": {"id": "kitsu:1", "type": "series", "name": "Show", "links": [
+            {"name": "8.1", "category": "imdb", "url": "https:\/\/imdb.com/title/tt0944947"},
+            {"name": "Lead", "category": "Cast", "url": "https:\/\/example.org\/a"},
+            {"name": "Maker", "category": "Directors", "url": "https:\/\/example.org\/b"},
+            {"name": "Drama", "category": "Genres", "url": "https:\/\/example.org\/c"}]}})"));
+        QVERIFY(d);
+        QCOMPARE(d->cast, QStringList{"Lead"});
+        QCOMPARE(d->directors, QStringList{"Maker"});
+        QCOMPARE(d->rating, QStringLiteral("8.1"));
+        QCOMPARE(d->imdbPage, QUrl(QStringLiteral("https://www.imdb.com/title/tt0944947/")));
+
+        // Not a rating, not IMDb: nothing shown.
+        d = stremio::parseMeta(json(R"({"meta": {"id": "x1", "type": "movie", "name": "F", "imdbRating": "<b>10</b>",
+            "links": [{"name": "1", "category": "imdb", "url": "https:\/\/imdb.evil.example/title/tt1/"},
+                      {"name": "2", "category": "imdb", "url": "http:\/\/www.imdb.com/title/tt2/"}]}})"));
+        QVERIFY(d);
+        QVERIFY(d->rating.isEmpty());
+        QVERIFY(d->imdbPage.isEmpty());
+        QVERIFY(d->cast.isEmpty() && d->directors.isEmpty());
+    }
+
     void turnsStreamsIntoSources()
     {
         const auto streams = stremio::parseStreams(json(R"({"streams": [

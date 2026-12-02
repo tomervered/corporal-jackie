@@ -454,7 +454,8 @@ void CatalogBrowser::openPreview(const MetaPreview& item)
     m_streamsLoading = false;
     m_streamsTitle.clear();
     emit streamsChanged();
-    m_detail = MetaDetail{item, {}, {}, {}, {}};
+    m_detail = MetaDetail{};
+    m_detail->preview = item;
     m_detailLoading = true;
     m_detailError.clear();
     emit detailChanged();
@@ -477,6 +478,10 @@ QVariantMap CatalogBrowser::detail() const
     out.insert("background", m_detail->background);
     out.insert("runtime", m_detail->runtime);
     out.insert("genres", m_detail->genres.join(QStringLiteral(", ")));
+    out.insert("directors", m_detail->directors.join(QStringLiteral(", ")));
+    out.insert("cast", m_detail->cast.join(QStringLiteral(", ")));
+    out.insert("rating", m_detail->rating);
+    out.insert("imdbPage", m_detail->imdbPage.toString());
     out.insert("isSeries", !m_detail->videos.isEmpty());
     return out;
 }

@@ -6,6 +6,7 @@
 
 #include <QList>
 #include <QString>
+#include <QUrl>
 #include <QStringList>
 
 namespace cj {
@@ -56,6 +57,10 @@ struct MetaDetail
     QString background;
     QString runtime;
     QStringList genres;
+    QStringList directors;     // as the add-on sent them
+    QStringList cast;          // the first few names
+    QString rating;            // IMDb's, e.g. "7.4"; empty when not given
+    QUrl imdbPage;             // https://www.imdb.com/title/tt.../, or empty
     QList<VideoEntry> videos;  // empty for a movie: stream the item's own id
 };
 
