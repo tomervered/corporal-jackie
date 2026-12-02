@@ -73,6 +73,25 @@ private slots:
         }
     }
 
+    // A picture subtitle can't take a colour; White makes it grey-white.
+    void whiteTurnsPictureSubtitlesGrey()
+    {
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        const auto gray = [&] {
+            char* v = mpv_get_property_string(target.handle(), "sub-gray");
+            const QString out = v ? QString::fromUtf8(v) : QString();
+            mpv_free(v);
+            return out;
+        };
+        SubtitleStyle style;
+        style.color = QStringLiteral("#FFE14D");
+        target.setSubtitleStyle(style);
+        QTRY_COMPARE(gray(), QStringLiteral("no"));   // set asynchronously
+        style.color = QStringLiteral("#ffffff");
+        target.setSubtitleStyle(style);
+        QTRY_COMPARE(gray(), QStringLiteral("yes"));
+    }
+
     void loadsAndReportsDuration()
     {
         MpvPlayer target(MpvPlayer::Mode::Headless);
@@ -173,6 +192,72 @@ private slots:
         s.setEqualizer(QStringLiteral("contrast"), 20);
         s.play();
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Playing, 5000);
+    }
+
+    // The app's 100 is mpv's 40; saturation and hue are a shader on the RGB
+    // picture (mpv's own two did nothing on RGB frames, as VSR gives).
+    void pictureAdjustmentsScaleAndShader()
+    {
+        const auto number = [](MpvPlayer& target, const char* name) {
+            int64_t value = 0;
+            return mpv_get_property(target.handle(), name, MPV_FORMAT_INT64, &value) < 0 ? int64_t(-999) : value;
+        };
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        PlaybackSession s(&target);
+        s.openPath(kTestPattern);
+        QTRY_VERIFY_WITH_TIMEOUT(s.hasMedia(), 10000);
+        s.setEqualizer(QStringLiteral("gamma"), 100);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "gamma"), int64_t(40), 5000);
+        QTest::qWait(200);
+        QCOMPARE(s.gamma(), 100);   // what mpv reports back is the app's value again
+        s.setEqualizer(QStringLiteral("brightness"), -37);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "brightness"), int64_t(-15), 5000);
+        QTest::qWait(200);
+        QCOMPARE(s.brightness(), -37);
+
+        QVERIFY(MpvPlayer::colorShader(0, 0).isEmpty());
+        QVERIFY(MpvPlayer::colorShader(50, 0).contains("//!HOOK OUTPUT"));
+        // The list is changed by commands mpv runs in turn (clear, then add):
+        // each check reads it once.
+        const auto onlyColorShader = [&target](const QString& other = QString()) {
+            const QStringList now = shaders(target);
+            return now.size() == 1 && now.first().contains("cj-color") && now.first() != other;
+        };
+        s.setEqualizer(QStringLiteral("saturation"), 60);
+        QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader(), 5000);
+        QCOMPARE(number(target, "saturation"), int64_t(0));
+        const QString first = shaders(target).value(0);
+        s.setEqualizer(QStringLiteral("hue"), -20);
+        QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader(first), 5000);
+        s.resetEqualizer();
+        QTRY_VERIFY_WITH_TIMEOUT(shaders(target).isEmpty(), 5000);
+    }
+
+    // mpv crops the frame after the video filters. With an upscaler on (804p
+    // to 2170p) the crop was worked out from the source size and cut a small
+    // corner out of the big frame, for every crop (Tomer, 2026-11-30). A
+    // filter of mpv's own doubles the frame here, as the upscaler does.
+    void cropIsWorkedOutOnTheFilteredFrame()
+    {
+        const auto number = [](MpvPlayer& target, const char* name) {
+            int64_t value = 0;
+            return mpv_get_property(target.handle(), name, MPV_FORMAT_INT64, &value) < 0 ? int64_t(-1) : value;
+        };
+        MpvPlayer target(MpvPlayer::Mode::Headless);
+        PlaybackSession s(&target);
+        s.openPath(kTestPattern);
+        QTRY_VERIFY_WITH_TIMEOUT(s.hasMedia() && target.videoHeight() > 0, 10000);
+        QCOMPARE(mpv_set_property_string(target.handle(), "vf", "scale=iw*2:ih*2"), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(number(target, "video-out-params/h"), int64_t(target.videoHeight()) * 2, 5000);
+        s.setCrop(QStringLiteral("1:1"));
+        // A square as high as the filtered frame, not as the source.
+        const QString expected = QStringLiteral("%1x%1+").arg(target.videoHeight() * 2);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            char* text = mpv_get_property_string(target.handle(), "video-crop");
+            const QString crop = text ? QString::fromUtf8(text) : QString();
+            mpv_free(text);
+            return crop.startsWith(expected);
+        }(), 5000);
     }
 
     // FSR is a shader file mpv loads; off must leave nothing loaded or on disk.
@@ -368,6 +453,9 @@ private slots:
         press(Qt::Key_I, "i");
         QTRY_COMPARE_WITH_TIMEOUT(actions.count(), 1, 5000);
         QCOMPARE(actions.first().first().toString(), QStringLiteral("stats"));
+        press(Qt::Key_B, "b");
+        QTRY_COMPARE_WITH_TIMEOUT(actions.count(), 2, 5000);
+        QCOMPARE(actions.last().first().toString(), QStringLiteral("browse"));
         press(Qt::Key_Q, "q");
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Idle, 5000);
         // mpv is still there for the next item.

@@ -2,15 +2,20 @@
 #include "Logging.h"
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
+#include "SubtitleLanguages.h"
 
+#include <QFileInfo>
 #include <QLocale>
 #include <QPointer>
 
+#include <algorithm>
 #include <memory>
 
 namespace cj {
 
 namespace {
+constexpr auto kOnThisComputer = "On this computer";
+
 QString sizeText(qint64 bytes)
 {
     return bytes > 0 ? QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat) : QString();
@@ -45,6 +50,17 @@ void CatalogBrowser::openVideo(int index)
     m_streams.clear();
     m_streamProblems.clear();
     m_streamsLoading = true;
+    // Downloaded before: the file on this computer comes first.
+    if (const QString path = m_downloadedFile ? m_downloadedFile(videoId) : QString(); !path.isEmpty()) {
+        StreamOption s;
+        s.source = PlayableSource::fromUrl(QUrl::fromLocalFile(path), title);
+        s.source.adapter = QStringLiteral("local");
+        s.providerName = QString::fromLatin1(kOnThisComputer);
+        s.name = QStringLiteral("Downloaded");
+        s.description = QFileInfo(path).fileName();
+        s.sizeBytes = QFileInfo(path).size();
+        m_streams << s;
+    }
     emit streamsChanged();
 
     // Every adapter is asked; each answers for what it knows. Results are
@@ -65,6 +81,9 @@ void CatalogBrowser::openVideo(int index)
                     m_streams << s;
                 }
                 ranking::sortBest(m_streams);
+                std::stable_partition(m_streams.begin(), m_streams.end(), [](const StreamOption& o) {
+                    return o.providerName == QLatin1String(kOnThisComputer) && o.source.kind == PlayableSource::Kind::LocalFile;
+                });
                 if (m_streams.size() > 500)
                     m_streams.resize(500);
                 emit streamsChanged();
@@ -143,14 +162,42 @@ void CatalogBrowser::play(int streamIndex)
     emit playingShowChanged();
     emit playStarted(choice.source.title);
 
-    // Subtitle add-ons answer after the video starts; their files are added
-    // as tracks to this item only.
+    fetchAddonSubtitles(m_streamsAdapter, m_streamsType, m_streamsVideoId);
+}
+
+void CatalogBrowser::fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId)
+{
+    if (!m_session)
+        return;
+    // Subtitle add-ons answer after the video starts; each answer is added
+    // as tracks to this item as it arrives, without waiting for the slowest
+    // add-on. All of them are kept: the ticked languages first, English first
+    // (Settings > Subtitles > Languages). One is turned on, the first of the
+    // first answer that has a ticked language, unless the video already
+    // shows a subtitle. With "Preferred languages first" off, each add-on's
+    // subtitles are added in the order it sent them, and none is turned on.
     const QUrl playing = m_session->source();
-    for (SourceAdapter* a : adaptersAskedAbout(m_streamsAdapter)) {
+    const QStringList ticked = m_subtitleLanguages ? m_subtitleLanguages() : subtitleLanguages::defaults();
+    const bool languagesFirst = !m_subtitleLanguagesFirst || m_subtitleLanguagesFirst();
+    auto turnedOn = std::make_shared<bool>(false);
+    for (SourceAdapter* a : adaptersAskedAbout(owner)) {
         QPointer<PlaybackSession> session(m_session);
-        a->fetchSubtitles(m_streamsType, m_streamsVideoId, [session, playing](const QList<SubtitleSource>& subs) {
-            if (session && !subs.isEmpty())
-                session->addSubtitleTracks(subs, playing);
+        a->fetchSubtitles(type, videoId, [session, playing, ticked, turnedOn, languagesFirst](const QList<SubtitleSource>& subs) {
+            if (!session || subs.isEmpty())
+                return;
+            if (!languagesFirst) {
+                QList<SubtitleSource> asSent = subs;
+                for (SubtitleSource& s : asSent)
+                    s.select = false;
+                session->addSubtitleTracks(asSent, playing);
+                return;
+            }
+            QList<SubtitleSource> ordered = subtitleLanguages::order(subs, ticked);
+            if (*turnedOn || session->subtitleTrack() >= 0)
+                ordered.first().select = false;
+            else if (ordered.first().select)
+                *turnedOn = true;
+            session->addSubtitleTracks(ordered, playing);
         });
     }
 }

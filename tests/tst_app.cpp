@@ -208,6 +208,33 @@ private slots:
         QVERIFY(!p.screenshots());
     }
 
+    // Subtitle languages: WikiMaze's 11 at first; a choice is kept, none
+    // ticked stays none, and unknown codes are dropped. Find streams
+    // automatically is off until switched on.
+    void subtitleLanguagesAndFindStreamsAreKept()
+    {
+        {
+            Run run(m_root->path());
+            Preferences& p = run.core.preferences();
+            QCOMPARE(p.subtitleLanguages(), (QStringList{"eng", "ara", "fre", "ger", "heb", "ita", "jpn", "pol", "por", "rus", "spa"}));
+            QCOMPARE(p.subtitleLanguageChoices().first().toMap().value("code").toString(), QStringLiteral("eng"));
+            p.setSubtitleLanguage(QStringLiteral("eng"), false);
+            p.setSubtitleLanguage(QStringLiteral("cze"), true);
+            p.setSubtitleLanguage(QStringLiteral("xxx"), true);
+            QVERIFY(!p.findStreamsAutomatically());
+            p.setFindStreamsAutomatically(true);
+        }
+        {
+            Run run(m_root->path());
+            Preferences& p = run.core.preferences();
+            QCOMPARE(p.subtitleLanguages(), (QStringList{"ara", "cze", "fre", "ger", "heb", "ita", "jpn", "pol", "por", "rus", "spa"}));
+            QVERIFY(p.findStreamsAutomatically());
+            p.setSubtitleLanguages({});
+        }
+        Run run(m_root->path());
+        QCOMPARE(run.core.preferences().subtitleLanguages(), QStringList());
+    }
+
     // The Custom colors go to a file and come back; a file that is not one
     // (or lacks a color) changes nothing.
     void colorsFileRoundTrip()

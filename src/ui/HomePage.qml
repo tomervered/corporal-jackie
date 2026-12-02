@@ -117,7 +117,7 @@ Flickable {
                 anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : Theme.s(30); verticalCenter: parent.verticalCenter }
                 width: parent.width * 0.55
                 spacing: Theme.s(4)
-                Text { textFormat: Text.PlainText; text: "Continue watching"; color: Theme.muted; font.pixelSize: Theme.smallSize }
+                Text { textFormat: Text.PlainText; text: "Continue Watching"; color: Theme.muted; font.pixelSize: Theme.smallSize }
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
@@ -171,10 +171,10 @@ Flickable {
                 id: openColumn
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(30) }
                 spacing: Theme.s(6)
-                Text { textFormat: Text.PlainText; text: "Watch something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
+                Text { textFormat: Text.PlainText; text: "Watch Something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
                 Muted {
                     width: parent.width
-                    text: "Open a file or paste a magnet link, search above, or pick from the lists below. You can also drop a video, a subtitle file or a magnet link anywhere on the window."
+                    text: "Open a file, paste a magnet link, search or browse the catalogs below. Drag and drop video files, subtitles or magnet links anywhere in the window."
                     bottomPadding: Theme.s(12)
                 }
                 Row {

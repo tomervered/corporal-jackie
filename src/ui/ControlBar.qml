@@ -18,7 +18,7 @@ Item {
     property string jumpCue: ""
     property bool fullScreen: false
     property bool statsShown: false
-    // "", "chapters", "volume", "tracks", "settings" or "shortcuts".
+    // "", "chapters", "volume", "tracks", "settings", "picture" or "shortcuts".
     property string openPanel: ""
     // The playback setting showing its choices, or "".
     property string openChoice: ""
@@ -102,7 +102,7 @@ Item {
             enabled: session.currentChapter < session.chapters.length - 1
             iconName: "next"
             iconSize: Theme.s(18)
-            tip: "Next chapter"
+            tip: "Next Chapter"
             onClicked: session.nextChapter()
         }
         IconButton {
@@ -167,7 +167,7 @@ Item {
         value: pressed ? value : session.position
         focusPolicy: Qt.NoFocus
         onMoved: session.seek(value)
-        Accessible.name: "Playback position"
+        Accessible.name: "Playback Position"
         Accessible.description: Format.time(session.position) + " of " + Format.time(session.duration)
         HoverHandler { id: seekHover }
 
@@ -301,7 +301,7 @@ Item {
             objectName: "captionsButton"
             iconName: "captions"
             tip: controlBar.openPanel === "tracks" ? "" : "Audio and subtitles"
-            Accessible.name: "Audio and subtitles"
+            Accessible.name: "Audio and Subtitles"
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -310,10 +310,12 @@ Item {
             id: gearButton
             objectName: "optionsButton"
             iconName: "gear"
-            tip: controlBar.openPanel === "settings" ? "" : "Playback settings"
-            Accessible.name: "Playback settings"
-            active: controlBar.openPanel === "settings"
-            onClicked: controlBar.togglePanel("settings")
+            // The picture panel opens from the playback settings, in their place.
+            readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
+            tip: open ? "" : "Playback settings"
+            Accessible.name: "Playback Settings"
+            active: open
+            onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
         IconButton {
             onPlayer: true
@@ -353,7 +355,7 @@ Item {
         }
     }
 
-    // Volume: a vertical slider to 130%, with a mark and a small catch at 100%.
+    // Volume: a vertical slider to 150%, with a mark and a small catch at 100%.
     Rectangle {
         id: volumePanel
         objectName: "volumePanel"
@@ -383,6 +385,14 @@ Item {
             orientation: Qt.Vertical
             anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: muteToggle.top; bottomMargin: Theme.s(4); horizontalCenter: parent.horizontalCenter }
             width: Theme.s(30)
+            // No padding of its own: the slider fills the room between the
+            // number and the speaker, and the knob can go to either end of
+            // it (the knob sat about 10 px below the number at 150%).
+            padding: 0
+            // The line runs from the middle of the knob at the top to its
+            // middle at the bottom, so the knob is on the line's end at 0
+            // and at 150%, and the 100 mark is at 100.
+            readonly property real knobSize: Theme.s(14)
             from: 0; to: session.maxVolume
             stepSize: 1
             value: session.volume
@@ -391,13 +401,13 @@ Item {
                 session.volume = Math.abs(value - 100) < 3 ? 100 : value
                 if (session.muted) session.muted = false
             }
-            Accessible.name: "Player volume"
+            Accessible.name: "Player Volume"
             Accessible.description: Math.round(session.volume) + "%"
             background: Item {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
-                y: volumeSlider.topPadding
+                y: volumeSlider.topPadding + volumeSlider.knobSize / 2
                 width: Theme.s(4)
-                height: volumeSlider.availableHeight
+                height: volumeSlider.availableHeight - volumeSlider.knobSize
                 Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
                 Rectangle {
                     anchors.bottom: parent.bottom
@@ -426,11 +436,12 @@ Item {
             handle: Rectangle {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
                 y: volumeSlider.topPadding + volumeSlider.visualPosition * (volumeSlider.availableHeight - height)
-                width: volumeSlider.pressed ? Theme.s(16) : Theme.s(14)
+                width: volumeSlider.knobSize
                 height: width
                 radius: width / 2
                 color: Theme.pText
                 border.color: "#80000000"
+                scale: volumeSlider.pressed ? 1.15 : 1
             }
         }
         IconButton {
@@ -513,6 +524,20 @@ Item {
                 onClicked: controlBar.tracksTab = "audio"
             }
         }
+        Text {
+            objectName: "pictureSubtitleNote"
+            visible: tracksPanel.style && session.pictureSubtitle
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This subtitle is a picture: only its size, and White, change it."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
         PanelChoices {
             key: "subSize"
             visible: tracksPanel.style
@@ -539,6 +564,7 @@ Item {
             open: controlBar.openChoice === "subOutline"
             onToggled: controlBar.openChoice = open ? "" : "subOutline"
             label: "Outline"
+            enabled: !session.pictureSubtitle
             options: Format.subtitleOutlines
             current: session.subtitleStyle.outline
             onPicked: v => tracksPanel.setStyle("outline", v)
@@ -549,6 +575,7 @@ Item {
             open: controlBar.openChoice === "subBackground"
             onToggled: controlBar.openChoice = open ? "" : "subBackground"
             label: "Background"
+            enabled: !session.pictureSubtitle
             options: Format.subtitleBackgrounds
             current: session.subtitleStyle.background
             onPicked: v => tracksPanel.setStyle("background", v)
@@ -559,6 +586,7 @@ Item {
             open: controlBar.openChoice === "subFont"
             onToggled: controlBar.openChoice = open ? "" : "subFont"
             label: "Font"
+            enabled: !session.pictureSubtitle
             options: [["", "Default"]].concat(Qt.fontFamilies().map(f => [f, f]))
             current: session.subtitleStyle.font
             onPicked: v => tracksPanel.setStyle("font", v)
@@ -566,7 +594,7 @@ Item {
         PanelRow {
             visible: tracksPanel.subtitles
             label: "Off"
-            detail: "Hide subtitles"
+            detail: "Hide Subtitles"
             selected: session.subtitleTrack < 0
             onClicked: session.setSubtitleTrack(-1)
         }
@@ -606,7 +634,7 @@ Item {
             Text {
                 textFormat: Text.PlainText
                 topPadding: Theme.s(4)
-                text: "Subtitle timing"
+                text: "Subtitle Timing"
                 color: Theme.pText
                 font.pixelSize: Theme.s(13)
                 font.weight: Font.DemiBold
@@ -637,7 +665,7 @@ Item {
         id: settingsPanel
         objectName: "settingsPopup"
         visible: controlBar.openPanel === "settings"
-        title: "Playback settings"
+        title: "Playback Settings"
         width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
         maxHeight: controlBar.panelMaxHeight
         x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
@@ -658,7 +686,7 @@ Item {
             key: "aspect"
             open: controlBar.openChoice === "aspect"
             onToggled: controlBar.openChoice = open ? "" : key
-            label: "Aspect ratio"
+            label: "Aspect Ratio"
             enabled: session.supports("AspectRatio")
             options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
                      .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
@@ -689,16 +717,23 @@ Item {
             key: "upscaleTo"
             open: controlBar.openChoice === "upscaleTo"
             onToggled: controlBar.openChoice = open ? "" : key
-            label: "Upscale to"
+            label: "Upscale Resolution"
             visible: session.upscalers.length > 1
             enabled: session.upscaler !== "off"
             options: Format.upscaleTargets
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
+        PanelRow {
+            objectName: "pictureItem"
+            label: "Picture Adjustments"
+            value: controlBar.pictureChanged ? "Changed  ›" : "›"
+            enabled: session.supports("VideoEqualizer")
+            onClicked: controlBar.togglePanel("picture")
+        }
         Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
         PanelRow {
-            label: "Reset picture"
+            label: "Reset Picture"
             enabled: session.supports("AspectRatio") || session.supports("VideoEqualizer")
             onClicked: {
                 if (session.supports("AspectRatio")) session.setAspectRatio("")
@@ -708,27 +743,131 @@ Item {
         }
         PanelRow {
             objectName: "diagnosticsItem"
-            label: "Playback diagnostics"
+            label: "Playback Diagnostics"
             value: "I"
             selected: controlBar.statsShown
             onClicked: controlBar.statsRequested()
         }
         PanelRow {
             visible: preferences.screenshots
-            label: "Take screenshot"
+            label: "Take Screenshot"
             value: "S"
             enabled: session.supports("Screenshot")
             onClicked: session.screenshot()
         }
         PanelRow {
             objectName: "shortcutsItem"
-            label: "Keyboard shortcuts"
+            label: "Keyboard Shortcuts"
             onClicked: controlBar.togglePanel("shortcuts")
         }
         PanelRow {
-            label: "All settings"
+            label: "All Settings"
             value: "↗"
             onClicked: { controlBar.closePanel(); controlBar.settingsRequested() }
+        }
+    }
+
+    // Picture adjustments: brightness, contrast, saturation, gamma and hue,
+    // each -100 to 100 with 0 as the video's own (mpv gets 40% of it: its
+    // 40 is the app's 100, see MpvPlayer::kEqualizerScale). Keys 1 to 8 move the same
+    // values (the sliders follow them). A double click on a slider puts it
+    // back to 0.
+    readonly property bool pictureChanged: session.brightness !== 0 || session.contrast !== 0
+                                           || session.saturation !== 0 || session.gamma !== 0 || session.hue !== 0
+    component PictureSlider: Item {
+        id: pictureRow
+        required property string name
+        required property string label
+        required property int amount
+        width: parent ? parent.width : Theme.s(300)
+        height: Theme.s(56)
+        Text {
+            textFormat: Text.PlainText
+            anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
+            text: pictureRow.label
+            color: Theme.pText
+            font.pixelSize: Theme.s(14)
+        }
+        Text {
+            textFormat: Text.PlainText
+            anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
+            text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
+            color: pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
+            font.pixelSize: Theme.s(14)
+        }
+        Slider {
+            id: pictureSlider
+            objectName: pictureRow.name + "Slider"
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.s(4); rightMargin: Theme.s(4) }
+            height: Theme.s(28)
+            from: -100; to: 100; stepSize: 1
+            value: pictureRow.amount
+            focusPolicy: Qt.NoFocus
+            Accessible.name: pictureRow.label
+            onMoved: session.setEqualizer(pictureRow.name, Math.round(value))
+            // No padding, and the line runs from the knob's centre at -100
+            // to its centre at +100: the line and the knob end together (the
+            // line went on past the knob at the ends, as the volume's did).
+            padding: 0
+            readonly property real knobSize: Theme.s(14)
+            background: Item {
+                x: pictureSlider.knobSize / 2
+                y: pictureSlider.height / 2 - height / 2
+                width: pictureSlider.width - pictureSlider.knobSize
+                height: Theme.s(4)
+                Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
+                // Filled from the middle (0) to the value, either way.
+                Rectangle {
+                    x: Math.min(parent.width / 2, pictureSlider.visualPosition * parent.width)
+                    width: Math.abs(pictureSlider.visualPosition - 0.5) * parent.width
+                    height: parent.height
+                    radius: Theme.s(2)
+                    color: Theme.accent
+                }
+                Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: Theme.pText; opacity: 0.6 }
+            }
+            handle: Rectangle {
+                x: pictureSlider.visualPosition * (pictureSlider.width - pictureSlider.knobSize)
+                y: pictureSlider.height / 2 - height / 2
+                width: pictureSlider.knobSize
+                height: width
+                radius: width / 2
+                scale: pictureSlider.pressed ? 1.15 : 1
+                color: Theme.pText
+                border.color: "#80000000"
+            }
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onDoubleTapped: session.setEqualizer(pictureRow.name, 0)
+            }
+        }
+    }
+    PlayerPanel {
+        id: picturePanel
+        objectName: "picturePanel"
+        visible: controlBar.openPanel === "picture"
+        title: "Picture Adjustments"
+        width: Math.min(Theme.s(365), controlBar.width - Theme.s(24))
+        maxHeight: controlBar.panelMaxHeight
+        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
+        y: controlBar.panelBottom - height
+
+        PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
+        PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
+        PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
+        PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
+        PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
+        Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
+        PanelRow {
+            objectName: "resetPictureAdjustments"
+            label: "Reset all to 0"
+            enabled: controlBar.pictureChanged
+            onClicked: session.resetEqualizer()
+        }
+        PanelRow {
+            label: "Back to Playback Settings"
+            value: "‹"
+            onClicked: controlBar.togglePanel("settings")
         }
     }
 }

@@ -10,7 +10,7 @@ Every target implements `cj::PlaybackTarget` (`src/session/PlaybackTarget.h`). T
 2. **Events arrive on the Session's thread.** A target that works on other threads must hop back before emitting.
 3. **The target holds no app state.** It does not remember what is "current", what was played before, or user preferences. The Session tells it everything it needs on every `load`.
 4. **Unsupported means unsupported.** A target lists its capabilities. The Session never sends a command the target does not support, and the UI hides or disables that control.
-5. **Times are seconds** as `double`. Volume is 0 to `PlaybackTarget::kMaxVolume` (130); above 100 boosts. Speed is a factor (1.0 = normal).
+5. **Times are seconds** as `double`. Volume is 0 to `PlaybackTarget::kMaxVolume` (150); above 100 boosts. Speed is a factor (1.0 = normal).
 
 ## Commands
 
@@ -23,9 +23,9 @@ Every target implements `cj::PlaybackTarget` (`src/session/PlaybackTarget.h`). T
 | `setAudioTrack(id)` | Select an audio track by its `Track::id`. |
 | `setSubtitleTrack(id)` | Select a subtitle track by id, or `-1` for none. |
 | `addExternalSubtitle(url)` | Load a subtitle file and select it. It appears in the next `tracksChanged`. |
-| `addSubtitleTrack(subtitle)` | Add a subtitle (URL, language, label) as a track to pick. Allowed while loading: the target keeps it until the item is loaded, and its usual rules may then show it, the way players show a subtitle next to a video. Added after loading, it is not switched on. |
+| `addSubtitleTrack(subtitle)` | Add a subtitle (URL, language, label) as a track to pick. Allowed while loading: the target keeps it until the item is loaded, and its usual rules may then show it, the way players show a subtitle next to a video. Added after loading, it is not switched on, unless its `select` is set (the first add-on subtitle that has a ticked language, English first; every language an add-on sends is added, ticked ones first): then it is switched on. |
 | `setSpeed(factor)` | Playback speed. |
-| `setVolume(0–130)` / `setMuted(bool)` | Output volume and mute. |
+| `setVolume(0–150)` / `setMuted(bool)` | Output volume and mute. |
 
 ### Optional commands (behind a capability)
 

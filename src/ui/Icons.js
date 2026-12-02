@@ -41,5 +41,9 @@ var paths = {
     refresh: ["M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5", false],
     download: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 7v9m-4-4 4 4 4-4", false],
     downloads: ["M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4", false],
+    // A corporal's two stripes, turned on their side: the side bar's fold
+    // button (left folds it, right opens it).
+    stripesLeft: ["M3 12 11 4.5h3.5L7 12l7.5 7.5H11zM10 12l8-7.5h3.5L14 12l7.5 7.5H18z", true],
+    stripesRight: ["M21 12 13 4.5H9.5L17 12l-7.5 7.5H13zM14 12 6 4.5H2.5L10 12l-7.5 7.5H6z", true],
     folder: ["M3 6h7l2 3h9v11H3z", false]
 };

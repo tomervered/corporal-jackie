@@ -35,7 +35,7 @@ Flickable {
         Muted {
             width: parent.width
             visible: library.items.length === 0
-            text: "Nothing saved yet. Open a film or show and press Add to library."
+            text: "Your library is empty. Select Add to Library on any film or show."
         }
     }
     // One row, like the other shelves: the wheel and the arrow keys move it

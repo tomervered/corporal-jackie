@@ -4,22 +4,22 @@ import QtQuick.Dialogs
 SettingsGroup {
     title: "Torrent storage"
     SettingSwitch {
-        title: "Keep torrents in memory only"
-        detail: "Nothing from the video is written to your disk, which spares an SSD. Jumping far back downloads that part again."
+        title: "Cache torrents in memory only"
+        detail: "Video data is stored in RAM instead of on disk, reducing SSD wear. Seeking beyond the cached portion requires downloading it again."
         checked: preferences.torrentsInMemory
         onToggled: on => preferences.torrentsInMemory = on
     }
     SettingChoice {
         visible: preferences.torrentsInMemory
-        title: "Memory to use"
+        title: "Memory limit"
         options: [[512, "512 MB"], [1024, "1 GB"], [2048, "2 GB"], [4096, "4 GB"]]
         value: preferences.memoryCapMB
         onPicked: v => preferences.memoryCapMB = v
     }
     SettingChoice {
         visible: !preferences.torrentsInMemory
-        title: "Disk space to use"
-        detail: "Videos you watch stay on disk up to this size, so watching again starts at once. The oldest go first."
+        title: "Disk cache limit"
+        detail: "Cache watched videos for faster subsequent playback. The oldest cached files are removed when the limit is reached."
         options: [[5, "5 GB"], [10, "10 GB"], [20, "20 GB"], [50, "50 GB"]]
         value: preferences.diskCacheGB
         onPicked: v => preferences.diskCacheGB = v
@@ -46,21 +46,21 @@ SettingsGroup {
             textFormat: Text.PlainText
             id: restartNote
             anchors { fill: parent; margins: Theme.s(8) }
-            text: "Torrent storage changes apply the next time you open Corporal Jackie."
+            text: "Changes to torrent storage take effect after restarting Corporal Jackie."
             color: Theme.text
             font.pixelSize: Theme.smallSize
             wrapMode: Text.WordWrap
         }
     }
     SettingActions {
-        title: "Torrent cache on disk"
+        title: "Disk cache usage"
         detail: caches.busy ? "Measuring…" : caches.torrentCacheUsed !== "" ? "Using " + caches.torrentCacheUsed + ". What is playing now is kept." : ""
         AppButton { text: "Clear torrent cache"; enabled: !caches.busy; onClicked: caches.clearTorrents() }
     }
 
     FolderDialog {
         id: cacheFolderPicker
-        title: "Choose where torrents are cached"
+        title: "Select torrent cache folder"
         onAccepted: preferences.setCacheFolder(selectedFolder)
     }
 }

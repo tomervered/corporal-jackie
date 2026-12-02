@@ -40,6 +40,9 @@ class PlaybackSession : public QObject
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(int audioTrack READ audioTrack NOTIFY tracksChanged)
     Q_PROPERTY(int subtitleTrack READ subtitleTrack NOTIFY tracksChanged)
+    // The subtitle shown is a picture (PGS from a Blu-ray, DVD, DVB): only
+    // its size, and White (grey-white), change it.
+    Q_PROPERTY(bool pictureSubtitle READ pictureSubtitle NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList chapters READ chapters NOTIFY chaptersChanged)
     Q_PROPERTY(int currentChapter READ currentChapter NOTIFY positionChanged)
     Q_PROPERTY(double subtitleDelay READ subtitleDelay WRITE setSubtitleDelay NOTIFY subtitleDelayChanged)
@@ -102,6 +105,7 @@ public:
     QVariantList subtitleTracks() const { return tracksOf(Track::Type::Subtitle); }
     int audioTrack() const { return selectedOf(Track::Type::Audio); }
     int subtitleTrack() const { return selectedOf(Track::Type::Subtitle); }
+    bool pictureSubtitle() const;
     QList<Track> tracks() const { return m_tracks; }
     QVariantList chapters() const;
     int currentChapter() const;

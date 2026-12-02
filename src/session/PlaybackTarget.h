@@ -40,8 +40,8 @@ public:
     virtual void addSubtitleTrack(const SubtitleSource& subtitle) = 0;
     virtual void setSpeed(double factor) = 0;
     // Volume in percent, 0 to kMaxVolume. Above 100 the target boosts the
-    // sound (mpv's own ceiling, volume-max, is 130).
-    static constexpr double kMaxVolume = 130;
+    // sound (mpv's own ceiling, volume-max, is 150).
+    static constexpr double kMaxVolume = 150;
     virtual void setVolume(double volume) = 0;
     virtual void setMuted(bool muted) = 0;
 
@@ -100,7 +100,8 @@ signals:
     // plays. problem: it could not run (the line then says why).
     void upscalerStatusChanged(const QString& status, bool problem);
     // Its own key bindings asked for something only the app can do:
-    // "stop" (close the video) or "stats" (show or hide the stats).
+    // "stop" (close the video), "stats" (show or hide the stats) or
+    // "browse" (show the pages).
     void appActionRequested(const QString& action);
 };
 

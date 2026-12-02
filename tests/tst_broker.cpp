@@ -145,6 +145,12 @@ private slots:
         std::optional<Seeder> seeder;
         seeder.emplace(t, t.root);
         Seeder wanting(t, dir.filePath("empty"), 0, true);  // checks its (missing) files: has nothing
+        // Only we dial them, so whatever the wanting peer gets comes from
+        // us: without this it heard of the seeder through us (peer
+        // exchange) and fetched from it directly while we read (the ASan
+        // runner, 2026-11-30: 2.75 MiB "sent" with uploads off).
+        seeder->incomingOnly();
+        wanting.incomingOnly();
         BrokerSettings s = testSettings(dir.filePath("cache"));
         s.upload = upload;
         StreamBroker broker(s);

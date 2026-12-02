@@ -198,10 +198,13 @@ void Library::resume(const QString& key)
     const double start = !e->finished && e->position >= LibraryDatabase::kMinResumeSeconds ? e->position : 0;
     if (!m_session.playSource(e->source, start, rememberEpisode))
         return;
-    // The player's episode list.
-    if (!e->adapter.isEmpty())
+    // The player's episode list, and the subtitle add-ons, as when the
+    // stream is picked from the item's page (resuming skipped them).
+    if (!e->adapter.isEmpty()) {
         m_browser.setPlaying(MetaPreview{e->adapter, e->provider, e->itemId, e->itemType, e->itemName, e->poster, {}, {}},
                              e->videoId);
+        m_browser.fetchAddonSubtitles(e->adapter, e->itemType, e->videoId.isEmpty() ? e->itemId : e->videoId);
+    }
 }
 
 void Library::saveNow()

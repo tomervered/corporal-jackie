@@ -73,7 +73,7 @@ Rectangle {
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: "Corporal Jackie has no account and no telemetry. Nothing below is contacted until you continue. The built-in add-ons are on; everything else is off until you allow it, and each choice can be changed later in Settings (P)."
+                text: "Corporal Jackie requires no account and collects no telemetry. No connections to the services below are made until you continue. Built-in add-ons are enabled by default; all other options are opt-in. You can change these preferences in Settings (P)."
                 color: Theme.text
                 font.pixelSize: Theme.s(14)
                 wrapMode: Text.WordWrap
@@ -110,29 +110,29 @@ Rectangle {
 
             Option {
                 id: catalogAddonOption
-                title: "Use the built-in add-ons: WikiMaze and Public Domain Movies"
-                detail: "WikiMaze gives lists and details from Wikidata and TVmaze; this app's author runs it on Vercel. Public Domain Movies lists films whose copyright has run out, with their torrents; it runs on Stremio's server. Each sees your IP address and what you browse or search in it. Off: both are removed, and there are no lists or search until you add another add-on."
+                title: "Enable built-in add-ons: WikiMaze and Public Domain Movies"
+                detail: "WikiMaze provides catalogs and metadata from Wikidata and TVmaze and is hosted on Vercel by the developer. Public Domain Movies provides public-domain films and torrents through Stremio's servers. Both receive your IP address and browsing or search requests. Disabling them removes catalogs and search until another add-on is installed."
                 checked: screen.catalogAddon
                 onCheckedChanged: screen.catalogAddon = checked
             }
             Option {
                 id: dhtOption
-                title: "Find peers through the DHT and your local network"
-                detail: "Tells unrelated computers on the internet, and your network, the torrent you open and your IP address. More peers, faster start."
+                title: "Enable DHT and local peer discovery"
+                detail: "Discover additional peers for faster torrent downloads. Exposes your IP address and torrent identifier to internet and local network peers."
                 checked: screen.dht
                 onCheckedChanged: screen.dht = checked
             }
             Option {
                 id: trackersOption
-                title: "Ask eight public trackers for peers"
-                detail: "These tracker servers learn your IP address and the torrent you open. A magnet link's own trackers are used either way."
+                title: "Enable public trackers"
+                detail: "Use eight public trackers for additional peer discovery. Trackers receive your IP address and torrent identifier. Trackers included in magnet links are used regardless of this setting."
                 checked: screen.trackers
                 onCheckedChanged: screen.trackers = checked
             }
             Option {
                 id: portOption
-                title: "Let your router open a port (UPnP, NAT-PMP)"
-                detail: "Lets more peers connect to you. Your router is asked while a torrent is open."
+                title: "Enable automatic port forwarding (UPnP / NAT-PMP)"
+                detail: "Allows incoming peer connections by requesting port forwarding from your router during torrent activity."
                 checked: screen.portMapping
                 onCheckedChanged: screen.portMapping = checked
             }
@@ -141,7 +141,7 @@ Rectangle {
             Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: "A VPN hides your address from peers; this app does not. With the DHT, trackers and port mapping off, only the peers and trackers in a magnet link are used, so some torrents will not start. The servers and peers belong to others and may be in other countries. Posters come from the servers your add-ons name. The full list is in PRIVACY.md, and the copyright policy in COPYRIGHT_POLICY.md, in the Legal & Privacy folder next to the app."
+                text: "Corporal Jackie exposes your IP address to torrent peers unless you use a properly configured VPN. Disabling the options above may prevent some torrents from starting. Third-party servers and peers may be located abroad. Artwork is loaded from add-on sources. See PRIVACY.md and COPYRIGHT_POLICY.md in the Legal & Privacy folder for details."
                 color: Theme.muted
                 font.pixelSize: Theme.s(12)
                 wrapMode: Text.WordWrap

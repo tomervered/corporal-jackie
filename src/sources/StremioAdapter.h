@@ -95,6 +95,14 @@ public:
     bool uninstallDefaults();
 
     JsonFetcher& fetcher() { return m_fetcher; }
+    // Subtitle add-ons only. OpenSubtitles v3 can be silent for longer
+    // than 15 s on a title it has not looked up before (Tomer, 2026-12-02:
+    // two 15 s timeouts for The Batman, while the same request answered 99
+    // subtitles later). Each add-on's subtitles are added as they come, so a
+    // longer wait holds nothing else up.
+    static constexpr int kSubtitleTimeoutMs = 45000;
+    static constexpr int kSubtitleDeadlineMs = 90000;
+    JsonFetcher& subtitleFetcher() { return m_subtitleFetcher; }
     JspClient& jspClient() { return m_jsp; }
 
 signals:
@@ -112,11 +120,14 @@ private:
     // One request to an add-on in its own protocol: `stremioUrl` for a Stremio
     // add-on, `jspPath` for a Jackie source, whose answer is turned into the
     // Stremio-shaped JSON by `asStremio`.
+    // `fetcher`: the one a Stremio add-on is asked with (default m_fetcher).
     void ask(const InstalledAddon& addon, const QUrl& stremioUrl, const QString& jspPath,
-             QJsonObject (*asStremio)(const QJsonObject&), JsonFetcher::Done done);
+             QJsonObject (*asStremio)(const QJsonObject&), JsonFetcher::Done done,
+             JsonFetcher* fetcher = nullptr);
 
     QString m_storeFile;
     JsonFetcher m_fetcher;
+    JsonFetcher m_subtitleFetcher;
     JspClient m_jsp;
     QList<InstalledAddon> m_addons;
 };

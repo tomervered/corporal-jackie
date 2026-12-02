@@ -161,6 +161,16 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
                                               QDir(downloadsHome).filePath(QStringLiteral("Corporal Jackie")));
     m_downloads->setBrowser(m_browser.get());
     m_downloads->setSession(session);
+    // The download folder is scanned as lists of its own (Downloaded).
+    LocalLibrary* local = m_localFiles.get();
+    Downloads* downloads = m_downloads.get();
+    local->setDownloadFolder(QDir::fromNativeSeparators(downloads->folder()));
+    connect(downloads, &Downloads::folderChanged, local,
+            [local, downloads] { local->setDownloadFolder(QDir::fromNativeSeparators(downloads->folder())); });
+    connect(downloads, &Downloads::savedFilesChanged, local, [local] { local->rescan(); });
+    m_browser->setSubtitleLanguages([this] { return m_preferences->subtitleLanguages(); },
+                                    [this] { return m_preferences->subtitleLanguagesFirst(); });
+    m_browser->setDownloadedFileLookup([this](const QString& videoId) { return m_downloads ? m_downloads->downloadedFile(videoId) : QString(); });
     // The same network choices as the stream engine (tests: loopback only).
     const auto network = [this, &torrents] {
         BrokerSettings n = brokerSettings();

@@ -3,6 +3,10 @@
 // (movies, shows), details with episodes, and one stream per file with the
 // subtitle files found next to it. Folders are scanned on a pool thread and
 // watched, so new files show up without a restart.
+//
+// The download folder (Settings > Downloads) is scanned too, as two lists of
+// its own, "Downloaded · Movies" and "Downloaded · Shows". It is not one of
+// the person's folders: it follows the setting and can't be removed here.
 
 #include "LocalNames.h"
 #include "Mailbox.h"
@@ -14,6 +18,7 @@
 #include <QTimer>
 
 #include <atomic>
+#include <optional>
 #include <memory>
 
 namespace cj {
@@ -53,6 +58,11 @@ public:
                       std::function<void()> finished) override;
 
     QStringList folders() const { return m_folders; }
+    // The download folder; "" = none. Rescans when it changes.
+    void setDownloadFolder(const QString& path);
+    QString downloadFolder() const { return m_downloadFolder; }
+    // Videos found in the download folder.
+    int downloadedCount() const { return int(m_downloadedMovies.size() + m_downloadedEpisodes); }
     bool addFolder(const QString& path);
     bool removeFolder(const QString& path);
     // Replaces the folder list with a stored one and scans it.
@@ -61,6 +71,12 @@ public:
 
     bool scanning() const { return m_scanning; }
     QList<LocalVideo> videos() const { return m_videos; }
+    // Every video found, for the Local page: [{path, title, detail, file,
+    // downloaded}], by title, then season and episode.
+    QVariantList videoList() const;
+    // What plays a found video, with the subtitle files next to it; nothing
+    // for a path the scan did not find (a path is not a way to open any file).
+    std::optional<PlayableSource> sourceFor(const QString& path) const;
 
     // Changes on disk are picked up after this quiet time.
     void setRescanDelay(int ms) { m_rescanTimer.setInterval(ms); }
@@ -84,9 +100,14 @@ private:
         QList<int> shows;                       // first video of each series, sorted by name
         QHash<QString, QList<int>> showVideos;  // series key -> its videos, in scan order
         QList<int> byPath;                      // sorted by path
+        // The same, for the videos in the download folder.
+        QList<int> downloadedMovies;
+        QList<int> downloadedShows;
+        int downloadedEpisodes = 0;
     };
     static ScanResult scan(const QStringList& folders, const std::shared_ptr<std::atomic<bool>>& cancel);
-    static void buildIndex(ScanResult& result);
+    // `downloads`: the download folder ("" for none); `folders`: the person's.
+    static void buildIndex(ScanResult& result, const QStringList& folders, const QString& downloads);
     MetaPreview previewOf(int video) const;
     void applyScan(ScanResult result);
     void save() const;
@@ -94,6 +115,10 @@ private:
 
     QString m_storeFile;
     QStringList m_folders;
+    QString m_downloadFolder;
+    QList<int> m_downloadedMovies;
+    QList<int> m_downloadedShows;
+    int m_downloadedEpisodes = 0;
     QList<LocalVideo> m_videos;
     QList<int> m_movies;
     QList<int> m_shows;

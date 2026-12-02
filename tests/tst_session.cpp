@@ -122,6 +122,18 @@ private slots:
         QCOMPARE(s.audioTracks().at(1).toMap().value("name").toString(), QStringLiteral("Hebrew"));
         QCOMPARE(s.audioTracks().at(1).toMap().value("detail").toString(), QStringLiteral("Embedded"));
         QCOMPARE(s.subtitleTracks().at(0).toMap().value("name").toString(), QStringLiteral("Full"));
+        // A picture subtitle (PGS) shown: only size and White change it.
+        QVERIFY(!s.pictureSubtitle());
+        tracks.append({Track::Type::Subtitle, 2, QStringLiteral("Blu-ray"), QStringLiteral("eng"), QStringLiteral("hdmv_pgs_subtitle"), true});
+        emit t.tracksChanged(tracks);
+        QVERIFY(s.pictureSubtitle());
+        tracks[3].selected = false;
+        tracks[2].selected = true;
+        tracks[2].codec = QStringLiteral("subrip");
+        emit t.tracksChanged(tracks);
+        QVERIFY(!s.pictureSubtitle());
+        tracks[2].selected = false;
+        emit t.tracksChanged(tracks);
 
         emit t.bufferingChanged(true, 40);
         QVERIFY(s.buffering());
@@ -157,9 +169,9 @@ private slots:
         s.setSpeed(10);
         QCOMPARE(s.speed(), 4.0);
         QCOMPARE(t.last(), QStringLiteral("speed 4"));
-        s.setVolume(150);
-        QCOMPARE(s.volume(), 130.0);
-        QCOMPARE(t.last(), QStringLiteral("volume 130"));
+        s.setVolume(170);
+        QCOMPARE(s.volume(), 150.0);
+        QCOMPARE(t.last(), QStringLiteral("volume 150"));
         s.setVolume(30);
         QCOMPARE(t.last(), QStringLiteral("volume 30"));
         s.setMuted(true);

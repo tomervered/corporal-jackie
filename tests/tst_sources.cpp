@@ -7,6 +7,7 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "LocalLibrary.h"
+#include "SubtitleLanguages.h"
 #include "JspClient.h"
 #include "JspProtocol.h"
 #include "LocalNames.h"
@@ -305,6 +306,85 @@ private slots:
         QCOMPARE(local::findSubtitlesFor(season.filePath("Show.S01E02.mkv")).size(), 1);
     }
 
+    // --- Subtitle languages -----------------------------------------------------------
+
+    // Add-ons label languages many ways; each is read into OpenSubtitles' code.
+    void subtitleLanguageLabelsAreRead()
+    {
+        using subtitleLanguages::codeOf;
+        QCOMPARE(codeOf("en"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("eng"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("English"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("en-US"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("ell"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("gre"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("el"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("cze"), QStringLiteral("cze"));
+        QCOMPARE(codeOf("ces"), QStringLiteral("cze"));
+        QCOMPARE(codeOf("pob"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("pt-BR"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("pt"), QStringLiteral("por"));
+        QCOMPARE(codeOf("iw"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("fra"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("deu"), QStringLiteral("ger"));
+        QCOMPARE(codeOf("klingon"), QString());
+        QCOMPARE(codeOf(""), QString());
+        // Wider labels: own names, brackets, words around the name.
+        QCOMPARE(codeOf("עברית"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("Français"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("Ελληνικά"), QStringLiteral("ell"));
+        QCOMPARE(codeOf("pt_BR"), QStringLiteral("pob"));
+        QCOMPARE(codeOf("Hebrew (forced)"), QStringLiteral("heb"));
+        QCOMPARE(codeOf("English [SDH]"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("French - Canada"), QStringLiteral("fre"));
+        QCOMPARE(codeOf("Subtitles English SDH"), QStringLiteral("eng"));
+        QCOMPARE(codeOf("Spanish Latin America"), QStringLiteral("spa"));
+        QCOMPARE(codeOf("it is not a language"), QString());   // short words are not read as codes
+        // The file name, when the label says nothing.
+        SubtitleSource fromName;
+        fromName.url = QUrl(QStringLiteral("https://example.org/subs/The.Movie.2020.he.srt"));
+        QCOMPARE(codeOf(fromName), QStringLiteral("heb"));
+        fromName.language = QStringLiteral("Russian");
+        QCOMPARE(codeOf(fromName), QStringLiteral("rus"));   // the label first
+        SubtitleSource noName;
+        noName.url = QUrl(QStringLiteral("https://example.org/subs/12345.srt"));
+        QCOMPARE(codeOf(noName), QString());
+        QCOMPARE(subtitleLanguages::defaults().size(), 11);
+        for (const QString& code : subtitleLanguages::defaults())
+            QCOMPARE(codeOf(code), code);   // each default is on the list
+        QCOMPARE(subtitleLanguages::all().first().code, QStringLiteral("eng"));
+    }
+
+    // Only ticked languages; English first and turned on while it is
+    // ticked; otherwise the first ticked language there is.
+    void subtitlesAreOrderedAndNoneIsDropped()
+    {
+        const auto sub = [](const char* language, const char* label) {
+            return SubtitleSource{QUrl(QStringLiteral("https://subs.example/") + label), language, label};
+        };
+        const QList<SubtitleSource> sent = {sub("heb", "he1"), sub("cze", "cz1"), sub("eng", "en1"), sub("gre", "el1"),
+                                            sub("", "unknown"), sub("en", "en2"), sub("rus", "ru1")};
+        const auto labels = [](const QList<SubtitleSource>& list) {
+            QStringList out;
+            for (const SubtitleSource& s : list)
+                out << s.label + (s.select ? QStringLiteral("*") : QString());
+            return out;
+        };
+        using subtitleLanguages::order;
+        // Ticked languages first, English first; the rest after them, then
+        // the ones nobody can read. English is on.
+        QCOMPARE(labels(order(sent, subtitleLanguages::defaults())),
+                 (QStringList{"en1*", "en2", "he1", "ru1", "cz1", "el1", "unknown"}));
+        // English off: the first ticked language in the list's order is on.
+        QCOMPARE(labels(order(sent, {"heb", "rus", "ell"})),
+                 (QStringList{"el1*", "he1", "ru1", "en1", "en2", "cz1", "unknown"}));
+        QCOMPARE(labels(order(sent, {"cze"})), (QStringList{"cz1*", "en1", "en2", "el1", "he1", "ru1", "unknown"}));
+        // Nothing ticked: all of them, in list order, and nothing turned on.
+        QCOMPARE(labels(order(sent, {})), (QStringList{"en1", "en2", "cz1", "el1", "he1", "ru1", "unknown"}));
+        // Only a language that is not ticked: listed, not turned on.
+        QCOMPARE(labels(order({sub("cze", "cz1")}, {"eng"})), QStringList{"cz1"});
+    }
+
     // --- Local library -------------------------------------------------------------
 
     // Pages of a big local catalog come in name order, with nothing twice
@@ -352,6 +432,57 @@ private slots:
         QCOMPARE(all(QStringLiteral("7")), sorted(withSeven));
     }
 
+    // The download folder is its own pair of lists, Downloaded, apart from
+    // the person's folders, and each video is listed once even when one of
+    // their folders holds the download folder.
+    void downloadFolderIsListedOnItsOwn()
+    {
+        QTemporaryDir videos;
+        touch(videos.filePath("Mine/Alpha.2001.mkv"));
+        touch(videos.filePath("Downloads/Beta.1999.mkv"));
+        touch(videos.filePath("Downloads/Gamma.S01E01.mkv"));
+        touch(videos.filePath("Downloads/Gamma.S01E02.mkv"));
+        touch(videos.filePath("Downloads/Half.2020.mkv.part"));   // still downloading: not a video yet
+        LocalLibrary lib;
+        QSignalSpy changed(&lib, &LocalLibrary::libraryChanged);
+        lib.setDownloadFolder(videos.filePath("Downloads"));
+        QVERIFY(changed.wait(10000));
+        const auto names = [&](const CatalogRef& c) {
+            Waiter<QList<MetaPreview>> page;
+            lib.fetchCatalog(c, {}, 0, [&](const QList<MetaPreview>& items, const QString&) { page.value = items; });
+            QStringList got;
+            if (page.wait())
+                for (const MetaPreview& m : *page.value)
+                    got << m.name;
+            return got;
+        };
+        // No folders of the person's: only the Downloaded lists.
+        QList<CatalogRef> lists = lib.catalogs();
+        QCOMPARE(lists.size(), 2);
+        QCOMPARE(lists[0].name, QStringLiteral("Downloaded · Movies"));
+        QCOMPARE(lists[1].name, QStringLiteral("Downloaded · Shows"));
+        QCOMPARE(names(lists[0]), QStringList{"Beta"});
+        QCOMPARE(names(lists[1]), QStringList{"Gamma"});
+        QCOMPARE(lib.downloadedCount(), 3);
+
+        // A folder of the person's next to it: its own lists, nothing mixed.
+        QVERIFY(lib.addFolder(videos.filePath("Mine")));
+        QVERIFY(changed.wait(10000));
+        lists = lib.catalogs();
+        QCOMPARE(lists.size(), 4);
+        QCOMPARE(names(lists[0]), QStringList{"Alpha"});
+        QCOMPARE(names(lists[2]), QStringList{"Beta"});
+
+        // A folder of the person's that holds the download folder: each video once.
+        QVERIFY(lib.removeFolder(videos.filePath("Mine")));
+        QVERIFY(changed.wait(10000));
+        QVERIFY(lib.addFolder(videos.path()));
+        QVERIFY(changed.wait(10000));
+        QCOMPARE(lib.videos().size(), 4);
+        QCOMPARE(names(lib.catalogs()[0]), (QStringList{"Alpha", "Beta"}));
+        QCOMPARE(names(lib.catalogs()[2]), QStringList{"Beta"});
+    }
+
     void localLibraryScansWatchesAndServes()
     {
         QTemporaryDir data, videos;
@@ -378,6 +509,23 @@ private slots:
             found << v.path;
         QVERIFY2(lib.videos().size() == 5, qPrintable(found.join(", ")));
         QCOMPARE(lib.catalogs().size(), 2);
+
+        // The Local page's list: by title, a show's episodes in order, and
+        // what plays one (with the subtitle next to it). Only found files.
+        const QVariantList listed = lib.videoList();
+        QCOMPARE(listed.size(), 5);
+        QStringList titles;
+        for (const QVariant& v : listed)
+            titles << v.toMap().value("title").toString();
+        QCOMPARE(titles.first(), QStringLiteral("Alpha (2001)"));
+        QCOMPARE(titles.mid(2), (QStringList{"Gamma", "Gamma", "Gamma"}));
+        QVERIFY(listed[2].toMap().value("detail").toString().startsWith("Season 1, episode 1"));
+        const auto alpha = lib.sourceFor(videos.filePath("Movies/Alpha.2001.1080p.mkv"));
+        QVERIFY(alpha);
+        QCOMPARE(alpha->url, QUrl::fromLocalFile(videos.filePath("Movies/Alpha.2001.1080p.mkv")));
+        QCOMPARE(alpha->subtitles.size(), 1);
+        QVERIFY(!lib.sourceFor(videos.filePath("Movies/notes.txt")));
+        QVERIFY(!lib.sourceFor(videos.filePath(".hidden/Delta.mkv")));
 
         Waiter<QList<MetaPreview>> movies;
         lib.fetchCatalog(lib.catalogs()[0], {}, 0, [&](const QList<MetaPreview>& items, const QString&) { movies.value = items; });
@@ -529,6 +677,7 @@ private slots:
         server.setJson("/broken/manifest.json", manifest("org.broken", "Broken", R"(["stream","subtitles"])"));
         server.setJson("/kitsu/manifest.json", R"({"id":"org.kitsu","name":"Anime","types":["series"],"idPrefixes":["kitsu"],"resources":["stream"]})");
         server.setJson("/subs/manifest.json", manifest("org.subs", "Subs", R"(["subtitles"])"));
+        server.setJson("/slowsubs/manifest.json", manifest("org.slowsubs", "Slow subtitles", R"(["subtitles"])"));
 
         server.setJson("/list/catalog/series/pop.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show One"},{"id":"tt2","type":"series","name":"Show Two"}]})");
         server.setJson("/list/catalog/series/pop/search=Show%20One.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show One"}]})");
@@ -542,12 +691,14 @@ private slots:
         broken.body = "oops";
         broken.contentType = "text/plain";
         server.set("/broken/stream/series/tt1%3A1%3A1.json", broken);
-        server.setJson("/subs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[{"url":"http:\/\/127.0.0.1:1/en.srt","lang":"eng"}]})");
+        server.setJson("/subs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[{"url":"http:\/\/127.0.0.1:1/cz.srt","lang":"cze"},{"url":"http:\/\/127.0.0.1:1/en.srt","lang":"eng"}]})");
+        server.setJson("/slowsubs/subtitles/series/tt1%3A1%3A1.json", R"({"subtitles":[]})", /*delay*/ -1);   // never answers
 
         QTemporaryDir data;
         StremioAdapter addons(data.filePath("addons.json"), false);
         addons.fetcher().setTimeout(1500);
-        for (const char* name : {"list", "meta", "fast", "slow", "broken", "kitsu", "subs"}) {
+        addons.subtitleFetcher().setTimeout(1500);
+        for (const char* name : {"list", "meta", "fast", "slow", "broken", "kitsu", "subs", "slowsubs"}) {
             Waiter<QString> w;
             addons.install(server.base() + "/" + name + "/manifest.json", [&](const QString& e) { w.value = e; });
             QVERIFY(w.wait());
@@ -614,7 +765,28 @@ private slots:
 
         browser.play(1);  // the torrent
         QVERIFY(target.sent("load magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"));
-        QTRY_VERIFY(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"));
+        // The subtitles of the add-on that answered are added at once: one
+        // add-on never answers (1.5 s timeout), and nothing waits for it.
+        // The Czech one is kept too, after the ticked languages, English
+        // first and turned on.
+        QTRY_VERIFY_WITH_TIMEOUT(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"), 1000);
+        QVERIFY(target.sent("subtitleTrack+ http://127.0.0.1:1/cz.srt cze"));
+        const auto at = [&target](const QString& prefix) {
+            for (int i = 0; i < target.commands.size(); ++i)
+                if (target.commands[i].startsWith(prefix))
+                    return i;
+            return -1;
+        };
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/en.srt") < at("subtitleTrack+ http://127.0.0.1:1/cz.srt"));
+
+        // "Preferred languages first" off: the add-on's own order (Czech first).
+        browser.setSubtitleLanguages([] { return subtitleLanguages::defaults(); }, [] { return false; });
+        target.commands.clear();
+        browser.play(1);
+        QTRY_VERIFY_WITH_TIMEOUT(target.sent("subtitleTrack+ http://127.0.0.1:1/en.srt eng"), 1000);
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/cz.srt") >= 0);
+        QVERIFY(at("subtitleTrack+ http://127.0.0.1:1/cz.srt") < at("subtitleTrack+ http://127.0.0.1:1/en.srt"));
+        browser.setSubtitleLanguages({});
     }
 
     // An add-on's subtitle must be a web link: not a file on this computer,

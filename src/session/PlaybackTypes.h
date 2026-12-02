@@ -91,6 +91,7 @@ struct SubtitleSource {
     QUrl url;
     QString language;       // as given: "en", "eng", "English"...
     QString label;          // shown in the track menu; may be empty
+    bool select = false;    // turned on as it is added
     bool operator==(const SubtitleSource&) const = default;
 };
 

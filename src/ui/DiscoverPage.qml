@@ -48,6 +48,19 @@ Item {
         browser.catalogs.forEach(c => { if (seen.indexOf(c.type) < 0) seen.push(c.type) })
         return seen
     }
+    // The filter boxes and type chips don't keep the keyboard after a click
+    // or a pick: Up and Down go back to scrolling the posters. (A focused
+    // drop-down takes Up and Down itself, and changed the list instead.)
+    // Tab still reaches them, and Space opens one.
+    component FilterBox: AppCombo {
+        id: box
+        focusPolicy: Qt.TabFocus
+        Connections {
+            target: box.popup
+            function onClosed() { if (discoverPage.visible) discoverPage.takeFocus() }
+        }
+    }
+
     // A type or add-on was picked: open its first list unless the open one fits.
     function keepAListOpen() {
         const fits = open && (nav.discoverType === "" || open.type === nav.discoverType)
@@ -66,9 +79,10 @@ Item {
                 model: discoverPage.types
                 Chip {
                     required property string modelData
+                    focusPolicy: Qt.TabFocus
                     text: nav.typeWord(modelData)
                     selected: nav.discoverType === modelData
-                    onClicked: { nav.discoverType = modelData; discoverPage.keepAListOpen() }
+                    onClicked: { nav.discoverType = modelData; discoverPage.keepAListOpen(); discoverPage.takeFocus() }
                 }
             }
         }
@@ -89,7 +103,7 @@ Item {
             readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
                                                       / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
             function fit(i) { return Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
-            AppCombo {
+            FilterBox {
                 id: addonBox
                 objectName: "addonFilter"
                 visible: discoverPage.addons.length > 1
@@ -102,7 +116,7 @@ Item {
                     discoverPage.keepAListOpen()
                 }
             }
-            AppCombo {
+            FilterBox {
                 id: catalogBox
                 objectName: "catalogPicker"
                 width: filterRow.fit(1)
@@ -112,7 +126,7 @@ Item {
                 displayText: currentIndex >= 0 ? currentText : "Pick a list"
                 onActivated: index => browser.openCatalog(discoverPage.typeCatalogs[index][1], "", "")
             }
-            AppCombo {
+            FilterBox {
                 id: genreBox
                 objectName: "genrePicker"
                 visible: browser.genres.length > 0
@@ -123,7 +137,7 @@ Item {
                 onActivated: index => browser.openCatalog(browser.catalogIndex, "", model[index] === "All genres" ? "" : model[index], browser.year)
             }
             // For a list that declares a year filter (WikiMaze does).
-            AppCombo {
+            FilterBox {
                 id: yearBox
                 objectName: "yearPicker"
                 visible: browser.years.length > 0
@@ -142,8 +156,8 @@ Item {
                 width: filterRow.fit(4)
                 search: true
                 text: browser.search
-                placeholderText: "Filter this list"
-                onAccepted: browser.openCatalog(browser.catalogIndex, text, browser.genre, browser.year)
+                placeholderText: "Search List"
+                onAccepted: { browser.openCatalog(browser.catalogIndex, text, browser.genre, browser.year); discoverPage.takeFocus() }
             }
         }
         Muted {
@@ -184,6 +198,20 @@ Item {
         Keys.onReturnPressed: nav.openItem(() => browser.openItem(currentIndex))
         Keys.onEnterPressed: nav.openItem(() => browser.openItem(currentIndex))
         onAtYEndChanged: if (atYEnd && count > 0) browser.loadMore()
+        // When the window's width changes, the cells change size and the
+        // rows move: the poster at the top left is kept at the top, so the
+        // page does not jump to other posters while the window is resized.
+        property int topIndex: 0
+        property bool keepingTop: false
+        onContentYChanged: if (!keepingTop) topIndex = Math.max(0, indexAt(1, contentY + 1))
+        function keepTop() {
+            if (count === 0 || topIndex <= 0) { keepingTop = false; return }
+            forceLayout()
+            positionViewAtIndex(topIndex, GridView.Beginning)
+            keepingTop = false
+        }
+        onCellWidthChanged: { keepingTop = true; Qt.callLater(keepTop) }
+        onCellHeightChanged: { keepingTop = true; Qt.callLater(keepTop) }
         footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }
     }
 }

@@ -155,6 +155,20 @@ private slots:
         app.browser.openVideo(series ? 0 : -1);  // episodes are in order: 1x01 first
         QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
         QCOMPARE(app.browser.streamList().size(), 2);
+
+        // A finished download of it comes first, as "On this computer".
+        const QString videoId = series ? QStringLiteral("tt2:1:1") : QStringLiteral("tt1");
+        app.browser.setDownloadedFileLookup([videoId](const QString& id) { return id == videoId ? QString(kClip) : QString(); });
+        app.browser.openVideo(series ? 0 : -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
+        QCOMPARE(app.browser.streamList().size(), 3);
+        QCOMPARE(app.browser.streamList().first().providerName, QStringLiteral("On this computer"));
+        QCOMPARE(app.browser.streamList().first().source.kind, PlayableSource::Kind::LocalFile);
+        app.browser.setDownloadedFileLookup({});
+        app.browser.openVideo(series ? 0 : -1);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
+        QCOMPARE(app.browser.streamList().size(), 2);
+
         const QString title = series ? QStringLiteral("Pattern Show 1x01") : QStringLiteral("Test Pattern");
 
         // The web stream, with the add-on's request header.

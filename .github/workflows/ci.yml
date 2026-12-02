@@ -264,7 +264,7 @@ jobs:
 
       # The shipped folder: the small launcher and the updater at the top, the
       # real app with all its DLLs, plugins and QML in app\, and every license,
-      # notice and policy in "Legal & Privacy" (docs/LEGAL_FOLDER.md).
+      # notice and policy in "Legal & Privacy".
       - name: Package
         run: |
           export PATH="$(cygpath -u "$GITHUB_WORKSPACE")/.deps/bin:$PATH"

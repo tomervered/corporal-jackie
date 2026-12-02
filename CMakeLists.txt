@@ -1,11 +1,14 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(CorporalJackie
-    VERSION 0.4.1
+    VERSION 0.4.2
     DESCRIPTION "A native media player that streams torrents"
     LANGUAGES CXX)
 if(APPLE)
     enable_language(OBJCXX)  # MetalFX upscaling (src/targets/MetalFxUpscaler.mm)
+endif()
+if(WIN32)
+    enable_language(RC)  # the .exe's icon (packaging/icons/corporal-jackie.rc)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -17,7 +20,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 # App identity, used by the code and by packaging.
 # The version people see. project(VERSION) takes numbers only, so a
 # pre-release letter goes here; keep the numbers in step with it.
-set(CJ_VERSION_LABEL   "0.4.1s")
+set(CJ_VERSION_LABEL   "0.4.2")
 set(CJ_APP_NAME        "Corporal Jackie")
 set(CJ_APP_ID          "corporal-jackie")
 set(CJ_ORG_DOMAIN      "tomervered.com")

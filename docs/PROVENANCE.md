@@ -30,8 +30,8 @@ Each file keeps its owner's copyright line and permission text, which the licens
 | File | Origin | Status |
 | --- | --- | --- |
 | `subtitle-sample.jpg` | Hand-drawn frame from Winsor McCay's *Gertie the Dinosaur* (1914), Wikimedia Commons, marked public domain | Clear |
-| `logo.png` | Added in the GUI redesign (commit `ea02a49`, 2026-11-18), which followed a prototype supplied by the project owner. The repository does not record who made the picture, with which tool, or under which terms | **Open: the project owner has to state the origin and that Corporal Jackie may distribute it** |
-| `app-icon.png` | Made from `logo.png` (cropped and masked as a circle) | Follows `logo.png` |
+| `logo.png` | Replaced 2026-12-02 by a picture the project owner supplied (its file name says it was made with ChatGPT's image tool). The old badge from commit `ea02a49` is gone | **Open: the project owner has to state the origin and that Corporal Jackie may distribute it** |
+| `app-icon.png`, `packaging/icons/*` | The same picture as `logo.png` (window, .exe and macOS icons) | Follows `logo.png` |
 
 If the origin of `logo.png` cannot be shown, the logo and the window icon are replaced before a release.
 

@@ -26,6 +26,20 @@ Every size in the QML was a fixed number of logical pixels, picked for a 1280 x 
 
 The total is capped at 3 and rounded to steps of 0.05, so dragging the window's edge relays the pages out now and then, not on every pixel.
 
+**While the window's edge is dragged (0.4.2).** Tomer's recording of a live resize showed the pages shaking: Auto still changed the scale several times a second, every change laid all the pages out again, the Discover grid reflowed so other posters jumped into view, and the window's fresh edge showed as a black strip on the light look. Now:
+
+- `Main.qml` keeps two numbers: `wantedScale` (what Auto, TV or the setting asks for) and `shownScale` (what `Theme.scale` uses). While the window is dragged, `shownScale` waits until the size has kept still for 200 ms (`scaleSettle`), so the pages only stretch during the drag and are laid out once at the end. A size picked in Settings, maximizing, restoring and full screen apply at once, and so does the first size when the window opens.
+- The window's own colour behind the pages is `Theme.background` (it was black, which still shows behind the video).
+- Discover's grid keeps the poster at its top left at the top when its cells change size (`topIndex`, `keepTop()`).
+
+Tests that resize the window wait for the scale with `QTRY_*` (it now arrives up to 200 ms after the resize).
+
+**Three fixes from Tomer's hand test (2026-11-30).**
+
+- Settings > Appearance > Color Palettes: the row was `Theme.s(440)` wide and the tiles `Theme.s(104)` with `Theme.s(8)` between them. Each is rounded on its own, so at a scale such as 1.65 four tiles (727 px) did not fit in 440 x 1.65 (726 px): the fourth fell to the next row, three to a row, with a ragged last row. The width is now `4 * Theme.s(104) + 3 * Theme.s(8)`. `tst_ui interfaceFollowsTheWindow` counts the tile columns at all 11 sizes (it gave 3 on the old width).
+- The volume slider in the player: the line ran from the top of the knob to its bottom and the slider kept its own padding, so at 150% the knob stopped about 10 px short of the number. The slider has no padding now, the line runs from the knob's middle at the top to its middle at the bottom (`knobSize`), the 100 mark sits on it, and the knob grows by `scale` (not by size) while held. `tst_ui playerKeys` drags it past both ends and gets 150 and 0.
+- Settings > Subtitles > Languages: the ticked languages are listed first when the list opens (the order is taken at that moment, so ticking one does not move it under the pointer). All sizes use `Theme.s()` as before.
+
 Why the TV rule changed (`05d6d18`): the first version made a TV 1.6 times Auto, 2.0 on a 1080p TV. Tomer saw the pictures and called the TV look bad: it was the desk page zoomed, so the page header and the Continue Watching hero filled the screen and the poster rows started below it. The stretched 1280 x 720 page keeps text about 1.4 to 1.5 times its desk size on a 1080p TV (21 px body text) and shows seven posters to a row in Discover. Before this work, a TV showed the desk page at 1.0: tiny from the sofa.
 
 What Auto picks for a maximized window (screen at its usual Windows display scaling, less a 48 px taskbar and a 31 px title bar):

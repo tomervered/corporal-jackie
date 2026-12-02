@@ -170,6 +170,14 @@ Rectangle {
     })
 
     // Incubate on first visit and retain scroll position on return.
+    // A movie's page is built ahead, in the background, a moment after the
+    // app starts: built on the first open, it showed empty for about half a
+    // second before its title and Find Streams button.
+    Timer {
+        interval: 500
+        running: true
+        onTriggered: { detailPage.active = true; streamsPage.active = true }
+    }
     component PageLoader: Loader {
         required property string route
         anchors.fill: pageArea
@@ -190,7 +198,10 @@ Rectangle {
     // window dragged small) the side bar keeps only its icons, each with its
     // name as a tooltip, and the page gets the room. Before: 132 px wide with
     // names under 760 px, else 184.
-    readonly property bool compactSide: pages.width < Theme.s(1100)
+    // The side bar's own button folds it to the icons in any window, and
+    // the choice is kept (Preferences.sideBarCollapsed).
+    readonly property bool narrowSide: pages.width < Theme.s(1100)
+    readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed
 
     Rectangle {
         id: sideBar
@@ -199,6 +210,32 @@ Rectangle {
         width: pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
+
+        // Folds the side bar to its icons and back: small, at the top right,
+        // level with the logo; folded, in a row of its own above the logo.
+        // Only the stripes, no round highlight behind them (Tomer). Its tip
+        // opens to the right, off the logo. A narrow window shows only the
+        // icons anyway, so it is not there.
+        IconButton {
+            id: sideBarToggle
+            objectName: "sideBarToggle"
+            z: 1
+            visible: !pages.narrowSide
+            width: Theme.s(28); height: Theme.s(28)
+            iconSize: Theme.s(20)
+            iconColor: Theme.accent
+            plain: true
+            takesFocus: true
+            x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
+            // Level with the middle of the logo (and of the two-line name), or
+            // in the row kept for it above the logo.
+            readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
+            y: preferences.sideBarCollapsed ? sideTop.y - sideScroll.contentY - Theme.s(6) : logoTop + logoImage.height / 2 - height / 2
+            iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
+            tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
+            tipOnRight: true
+            onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
+        }
 
         // The pages list scrolls when the window is too short to show it all
         // above Settings and the version.
@@ -214,11 +251,16 @@ Rectangle {
             x: Theme.s(12); y: Theme.s(22)
             width: parent.width - Theme.s(24)
             spacing: Theme.s(4)
+            // Folded: the room for the fold button's row, above the logo.
+            Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide }
             Row {
+                id: logoRow
                 spacing: Theme.s(10)
                 leftPadding: Theme.s(2)
                 bottomPadding: Theme.s(26)
                 Image {
+                    id: logoImage
+                    objectName: "sideLogo"
                     anchors.verticalCenter: parent.verticalCenter
                     source: "images/logo.png"
                     width: Theme.s(36); height: Theme.s(36)
@@ -229,7 +271,8 @@ Rectangle {
                 Text {
                     textFormat: Text.PlainText
                     anchors.verticalCenter: parent.verticalCenter
-                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26)
+                    // Room on the right for the fold button.
+                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
                     visible: !pages.compactSide
                     text: "Corporal Jackie"
                     color: Theme.text
@@ -239,7 +282,7 @@ Rectangle {
                     lineHeight: 0.95
                 }
             }
-            NavButton { compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
+            NavButton { objectName: "homeNav"; compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             NavButton {
                 compact: pages.compactSide
                 text: "Discover"

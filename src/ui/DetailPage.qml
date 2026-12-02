@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic
 
 // An item's details and, for a series, its episodes. For a movie, the ways
 // to play it are listed here once the person presses Find streams: opening
-// a movie asks the add-ons nothing.
+// a movie asks the add-ons nothing, unless "Automatically search for streams" is
+// on in Settings. The button shows at once, while the details still load:
+// a movie's streams need only its id, which the poster already had.
 Item {
     id: detailPage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
@@ -18,15 +20,18 @@ Item {
     // The movie the person asked streams for. The key keeps the list on a
     // return to the page (after playing), and hides another movie's list.
     property string streamsAskedFor: ""
-    readonly property bool streamsAsked: !browser.detailLoading && !!browser.detail.key
+    readonly property bool streamsAsked: !!browser.detail.key
                                          && streamsAskedFor === browser.detail.key
                                          && browser.streamsTitle !== ""
     // The browser forgets the list when the item is opened again (back from
     // the player, or from a download): ask again for the movie that was
     // asked for, rather than show an empty list.
     function askAgain() {
-        if (isMovie && !browser.detailLoading && !!browser.detail.key
+        if (isMovie && !!browser.detail.key
                 && streamsAskedFor === browser.detail.key && browser.streamsTitle === "")
+            askForStreams()
+        else if (isMovie && !!browser.detail.key && streamsAskedFor !== browser.detail.key
+                 && preferences.findStreamsAutomatically && visible)
             askForStreams()
     }
     Connections {
@@ -35,31 +40,57 @@ Item {
         function onDetailChanged() { detailPage.askAgain() }
     }
     function askForStreams() {
-        if (browser.detailLoading || !browser.detail.key || !isMovie)
+        if (!browser.detail.key || !isMovie)
             return
         streamsAskedFor = browser.detail.key
         browser.openVideo(-1)
         movieStreams.takeFocus()
     }
-
-
-    // The item's backdrop, faded into the page
-    Image {
-        id: backdrop
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: Math.min(parent.height * 0.5, width * 9 / 16)
-        source: browser.detail.background || ""
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        opacity: 0.35
-        sourceSize.width: 1280
+    onVisibleChanged: if (visible) askAgain()
+    // Leaving for another page ends the ask. Without this, opening the same
+    // movie later would search again, even with the setting off. The player
+    // hides the pages without changing the page, so a return keeps the list.
+    Connections {
+        target: detailPage.nav
+        function onPageChanged() { if (detailPage.nav.page !== "detail") detailPage.streamsAskedFor = "" }
     }
-    Rectangle {
-        anchors.fill: backdrop
-        visible: backdrop.status === Image.Ready
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "transparent" }
-            GradientStop { position: 1.0; color: Theme.background }
+
+
+    // The item's backdrop, with no edges: it fades into the page at the
+    // bottom and at both sides (Tomer picked this look, 2026-12-01; the
+    // others tried were a rounded card like Home's and a rounded box).
+    Item {
+        id: backdropBox
+        objectName: "detailBackdrop"
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: Math.min(detailPage.height * 0.5, width * 9 / 16)
+        Image {
+            id: backdrop
+            anchors.fill: parent
+            source: browser.detail.background || ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            opacity: 0.35
+            sourceSize.width: 1280
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: backdrop.status === Image.Ready
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "transparent" }
+                GradientStop { position: 1.0; color: Theme.background }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: backdrop.status === Image.Ready
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.background }
+                GradientStop { position: 0.15; color: "transparent" }
+                GradientStop { position: 0.85; color: "transparent" }
+                GradientStop { position: 1.0; color: Theme.background }
+            }
         }
     }
 
@@ -95,10 +126,10 @@ Item {
                 AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
-                    visible: detailPage.isMovie && !browser.detailLoading && !detailPage.streamsAsked
+                    visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
                     iconName: "play"
-                    text: "Find streams"
+                    text: "Find Streams"
                     onClicked: detailPage.askForStreams()
                     Keys.onReturnPressed: detailPage.askForStreams()
                     Keys.onEnterPressed: detailPage.askForStreams()
@@ -116,7 +147,12 @@ Item {
             Muted {
                 width: parent.width
                 visible: findStreamsButton.visible
-                text: "Find streams asks the add-ons you installed. Play only what you have the right to watch."
+                text: "Find Streams asks the add-ons you installed. Play only what you have the right to watch."
+            }
+            Muted {
+                width: parent.width
+                visible: detailPage.isMovie && detailPage.streamsAsked && preferences.findStreamsAutomatically
+                text: "Streams are found automatically (Settings, Torrents and copyright). Play only what you have the right to watch."
             }
             Muted {
                 width: parent.width

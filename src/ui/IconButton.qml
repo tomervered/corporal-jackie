@@ -12,6 +12,8 @@ ToolButton {
     property bool takesFocus: false
     property bool active: false        // its menu is open, or it is switched on
     property bool onPlayer: false      // over the video: the player's colours
+    property bool tipOnRight: false    // the tip beside the button, not above it
+    property bool plain: false         // only the icon: no round highlight (the keyboard ring stays)
     property color iconColor: onPlayer ? Theme.pText : Theme.text
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
     implicitWidth: Theme.s(40)
@@ -25,6 +27,9 @@ ToolButton {
         visible: control.hovered && control.tip !== ""
         delay: 500
         text: control.tip
+        // Otherwise where the Basic style puts it: centred above.
+        x: control.tipOnRight ? control.width + Theme.s(6) : (control.width - implicitWidth) / 2
+        y: control.tipOnRight ? (control.height - implicitHeight) / 2 : -implicitHeight - 3
         contentItem: Text {
             textFormat: Text.PlainText
             text: tipBox.text
@@ -50,7 +55,8 @@ ToolButton {
     }
     background: Rectangle {
         radius: width / 2
-        color: control.down ? (control.onPlayer ? Theme.pPressed : Theme.pressed)
+        color: control.plain ? "transparent"
+             : control.down ? (control.onPlayer ? Theme.pPressed : Theme.pressed)
              : control.hovered || control.active ? (control.onPlayer ? Theme.pHover : Theme.hover) : "transparent"
         border.width: control.visualFocus ? Theme.s(2) : 0
         border.color: Theme.accent

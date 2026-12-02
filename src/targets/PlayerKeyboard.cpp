@@ -8,7 +8,8 @@ namespace cj {
 // mpv's defaults, except where a binding would end mpv itself or needs a Lua
 // script this build does not run. q and the other quit keys close the video
 // (in mpv they close the player, which here would leave a window with no
-// player in it); i shows the app's stats, as mpv's stats script would.
+// player in it); i shows the app's stats, as mpv's stats script would;
+// b shows the app's pages.
 void MpvPlayer::bindAppKeys()
 {
     const auto bind = [this](const char* key, const char* cmd) {
@@ -20,6 +21,9 @@ void MpvPlayer::bindAppKeys()
         bind(key, "script-message cj-app stop");
     for (const char* key : {"i", "I"})
         bind(key, "script-message cj-app stats");
+    // b shows the pages (Main Menu), as the B on the pages goes back to the video.
+    for (const char* key : {"b", "B"})
+        bind(key, "script-message cj-app browse");
     // Up and Down change the volume (mpv's defaults seek a minute).
     bind("UP", "add volume 5");
     bind("DOWN", "add volume -5");

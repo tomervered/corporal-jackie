@@ -18,6 +18,7 @@
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
 
+#include <algorithm>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -26,6 +27,7 @@
 #include <QDir>
 #include <QJSValue>
 #include <QPointer>
+#include <QSet>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
@@ -271,6 +273,8 @@ private slots:
     {
         call("goTop", "home");
         QTRY_COMPARE(rows("homeRows").value(0).toMap().value("items").toList().size(), 2);
+        // The movie page is built ahead, so the first open shows it at once.
+        QTRY_VERIFY(m_window->findChild<QQuickItem*>(QStringLiteral("findStreams")));
         QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         call("go", "detail");
         QTRY_VERIFY(!m_core->browser().detailLoading());
@@ -318,6 +322,18 @@ private slots:
         // Escape goes back.
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(page() != QStringLiteral("detail"));
+
+        // Opening the same movie again does not search: the ask ended when
+        // the page was left, and the setting is off.
+        QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+        call("go", "detail");
+        QTRY_VERIFY(!m_core->browser().detailLoading());
+        QTRY_VERIFY(find->isVisible());
+        QTest::qWait(300);
+        QVERIFY(m_core->browser().streams().isEmpty());
+        QVERIFY(!m_core->browser().streamsLoading());
+        QVERIFY(!list->isVisible());
+        QTest::keyClick(m_window, Qt::Key_Escape);
     }
 
     void libraryAndContinueWatching()
@@ -418,8 +434,65 @@ private slots:
         QTRY_VERIFY(downloads.items().value(0).toMap().value("percent").toInt() > 20);
         QTest::qWait(600);   // the page updates twice a second
         shot("downloads");
+        // Running: Pause and Cancel. Paused: Resume, Restart and Cancel.
+        const auto shown = [this](const char* name) { return countItems(m_window->contentItem(), name); };
+        QCOMPARE(shown("pauseDownload"), 1);
+        QCOMPARE(shown("cancelDownload"), 1);
+        QCOMPARE(shown("playDownload"), 0);
+        downloads.pause(downloads.items().value(0).toMap().value("id").toInt());
+        QTRY_COMPARE(shown("resumeDownload"), 1);
+        QCOMPARE(shown("restartDownload"), 1);
+        QCOMPARE(shown("pauseDownload"), 0);
+        shot("downloads-paused");
+        QCOMPARE(downloads.resume(downloads.items().value(0).toMap().value("id").toInt()), QString());
         QTRY_COMPARE_WITH_TIMEOUT(downloads.items().value(0).toMap().value("state").toString(), QStringLiteral("done"), 20000);
+        // Done: Play and Delete, which asks in the row first.
+        QTRY_COMPARE(shown("playDownload"), 1);
+        QCOMPARE(shown("deleteDownload"), 1);
         shot("downloads-done");
+        // The rows at a 10 inch screen and on a TV.
+        Preferences& p = m_core->preferences();
+        for (const auto& [w, h, setting, name] : {std::tuple{853, 454, "auto", "10in"}, std::tuple{1920, 1001, "tv", "tv"}}) {
+            p.setInterfaceSize(QString::fromLatin1(setting));
+            m_window->resize(w, h);
+            QTRY_COMPARE(m_window->width(), w);
+            QTest::qWait(300);   // the size settles after a resize
+            shot(QStringLiteral("downloads-done-") + QString::fromLatin1(name));
+        }
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+        // The side bar's button folds it to its icons and back, and the
+        // choice is kept.
+        {
+            QQuickItem* toggle = m_window->findChild<QQuickItem*>(QStringLiteral("sideBarToggle"));
+            QVERIFY(toggle && toggle->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 64.0);
+            QVERIFY(p.sideBarCollapsed());
+            QVERIFY(toggle->isVisible());
+            // Folded, it sits above the logo, clear of it.
+            QQuickItem* logo = m_window->findChild<QQuickItem*>(QStringLiteral("sideLogo"));
+            QVERIFY(logo);
+            QTRY_VERIFY(toggle->mapToScene(QPointF(0, toggle->height())).y() + 4 <= logo->mapToScene(QPointF(0, 0)).y());
+            QVERIFY(toggle->mapToScene(QPointF(0, 0)).y() >= 0);
+            shot("side-bar-collapsed");
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("sideBar"))->width(), 184.0);
+            QVERIFY(!p.sideBarCollapsed());
+        }
+        QQuickItem* del = visibleItem(m_window->contentItem(), "deleteDownload");
+        QVERIFY(del);
+        QVERIFY(QMetaObject::invokeMethod(del, "clicked"));
+        QTRY_COMPARE(shown("confirmDelete"), 1);
+        shot("downloads-delete");
+        qputenv("XDG_DATA_HOME", m_root.filePath(QStringLiteral("xdg")).toUtf8());   // a trash of the test's own
+        QQuickItem* confirm = visibleItem(m_window->contentItem(), "confirmDelete");
+        QVERIFY(confirm);
+        QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+        QVERIFY(QDir(m_root.filePath(QStringLiteral("saved"))).entryList(QDir::Files).isEmpty());
+        noWarnings();
         downloads.clearFinished();
         call("openSettingsAt", "Downloads");
         QTRY_VERIFY(m_window->findChild<QQuickItem*>(QStringLiteral("downloadsGroup")));
@@ -429,6 +502,51 @@ private slots:
         shot("settings-downloads");
         QTest::keyClick(m_window, Qt::Key_Escape);
         call("goTop", "home");
+    }
+
+    // Settings > Subtitles > Languages: a drop-down list with a tick each.
+    void subtitleLanguagePicker()
+    {
+        call("openSettingsAt", "Subtitles");
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY((button = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguagesButton"))) && button->isVisible());
+        QCOMPARE(button->property("text").toString(), QStringLiteral("English, Arabic and 9 more"));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QQuickItem* list = nullptr;
+        QTRY_VERIFY((list = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguageList"))) && list->isVisible());
+        QCOMPARE(list->property("count").toInt(), int(m_core->preferences().subtitleLanguageChoices().size()));
+        shot("settings-subtitle-languages");
+        // Space ticks and unticks the language under the keyboard.
+        Preferences& p = m_core->preferences();
+        const QStringList before = p.subtitleLanguages();
+        list->setProperty("currentIndex", 0);   // English
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QVERIFY(!p.subtitleLanguages().contains(QStringLiteral("eng")));
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QCOMPARE(p.subtitleLanguages(), before);
+        QTest::keyClick(m_window, Qt::Key_Escape);   // closes the list
+        QTRY_VERIFY(!list->isVisible());
+        // The ticked languages are on top when the list opens, wherever they
+        // are in the whole list: Czech ticked and Italian not.
+        p.setSubtitleLanguage(QStringLiteral("cze"), true);
+        p.setSubtitleLanguage(QStringLiteral("ita"), false);
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_VERIFY(list->isVisible());
+        const QVariantList shown = list->property("model").toList();
+        const QStringList ticked = p.subtitleLanguages();
+        QCOMPARE(shown.size(), int(p.subtitleLanguageChoices().size()));
+        for (int i = 0; i < shown.size(); ++i)
+            QVERIFY2(ticked.contains(shown[i].toMap().value("code").toString()) == (i < ticked.size()),
+                     qPrintable(QStringLiteral("row %1: %2").arg(i).arg(shown[i].toMap().value("name").toString())));
+        shot("settings-subtitle-languages-ticked-first");
+        p.setSubtitleLanguage(QStringLiteral("cze"), false);
+        p.setSubtitleLanguage(QStringLiteral("ita"), true);
+        QCOMPARE(p.subtitleLanguages(), before);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!list->isVisible());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        call("goTop", "home");
+        noWarnings();
     }
 
     void settingsAndShortcuts()
@@ -582,6 +700,8 @@ private slots:
             }
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             shot(QStringLiteral("scale-") + QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            // The ready-made palettes sit four to a row at every size.
+            QCOMPARE(paletteColumns(), 4);
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             noWarnings();
         }
@@ -647,6 +767,35 @@ private slots:
         noWarnings();
     }
 
+    // A stream stuck on "Looking for peers…" has a way out: Close (and
+    // Back) show while it opens, and Close stops it.
+    void closeWhileLookingForPeers()
+    {
+        PlaybackSession& session = m_core->session();
+        m_window->setProperty("browseVisible", false);
+        session.openPath(QStringLiteral("http://127.0.0.1:1/peers.mkv"));   // the fake player keeps it opening
+        QTRY_VERIFY(session.loading());
+        QVERIFY(!session.hasMedia());
+        StreamStatus status;
+        status.phase = StreamPhase::FindingPeers;
+        status.source = session.source();
+        session.setStreamStatus(status);
+        QQuickItem* close = m_window->findChild<QQuickItem*>(QStringLiteral("closeVideo"));
+        QQuickItem* back = m_window->findChild<QQuickItem*>(QStringLiteral("backToPages"));
+        QVERIFY(close && back);
+        QTRY_VERIFY(close->isVisible() && close->isEnabled());
+        QVERIFY(back->isVisible() && back->isEnabled());
+        shot("looking-for-peers");
+        m_target.commands.clear();
+        QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
+        QVERIFY(m_target.sent(QStringLiteral("stop")));
+        m_target.setState(PlaybackState::Idle);   // as the player answers a stop
+        QTRY_VERIFY(!session.loading() && !session.hasMedia());
+        QTRY_VERIFY(!close->isVisible());
+        call("goTop", "home");
+        noWarnings();
+    }
+
     void playerKeys()
     {
         PlaybackSession& session = m_core->session();
@@ -674,6 +823,11 @@ private slots:
         // What the player's keys change shows in the window.
         m_target.requestAppAction(QStringLiteral("stats"));
         QVERIFY(m_window->property("statsVisible").toBool());
+        // B over the video shows the pages; B on the pages goes back.
+        m_target.requestAppAction(QStringLiteral("browse"));
+        QTRY_VERIFY(m_pages->isVisible());
+        QTest::keyClick(m_window, Qt::Key_B);
+        QTRY_VERIFY(!m_pages->isVisible());
         m_target.changeSetting(QStringLiteral("speed"), 1.5);
         QCOMPARE(session.speed(), 1.5);
 
@@ -722,7 +876,20 @@ private slots:
         click("styleTab");
         QTRY_VERIFY(visible("choice-subOutline"));
         QVERIFY(!visible("loadSubtitle") && !visible("subtitleDelayValue"));
-        QTest::qWait(100);   // the panel grows and moves up first
+        // The panel grows and moves up first, and its rows are placed a
+        // frame or two later: until then they lie on top of each other and
+        // the click lands on the last one, Font (the macOS and Windows
+        // runners). Click once the row is the one under its own middle.
+        QQuickItem* outlineRow = m_window->findChild<QQuickItem*>(QStringLiteral("choice-subOutline"));
+        const auto middle = [outlineRow] { return outlineRow->mapToScene(QPointF(outlineRow->width() / 2, outlineRow->height() / 2)); };
+        QTRY_VERIFY(topItemAt(m_window->contentItem(), middle()) == outlineRow);
+        QPointF lastPlace(-1, -1);
+        QTRY_VERIFY([&] {
+            const QPointF place = middle();
+            const bool still = place == lastPlace;
+            lastPlace = place;
+            return still && topItemAt(m_window->contentItem(), place) == outlineRow;
+        }());
         click("choice-subOutline");
         QCOMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"))->property("openChoice").toString(), QStringLiteral("subOutline"));
         QTest::qWait(150);
@@ -786,12 +953,55 @@ private slots:
         QCOMPARE(speaker->property("iconName").toString(), QStringLiteral("volume3"));
         QCOMPARE(speaker->property("iconColor").value<QColor>().name(), QStringLiteral("#a0b583"));   // dark look's accent
         shot("player-volume");
+        session.setVolume(150);
+        QTest::qWait(150);
+        shot("player-volume-max");
+        // Dragging the knob past either end gives the full range: 0 to 150.
+        QQuickItem* volumeSlider = m_window->findChild<QQuickItem*>(QStringLiteral("volumeSlider"));
+        QVERIFY(volumeSlider);
+        const QPointF sliderTop = volumeSlider->mapToScene(QPointF(volumeSlider->width() / 2, 0));
+        const QPointF sliderBottom = volumeSlider->mapToScene(QPointF(volumeSlider->width() / 2, volumeSlider->height()));
+        session.setVolume(60);
+        QTest::qWait(100);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() + volumeSlider->height() * 0.6)));
+        QTest::mouseMove(m_window, QPoint(int(sliderTop.x()), int(sliderTop.y() - 40)));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() - 40)));
+        QCOMPARE(session.volume(), 150.0);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, QPoint(int(sliderTop.x()), int(sliderTop.y() + volumeSlider->height() * 0.3)));
+        QTest::mouseMove(m_window, QPoint(int(sliderBottom.x()), int(sliderBottom.y() + 40)));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, QPoint(int(sliderBottom.x()), int(sliderBottom.y() + 40)));
+        QCOMPARE(session.volume(), 0.0);
+        session.setVolume(120);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, onSpeaker);
         QTRY_VERIFY(!visible("volumePanel"));
         session.setVolume(20);
         QCOMPARE(speaker->property("iconName").toString(), QStringLiteral("volume1"));
         QCOMPARE(speaker->property("iconColor").value<QColor>().name(), QStringLiteral("#eaeee5"));
         session.setVolume(100);
+
+        // The picture sliders: the knob reaches both ends of the slider, and
+        // the line ends under the knob's centre.
+        {
+            click("optionsButton");
+            QTRY_VERIFY(visible("settingsPopup"));
+            click("pictureItem");
+            QTRY_VERIFY(visible("picturePanel"));
+            QQuickItem* slider = m_window->findChild<QQuickItem*>(QStringLiteral("saturationSlider"));
+            QVERIFY(slider);
+            auto* handle = slider->property("handle").value<QQuickItem*>();
+            auto* track = slider->property("background").value<QQuickItem*>();
+            QVERIFY(handle && track);
+            session.setEqualizer(QStringLiteral("saturation"), 100);
+            QTRY_COMPARE(handle->x() + handle->width(), slider->width());
+            QCOMPARE(track->x() + track->width(), handle->x() + handle->width() / 2);
+            shot("player-picture-max");
+            session.setEqualizer(QStringLiteral("saturation"), -100);
+            QTRY_COMPARE(handle->x(), 0.0);
+            QCOMPARE(track->x(), handle->x() + handle->width() / 2);
+            session.resetEqualizer();
+            QVERIFY(QMetaObject::invokeMethod(m_window->findChild<QQuickItem*>(QStringLiteral("controlBar")), "closePanel"));
+            QTRY_VERIFY(!visible("picturePanel"));
+        }
 
         // Back and Close sit at the top right.
         QVERIFY(visible("backToPages") && visible("closeVideo"));
@@ -919,6 +1129,45 @@ private:
         for (QQuickItem* child : item->childItems())
             n += countItems(child, name);
         return n;
+    }
+    // The first visible item of that name under `item`, delegates included.
+    // How many columns the palette tiles in Settings > Appearance sit in.
+    int paletteColumns() const
+    {
+        QSet<int> columns;
+        QList<QQuickItem*> todo{m_window->contentItem()};
+        while (!todo.isEmpty()) {
+            QQuickItem* item = todo.takeLast();
+            if (item->objectName().startsWith(QLatin1String("palette-")) && item->isVisible())
+                columns.insert(qRound(item->mapToScene(QPointF(0, 0)).x()));
+            todo += item->childItems();
+        }
+        return columns.size();
+    }
+    static QQuickItem* visibleItem(QQuickItem* item, const char* name)
+    {
+        if (item->objectName() == QLatin1String(name) && item->isVisible())
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = visibleItem(child, name))
+                return found;
+        return nullptr;
+    }
+    // The top-most visible item that takes the mouse at a point of the
+    // scene, as a click there would find it (children above their parent,
+    // and in z order).
+    static QQuickItem* topItemAt(QQuickItem* item, const QPointF& scenePoint)
+    {
+        if (!item->isVisible() || !item->isEnabled())
+            return nullptr;
+        QList<QQuickItem*> children = item->childItems();
+        std::stable_sort(children.begin(), children.end(), [](QQuickItem* a, QQuickItem* b) { return a->z() < b->z(); });
+        for (auto it = children.crbegin(); it != children.crend(); ++it)
+            if (QQuickItem* found = topItemAt(*it, scenePoint))
+                return found;
+        if (item->acceptedMouseButtons() && item->contains(item->mapFromScene(scenePoint)))
+            return item;
+        return nullptr;
     }
     QVariantList rows(const char* name) const { return m_core->browser().property(name).toList(); }
 

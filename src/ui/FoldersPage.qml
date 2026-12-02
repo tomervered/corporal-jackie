@@ -15,9 +15,28 @@ Column {
     }
     Muted {
         width: parent.width
-        text: "You can also drop a video, a subtitle file or a magnet link anywhere on the window."
+        text: "Drag and drop video files, subtitle files or magnet links anywhere in the window."
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider }
+    // The download folder: scanned as the Downloaded lists. It follows the
+    // setting, so it has no Remove.
+    Item {
+        width: parent.width
+        height: openDownloadsButton.height
+        Heading { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: "Downloaded" }
+        AppButton {
+            id: openDownloadsButton
+            objectName: "openDownloadFolder"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            iconName: "folder"
+            text: "Open the download folder"
+            onClicked: downloads.openFolder()
+        }
+    }
+    Muted {
+        width: parent.width
+        text: "Videos you download, in " + downloads.folder + ", show up as the Downloaded lists on Home and in Discover. This is the download folder from Settings, so it can't be removed here."
+    }
     Item {
         width: parent.width
         height: addFolderButton.height
@@ -48,7 +67,9 @@ Column {
     ListView {
         id: folderList
         width: parent.width
-        height: parent.height - y
+        // Up to three folders show; more scroll. The videos get the rest.
+        height: Math.min(contentHeight, 3 * Theme.s(52) + 2 * Theme.s(6))
+        visible: count > 0
         clip: true
         spacing: Theme.s(6)
         activeFocusOnTab: true
@@ -83,6 +104,40 @@ Column {
             }
         }
         Keys.onDeletePressed: if (currentIndex >= 0) browser.removeFolder(browser.folders[currentIndex])
+    }
+
+    // The videos found, in the folders and the download folder: a click plays one.
+    Heading {
+        visible: videoList.count > 0
+        text: "Videos"
+    }
+    ListView {
+        id: videoList
+        objectName: "localVideos"
+        width: parent.width
+        height: Math.max(0, parent.height - y)
+        visible: count > 0
+        clip: true
+        activeFocusOnTab: true
+        keyNavigationEnabled: true
+        model: browser.localVideos
+        ScrollBar.vertical: ScrollBar {}
+        delegate: RowItem {
+            required property var modelData
+            required property int index
+            objectName: "localVideo"
+            primary: modelData.title
+            secondary: (modelData.downloaded ? "Downloaded  ·  " : "") + modelData.detail
+            onClicked: { videoList.currentIndex = index; browser.playLocal(modelData.path) }
+            Icon {
+                anchors { right: parent.right; rightMargin: Theme.s(14); verticalCenter: parent.verticalCenter }
+                name: "play"
+                size: Theme.s(16)
+                color: Theme.muted
+            }
+        }
+        Keys.onReturnPressed: if (currentIndex >= 0) browser.playLocal(browser.localVideos[currentIndex].path)
+        Keys.onEnterPressed: if (currentIndex >= 0) browser.playLocal(browser.localVideos[currentIndex].path)
     }
 
     FolderDialog {

@@ -8,6 +8,8 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
+#include <QVariantList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -54,6 +56,19 @@ class Preferences : public QObject
     // same, always as for a TV) or a fixed percent ("90" to "250"). See
     // docs/GUI_SCALING.md.
     Q_PROPERTY(QString interfaceSize READ interfaceSize WRITE setInterfaceSize NOTIFY interfaceSizeChanged)
+    // Opening a movie asks the add-ons for its streams at once, without the
+    // Find streams button. Off unless the person turns it on (the button is
+    // the deliberate step; see docs/PRIVACY.md).
+    Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
+    // Settings > Subtitles: put the ticked languages first and turn one on.
+    // Off: the add-ons' subtitles in the order they sent, none turned on.
+    Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
+    // The side bar folded to its icons by its own button (a narrow window
+    // shows only the icons anyway).
+    Q_PROPERTY(bool sideBarCollapsed READ sideBarCollapsed WRITE setSideBarCollapsed NOTIFY sideBarCollapsedChanged)
+    // Subtitle languages shown from add-ons (OpenSubtitles' codes, see
+    // SubtitleLanguages.h). At first WikiMaze's 11 languages.
+    Q_PROPERTY(QStringList subtitleLanguages READ subtitleLanguages WRITE setSubtitleLanguages NOTIFY subtitleLanguagesChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)
 
@@ -102,6 +117,17 @@ public:
     void setPlayerHalo(const QString& level);
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
+    bool findStreamsAutomatically() const { return m_findStreams; }
+    bool subtitleLanguagesFirst() const { return m_subtitleLanguagesFirst; }
+    void setSubtitleLanguagesFirst(bool on);
+    bool sideBarCollapsed() const { return m_sideBarCollapsed; }
+    void setSideBarCollapsed(bool on);
+    QStringList subtitleLanguages() const { return m_subtitleLanguages; }
+    void setSubtitleLanguages(const QStringList& codes);
+    Q_INVOKABLE void setSubtitleLanguage(const QString& code, bool ticked);
+    // Every language to pick from: [{code, name}], English first.
+    Q_INVOKABLE QVariantList subtitleLanguageChoices() const;
+    void setFindStreamsAutomatically(bool on);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
     // or what went wrong.
@@ -142,6 +168,10 @@ signals:
     void playerHaloChanged();
     void interfaceSizeChanged();
     void savedPalettesChanged();
+    void findStreamsAutomaticallyChanged();
+    void subtitleLanguagesFirstChanged();
+    void sideBarCollapsedChanged();
+    void subtitleLanguagesChanged();
 
 private:
     void save();
@@ -169,6 +199,10 @@ private:
     QString m_playerHalo = QStringLiteral("full");
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
+    bool m_findStreams = false;
+    bool m_subtitleLanguagesFirst = true;
+    bool m_sideBarCollapsed = false;
+    QStringList m_subtitleLanguages;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;
 };

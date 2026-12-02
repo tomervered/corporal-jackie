@@ -98,8 +98,8 @@ Item {
                 // (Main.qml, docs/GUI_SCALING.md).
                 SettingChoice {
                     objectName: "interfaceSize"
-                    title: "Interface size"
-                    detail: "Auto fits the text, buttons and posters to the window: smaller on a small laptop screen, larger on a big monitor, and larger again on a TV of 45 inch or more, for watching from across the room. TV does that on any screen. Pick a size to keep it fixed."
+                    title: "Interface Scaling"
+                    detail: "Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling."
                     options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
                               ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
                     value: preferences.interfaceSize
@@ -111,11 +111,16 @@ Item {
                 SettingRow {
                     objectName: "colorPalettes"
                     title: "Color Palettes"
-                    detail: "Commando Jackie is the default. OLED black turns the background and panels pure black. Palettes you save or import are added here."
+                    detail: "Saved and imported palettes appear here."
                     Flow {
                         id: palettePicker
                         readonly property string liveKey: Theme.mode === "custom" ? panel.paletteKey(panel.currentColors()) : ""
-                        width: Theme.s(440)
+                        // Four tiles to a row at every size. The width is the
+                        // tiles' own, each rounded as it is drawn: 440 x scale
+                        // rounded on its own came out a pixel short at a scale
+                        // of 1.65 and the fourth tile fell to the next row (three
+                        // to a row, a ragged last row; Tomer, 2026-11-30).
+                        width: 4 * Theme.s(104) + 3 * Theme.s(8)
                         spacing: Theme.s(8)
                         Repeater {
                             model: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))
@@ -184,7 +189,7 @@ Item {
                 }
                 SettingRow {
                     title: "Customize"
-                    detail: "Changes the palette in use, in the pages and on the player."
+                    detail: "Adjust the color palette of the interface and player."
                     Grid {
                         columns: 2
                         columnSpacing: Theme.s(18)
@@ -236,7 +241,7 @@ Item {
                     }
                 }
                 SettingActions {
-                    title: "Restore this palette's colors"
+                    title: "Restore palette's colors"
                     AppButton {
                         text: "Restore defaults"
                         enabled: !!(preferences.colorEdits || {})[Theme.mode] && Theme.mode !== "custom"
@@ -245,7 +250,7 @@ Item {
                 }
                 SettingRow {
                     id: saveRow
-                    title: "Save this palette"
+                    title: "Save Palette"
                     detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
                     Row {
@@ -254,7 +259,7 @@ Item {
                             id: paletteName
                             objectName: "paletteName"
                             width: Theme.s(170)
-                            placeholderText: "Palette name"
+                            placeholderText: "Palette Name"
                             maximumLength: 40
                             onAccepted: saveButton.clicked()
                         }
@@ -278,7 +283,7 @@ Item {
                 }
                 SettingActions {
                     id: importRow
-                    title: "Import a palette"
+                    title: "Import a Palette"
                     detail: importRow.result !== "" ? importRow.result : "Load a palette file someone shared. It is added to Color Palettes and used."
                     property string result: ""
                     AppButton {
@@ -289,8 +294,8 @@ Item {
                 }
                 SettingChoice {
                     objectName: "playerHalo"
-                    title: "Player control halo"
-                    detail: "The soft fade behind the player's controls, in any color. With white or near-white panels the controls are charcoal."
+                    title: "Player Control Halo"
+                    detail: "Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast."
                     options: [["full", "Full"], ["half", "Half"], ["little", "Just a little"], ["off", "Off"]]
                     value: preferences.playerHalo
                     onPicked: v => preferences.playerHalo = v
@@ -337,8 +342,8 @@ Item {
                 id: historyGroup
                 title: "History and backup"
                 SettingSwitch {
-                    title: "Remember what I watch"
-                    detail: "Off: nothing new goes into the history or Continue Watching. What is already there stays until you clear it."
+                    title: "Save watch history"
+                    detail: "When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared."
                     checked: library.keepHistory
                     onToggled: on => library.keepHistory = on
                 }
@@ -356,7 +361,7 @@ Item {
                 }
                 SettingActions {
                     title: "Back up or move"
-                    detail: "One file with your library, history, add-ons and folders. Importing adds to what is here. Logins, signed stream links and add-on settings are left out; add-ons with settings are listed in the file to set up again."
+                    detail: "Export your library, history, add-ons and folders to a single file. Importing merges data with your existing collection. Credentials, signed stream URLs and add-on settings are excluded. Add-ons requiring configuration are listed for manual setup."
                     AppButton { text: "Export…"; onClicked: exportDialog.open() }
                     AppButton { text: "Import…"; onClicked: importDialog.open() }
                 }
@@ -392,7 +397,7 @@ Item {
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
-                    detail: "The S key and the Take screenshot item save the current frame to Pictures › Corporal Jackie. Off removes both."
+                    detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
                     checked: preferences.screenshots
                     onToggled: on => preferences.screenshots = on
                 }

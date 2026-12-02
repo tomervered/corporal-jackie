@@ -12,6 +12,8 @@
 
 #include <QObject>
 #include <QVariantList>
+
+#include <functional>
 #include <QVariantMap>
 
 namespace cj {
@@ -29,6 +31,8 @@ class CatalogBrowser : public QObject
     Q_PROPERTY(QStringList folders READ folders NOTIFY foldersChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY foldersChanged)
     Q_PROPERTY(int localVideoCount READ localVideoCount NOTIFY foldersChanged)
+    // The videos found in the folders and the download folder, for the Local page.
+    Q_PROPERTY(QVariantList localVideos READ localVideos NOTIFY foldersChanged)
     Q_PROPERTY(QVariantList catalogs READ catalogs NOTIFY catalogsChanged)
     Q_PROPERTY(int catalogIndex READ catalogIndex NOTIFY itemsChanged)
     Q_PROPERTY(QString search READ search NOTIFY itemsChanged)
@@ -79,6 +83,13 @@ public:
     QStringList folders() const;
     bool scanning() const;
     int localVideoCount() const;
+    QVariantList localVideos() const;
+    // Plays one of localVideos (by its path), with the subtitles next to it.
+    Q_INVOKABLE bool playLocal(const QString& path);
+    // Asks the subtitle add-ons about the video that just started (as
+    // play() does; Continue Watching too): `owner` is the item's adapter,
+    // whose ids may be private.
+    void fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId);
     QVariantList catalogs() const;
     int catalogIndex() const { return m_catalogIndex; }
     QString search() const { return m_search; }
@@ -151,6 +162,23 @@ public:
     QList<CatalogRef> catalogRefs() const { return m_catalogs; }
     QList<MetaPreview> itemList() const { return m_items; }
     QList<StreamOption> streamList() const { return m_streams; }
+    // The film or episode whose streams are listed.
+    QString streamsVideoId() const { return m_streamsVideoId; }
+    // The subtitle languages the person ticked (codes from
+    // SubtitleLanguages); add-on subtitles are ordered by them, and the first
+    // ticked one is turned on. `first` says whether to do that at all
+    // (Settings > Subtitles); without it, the add-ons' order, none turned on.
+    void setSubtitleLanguages(std::function<QStringList()> ticked, std::function<bool()> first = {})
+    {
+        m_subtitleLanguages = std::move(ticked);
+        m_subtitleLanguagesFirst = std::move(first);
+    }
+    // Where a finished download of a film or episode is ("" if none): its
+    // streams then start with "On this computer", which plays that file.
+    void setDownloadedFileLookup(std::function<QString(const QString& videoId)> lookup)
+    {
+        m_downloadedFile = std::move(lookup);
+    }
 
 signals:
     void addonsChanged();
@@ -221,6 +249,9 @@ private:
     QString m_streamsTitle;
     QString m_streamsType;
     QString m_streamsVideoId;
+    std::function<QString(const QString&)> m_downloadedFile;
+    std::function<QStringList()> m_subtitleLanguages;
+    std::function<bool()> m_subtitleLanguagesFirst;
     QString m_streamsAdapter;  // the adapter whose item the streams are for
     VideoEntry m_streamsVideo;
     QList<StreamOption> m_streams;

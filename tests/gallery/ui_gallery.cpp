@@ -84,7 +84,7 @@ const Title kClassics[] = {
 };
 
 // A poster: two-colour sky, a motif, the title in large letters.
-QImage poster(const QString& title, int seed, int w = 400, int h = 600)
+QImage poster(const QString& title, int seed, int w = 400, int h = 600, bool withTitle = true)
 {
     static const char* palettes[][3] = {
         {"#f4a259", "#5b8e7d", "#1b2a41"}, {"#e76f51", "#264653", "#f4e9cd"}, {"#ffb4a2", "#6d6875", "#1d1d2c"},
@@ -146,6 +146,8 @@ QImage poster(const QString& title, int seed, int w = 400, int h = 600)
         break;
     }
     }
+    if (!withTitle)
+        return img;
     // The title.
     QLinearGradient shade(0, h * 0.7, 0, h);
     shade.setColorAt(0, QColor(0, 0, 0, 0));
@@ -211,9 +213,19 @@ private slots:
                 server.set(QStringLiteral("/img/%1.png").arg(itemId), a);
                 const QString url = server.base() + QStringLiteral("/img/%1.png").arg(itemId);
                 posterOf.insert(QString::fromUtf8(titles[i].name), url);
+                // Wide art for the details page: the poster's scene, no title.
+                const QString wideFile = root.filePath(itemId + QStringLiteral("-wide.png"));
+                // Another title's scene, so it is not the poster again.
+                QVERIFY(poster(QString(), seed + 5, 1280, 720, false).save(wideFile));
+                FakeHttpServer::Answer wide;
+                wide.contentType = "image/png";
+                wide.filePath = wideFile;
+                server.set(QStringLiteral("/img/%1-wide.png").arg(itemId), wide);
                 const QJsonObject meta{{"id", itemId}, {"type", type}, {"name", titles[i].name},
                                        {"releaseInfo", titles[i].year}, {"genres", QJsonArray{titles[i].genre}},
-                                       {"poster", url}};
+                                       {"poster", url},
+                                       {"background", server.base() + QStringLiteral("/img/%1-wide.png").arg(itemId)},
+                                       {"description", "An invented film for these pictures. A short story of a town, a road and the people on it."}};
                 metas.append(meta);
                 server.setJson(QStringLiteral("/g/meta/%1/%2.json").arg(QString::fromLatin1(type), itemId),
                                QJsonDocument(QJsonObject{{"meta", meta}}).toJson(QJsonDocument::Compact));
@@ -280,6 +292,10 @@ private slots:
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
         shoot(QStringLiteral("home"));
+        // The side bar folded to its icons.
+        core.preferences().setProperty("sideBarCollapsed", true);
+        shoot(QStringLiteral("home-folded"));
+        core.preferences().setProperty("sideBarCollapsed", false);
         // Home again, scrolled past the hero to the add-on's rows.
         QQuickItem* hero = window->findChild<QQuickItem*>(QStringLiteral("homeHero"));
         QVERIFY(hero);
@@ -296,6 +312,12 @@ private slots:
         shoot(QStringLiteral("discover"));
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         shoot(QStringLiteral("settings"));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
+        // A film's details.
+        QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+        QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
+        QTRY_VERIFY(!core.browser().detailLoading());
+        shoot(QStringLiteral("detail"));
     }
 };
 

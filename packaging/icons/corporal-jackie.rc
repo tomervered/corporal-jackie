@@ -1,0 +1,3 @@
+// The icon Windows shows for CorporalJackie.exe (Explorer, shortcuts, the
+// taskbar before Qt sets the window icon). Made by make-icons.py.
+IDI_ICON1 ICON "corporal-jackie.ico"
