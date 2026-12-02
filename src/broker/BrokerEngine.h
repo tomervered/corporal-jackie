@@ -85,6 +85,17 @@ constexpr const char* kPublicTrackers[] = {
     "udp://tracker.dler.org:6969/announce",
     "udp://tracker.openbittorrent.com:6969/announce",
 };
+// A magnet link may come from an add-on, and an announce or a web seed
+// request is a GET to whatever host the link names. So trackers and web
+// seeds that name this computer or the home network are dropped: an address
+// in a private, loopback or link-local range, "localhost", a .local or .lan
+// name, or a one-word name (found through the router's DNS). A public name
+// that resolves to such an address is not caught here. Not done with
+// loopbackOnly (tests run their trackers on 127.0.0.1).
+bool isHomeNetworkUrl(const std::string& url);
+// Takes them out of `atp`'s trackers (and tiers) and web seeds; returns how many.
+int dropHomeNetworkHosts(lt::add_torrent_params& atp);
+
 constexpr auto kReannounceAfter = std::chrono::seconds(15); // no peers: ask trackers and DHT again
 // Waiting for metadata with no connection at all, not even one being made:
 // call the known peers again after this long, not after libtorrent's

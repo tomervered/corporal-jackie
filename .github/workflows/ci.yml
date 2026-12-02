@@ -353,13 +353,13 @@ jobs:
         run: |
           cd dist
           echo "build ${{ github.run_number }} (${GITHUB_SHA::7})" > build.txt
-          find . -type f ! -name manifest.txt ! -name manifest.sig | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
+          find . -type f ! -name manifest.txt ! -name 'manifest.sig*' | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
             printf '%s\t%s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$f"
           done > manifest.txt
           cat build.txt; wc -l < manifest.txt
 
-      # manifest.sig: the updater's proof that build.txt and manifest.txt
-      # came from this CI. Needs the UPDATE_SIGNING_KEY secret.
+      # manifest.sig2 (and manifest.sig for updaters from 0.4.2 and before):
+      # the updater's proof that build.txt and manifest.txt came from this CI. Needs the UPDATE_SIGNING_KEY secret.
       - name: Sign the build for the updater
         shell: pwsh
         env:
@@ -397,6 +397,7 @@ jobs:
             dist/build.txt
             dist/manifest.txt
             dist/manifest.sig
+            dist/manifest.sig2
 
       # The update package: only the files that changed since the last main
       # build that has a manifest (see packaging/windows/README-update.txt).
@@ -501,7 +502,7 @@ jobs:
           echo "Changed by the update test." >> "upd-new/Legal & Privacy/LICENSE.txt"
           echo "Added by the update test." > upd-new/app/updater/update-test.txt
           echo "build $(( ${{ github.run_number }} + 1 )) (update test)" > upd-new/build.txt
-          (cd upd-new && find . -type f ! -name manifest.txt ! -name manifest.sig | sed 's|^\./||' | LC_ALL=C sort \
+          (cd upd-new && find . -type f ! -name manifest.txt ! -name 'manifest.sig*' | sed 's|^\./||' | LC_ALL=C sort \
             | while IFS= read -r f; do printf '%s\t%s\n' "$(sha256sum "$f" | cut -d' ' -f1)" "$f"; done > manifest.txt)
 
       - name: Sign the next build with the test key

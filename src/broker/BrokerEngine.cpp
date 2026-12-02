@@ -197,6 +197,12 @@ std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* 
         *error = BrokerError::InvalidUri;
         return nullptr;
     }
+    // A link (not a .torrent file the person has): no trackers or web
+    // seeds on the home network.
+    if (!atp.ti && !settings.loopbackOnly) {
+        if (const int dropped = dropHomeNetworkHosts(atp))
+        qCInfo(lcBroker) << "Left out" << dropped << "trackers or web seeds on the home network";
+    }
 
     // Magnet links from add-ons often name few trackers; well-known open
     // trackers find more peers sooner. But a private torrent (BEP 27) may be

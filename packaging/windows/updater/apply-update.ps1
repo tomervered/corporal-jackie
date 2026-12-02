@@ -11,7 +11,7 @@
 #  1. Finish or undo an earlier update that was interrupted (.update-journal).
 #  2. Unpack the package to a temporary folder, refusing any entry whose path
 #     leaves it.
-#  3. Check the signature on build.txt + manifest.txt with the installed key,
+#  3. Check the signature (manifest.sig2) on build.txt and manifest.txt with the installed key,
 #     that the build is newer than the installed one, that every path is a
 #     plain relative path inside the install, and that every file in the
 #     package has the hash the signed manifest gives. Files the package does
@@ -108,11 +108,27 @@ function Get-BuildNumber([string]$text) {
     return -1
 }
 
+# The bytes manifest.sig2 covers. sign-manifest.ps1 has the same function:
+# keep the two the same (tests/updater/Test-Updater.ps1 checks they agree).
+function Get-SignedDataV2([byte[]]$build, [byte[]]$manifest) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $b = ([BitConverter]::ToString($sha.ComputeHash($build)) -replace '-', '').ToLowerInvariant()
+        $m = ([BitConverter]::ToString($sha.ComputeHash($manifest)) -replace '-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+    # The comma keeps the byte array whole (PowerShell would unroll it).
+    return ,([Text.Encoding]::UTF8.GetBytes("corporal-jackie update v2`nbuild.txt $b`nmanifest.txt $m`n"))
+}
+
+# Checks manifest.sig2. A package with only the older manifest.sig is
+# refused: that form has no boundary between build.txt and manifest.txt.
 function Test-Signature([string]$folder) {
     if (-not (Test-Path -LiteralPath $keyFile)) { return 'this copy has no update key (app\updater\update-key.xml)' }
-    $sigFile = Join-Path $folder 'manifest.sig'
+    $sigFile = Join-Path $folder 'manifest.sig2'
     if (-not (Test-Path -LiteralPath $sigFile)) { return 'the update is not signed' }
-    $data = [byte[]]([IO.File]::ReadAllBytes((Join-Path $folder 'build.txt')) + [IO.File]::ReadAllBytes((Join-Path $folder 'manifest.txt')))
+    $data = [byte[]](Get-SignedDataV2 ([IO.File]::ReadAllBytes((Join-Path $folder 'build.txt'))) ([IO.File]::ReadAllBytes((Join-Path $folder 'manifest.txt'))))
     $rsa = [Security.Cryptography.RSA]::Create()
     try {
         $rsa.FromXmlString([IO.File]::ReadAllText($keyFile))
@@ -298,7 +314,6 @@ foreach ($relative in @($plan) + @($remove)) {
 
 # --- 5. Apply, journaled -----------------------------------------------------------------
 
-$manifestSig = Join-Path $folder 'manifest.sig'
 try {
     New-Item -ItemType Directory -Force -Path $backup | Out-Null
     [IO.File]::WriteAllText($journal, '')
@@ -324,13 +339,14 @@ try {
         if ((Get-Sha256 $target) -ne $manifest[$relative]) { throw "copying $relative went wrong" }
         Step
     }
-    foreach ($name in 'manifest.txt', 'manifest.sig') {
+    # The install keeps its signed manifest, as a full build has it.
+    foreach ($name in 'manifest.txt', 'manifest.sig', 'manifest.sig2') {
         $target = Join-Path $Root $name
         if (Test-Path -LiteralPath $target) {
             Add-JournalLine 'moved' $name
             Move-Item -Force -LiteralPath $target -Destination (Join-Path $backup $name)
         }
-        if ($name -eq 'manifest.sig' -and -not (Test-Path -LiteralPath $manifestSig)) { continue }
+        if ($name -ne 'manifest.txt' -and -not (Test-Path -LiteralPath (Join-Path $folder $name))) { continue }
         Add-JournalLine 'added' $name
         Copy-Item -Force -LiteralPath (Join-Path $folder $name) -Destination $target
         Step

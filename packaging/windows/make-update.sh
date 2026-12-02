@@ -5,12 +5,14 @@
 #   make-update.sh DIST PREVIOUS OUT
 #
 # DIST and PREVIOUS each hold build.txt and manifest.txt (one line per file:
-# SHA-256, a tab, the path relative to DIST); DIST also holds manifest.sig.
+# SHA-256, a tab, the path relative to DIST); DIST also holds manifest.sig
+# and manifest.sig2.
 # OUT is created with:
 #   files/        the new and changed files, at their paths in the install
 #   build.txt     this build
 #   manifest.txt  every file of this build, with its hash
-#   manifest.sig  the signature over build.txt + manifest.txt
+#   manifest.sig2 the signature the updater checks (manifest.sig: the older
+#                 form, for updaters from 0.4.2 and before)
 #   README-update.txt
 # The package carries no script. The installed copy's own updater
 # (app/updater/apply-update.ps1) checks and applies it, and works out which
@@ -25,7 +27,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 rm -rf "$out"
 mkdir -p "$out/files"
 cp "$dist/build.txt" "$dist/manifest.txt" "$out/"
-[ -f "$dist/manifest.sig" ] && cp "$dist/manifest.sig" "$out/"
+for sig in manifest.sig manifest.sig2; do
+    if [ -f "$dist/$sig" ]; then cp "$dist/$sig" "$out/"; fi
+done
 cp "$here/README-update.txt" "$out/"
 
 # New or changed files.
@@ -41,7 +45,7 @@ done < "$out/changed.txt"
 echo "Update from $(tr -d '\r' < "$prev/build.txt") to $(cat "$dist/build.txt"):"
 echo "  $(wc -l < "$out/changed.txt") files new or changed, $(printf '%s' "$removed" | grep -c . || true) removed"
 echo "  $(du -sh "$out" | cut -f1) in all (the full build: $(du -sh "$dist" | cut -f1))"
-[ -f "$out/manifest.sig" ] || echo "  NOT SIGNED: the updater will refuse it"
+[ -f "$out/manifest.sig2" ] || echo "  NOT SIGNED: the updater will refuse it"
 sed 's/^/  + /' "$out/changed.txt"
 printf '%s\n' "$removed" | sed '/^$/d; s/^/  - /'
 rm "$out/changed.txt"
