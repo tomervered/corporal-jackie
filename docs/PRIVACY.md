@@ -66,6 +66,7 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 | Torrent pieces (disk mode, default) | `torrents/` in the cache folder, or the folder chosen in Settings | The cache cap (10 GB default), oldest torrent first; Clear in Settings |
 | Torrent pieces (RAM mode) | Memory only; each torrent's file list is written to the torrent cache | Closing the torrent |
 | Exports | A file the user picks | The user deletes it |
+| Windows only: the Start menu shortcut, and with "Open magnet and Stremio links from the browser" on, the link handler entries (`magnet`, `stremio`, `CorporalJackie.Link` under `HKEY_CURRENT_USER\Software\Classes`, plus `Software\CorporalJackie` and `RegisteredApplications`). They hold the program's path, nothing about what was watched | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Corporal Jackie.lnk` and the current user's registry | Turning the switch off in Settings removes them (another program's earlier link handler is put back) |
 | Downloaded videos | The download folder (default: "Corporal Jackie" in the user's Downloads), chosen in Settings | The user deletes them (Delete on the Downloads page moves one to the Recycle Bin). An unfinished download's file is deleted when it is cancelled or restarted; a paused one's stays until it is resumed, cancelled or restarted |
 
 ### Turning history off
