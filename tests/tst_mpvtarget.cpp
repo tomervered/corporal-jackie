@@ -219,16 +219,16 @@ private slots:
         QVERIFY(MpvPlayer::colorShader(50, 0).contains("//!HOOK OUTPUT"));
         // The list is changed by commands mpv runs in turn (clear, then add):
         // each check reads it once.
-        const auto onlyColorShader = [&target] {
+        const auto onlyColorShader = [&target](const QString& other = QString()) {
             const QStringList now = shaders(target);
-            return now.size() == 1 && now.first().contains("cj-color");
+            return now.size() == 1 && now.first().contains("cj-color") && now.first() != other;
         };
         s.setEqualizer(QStringLiteral("saturation"), 60);
         QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader(), 5000);
         QCOMPARE(number(target, "saturation"), int64_t(0));
         const QString first = shaders(target).value(0);
         s.setEqualizer(QStringLiteral("hue"), -20);
-        QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader() && shaders(target).value(0) != first, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader(first), 5000);
         s.resetEqualizer();
         QTRY_VERIFY_WITH_TIMEOUT(shaders(target).isEmpty(), 5000);
     }
