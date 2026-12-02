@@ -318,6 +318,8 @@ jobs:
           cp build/launcher/CorporalJackie.exe dist/
           # The launcher must not need any DLL that is not part of Windows.
           if ldd dist/CorporalJackie.exe | grep -i ucrt64; then echo "launcher depends on MSYS2 DLLs"; exit 1; fi
+          # Both .exe files carry the app icon (Explorer and Windows search show it).
+          python3 packaging/icons/check-exe-icon.py packaging/icons/corporal-jackie.ico dist/CorporalJackie.exe dist/app/CorporalJackie.exe
           # The updater ships with the app, so an update package carries only
           # data: the checks it must pass come from the installed copy.
           mkdir -p dist/app/updater
