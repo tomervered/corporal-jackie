@@ -868,11 +868,18 @@ private slots:
             return heroPoster->property("image").value<QQuickItem*>()->property("sourceSize").toSize().width();
         };
         const int firstDecode = decoded();
+        QQuickItem* pages = m_window->findChild<QQuickItem*>(QStringLiteral("pages"));
+        QVERIFY(pages);
+        const qreal pagesWidth = pages->width();
         for (int w = 1280, h = 720; w <= 2560; w += 64, h += 36) {
             m_window->resize(w, h);
             QTest::qWait(30);
             QCOMPARE(heroPoster->property("status").toInt(), 1);
+            // The pages keep their size while the edge moves (laid out once at the end).
+            QCOMPARE(pages->width(), pagesWidth);
         }
+        QTRY_COMPARE(pages->width(), qreal(m_window->width()));
+        QCOMPARE(pages->height(), qreal(m_window->height()));
         QTRY_VERIFY(heroPoster->property("neededWidth").toInt() > before);
         // Settled: the decode fits the shown width (no more than a quarter
         // under it, no more than twice over), and the old one let go.
