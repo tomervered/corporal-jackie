@@ -350,15 +350,29 @@ QList<SeriesEpisode> seriesEpisodesFromJson(const QString& json)
     return out;
 }
 
-bool writeSeriesRow(sqlite3* db, const SeriesRecord& r)
+// A series record as the text its row holds, made on the caller's thread:
+// the worker writes only these strings (no shared containers cross threads).
+struct SeriesRow
+{
+    QString itemKey, provider, episodes, watched;
+    qint64 fetchedAt = 0, updatedAt = 0;
+};
+
+SeriesRow seriesRowOf(const SeriesRecord& r)
 {
     QStringList watched(r.watched.begin(), r.watched.end());
     watched.sort();  // the same set always writes the same text
+    return {r.itemKey, r.provider, seriesEpisodesJson(r.episodes),
+            QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(watched)).toJson(QJsonDocument::Compact)),
+            r.fetchedAt, r.updatedAt};
+}
+
+bool writeSeriesRow(sqlite3* db, const SeriesRow& r)
+{
     Statement s(db, "INSERT OR REPLACE INTO series(item_key, provider, fetched_at, updated_at, episodes, watched)"
                     " VALUES(?1,?2,?3,?4,?5,?6)");
-    s.bind(1, r.itemKey).bind(2, r.provider).bind(3, r.fetchedAt).bind(4, r.updatedAt)
-        .bind(5, seriesEpisodesJson(r.episodes))
-        .bind(6, QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(watched)).toJson(QJsonDocument::Compact)));
+    s.bind(1, r.itemKey).bind(2, r.provider).bind(3, r.fetchedAt).bind(4, r.updatedAt).bind(5, r.episodes)
+        .bind(6, r.watched);
     return s.run();
 }
 
@@ -1098,7 +1112,7 @@ void LibraryDatabase::noteWatched(const QList<HistoryEntry>& entries)
 
 void LibraryDatabase::writeSeries(const SeriesRecord& r)
 {
-    write([r](sqlite3* db) { return writeSeriesRow(db, r); });
+    write([row = seriesRowOf(r)](sqlite3* db) { return writeSeriesRow(db, row); });
 }
 
 void LibraryDatabase::trimSeries()
