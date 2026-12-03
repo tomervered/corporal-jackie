@@ -55,11 +55,25 @@ public:
     Q_INVOKABLE bool contains(const QString& key) const;
     // How far into one video (a history key): 0-1, 1 when finished, -1 never played.
     Q_INVOKABLE double progress(const QString& key) const;
+    // Marks a video of the item on the details page as watched, or not, by
+    // hand: `videoId` is an episode's id, or "" for a movie. Watched keeps
+    // what played before (to play it again) and sets it to the end; not
+    // watched removes it from the history. Nothing happens while watch
+    // history is off.
+    Q_INVOKABLE void setWatched(const QString& videoId, bool watched);
+    // Every episode of one season of that item ("Season 2", "Specials": the
+    // labels CatalogBrowser::videos() gives).
+    Q_INVOKABLE void setSeasonWatched(const QString& season, bool watched);
+    // True when every episode of that season is watched.
+    Q_INVOKABLE bool seasonWatched(const QString& season) const;
     // An item as the browse panel shows it (CatalogBrowser::detail()).
     Q_INVOKABLE void add(const QVariantMap& item);
     Q_INVOKABLE void remove(const QString& key);
     // Shows a saved item, or the show of a history entry, in the browse panel.
     Q_INVOKABLE void open(const QString& key);
+    // Continue Watching's next episode: the series' details page with that
+    // episode selected, ready for Find streams.
+    Q_INVOKABLE void openNext(const QString& itemKey, const QString& videoId);
 
     // Every list as one file, and back. Each returns an error in words, or "".
     // The export leaves out logins and signed links unless `everything`.
@@ -85,9 +99,14 @@ private:
         QUrl url;
     };
     static HistoryEntry entryFor(const PlayContext& context);
+    // The current detail's videos in `season` ("" = the movie itself).
+    QList<PlayContext> detailVideos(const QString& season, const QString& videoId) const;
+    void setWatched(const QList<PlayContext>& videos, bool watched);
     void bindPending();
     void save(const PlayableSource& source, double position, double duration, bool ended);
     double resumeAt(const PlayableSource& source) const;
+    // Keeps a series' episode list (LibraryDatabase::rememberSeries).
+    void rememberSeries(const std::optional<MetaDetail>& show);
 
     LibraryDatabase& m_storage;
     PlaybackSession& m_session;

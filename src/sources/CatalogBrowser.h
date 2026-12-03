@@ -51,6 +51,9 @@ class CatalogBrowser : public QObject
     Q_PROPERTY(bool canLoadMore READ canLoadMore NOTIFY itemsChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(QVariantList videos READ videos NOTIFY detailChanged)
+    // An episode the details page should select once its list is there
+    // (Continue Watching's next episode); "" for none. openPreview clears it.
+    Q_PROPERTY(QString focusVideoId READ focusVideoId NOTIFY detailChanged)
     Q_PROPERTY(bool detailLoading READ detailLoading NOTIFY detailChanged)
     Q_PROPERTY(QString detailError READ detailError NOTIFY detailChanged)
     Q_PROPERTY(QString streamsTitle READ streamsTitle NOTIFY streamsChanged)
@@ -105,6 +108,8 @@ public:
     QString itemsError() const { return m_itemsError; }
     bool canLoadMore() const { return m_canLoadMore; }
     QVariantMap detail() const;
+    // The item on the details page, as the add-on sent it (nullopt: none yet).
+    const std::optional<MetaDetail>& currentDetail() const { return m_detail; }
     QVariantList videos() const;
     bool detailLoading() const { return m_detailLoading; }
     QString detailError() const { return m_detailError; }
@@ -119,6 +124,14 @@ public:
     }
     QVariantList playingEpisodes() const;
     int playingEpisodeIndex() const;
+    // The series of the episode playing, as its add-on sent it (nullopt: none).
+    const std::optional<MetaDetail>& playingShow() const { return m_playingShow; }
+    QString focusVideoId() const { return m_focusVideoId; }
+    void setFocusVideo(const QString& videoId)
+    {
+        m_focusVideoId = videoId;
+        emit detailChanged();
+    }
 
     Q_INVOKABLE void installAddon(const QString& link);
     Q_INVOKABLE void removeAddon(const QString& addonId);
@@ -267,6 +280,7 @@ private:
     // The series of the video that plays, and where it plays from: another
     // source in the PlaybackSession clears it.
     std::optional<MetaDetail> m_playingShow;
+    QString m_focusVideoId;
     QUrl m_playingShowUrl;
     quint64 m_playingGen = 0;
 };

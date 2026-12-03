@@ -1,6 +1,7 @@
 // Stream broker tests against a local swarm (tests/TorrentHarness.h).
 // Each test makes its own torrents and seeders in a temporary folder.
 
+#include "BrokerEngine.h"
 #include "FakeHttpServer.h"
 #include "StreamBroker.h"
 #include "TorrentHarness.h"
@@ -98,6 +99,32 @@ class TestBroker : public QObject
     Q_OBJECT
 
 private slots:
+    void homeNetworkTrackersAreLeftOut()
+    {
+        using cj::broker_detail::isHomeNetworkUrl;
+        for (const char* url : {"http://192.168.1.1/announce", "udp://10.0.0.5:6969/announce",
+                                "http://172.20.3.4/x", "http://127.0.0.1:8080/", "http://[::1]/",
+                                "http://[fe80::1]/a", "http://[fd00::2]/a", "http://[::ffff:192.168.0.1]/",
+                                "http://169.254.169.254/latest", "http://0.0.0.0/", "http://100.64.1.1/",
+                                "http://localhost:9091/", "http://router/announce", "http://nas.local/",
+                                "http://printer.lan./", "http://2130706433/", "not a url"})
+            QVERIFY2(isHomeNetworkUrl(url), url);
+        for (const char* url : {"udp://tracker.opentrackr.org:1337/announce", "http://93.184.216.34/announce",
+                                "https://example.com/seed/", "http://[2001:db8::1]/", "http://172.32.0.1/"})
+            QVERIFY2(!isHomeNetworkUrl(url), url);
+
+        lt::error_code ec;
+        lt::add_torrent_params atp = lt::parse_magnet_uri(
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+            "&tr=udp%3A%2F%2F192.168.1.1%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.example.org%3A80%2Fannounce"
+            "&ws=http%3A%2F%2F10.0.0.2%2Ff&ws=https%3A%2F%2Fseed.example.org%2Ff", ec);
+        QVERIFY(!ec);
+        QCOMPARE(cj::broker_detail::dropHomeNetworkHosts(atp), 2);
+        QCOMPARE(atp.trackers, std::vector<std::string>{"udp://tracker.example.org:80/announce"});
+        QCOMPARE(atp.tracker_tiers.size(), atp.trackers.size());
+        QCOMPARE(atp.url_seeds, std::vector<std::string>{"https://seed.example.org/f"});
+    }
+
     void readAheadFollowsBitrateAndSpeed()
     {
         const qint64 piece = 4 * MiB;

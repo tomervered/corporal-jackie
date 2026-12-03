@@ -11,18 +11,22 @@
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
+#include "DesktopIntegration.h"
+#include "LinkInbox.h"
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
 
 #include <QCollator>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSslSocket>
 #include <QStandardPaths>
 #include <QStringDecoder>
@@ -170,16 +174,19 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     return true;
 }
 
-// Opens a link or file named on the command line. It waits for the first-run
-// answer, because opening a torrent connects to other people's computers.
-// The smoke test does not wait.
-void openFileFromCommandLine(cj::PlayerApplication& core, const QString& file, bool smokeTest)
+// What the command line names, made independent of this copy's working
+// folder: a relative file path becomes absolute, since it may be handed to
+// a copy that was started somewhere else. Links are left as they are.
+QStringList linksFromCommandLine(const QStringList& args)
 {
-    cj::PlaybackSession& session = core.session();
-    if (core.preferences().privacyChosen() || smokeTest)
-        session.openPath(file);
-    else
-        runAfterPrivacyAnswer(core, [&session, file] { session.openPath(file); });
+    static const QRegularExpression scheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]+:"));
+    QStringList out;
+    for (const QString& arg : args) {
+        const QFileInfo file(arg);
+        // "C:\x" matches the scheme pattern too; an existing file wins.
+        out << (file.exists() || !scheme.match(arg).hasMatch() ? file.absoluteFilePath() : arg);
+    }
+    return out;
 }
 
 // CJ_SMOKE_UPSCALER=fsr: play with that upscaler on, and fail if the
@@ -276,15 +283,19 @@ int main(int argc, char* argv[])
     args.addPositionalArgument(QStringLiteral("file"), QStringLiteral("A video file to open."));
     args.process(app);
     const bool smokeTest = args.isSet(smokeTestOption);
-    const QStringList filesToOpen = args.positionalArguments();
+    const QStringList filesToOpen = linksFromCommandLine(args.positionalArguments());
     if (smokeTest)
         QStandardPaths::setTestModeEnabled(true);
+    const cj::AppPaths paths = cj::AppPaths::resolve();
+    // A copy is running already (a link clicked in the browser, a file
+    // opened with the app): it takes the links and comes to the front.
+    if (!smokeTest && cj::LinkInbox::handOff(cj::LinkInbox::serverName(paths.data), filesToOpen))
+        return 0;
     cj::PlayerApplication::useLeftToRight();
 
     // mpv parses numbers with the C locale; Qt may have changed it.
     std::setlocale(LC_NUMERIC, "C");
 
-    const cj::AppPaths paths = cj::AppPaths::resolve();
     if (!paths.ensureExist() || !cj::logging::init(paths.logs))
         qCWarning(lcApp) << "Could not create app folders; logging to stderr only";
     cj::crash::install(paths.logs);
@@ -324,10 +335,19 @@ int main(int argc, char* argv[])
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
 
-    if (!filesToOpen.isEmpty())
-        openFileFromCommandLine(core, filesToOpen.first(), smokeTest);
-    if (smokeTest)
+    if (smokeTest) {
+        // The smoke test does not wait for the first-run answer.
+        if (!filesToOpen.isEmpty())
+            core.session().openPath(filesToOpen.first());
         startSmokeTest(core, qmlWarnings, !filesToOpen.isEmpty());
+    } else {
+        core.inbox().listen();
+        core.desktop().applyAtStart();
+        // Opened once the first-run question is answered (a torrent
+        // connects to other people's computers, an add-on link to its server).
+        if (!filesToOpen.isEmpty())
+            core.inbox().deliver(filesToOpen.first());
+    }
 
     const int code = app.exec();
     qCInfo(lcApp) << "Exiting with code" << code;

@@ -86,12 +86,30 @@ Window {
     // for a moment; the pages only stretch meanwhile. A size picked in
     // Settings, maximizing and full screen take effect at once.
     property real shownScale: wantedScale
-    function settleScale() { scaleSettle.stop(); shownScale = wantedScale }
-    Timer { id: scaleSettle; interval: 200; onTriggered: root.shownScale = root.wantedScale }
-    onWantedScaleChanged: {
-        if (!followsWindow || !visible || visibility !== Window.Windowed) settleScale()
+    // The pages' size waits the same way (0.4.3): each step of a drag laid
+    // every row and grid out again at the new width, and on Windows a drag
+    // ran at about 16 frames a second. Now the pages keep their size while
+    // the edge moves (a window dragged bigger shows Theme.background past
+    // them, a smaller one cuts them off) and are laid out once at the end.
+    property real pagesWidth: width
+    property real pagesHeight: height
+    function settleScale() {
+        scaleSettle.stop()
+        shownScale = wantedScale
+        pagesWidth = width
+        pagesHeight = height
+    }
+    Timer { id: scaleSettle; interval: 200; onTriggered: root.settleScale() }
+    function sizeChanged() {
+        if (!visible || visibility !== Window.Windowed) settleScale()
         else scaleSettle.restart()
     }
+    onWantedScaleChanged: {
+        if (!followsWindow) settleScale()
+        else sizeChanged()
+    }
+    onWidthChanged: sizeChanged()
+    onHeightChanged: sizeChanged()
     Connections {
         target: preferences
         function onInterfaceSizeChanged() { root.settleScale() }
@@ -174,6 +192,29 @@ Window {
         if (text === "") return false
         session.openPath(text)
         return true
+    }
+
+    // A link from outside: the command line, or another copy of the app
+    // (a magnet or stremio:// link clicked in the browser). Arrives after
+    // the first-run answer.
+    function openFromOutside(link) {
+        if (/^stremio:\/\//i.test(link)) {
+            if (session.hasMedia || session.loading) root.browseVisible = true
+            root.settingsVisible = false
+            pagesView.offerAddon(link)
+            return
+        }
+        openText(link)
+    }
+    function bringToFront() {
+        if (root.visibility === Window.Minimized) root.showNormal()
+        root.raise()
+        root.requestActivate()
+    }
+    Connections {
+        target: inbox
+        function onLinkArrived(link) { root.openFromOutside(link) }
+        function onRaiseRequested() { root.bringToFront() }
     }
 
     function osd(text) {
@@ -411,8 +452,8 @@ Window {
         visible: root.pagesVisible
         // Keep the library state while watching without relaying out its
         // hidden pages at every step of a native window resize.
-        Binding on width { when: root.pagesVisible; value: root.width; restoreMode: Binding.RestoreNone }
-        Binding on height { when: root.pagesVisible; value: root.height; restoreMode: Binding.RestoreNone }
+        Binding on width { when: root.pagesVisible; value: root.pagesWidth; restoreMode: Binding.RestoreNone }
+        Binding on height { when: root.pagesVisible; value: root.pagesHeight; restoreMode: Binding.RestoreNone }
         settingsOpen: root.settingsVisible
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()

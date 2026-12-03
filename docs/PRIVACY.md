@@ -60,12 +60,14 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 | Data | Where | Kept until |
 |---|---|---|
 | Watch history: titles, add-on item ids, episode, position, the stream link and any headers the add-on gave it | `corporal-jackie.sqlite` in the data folder (plus `-wal` and `-shm` while running) | The newest 2000 entries are kept. Forget (Continue Watching) or Clear (Settings) removes them |
+| Series records (0.4.3): for each series with watch history, its episode list as the add-on behind its details page sent it (episode ids, numbers, titles, air dates), that add-on, when the list was taken, and which episodes are watched. Kept so Continue Watching can show the next episode without asking the add-on again; nothing is fetched for it in the background. Opening a series that has no history stores nothing | `series` table, same database | Clear history and Forget remove them; with history off none are made; unmarking every episode of a series with no other history removes its record; at most 500, the least recently changed go first |
 | Library, add-on list with install links, local folders, settings | Same database | Removed by the user |
 | Logs: what played (file names, the info hash of each torrent opened, and servers as `https://host/…`, never paths, queries or logins), errors | `logs/corporal-jackie.log` in the data folder, and the previous run's `corporal-jackie.1.log` | Two runs; Clear history empties both |
 | Poster images | `images/` in the cache folder | The size cap in Settings (100 MB to 1 GB); Clear in Settings |
 | Torrent pieces (disk mode, default) | `torrents/` in the cache folder, or the folder chosen in Settings | The cache cap (10 GB default), oldest torrent first; Clear in Settings |
 | Torrent pieces (RAM mode) | Memory only; each torrent's file list is written to the torrent cache | Closing the torrent |
 | Exports | A file the user picks | The user deletes it |
+| Windows only: the Start menu shortcut, and with "Open magnet and Stremio links from the browser" on, the link handler entries (`magnet`, `stremio`, `CorporalJackie.Link` under `HKEY_CURRENT_USER\Software\Classes`, plus `Software\CorporalJackie` and `RegisteredApplications`). They hold the program's path, nothing about what was watched | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Corporal Jackie.lnk` and the current user's registry | Turning the switch off in Settings removes them (another program's earlier link handler is put back) |
 | Downloaded videos | The download folder (default: "Corporal Jackie" in the user's Downloads), chosen in Settings | The user deletes them (Delete on the Downloads page moves one to the Recycle Bin). An unfinished download's file is deleted when it is cancelled or restarted; a paused one's stays until it is resumed, cancelled or restarted |
 
 ### Turning history off
