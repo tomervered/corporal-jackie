@@ -71,6 +71,9 @@ public:
     Q_INVOKABLE void remove(const QString& key);
     // Shows a saved item, or the show of a history entry, in the browse panel.
     Q_INVOKABLE void open(const QString& key);
+    // Continue Watching's next episode: the series' details page with that
+    // episode selected, ready for Find streams.
+    Q_INVOKABLE void openNext(const QString& itemKey, const QString& videoId);
 
     // Every list as one file, and back. Each returns an error in words, or "".
     // The export leaves out logins and signed links unless `everything`.
@@ -102,6 +105,8 @@ private:
     void bindPending();
     void save(const PlayableSource& source, double position, double duration, bool ended);
     double resumeAt(const PlayableSource& source) const;
+    // Keeps a series' episode list (LibraryDatabase::rememberSeries).
+    void rememberSeries(const std::optional<MetaDetail>& show);
 
     LibraryDatabase& m_storage;
     PlaybackSession& m_session;

@@ -411,16 +411,35 @@ private slots:
         QVERIFY(!library.seasonWatched(QStringLiteral("Season 1")));
         shot("episode-watched");
 
+        // The series stays in Continue Watching with its next episode, and
+        // that row opens the details page at it.
+        const auto nextRow = [&]() -> QVariantMap {
+            for (const QVariant& v : library.continueWatching())
+                if (v.toMap().value("itemKey").toString() == adapter + QStringLiteral(":tt9"))
+                    return v.toMap();
+            return {};
+        };
+        QTRY_VERIFY(nextRow().value("upNext").toBool());
+        QCOMPARE(nextRow().value("videoId").toString(), QStringLiteral("tt9:1:2"));
+        QVERIFY(nextRow().value("subtitle").toString().startsWith(QStringLiteral("Next: S1 E2")));
+        QQuickItem* episodeList = m_window->findChild<QQuickItem*>(QStringLiteral("episodeList"));
+        QVERIFY(episodeList);
+        episodeList->setProperty("currentIndex", 0);
+        library.openNext(adapter + QStringLiteral(":tt9"), QStringLiteral("tt9:1:2"));
+        QTRY_VERIFY(!browser.detailLoading());
+        QTRY_COMPARE(episodeList->property("currentIndex").toInt(), 1);
+
         QQuickItem* season = findVisible(m_pages, "seasonWatched");
         QVERIFY(season);
         QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
         QTRY_COMPARE(library.progress(ep2), 1.0);
         QVERIFY(library.seasonWatched(QStringLiteral("Season 1")));
-        QVERIFY(m_core->library().continueWatching().isEmpty() || !m_core->library().continueWatching().first().toMap().value("key").toString().contains(QStringLiteral("tt9")));
+        QVERIFY(nextRow().isEmpty());  // the whole series is watched
         // Clicked again: the whole season is unwatched, gone from the history.
         QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
         QTRY_COMPARE(library.progress(ep1), -1.0);
         QCOMPARE(library.progress(ep2), -1.0);
+        QVERIFY(!m_core->storage().series(adapter + QStringLiteral(":tt9")));  // no history, no record
 
         // A movie: the button next to Add to library. It is in Continue
         // Watching (libraryAndContinueWatching): put back afterwards.

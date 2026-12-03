@@ -60,6 +60,16 @@ Library::Library(LibraryDatabase& storage, PlaybackSession& session, CatalogBrow
         m_progress.reset();
         emit historyChanged();
     });
+    // A series' episode list is kept when it is already here: its details
+    // page, the episode playing, and the first history entry of either
+    // (rememberSeries stores nothing for a series with no history, and
+    // writes nothing when the list is the same).
+    connect(&browser, &CatalogBrowser::detailChanged, this, [this] { rememberSeries(m_browser.currentDetail()); });
+    connect(&browser, &CatalogBrowser::playingShowChanged, this, [this] { rememberSeries(m_browser.playingShow()); });
+    connect(&storage, &LibraryDatabase::historyChanged, this, [this] {
+        rememberSeries(m_browser.playingShow());
+        rememberSeries(m_browser.currentDetail());
+    });
     connect(&storage, &LibraryDatabase::libraryChanged, this, &Library::itemsChanged);
     connect(&storage, &LibraryDatabase::errorChanged, this, &Library::storageErrorChanged);
 
@@ -146,18 +156,21 @@ void Library::save(const PlayableSource& source, double position, double duratio
 QVariantList Library::continueWatching() const
 {
     QVariantList out;
-    for (const HistoryEntry& e : m_storage.continueWatching()) {
+    for (const ContinueRow& row : m_storage.continueWatching()) {
+        const HistoryEntry& e = row.entry;
         out.append(QVariantMap{
             {"key", e.key},
             {"itemKey", e.itemKey()},
+            {"videoId", e.videoId},
+            {"upNext", row.upNext},
             {"name", e.itemName.isEmpty() ? e.source.title : e.itemName},
-            {"subtitle", episodeLabel(e)},
+            {"subtitle", row.upNext ? QStringLiteral("Next: ") + episodeLabel(e) : episodeLabel(e)},
             {"poster", e.poster},
             {"backdrop", backdropFor(e)},
             {"still", stillFor(e)},
             {"position", e.position},
             {"duration", e.duration},
-            {"progress", e.duration > 0 ? std::clamp(e.position / e.duration, 0.0, 1.0) : 0.0},
+            {"progress", row.upNext ? -1.0 : e.duration > 0 ? std::clamp(e.position / e.duration, 0.0, 1.0) : 0.0},
             {"canOpen", !e.adapter.isEmpty()},
         });
     }
@@ -251,6 +264,12 @@ double Library::progress(const QString& key) const
                                       : e.duration > 0     ? std::clamp(e.position / e.duration, 0.0, 1.0)
                                                            : 0.0);
         }
+        // Episodes watched long ago, whose history entries the size cap
+        // dropped, are still in their series' watched sets.
+        for (const SeriesRecord& r : m_storage.allSeries())
+            for (const QString& id : r.watched)
+                if (const QString key = r.itemKey + QLatin1Char(':') + id; !m_progress->contains(key))
+                    m_progress->insert(key, 1.0);
     }
     return m_progress->value(key, -1);
 }
@@ -328,6 +347,31 @@ bool Library::seasonWatched(const QString& season) const
     return std::all_of(videos.begin(), videos.end(), [this](const PlayContext& c) {
         return progress(entryFor(c).key) >= 1.0;
     });
+}
+
+void Library::rememberSeries(const std::optional<MetaDetail>& show)
+{
+    if (!show || show->preview.adapter.isEmpty() || show->videos.isEmpty())
+        return;
+    const QString itemKey = show->preview.adapter + QLatin1Char(':') + show->preview.id;
+    // Only once history has this series (rememberSeries checks too; this
+    // skips building the list on every progress save of a movie).
+    if (!m_storage.series(itemKey)) {
+        const QList<HistoryEntry> history = m_storage.history();
+        if (std::none_of(history.begin(), history.end(), [&](const HistoryEntry& e) { return e.itemKey() == itemKey; }))
+            return;
+    }
+    QList<SeriesEpisode> episodes;
+    episodes.reserve(show->videos.size());
+    for (const VideoEntry& v : show->videos)
+        episodes.append({v.id, v.season, v.episode, v.title, v.released});
+    m_storage.rememberSeries(itemKey, show->preview.provider, episodes);
+}
+
+void Library::openNext(const QString& itemKey, const QString& videoId)
+{
+    open(itemKey);
+    m_browser.setFocusVideo(videoId);
 }
 
 void Library::add(const QVariantMap& item)

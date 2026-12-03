@@ -456,6 +456,7 @@ void CatalogBrowser::openPreview(const MetaPreview& item)
     emit streamsChanged();
     m_detail = MetaDetail{};
     m_detail->preview = item;
+    m_focusVideoId.clear();
     m_detailLoading = true;
     m_detailError.clear();
     emit detailChanged();

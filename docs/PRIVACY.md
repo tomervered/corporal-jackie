@@ -60,6 +60,7 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 | Data | Where | Kept until |
 |---|---|---|
 | Watch history: titles, add-on item ids, episode, position, the stream link and any headers the add-on gave it | `corporal-jackie.sqlite` in the data folder (plus `-wal` and `-shm` while running) | The newest 2000 entries are kept. Forget (Continue Watching) or Clear (Settings) removes them |
+| Series records (0.4.3): for each series with watch history, its episode list as the add-on behind its details page sent it (episode ids, numbers, titles, air dates), that add-on, when the list was taken, and which episodes are watched. Kept so Continue Watching can show the next episode without asking the add-on again; nothing is fetched for it in the background. Opening a series that has no history stores nothing | `series` table, same database | Clear history and Forget remove them; with history off none are made; unmarking every episode of a series with no other history removes its record; at most 500, the least recently changed go first |
 | Library, add-on list with install links, local folders, settings | Same database | Removed by the user |
 | Logs: what played (file names, the info hash of each torrent opened, and servers as `https://host/…`, never paths, queries or logins), errors | `logs/corporal-jackie.log` in the data folder, and the previous run's `corporal-jackie.1.log` | Two runs; Clear history empties both |
 | Poster images | `images/` in the cache folder | The size cap in Settings (100 MB to 1 GB); Clear in Settings |

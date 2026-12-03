@@ -203,6 +203,7 @@ Item {
     }
     ListView {
         id: episodes
+        objectName: "episodeList"
         anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: browser.detail.isSeries === true
         clip: true
@@ -210,6 +211,24 @@ Item {
         keyNavigationEnabled: true
         model: browser.videos
         ScrollBar.vertical: ScrollBar {}
+        // Opened from Continue Watching's next episode: that episode is
+        // selected and in view once the list is here.
+        function selectFocusVideo() {
+            const id = browser.focusVideoId
+            if (id === "") return
+            const list = browser.videos
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].id !== id) continue
+                currentIndex = i
+                positionViewAtIndex(i, ListView.Center)
+                if (detailPage.visible) forceActiveFocus()
+                return
+            }
+        }
+        Connections {
+            target: browser
+            function onDetailChanged() { Qt.callLater(episodes.selectFocusVideo) }
+        }
         section.property: "season"
         // The season's name, and a button that marks all of it watched or not.
         section.delegate: Item {
