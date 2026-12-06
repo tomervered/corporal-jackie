@@ -420,10 +420,16 @@ Rectangle {
             id: header
             objectName: "pageHeader"
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: Theme.s(44)
+            // On a phone-narrow page the search field gets a line of its
+            // own under the title (Android, 2026-12-07: beside the field the
+            // title was cut to "Settin…").
+            readonly property bool stacked: content.width < Theme.s(600)
+            readonly property real lineHeight: Theme.s(44)
+            height: stacked ? lineHeight * 2 + Theme.s(8) : lineHeight
             Row {
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                width: Math.max(0, headerTools.x - Theme.s(16))
+                anchors { left: parent.left; top: parent.top }
+                height: header.lineHeight
+                width: Math.max(0, (header.stacked ? headerTools.x : globalSearch.x) - Theme.s(16))
                 spacing: Theme.s(6)
                 IconButton {
                     id: backButton
@@ -442,23 +448,25 @@ Rectangle {
                         : pages.shownPage === "streams" ? browser.streamsTitle : ""
                 }
             }
+            AppField {
+                id: globalSearch
+                objectName: "globalSearch"
+                search: true
+                width: header.stacked ? header.width : Math.min(Theme.s(290), content.width * 0.4)
+                x: header.stacked ? 0 : headerTools.x - Theme.s(4) - width
+                y: header.stacked ? header.lineHeight + Theme.s(8) + (header.lineHeight - height) / 2 : (header.lineHeight - height) / 2
+                placeholderText: "Search titles"
+                Accessible.name: "Search all your add-ons"
+                onAccepted: pages.searchAll(text)
+                Keys.onEscapePressed: event => {
+                    if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
+                }
+            }
             Row {
                 id: headerTools
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                anchors { right: parent.right; top: parent.top }
+                height: header.lineHeight
                 spacing: Theme.s(4)
-                AppField {
-                    id: globalSearch
-                    objectName: "globalSearch"
-                    search: true
-                    width: Math.min(Theme.s(290), content.width * 0.4)
-                    anchors.verticalCenter: parent.verticalCenter
-                    placeholderText: "Search titles"
-                    Accessible.name: "Search all your add-ons"
-                    onAccepted: pages.searchAll(text)
-                    Keys.onEscapePressed: event => {
-                        if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
-                    }
-                }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "link"

@@ -17,7 +17,13 @@ Window {
     // Set once when the window is made, so it keeps the size it is dragged to.
     width: 1280
     height: 720
+    // Android: the system sizes the window to the screen and turns it with
+    // the phone. A size set here, or the desktop's 640 x 360 minimum, made it
+    // wider than a phone in portrait and cut the pages off on the right
+    // (2026-12-07).
+    readonly property bool onAndroid: Qt.platform.os === "android"
     Component.onCompleted: {
+        if (onAndroid) { showMaximized(); settleScale(); return }
         const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
         const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
         if (freeWidth <= 0 || freeHeight <= 0) return   // no screen known (tests)
@@ -27,8 +33,15 @@ Window {
         y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
         settleScale()   // the first size is used at once
     }
-    minimumWidth: 640
-    minimumHeight: 360
+    minimumWidth: onAndroid ? 0 : 640
+    minimumHeight: onAndroid ? 0 : 360
+    // The parts of the window under the status bar, the navigation bar and a
+    // camera cut-out (Android draws the app behind them). main.cpp sets them
+    // from QWindow::safeAreaMargins (Qt 6.9 and newer); 0 on the desktop.
+    property real safeLeft: 0
+    property real safeRight: 0
+    property real safeTop: 0
+    property real safeBottom: 0
     visible: true
     // Behind the pages, the pages' own colour: a window dragged bigger shows
     // its new edge before the pages are drawn there, and that strip was
@@ -411,8 +424,10 @@ Window {
         visible: root.pagesVisible
         // Keep the library state while watching without relaying out its
         // hidden pages at every step of a native window resize.
-        Binding on width { when: root.pagesVisible; value: root.width; restoreMode: Binding.RestoreNone }
-        Binding on height { when: root.pagesVisible; value: root.height; restoreMode: Binding.RestoreNone }
+        x: root.safeLeft
+        y: root.safeTop
+        Binding on width { when: root.pagesVisible; value: root.width - root.safeLeft - root.safeRight; restoreMode: Binding.RestoreNone }
+        Binding on height { when: root.pagesVisible; value: root.height - root.safeTop - root.safeBottom; restoreMode: Binding.RestoreNone }
         settingsOpen: root.settingsVisible
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
@@ -584,7 +599,8 @@ Window {
     ControlBar {
         id: controlBar
         objectName: "controlBar"
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
         // The pages have their own way back to the video.
         visible: session.hasMedia && !root.pagesVisible
         shown: root.controlsVisible
@@ -605,7 +621,7 @@ Window {
 
     PrivacyScreen {
         id: privacyScreen
-        anchors.fill: parent
+        anchors { fill: parent; leftMargin: root.safeLeft; rightMargin: root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
         visible: !preferences.privacyChosen
         onVisibleChanged: if (visible) forceActiveFocus(); else if (root.pagesVisible) pagesView.focusPage(); else inputLayer.forceActiveFocus()
         Component.onCompleted: if (visible) forceActiveFocus()

@@ -15,6 +15,7 @@ Column {
     }
     Muted {
         width: parent.width
+        visible: Qt.platform.os !== "android"   // no drag and drop on phones and TVs
         text: "Drag and drop video files, subtitle files or magnet links anywhere in the window."
     }
     Rectangle { width: parent.width; height: 1; color: Theme.divider }

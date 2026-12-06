@@ -174,7 +174,9 @@ Flickable {
                 Text { textFormat: Text.PlainText; text: "Watch Something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
                 Muted {
                     width: parent.width
-                    text: "Open a file, paste a magnet link, search or browse the catalogs below. Drag and drop video files, subtitles or magnet links anywhere in the window."
+                    // Phones and TVs have no drag and drop.
+                    text: "Open a file, paste a magnet link, search or browse the catalogs below."
+                        + (Qt.platform.os === "android" ? "" : " Drag and drop video files, subtitles or magnet links anywhere in the window.")
                     bottomPadding: Theme.s(12)
                 }
                 Row {

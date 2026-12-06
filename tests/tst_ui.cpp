@@ -734,6 +734,42 @@ private slots:
         call("goTop", "home");
     }
 
+    // Android phones, portrait and landscape (logical px of a typical
+    // 6.7 inch phone). The window is narrower than the desktop's 640 minimum
+    // there; on 2026-12-07 the page header, Settings' palettes and its rows
+    // ran off the right edge of a phone.
+    void phoneSizesFitTheScreen()
+    {
+        Preferences& p = m_core->preferences();
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->setMinimumSize(QSize(0, 0));   // Main.qml drops the minimum on Android
+        struct Size { const char* name; int w, h; };
+        for (const Size& size : {Size{"phone-portrait-412x915", 412, 915}, Size{"phone-landscape-915x412", 915, 412}}) {
+            m_window->resize(size.w, size.h);
+            QTRY_COMPARE(m_window->width(), size.w);
+            QTest::qWait(250);   // the scale settles after a resize
+            for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
+                call("goTop", top);
+                shot(QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
+                QQuickItem* header = visibleItem(m_window->contentItem(), "pageHeader");
+                QVERIFY(header);
+                QVERIFY2(rightEdge(header) <= size.w + 1, qPrintable(QStringLiteral("header to %1 on %2").arg(rightEdge(header)).arg(size.name)));
+                QQuickItem* search = visibleItem(m_window->contentItem(), "globalSearch");
+                QVERIFY(search);
+                QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
+            }
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            shot(QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            QVERIFY2(paletteRightEdge() <= size.w + 1, qPrintable(QStringLiteral("palettes to %1 on %2").arg(paletteRightEdge()).arg(size.name)));
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            noWarnings();
+        }
+        m_window->setMinimumSize(QSize(640, 360));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->width(), 1280);
+        call("goTop", "home");
+    }
+
     // While the window is dragged bigger, the interface scale and the poster
     // sizes change many times a second. A poster keeps showing its picture
     // through that, and gets a sharper decode once the size settles (it used
@@ -1132,6 +1168,19 @@ private:
     }
     // The first visible item of that name under `item`, delegates included.
     // How many columns the palette tiles in Settings > Appearance sit in.
+    static double rightEdge(QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x(); }
+    double paletteRightEdge() const
+    {
+        double right = 0;
+        QList<QQuickItem*> todo{m_window->contentItem()};
+        while (!todo.isEmpty()) {
+            QQuickItem* item = todo.takeLast();
+            if (item->objectName().startsWith(QLatin1String("palette-")) && item->isVisible())
+                right = qMax(right, rightEdge(item));
+            todo += item->childItems();
+        }
+        return right;
+    }
     int paletteColumns() const
     {
         QSet<int> columns;

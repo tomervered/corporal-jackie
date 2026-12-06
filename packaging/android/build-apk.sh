@@ -18,6 +18,9 @@
 #   libtorrent 2.1.2              with our patch (third_party/libtorrent),
 #                                 static, no OpenSSL (built-in SHA-1/RC4)
 #   SQLite                        the amalgamation, static
+#   OpenSSL 3                     KDAB's android_openssl at a pinned commit
+#                                 (prebuilt libssl_3.so / libcrypto_3.so):
+#                                 Qt needs it for https on Android
 #
 # Without a keystore the APK is signed with a throwaway key made in
 # <work-dir>; an update then only installs over a build signed with that same key.
@@ -36,6 +39,7 @@ SQLITE=sqlite-amalgamation-3500400
 SQLITE_URL=https://www.sqlite.org/2025/$SQLITE.zip
 LT_VERSION=2.1.2
 LT_SHA256=3362546d9cd71b9e49ee6cac7d3f1f914ce9cdb217c86b63d5b22cbed0334dbc
+OPENSSL_COMMIT=b71f1470962019bd89534a2919f5925f93bc5779
 
 SDK=$WORK/sdk
 NDK=$SDK/ndk/$NDK_VERSION
@@ -133,6 +137,14 @@ if [ ! -f "$PREFIX/lib/libsqlite3.a" ]; then
     cp "$SRC/$SQLITE/sqlite3.h" "$SRC/$SQLITE/sqlite3ext.h" "$PREFIX/include/"
 fi
 
+# --- OpenSSL -------------------------------------------------------------------
+if [ ! -f "$WORK/android_openssl/ssl_3/arm64-v8a/libssl_3.so" ]; then
+    step "OpenSSL"
+    rm -rf "$WORK/android_openssl"
+    git clone -q https://github.com/KDAB/android_openssl "$WORK/android_openssl"
+    git -C "$WORK/android_openssl" checkout -q "$OPENSSL_COMMIT"
+fi
+
 # --- The app -------------------------------------------------------------------
 step "Corporal Jackie"
 export ANDROID_SDK_ROOT=$SDK ANDROID_NDK_ROOT=$NDK
@@ -142,7 +154,8 @@ export PKG_CONFIG_SYSROOT_DIR=$MPV_PREFIX PKG_CONFIG_LIBDIR=$MPV_PREFIX/lib/pkgc
     -DCJ_BUILD_TESTS=OFF -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON \
     -DLibtorrentRasterbar_DIR="$PREFIX/lib/cmake/LibtorrentRasterbar" \
     -DSQLite3_INCLUDE_DIR="$PREFIX/include" -DSQLite3_LIBRARY="$PREFIX/lib/libsqlite3.a" \
-    -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}"
+    -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" \
+    -DCJ_ANDROID_OPENSSL_DIR="$WORK/android_openssl/ssl_3/arm64-v8a"
 cmake --build "$WORK/build-app" --target apk
 
 # --- Sign ----------------------------------------------------------------------
