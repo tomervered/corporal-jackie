@@ -629,6 +629,53 @@ private slots:
         qInfo("Cache: %lld MiB of %lld MiB", StreamBroker::diskUsage(cache) / MiB, settings.cacheCapBytes / MiB);
     }
 
+    // Folders an earlier run left count toward the cap and go oldest first,
+    // also on a later open, when their sizes come from what was measured
+    // before instead of a new walk.
+    void foldersFromAnEarlierRunCountTowardTheCap()
+    {
+        QTemporaryDir dir;
+        const QString cache = dir.filePath("cache");
+        auto leave = [&](const QString& name, qint64 bytes, qint64 lastUsed) {
+            QDir(cache).mkpath(name);
+            QFile data(QDir(cache).filePath(name + "/data.bin"));
+            QVERIFY(data.open(QIODevice::WriteOnly));
+            data.write(QByteArray(int(bytes), 'x'));
+            QFile used(QDir(cache).filePath(name + "/.last-used"));
+            QVERIFY(used.open(QIODevice::WriteOnly));
+            used.write(QByteArray::number(lastUsed));
+        };
+        leave("a1", 6 * MiB, 1000);
+        leave("a2", 6 * MiB, 2000);
+        leave("a3", 6 * MiB, 3000);
+
+        const TestTorrent one = harness::makeTorrent(dir.filePath("seed1"), "one.mkv", {4 * MiB}, kPiece, 21);
+        const TestTorrent two = harness::makeTorrent(dir.filePath("seed2"), "two.mkv", {4 * MiB}, kPiece, 22);
+        Seeder s1(one, one.root);
+        Seeder s2(two, two.root);
+        BrokerSettings settings = testSettings(cache);
+        settings.cacheCapBytes = 20 * MiB;
+        StreamBroker broker(settings);
+
+        auto h1 = broker.open({harness::magnet(one, {s1.port()})});
+        QVERIFY(h1);
+        QVERIFY(readRange(*h1, 0, h1->size()) == one.data[0]);
+        h1->close();
+        // 18 MiB left behind + 4 MiB: the oldest goes, the others stay.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a1")), 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a2")));
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a3")));
+
+        auto h2 = broker.open({harness::magnet(two, {s2.port()})});
+        QVERIFY(h2);
+        QVERIFY(readRange(*h2, 0, h2->size()) == two.data[0]);
+        h2->close();
+        // 12 + 4 + 4 MiB plus resume files: a2, the next oldest, goes.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a2")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(StreamBroker::diskUsage(cache) <= settings.cacheCapBytes, 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath(harness::infoHash(two))));
+    }
+
     // A torrent watched before opens without peers: the file list and the
     // downloaded bytes are in the cache.
     void reopensFromCacheWithoutPeers()

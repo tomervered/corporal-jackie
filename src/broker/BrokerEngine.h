@@ -362,6 +362,12 @@ private:
     std::mutex m_mutex;  // guards m_torrents
     std::unordered_map<std::string, std::shared_ptr<Torrent>> m_torrents;
     QHash<QString, QString> m_pendingDeletes;  // info hash -> folder, until libtorrent is done
+    // Size and last use of cache folders whose torrent is not loaded: nothing
+    // writes to them, so enforceCacheCap measures each once, not on every
+    // open, close and minute. A folder's entry goes when its torrent loads.
+    struct FolderSize { qint64 size; qint64 lastUsed; };
+    std::mutex m_folderSizesMutex;
+    QHash<QString, FolderSize> m_folderSizes;
     std::condition_variable m_deletesDone;     // an entry left m_pendingDeletes
     QSet<QString> m_deletesRunning;            // finishDelete is removing these folders now
     std::thread m_thread;
