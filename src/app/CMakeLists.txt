@@ -42,6 +42,29 @@ if(WIN32)
     target_link_libraries(corporal-jackie PRIVATE Qt6::GuiPrivate)
 endif()
 
+# Android (phones, tablets and Android TV): one APK. The manifest, launcher
+# icon and TV banner are in packaging/android; libmpv and FFmpeg's shared
+# libraries go into the APK beside the app.
+if(ANDROID)
+    qt_policy(SET QTP0002 NEW)
+    string(REPLACE "." ";" _cj_v "${PROJECT_VERSION}")
+    list(GET _cj_v 0 _cj_major)
+    list(GET _cj_v 1 _cj_minor)
+    list(GET _cj_v 2 _cj_patch)
+    math(EXPR _cj_version_code "${_cj_major} * 10000 + ${_cj_minor} * 100 + ${_cj_patch}")
+    file(GLOB _cj_mpv_libs "${MPV_LIBRARY_DIRS}/libmpv.so" "${MPV_LIBRARY_DIRS}/libav*.so" "${MPV_LIBRARY_DIRS}/libsw*.so"
+                           "${MPV_LIBRARY_DIRS}/libpostproc.so")
+    set_target_properties(corporal-jackie PROPERTIES
+        QT_ANDROID_APP_NAME            "${CJ_APP_NAME}"
+        QT_ANDROID_PACKAGE_SOURCE_DIR  "${PROJECT_SOURCE_DIR}/packaging/android"
+        QT_ANDROID_MIN_SDK_VERSION     28
+        QT_ANDROID_TARGET_SDK_VERSION  36
+        QT_ANDROID_VERSION_NAME        "${CJ_VERSION_LABEL}"
+        QT_ANDROID_VERSION_CODE        ${_cj_version_code}
+        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}")
+endif()
+
 install(TARGETS corporal-jackie
     BUNDLE  DESTINATION .
-    RUNTIME DESTINATION bin)
+    RUNTIME DESTINATION bin
+    LIBRARY DESTINATION lib)  # Android builds the app as a library inside the APK

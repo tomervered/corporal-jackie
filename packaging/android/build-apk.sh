@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Builds a test APK of Corporal Jackie for Android phones, tablets and
+# Android TV (arm64-v8a only), on Linux x86_64. Every step skips work that is
+# already done, so a second run only rebuilds the app.
+#
+# Usage: packaging/android/build-apk.sh <work-dir> [keystore]
+#
+# Needs: JDK 17+, cmake, ninja, meson, pkg-config, nasm, gperf, wget, python3 with
+# pip (for aqtinstall), curl, unzip, git.
+#
+# What it builds, and from where:
+#   Android SDK + NDK r27c        dl.google.com (the NDK Qt 6.11 is built with)
+#   Qt 6.11.3 for Android + host  download.qt.io, through aqtinstall
+#   libmpv + FFmpeg               mpv-android's build scripts at a pinned commit,
+#                                 changed to build LGPL only: FFmpeg without
+#                                 --enable-gpl, mpv with -Dgpl=false, no Lua
+#                                 and no libcurl (the app uses neither)
+#   libtorrent 2.1.2              with our patch (third_party/libtorrent),
+#                                 static, no OpenSSL (built-in SHA-1/RC4)
+#   SQLite                        the amalgamation, static
+#
+# Without a keystore the APK is signed with a throwaway key made in
+# <work-dir>; an update then only installs over a build signed with that same key.
+set -euo pipefail
+
+WORK=$(mkdir -p "$1" && cd "$1" && pwd)
+KEYSTORE=${2:-$WORK/test-signing-key.jks}
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+
+QT_VERSION=6.11.3
+NDK_VERSION=27.2.12479018
+SDK_TOOLS=commandlinetools-linux-9862592_latest.zip
+MPV_ANDROID_COMMIT=2353421a51399e751780e90ef594dd72f781ef26
+BOOST=1.92.0
+SQLITE=sqlite-amalgamation-3500400
+SQLITE_URL=https://www.sqlite.org/2025/$SQLITE.zip
+LT_VERSION=2.1.2
+LT_SHA256=3362546d9cd71b9e49ee6cac7d3f1f914ce9cdb217c86b63d5b22cbed0334dbc
+
+SDK=$WORK/sdk
+NDK=$SDK/ndk/$NDK_VERSION
+QT=$WORK/qt/$QT_VERSION
+PREFIX=$WORK/prefix                       # libtorrent, SQLite
+MPV_PREFIX=$WORK/mpv-android/buildscripts/prefix/arm64
+SRC=$WORK/src
+mkdir -p "$SRC" "$PREFIX/lib" "$PREFIX/include"
+
+step() { printf '\n== %s\n' "$*"; }
+
+# --- Android SDK and NDK -----------------------------------------------------
+if [ ! -d "$NDK" ]; then
+    step "Android SDK and NDK"
+    curl -fsSL -o "$WORK/cmdline.zip" "https://dl.google.com/android/repository/$SDK_TOOLS"
+    mkdir -p "$SDK/cmdline-tools"
+    unzip -qo "$WORK/cmdline.zip" -d "$SDK/cmdline-tools"
+    rm -rf "$SDK/cmdline-tools/latest"
+    mv "$SDK/cmdline-tools/cmdline-tools" "$SDK/cmdline-tools/latest"
+    yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses >/dev/null || true
+    "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
+        "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK_VERSION"
+fi
+
+# --- Qt ------------------------------------------------------------------------
+if [ ! -d "$QT/android_arm64_v8a" ]; then
+    step "Qt $QT_VERSION"
+    python3 -m pip install -q aqtinstall
+    aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$WORK/qt" -m qtimageformats qtshadertools
+    aqt install-qt all_os android "$QT_VERSION" android_arm64_v8a -O "$WORK/qt" -m qtimageformats qtshadertools
+fi
+
+# --- libmpv and FFmpeg (LGPL) ------------------------------------------------
+if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
+    step "libmpv and FFmpeg"
+    if [ ! -d "$WORK/mpv-android" ]; then
+        git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"
+        git -C "$WORK/mpv-android" checkout -q "$MPV_ANDROID_COMMIT"
+    fi
+    cd "$WORK/mpv-android/buildscripts"
+    sed -i 's/^dep_mpv=.*/dep_mpv=(ffmpeg libass libplacebo)/' include/depinfo.sh
+    sed -i 's/--enable-{gpl,version3}/--enable-version3/' scripts/ffmpeg.sh
+    sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=disabled -Dgpl=false/' scripts/mpv.sh
+    python3 - <<'EOF'
+import re
+p = 'include/download-deps.sh'
+s = open(p).read()
+for name in ('lua', 'curl'):
+    s = re.sub(r'# %s\nif \[ ! -d %s \]; then.*?\nfi\n' % (name, name), '', s, flags=re.S)
+open(p, 'w').write(s)
+EOF
+    IN_CI=1 WGET="wget -q" ./include/download-deps.sh
+    mkdir -p sdk
+    ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
+    ./buildall.sh --arch arm64 mpv
+    grep -q 'FFMPEG_LICENSE "LGPL' deps/ffmpeg/_build_arm64/config.h || { echo "FFmpeg is not LGPL" >&2; exit 1; }
+fi
+
+# --- libtorrent ----------------------------------------------------------------
+PATCH_HASH=$(cat "$REPO"/third_party/libtorrent/0*.patch | sha256sum | cut -c1-12)
+LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH
+if [ ! -f "$LT_STAMP" ]; then
+    step "libtorrent $LT_VERSION"
+    [ -d "$SRC/boost_${BOOST//./_}" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/boost_${BOOST//./_}.tar.bz2" | tar -xj -C "$SRC"
+    curl -fsSL -o "$SRC/lt.tar.gz" "https://github.com/arvidn/libtorrent/releases/download/v$LT_VERSION/libtorrent-rasterbar-$LT_VERSION.tar.gz"
+    echo "$LT_SHA256  $SRC/lt.tar.gz" | sha256sum -c -
+    rm -rf "$SRC/libtorrent-rasterbar-$LT_VERSION"
+    tar -xzf "$SRC/lt.tar.gz" -C "$SRC"
+    cd "$SRC/libtorrent-rasterbar-$LT_VERSION"
+    for p in "$REPO"/third_party/libtorrent/0*.patch; do git apply --ignore-whitespace "$p"; done
+    cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        -Dwebtorrent=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
+        -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" -DCMAKE_FIND_ROOT_PATH="$SRC/boost_${BOOST//./_}" \
+        -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
+    cmake --build build-android
+    cmake --install build-android
+    mkdir -p "$PREFIX/share/corporal-jackie"
+    cp COPYING "$PREFIX/share/corporal-jackie/libtorrent-COPYING"
+    echo "libtorrent $LT_VERSION with $(cd "$REPO/third_party/libtorrent" && ls 0*.patch)" > "$LT_STAMP"
+fi
+
+# --- SQLite --------------------------------------------------------------------
+if [ ! -f "$PREFIX/lib/libsqlite3.a" ]; then
+    step "SQLite"
+    curl -fsSL -o "$SRC/sqlite.zip" "$SQLITE_URL"
+    unzip -qo "$SRC/sqlite.zip" -d "$SRC"
+    TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
+    "$TC/aarch64-linux-android28-clang" -O2 -fPIC -DSQLITE_THREADSAFE=1 -DSQLITE_DQS=0 \
+        -c "$SRC/$SQLITE/sqlite3.c" -o "$SRC/sqlite3.o"
+    "$TC/llvm-ar" rcs "$PREFIX/lib/libsqlite3.a" "$SRC/sqlite3.o"
+    cp "$SRC/$SQLITE/sqlite3.h" "$SRC/$SQLITE/sqlite3ext.h" "$PREFIX/include/"
+fi
+
+# --- The app -------------------------------------------------------------------
+step "Corporal Jackie"
+export ANDROID_SDK_ROOT=$SDK ANDROID_NDK_ROOT=$NDK
+export PKG_CONFIG_SYSROOT_DIR=$MPV_PREFIX PKG_CONFIG_LIBDIR=$MPV_PREFIX/lib/pkgconfig
+"$QT/android_arm64_v8a/bin/qt-cmake" -S "$REPO" -B "$WORK/build-app" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DQT_HOST_PATH="$QT/gcc_64" -DANDROID_SDK_ROOT="$SDK" -DANDROID_NDK_ROOT="$NDK" \
+    -DCJ_BUILD_TESTS=OFF -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON \
+    -DLibtorrentRasterbar_DIR="$PREFIX/lib/cmake/LibtorrentRasterbar" \
+    -DSQLite3_INCLUDE_DIR="$PREFIX/include" -DSQLite3_LIBRARY="$PREFIX/lib/libsqlite3.a" \
+    -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}"
+cmake --build "$WORK/build-app" --target apk
+
+# --- Sign ----------------------------------------------------------------------
+step "Signing"
+BT=$SDK/build-tools/36.0.0
+if [ ! -f "$KEYSTORE" ]; then
+    keytool -genkeypair -keystore "$KEYSTORE" -storepass cjtest123 -keypass cjtest123 -alias cjtest \
+        -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Corporal Jackie test build"
+fi
+VERSION=$(sed -n 's/^set(CJ_VERSION_LABEL *"\(.*\)")/\1/p' "$REPO/CMakeLists.txt")
+OUT=$WORK/CorporalJackie-$VERSION-android-arm64-test.apk
+"$BT/zipalign" -f -p 4 "$WORK/build-app/src/app/android-build/corporal-jackie.apk" "$WORK/aligned.apk"
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:cjtest123 --ks-key-alias cjtest --out "$OUT" "$WORK/aligned.apk"
+rm -f "$WORK/aligned.apk"
+echo "Built $OUT"
