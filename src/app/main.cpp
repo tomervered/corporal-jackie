@@ -19,6 +19,7 @@
 #include <QCollator>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
@@ -35,10 +36,12 @@
 #ifdef Q_OS_WIN
 #  include <QtGui/qpa/qplatformwindow_p.h>
 #endif
+#include <algorithm>
 #include <clocale>
 #include <exception>
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace {
 
@@ -265,10 +268,65 @@ void startSmokeTest(cj::PlayerApplication& core, const QStringList& qmlWarnings,
     });
 }
 
+// Logs, once, how long the app took from main() until the window's first
+// frame was on screen ("Timing:" lines, docs/PERFORMANCE.md).
+void logFirstFrame(QQmlApplicationEngine& engine, const QElapsedTimer& sinceStart)
+{
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (!window)
+        return;
+    // frameSwapped comes from the render thread, so a second one can be
+    // queued before the first is handled: the flag keeps it to one line.
+    auto done = std::make_shared<bool>(false);
+    QObject::connect(window, &QQuickWindow::frameSwapped, window, [done, &sinceStart] {
+        if (*done)
+            return;
+        *done = true;
+        qCInfo(lcTiming) << "Window shown after" << sinceStart.elapsed() << "ms";
+    });
+}
+
+// With CJ_FRAME_TIMES=1 set, every 5 s with drawing logs how many frames the
+// window drew and the gaps between them. An idle window should draw none;
+// smooth scrolling keeps the slowest gap near one screen refresh.
+void logFrameTimes(QQmlApplicationEngine& engine)
+{
+    if (qEnvironmentVariableIntValue("CJ_FRAME_TIMES") != 1)
+        return;
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (!window)
+        return;
+    struct Frames {
+        QElapsedTimer sinceLast;
+        QList<qint64> gaps;  // microseconds
+    };
+    auto frames = std::make_shared<Frames>();
+    QObject::connect(window, &QQuickWindow::frameSwapped, window, [frames] {
+        if (frames->sinceLast.isValid())
+            frames->gaps << frames->sinceLast.nsecsElapsed() / 1000;
+        frames->sinceLast.start();
+    });
+    auto* report = new QTimer(window);
+    report->setInterval(5000);
+    QObject::connect(report, &QTimer::timeout, window, [frames] {
+        QList<qint64> gaps = std::exchange(frames->gaps, {});
+        if (gaps.isEmpty())
+            return;
+        std::sort(gaps.begin(), gaps.end());
+        const auto ms = [](qint64 us) { return QString::number(double(us) / 1000.0, 'f', 1); };
+        qCInfo(lcTiming).noquote() << "Frames in 5 s:" << gaps.size() << "| gap median" << ms(gaps[gaps.size() / 2])
+                                   << "ms, 95%" << ms(gaps[gaps.size() * 95 / 100]) << "ms, slowest"
+                                   << ms(gaps.last()) << "ms";
+    });
+    report->start();
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
 {
+    static QElapsedTimer sinceStart;
+    sinceStart.start();
     QGuiApplication app(argc, argv);
     setAppIdentity();
 
@@ -334,6 +392,8 @@ int main(int argc, char* argv[])
     QQmlApplicationEngine engine;
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
+    logFirstFrame(engine, sinceStart);
+    logFrameTimes(engine);
 
     if (smokeTest) {
         // The smoke test does not wait for the first-run answer.

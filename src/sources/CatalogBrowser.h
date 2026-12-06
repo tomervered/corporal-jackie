@@ -222,6 +222,7 @@ private:
     };
     static QVariantList rowsMap(const QList<Row>& rows);
     void fetchRows(QList<Row>* rows, quint64* gen, const QString& search, void (CatalogBrowser::*changed)());
+    static void logHomeDone(const QList<Row>& rows, qint64 ms);
     void rebuildCatalogs();
     void fetchItems(bool append);
     SourceAdapter* adapterFor(const QString& id) const;

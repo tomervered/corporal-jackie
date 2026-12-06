@@ -13,6 +13,7 @@ Q_DECLARE_LOGGING_CATEGORY(lcSources)
 Q_DECLARE_LOGGING_CATEGORY(lcTransports)
 Q_DECLARE_LOGGING_CATEGORY(lcBroker)
 Q_DECLARE_LOGGING_CATEGORY(lcStorage)
+Q_DECLARE_LOGGING_CATEGORY(lcTiming)  // "Timing:" lines for the performance pass (docs/PERFORMANCE.md)
 
 namespace cj::logging {
 

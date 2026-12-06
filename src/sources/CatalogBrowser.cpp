@@ -6,6 +6,7 @@
 #include "StremioAdapter.h"
 #include "WikiMazeSearch.h"
 
+#include <QElapsedTimer>
 #include <QSet>
 #include <QTimer>
 
@@ -301,6 +302,14 @@ QVariantList CatalogBrowser::rowsMap(const QList<Row>& rows)
 void CatalogBrowser::fetchRows(QList<Row>* rows, quint64* gen, const QString& search, void (CatalogBrowser::*changed)())
 {
     const quint64 mine = ++*gen;
+    // Home's timing goes to the log: first row and last row answered.
+    struct Clock {
+        QElapsedTimer since;
+        bool first = true;
+    };
+    auto clock = std::make_shared<Clock>();
+    clock->since.start();
+    const bool timed = rows == &m_homeRows;
     for (int i = 0; i < rows->size(); ++i) {
         CatalogRef catalog = m_catalogs.value((*rows)[i].catalog);
         SourceAdapter* adapter = adapterFor(catalog.adapter);
@@ -309,17 +318,35 @@ void CatalogBrowser::fetchRows(QList<Row>* rows, quint64* gen, const QString& se
             continue;
         }
         adapter->fetchCatalog(catalog, search, 0,
-                              [this, rows, gen, mine, i, changed](const QList<MetaPreview>& items, const QString& error) {
+                              [this, rows, gen, mine, i, changed, clock, timed](const QList<MetaPreview>& items, const QString& error) {
             if (*gen != mine || i >= rows->size())
                 return;  // a newer load replaced these rows
             Row& row = (*rows)[i];
             row.loading = false;
             row.error = error;
             row.items = items.mid(0, kRowItems);
+            if (timed) {
+                if (clock->first)
+                    qCInfo(lcTiming) << "Home first row after" << clock->since.elapsed() << "ms";
+                clock->first = false;
+                logHomeDone(*rows, clock->since.elapsed());
+            }
             emit (this->*changed)();
         });
     }
     emit (this->*changed)();
+}
+
+void CatalogBrowser::logHomeDone(const QList<Row>& rows, qint64 ms)
+{
+    int failed = 0;
+    for (const Row& r : rows) {
+        if (r.loading)
+            return;
+        failed += r.error.isEmpty() ? 0 : 1;
+    }
+    qCInfo(lcTiming).nospace() << "Home all " << rows.size() << " rows after " << ms << " ms (" << failed
+                               << " failed)";
 }
 
 void CatalogBrowser::loadHome()

@@ -314,6 +314,8 @@ private:
     // seeks (a held arrow key) add to this, not to the old position.
     double m_seekTarget = -1;
     QElapsedTimer m_seekClock;
+    QElapsedTimer m_loadClock;    // Loading until the first Playing, for the timing log
+    QElapsedTimer m_bufferClock;  // one buffering pause during playback
     QTimer m_resumeTimer;
 };
 

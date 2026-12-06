@@ -24,8 +24,10 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
     });
     connect(target, &PlaybackTarget::positionChanged, this, [this](double seconds) {
         m_position = seconds;
-        if (m_seekTarget >= 0 && qAbs(seconds - m_seekTarget) < 1.0)
+        if (m_seekTarget >= 0 && qAbs(seconds - m_seekTarget) < 1.0) {
             m_seekTarget = -1;  // arrived
+            qCInfo(lcTiming) << "Seek arrived after" << m_seekClock.elapsed() << "ms";
+        }
         emit positionChanged();
     });
     connect(target, &PlaybackTarget::durationChanged, this, [this](double seconds) {
@@ -47,6 +49,12 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         emit chaptersChanged();
     });
     connect(target, &PlaybackTarget::bufferingChanged, this, [this](bool buffering, int percent) {
+        if (buffering && !m_buffering && m_state == PlaybackState::Playing)
+            m_bufferClock.start();
+        else if (!buffering && m_buffering && m_bufferClock.isValid()) {
+            qCInfo(lcTiming) << "Buffering pause lasted" << m_bufferClock.elapsed() << "ms";
+            m_bufferClock.invalidate();
+        }
         m_buffering = buffering;
         m_bufferPercent = percent;
         emit bufferingChanged();
@@ -118,6 +126,13 @@ void PlaybackSession::setState(PlaybackState s)
         return;
     const PlaybackState old = m_state;
     m_state = s;
+    if (s == PlaybackState::Loading)
+        m_loadClock.start();
+    else if (s == PlaybackState::Playing && m_loadClock.isValid()) {
+        qCInfo(lcTiming) << "First frame after" << m_loadClock.elapsed() << "ms";
+        m_loadClock.invalidate();
+    } else if (s == PlaybackState::Idle || s == PlaybackState::Ended)
+        m_loadClock.invalidate();
     if (s == PlaybackState::Playing)
         m_resumeTimer.start();
     else

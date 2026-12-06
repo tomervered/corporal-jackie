@@ -1148,6 +1148,11 @@ void MpvPlayer::onFileEnded(const mpv_event_end_file* end)
 {
     const bool failed = end->reason == MPV_END_FILE_REASON_ERROR;
     const bool stopped = end->reason == MPV_END_FILE_REASON_STOP || end->reason == MPV_END_FILE_REASON_QUIT;
+    if (m_fileLoaded)
+        qCInfo(lcTiming).noquote() << "Playback ended: decoder"
+                                   << (m_hwdecCurrent.isEmpty() || m_hwdecCurrent == QLatin1String("no")
+                                           ? QStringLiteral("software") : m_hwdecCurrent)
+                                   << "| dropped" << m_dropped << "drawing," << m_decoderDropped << "decoding";
     if (!failed && !stopped)
         return;  // the end of the file or a redirect: nothing to do here
     m_fileLoaded = false;
