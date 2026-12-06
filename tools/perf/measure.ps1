@@ -25,6 +25,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# With -File, "-Name a,b" arrives as one string "a,b": split it.
+$Name = @($Name | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $cores = [Environment]::ProcessorCount
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $csv = Join-Path $OutDir "$Label-$stamp.csv"
