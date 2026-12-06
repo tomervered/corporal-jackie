@@ -6,7 +6,7 @@ Use the same computer, the same test files and the same torrents on every run. C
 
 ## Tools
 
-**Timing lines in the app's log.** The log is `logs/corporal-jackie.log` in the data folder (on Windows, `%LOCALAPPDATA%\Corporal Jackie\logs`). The lines are tagged `[cj.timing]`:
+**Timing lines in the app's log.** The log is `logs/corporal-jackie.log` in the data folder (on Windows, `%APPDATA%\Corporal Jackie\logs`). The lines are tagged `[cj.timing]`:
 
 | Line | What it measures |
 | --- | --- |
