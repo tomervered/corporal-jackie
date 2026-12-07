@@ -35,24 +35,36 @@ $cores = [Environment]::ProcessorCount
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $csv = Join-Path $OutDir "$Label-$stamp.csv"
 
-# GPU share of the processes with these ids: per engine type the sum over
-# the process's engines, then the busiest type. Instance names look like
-# pid_1234_luid_0x..._phys_0_eng_0_engtype_3D.
+# GPU share of the processes with these ids: per adapter and engine type the
+# sum over the process's engines, then the busiest. Instance names look like
+# pid_1234_luid_0x..._0x..._phys_0_eng_0_engtype_3D. Get-Counter takes 1-4 s
+# per call over all GPU engines (600+ instances), so the raw counters are read
+# directly (about 30 ms) and each value is the change since the last read.
+$script:gpuCategory = $null
+$script:gpuLast = $null
+try { $script:gpuCategory = New-Object System.Diagnostics.PerformanceCounterCategory 'GPU Engine' } catch { }
+$script:gpuAdapter = ""
+function Read-GpuRaw {
+    if ($null -eq $script:gpuCategory) { return $null }
+    try { return $script:gpuCategory.ReadCategory()['Utilization Percentage'] } catch { return $null }
+}
 function Get-GpuPercent([int[]]$ids) {
-    try {
-        $samples = (Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage' -ErrorAction Stop).CounterSamples
-    } catch {
-        return $null  # no counter on this computer
-    }
+    $now = Read-GpuRaw
+    $last = $script:gpuLast
+    $script:gpuLast = $now
+    if ($null -eq $now -or $null -eq $last) { return $null }
     $byType = @{}
-    foreach ($c in $samples) {
-        if ($c.InstanceName -match '^pid_(\d+)_.*_engtype_(.+)$' -and ($ids -contains [int]$Matches[1])) {
-            $type = $Matches[2]
-            $byType[$type] = [double]$byType[$type] + $c.CookedValue
+    foreach ($key in $now.Keys) {
+        if ($key -match '^pid_(\d+)_luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_.*_engtype_(.*)$' -and ($ids -contains [int]$Matches[1]) -and $last.Contains($key)) {
+            $type = "$($Matches[2]) $($Matches[3])"
+            $value = [System.Diagnostics.CounterSample]::Calculate($last[$key].Sample, $now[$key].Sample)
+            $byType[$type] = [double]$byType[$type] + $value
         }
     }
     if ($byType.Count -eq 0) { return 0.0 }
-    return ($byType.Values | Measure-Object -Maximum).Maximum
+    $top = $byType.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 1
+    $script:gpuAdapter = $top.Key
+    return [math]::Min(100.0, $top.Value)
 }
 
 function Get-Sample {
@@ -73,12 +85,13 @@ function Get-Sample {
 }
 
 $first = Get-Sample
+$null = Get-GpuPercent $first.Ids  # first raw read, to diff against
 if ($first.Count -eq 0) {
     Write-Error "No running process named $($Name -join ', '). Start the app first."
 }
 
 Write-Host "Recording $($Name -join ', ') for $Seconds s into $csv"
-"second,processes,cpu_percent,gpu_percent,private_mb,working_set_mb" | Set-Content -Path $csv -Encoding ascii
+"second,processes,cpu_percent,gpu_percent,gpu_engine,private_mb,working_set_mb" | Set-Content -Path $csv -Encoding ascii
 
 $rows = New-Object System.Collections.Generic.List[object]
 $previous = $first
@@ -106,7 +119,7 @@ for ($i = 1; $i -le $Seconds; $i++) {
         Working = [math]::Round($now.Working / 1MB, 1)
     }
     $rows.Add($row)
-    "$($row.Second),$($row.Count),$($row.Cpu),$($row.Gpu),$($row.Private),$($row.Working)" | Add-Content -Path $csv -Encoding ascii
+    "$($row.Second),$($row.Count),$($row.Cpu),$($row.Gpu),$script:gpuAdapter,$($row.Private),$($row.Working)" | Add-Content -Path $csv -Encoding ascii
     $previous = $now
     if ($now.Count -eq 0) {
         Write-Host "The app closed after $i s."
@@ -125,7 +138,7 @@ $endRam = $live[$live.Count - 1].Private
 Write-Host ""
 Write-Host "Summary for $Label ($($live.Count) s, $cores logical cores)"
 Write-Host ("  CPU  average {0:N1} %, peak {1:N1} %" -f $cpu.Average, $cpu.Maximum)
-Write-Host ("  GPU  average {0:N1} %, peak {1:N1} % (busiest engine; stands in for power draw)" -f $gpuStat.Average, $gpuStat.Maximum)
+Write-Host ("  GPU  average {0:N1} %, peak {1:N1} % (busiest engine of one adapter; stands in for power draw; see gpu_engine in the CSV)" -f $gpuStat.Average, $gpuStat.Maximum)
 Write-Host ("  RAM  average {0:N0} MB, peak {1:N0} MB, start {2:N0} MB, end {3:N0} MB (growth {4:N0} MB)" -f `
     $ram.Average, $ram.Maximum, $startRam, $endRam, ($endRam - $startRam))
 Write-Host "  CSV  $csv"
