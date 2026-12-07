@@ -99,7 +99,9 @@ NativeVideoWindow::NativeVideoWindow(QQuickWindow* app, MpvPlayer* player)
     connect(app, &QWindow::visibleChanged, this, [this](bool visible) {
         if (visible)
             return;
-        m_video->hide();
+        // Now, not on aboutToQuit: Qt's quit closes (and so destroys) every
+        // window first, the video window included, under mpv's output.
+        release();
         QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
     });
     m_video->installEventFilter(new CloseForwarder(app, m_video));
