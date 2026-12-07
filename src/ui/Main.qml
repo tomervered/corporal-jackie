@@ -626,8 +626,11 @@ Window {
         id: controlBar
         objectName: "controlBar"
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        // The pages have their own way back to the video.
-        visible: session.hasMedia && !root.pagesVisible
+        // The pages have their own way back to the video. Faded out it leaves
+        // the scene too: its time and seek bar follow the position, and a
+        // change to an item still in the scene asks for a new window frame
+        // even at opacity 0 (docs/PERFORMANCE.md, 7 December 2026).
+        visible: session.hasMedia && !root.pagesVisible && (opacity > 0 || openPanel !== "")
         shown: root.controlsVisible
         fullScreen: root.visibility === Window.FullScreen
         statsShown: root.statsVisible
