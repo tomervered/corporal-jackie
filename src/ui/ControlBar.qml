@@ -70,9 +70,14 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
 
-    // The fade that keeps the icons readable over a bright picture.
+    // The fade that keeps the icons readable over a bright picture. It runs
+    // 1 px past the bottom: at 175 % a 1440 px screen is 822.86 logical px,
+    // the window's 822 leave the last pixel row undrawn, and with the video
+    // in its own window below (docs/NATIVE_VIDEO.md) that row showed the
+    // plain picture under the bar.
     Rectangle {
         anchors.fill: parent
+        anchors.bottomMargin: -1
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0) }
             GradientStop { position: 0.7; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, Theme.haloStrength) }

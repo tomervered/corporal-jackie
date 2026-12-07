@@ -34,7 +34,6 @@
 #include <QTimeZone>
 #include <QTimer>
 #ifdef Q_OS_WIN
-#  include <QtGui/qpa/qplatformwindow_p.h>
 #  include "NativeVideoWindow.h"
 #endif
 #include <algorithm>
@@ -167,17 +166,13 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     }
 
 #ifdef Q_OS_WIN
-    // A borderless full-screen OpenGL window makes Windows switch it to
-    // exclusive full screen, which makes the video flash and stall. Keeping a
-    // 1-pixel border in full screen is Qt's documented workaround.
-    // Not with mpv's own video window under a see-through app window: the
-    // border then shows as a frame, with the video peeking out at the bottom
-    // edge (Tomer, 2026-12-07), and neither window draws the full screen
-    // through Qt's OpenGL.
-    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); window && !core.nativeVideo()) {
-        if (auto* native = window->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
-            native->setHasBorderInFullScreen(true);
-    }
+    // No border, ever, also in full screen (Tomer, 2026-12-07: an always-lit
+    // frame is bad for OLED screens). Qt's setHasBorderInFullScreen, its
+    // workaround for exclusive full screen, showed as a frame with the
+    // picture peeking out; and Windows 11 draws its own 1 px border round
+    // framed windows, taken off here.
+    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()))
+        cj::removeWindowBorder(window);
 #endif
     return true;
 }

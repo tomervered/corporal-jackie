@@ -15,6 +15,7 @@
 #  define NOMINMAX
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 
 namespace cj {
 
@@ -46,6 +47,15 @@ private:
 
 } // namespace
 
+void removeWindowBorder(QWindow* window)
+{
+    // DWMWA_BORDER_COLOR and DWMWA_COLOR_NONE, spelled out: older SDK and
+    // MinGW headers lack them. Windows 10 ignores the call (it draws none).
+    constexpr DWORD kBorderColor = 34;
+    constexpr COLORREF kColorNone = 0xFFFFFFFE;
+    DwmSetWindowAttribute(hwndOf(window), kBorderColor, &kColorNone, sizeof kColorNone);
+}
+
 void NativeVideoWindow::prepareGraphics()
 {
     QSurfaceFormat format = QSurfaceFormat::defaultFormat();
@@ -71,6 +81,7 @@ NativeVideoWindow::NativeVideoWindow(QQuickWindow* app, MpvPlayer* player)
     opaque.setAlphaBufferSize(0);
     m_video->setFormat(opaque);
     m_video->create();
+    removeWindowBorder(m_video);
 
     const HWND video = hwndOf(m_video);
     const HWND appHwnd = hwndOf(app);
@@ -117,22 +128,34 @@ NativeVideoWindow::~NativeVideoWindow()
     delete m_video;
 }
 
-// Same place and size as the app window, straight under it, hidden while
-// the app window is minimized or hidden.
+// Exactly over the app window's drawing area, straight under it, hidden
+// while the app window is minimized or hidden. Placed in physical pixels:
+// Qt's logical geometry at 175 % rounds, and left the video 2 px off the
+// screen's top-left corner in full screen (2026-12-07).
 void NativeVideoWindow::follow()
 {
     if (!m_app || !m_video)
         return;
     const bool shown = m_app->isVisible() && m_app->visibility() != QWindow::Minimized;
-    if (shown && m_video->geometry() != m_app->geometry())
-        m_video->setGeometry(m_app->geometry());
     if (m_video->isVisible() != shown)
         m_video->setVisible(shown);
     if (!shown)
         return;
-    SetWindowPos(hwndOf(m_video), hwndOf(m_app), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    const HWND appHwnd = hwndOf(m_app);
+    const HWND video = hwndOf(m_video);
+    RECT area {};
+    GetClientRect(appHwnd, &area);
+    POINT origin { 0, 0 };
+    ClientToScreen(appHwnd, &origin);
+    OffsetRect(&area, origin.x, origin.y);
+    RECT now {};
+    GetWindowRect(video, &now);
+    UINT flags = SWP_NOACTIVATE;
+    if (EqualRect(&now, &area))
+        flags |= SWP_NOMOVE | SWP_NOSIZE;
+    SetWindowPos(video, appHwnd, area.left, area.top, area.right - area.left, area.bottom - area.top, flags);
     // The upscalers size themselves to the picture's height on screen.
-    const int height = qRound(m_app->height() * m_app->devicePixelRatio());
+    const int height = area.bottom - area.top;
     if (height != m_reportedHeight && m_player) {
         m_reportedHeight = height;
         m_player->updateViewportHeight(height, 0);

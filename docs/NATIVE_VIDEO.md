@@ -78,6 +78,17 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
 - Tests: `tst_app` covers the setting. The window logic needs Windows and a
   GPU: hand test.
 
+- No border anywhere, in both drawing modes (Tomer, 2026-12-07; OLED
+  screens). Qt's 1 px full-screen border (`setHasBorderInFullScreen`, its
+  workaround for Windows' exclusive full screen) is gone, and Windows 11's
+  own 1 px window border is turned off with `DWMWA_BORDER_COLOR` =
+  `DWMWA_COLOR_NONE` (`removeWindowBorder`). Watch for a black flash or a
+  stall entering or leaving full screen, which is what Qt's border guarded
+  against. The video window is placed in physical pixels over the app
+  window's client area (Qt's logical geometry at 175 % left it 2 px off),
+  and the control bar's fade runs 1 px past the bottom, since at 175 % the
+  last pixel row of the screen is past the window's logical height.
+
 What the spike showed and dropped: the empty-region trick (no saving) and
 Qt Quick on Direct3D 11 (opaque white block).
 

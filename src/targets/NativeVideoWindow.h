@@ -9,6 +9,11 @@ namespace cj {
 
 class MpvPlayer;
 
+// Windows only. Takes away the 1 px border Windows 11 draws round a framed
+// window, so nothing but the picture or the app reaches the screen's edges in
+// full screen (Tomer, 2026-12-07: no border, ever; OLED screens).
+void removeWindowBorder(QWindow* window);
+
 // Windows only (docs/NATIVE_VIDEO.md). A plain window that mpv draws the
 // video in, kept straight under the app window, which is see-through where
 // the video shows. Qt never composes the video, which roughly halves the
