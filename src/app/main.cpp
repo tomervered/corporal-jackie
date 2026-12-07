@@ -256,6 +256,7 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     // would keep it open: closing the app window ends the app.
     QObject::connect(window, &QWindow::visibleChanged, video, [video](bool visible) {
         if (!visible) {
+            qCInfo(lcApp) << "Native video spike: app window closed";
             video->hide();
             QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
         }
@@ -278,7 +279,9 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     video->installEventFilter(new CloseForwarder(window, video));
     // Let go of the app window before the video window goes, or Windows
     // destroys the app window with its owner behind Qt's back.
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video, appHwnd] {
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video, appHwnd, &player] {
+        qCInfo(lcApp) << "Native video spike: closing";
+        player.releaseNativeWindow();
         SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, 0);
         video->hide();
     });

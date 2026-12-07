@@ -7,6 +7,8 @@
 #include "PlaybackSession.h"
 
 #include <QFile>
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QDir>
 #include <QFileInfo>
@@ -314,6 +316,26 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "cursor-autohide", "no");
         qCInfo(lcTargets) << "Native video window spike: mpv draws with Direct3D 11 in its own window";
     }
+}
+
+void MpvPlayer::releaseNativeWindow()
+{
+    if (!m_nativeWindow || !m_mpv)
+        return;
+    // mpv's output window is a child of a window of the GUI thread: tearing
+    // it down needs this thread to answer window messages, so mpv must not
+    // be destroyed while this thread waits in mpv_terminate_destroy.
+    mpv_command_string(m_mpv, "stop");
+    QElapsedTimer waited;
+    waited.start();
+    int configured = 1;
+    while (waited.elapsed() < 3000) {
+        if (mpv_get_property(m_mpv, "vo-configured", MPV_FORMAT_FLAG, &configured) < 0 || !configured)
+            break;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    qCInfo(lcTargets) << "Native video window released after" << waited.elapsed() << "ms"
+                      << (configured ? "(mpv output still open)" : "");
 }
 
 QByteArray MpvPlayer::nativeWindowRequest()
