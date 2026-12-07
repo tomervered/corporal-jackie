@@ -89,6 +89,16 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
   and the control bar's fade runs 1 px past the bottom, since at 175 % the
   last pixel row of the screen is past the window's logical height.
 
+- NVIDIA VSR follows its card (2026-12-07). On a laptop running Jackie on
+  the Intel chip (Power saving, or Windows' own pick), NVIDIA VSR used to
+  be dropped silently, with Intel VSR in its place (which tore on battery).
+  Now Upscaling also lists the VSR of the other card; picking it sets the
+  app's graphics card preference to that card and offers "Restart now"
+  (`GraphicsCards::pickUpscalerOnOtherCard`, `relaunch`). A saved NVIDIA
+  VSR on a run that is on the other card moves the preference and starts
+  the app again at once, once (`CJ_RESTARTED` guards the loop; the new copy
+  waits for the old one to end before it looks for a running copy).
+
 What the spike showed and dropped: the empty-region trick (no saving) and
 Qt Quick on Direct3D 11 (opaque white block).
 

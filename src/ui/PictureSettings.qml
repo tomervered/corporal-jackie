@@ -35,14 +35,33 @@ SettingsGroup {
         text: graphics.vsrHint
     }
     SettingChoice {
-        visible: session.upscalers.length > 1
+        id: upscalerChoice
+        // An upscaler only the other card has: picked, the app moves there.
+        property string pickedElsewhere: ""
+        visible: session.upscalers.length + graphics.otherCardUpscalers.length > 1
         title: "Upscaling"
         detail: session.upscaler === "off"
               ? "Sharpens videos smaller than your screen. Snapdragon GSR and AMD CAS are the lightest, for weak graphics chips; AMD FSR is sharper; Anime4K is for cartoons and anime. Off uses no extra memory or graphics power."
               : "Uses extra graphics power while a video plays. Turn it off if playback stutters on this computer."
-        options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
-        value: session.upscaler
-        onPicked: v => session.upscaler = v
+        options: session.upscalers.concat(graphics.otherCardUpscalers).map(name => [name, Format.upscalerLabel(name)])
+        value: pickedElsewhere !== "" ? pickedElsewhere : session.upscaler
+        onPicked: v => {
+            if (graphics.otherCardUpscalers.indexOf(v) >= 0) {
+                pickedElsewhere = v
+                graphics.pickUpscalerOnOtherCard(v)
+            } else {
+                pickedElsewhere = ""
+                session.upscaler = v
+            }
+        }
+    }
+    SettingActions {
+        visible: graphics.restartNeeded
+        title: "Restart to switch graphics card"
+        detail: upscalerChoice.pickedElsewhere !== ""
+              ? Format.upscalerLabel(upscalerChoice.pickedElsewhere) + " runs on another graphics card here; the app moves to it when it starts again, and stays there while it is picked."
+              : "The graphics card changes when the app starts again."
+        AppButton { objectName: "restartForCard"; text: "Restart now"; onClicked: graphics.restartApp() }
     }
     SettingSwitch {
         visible: session.upscalers.indexOf("intel") >= 0

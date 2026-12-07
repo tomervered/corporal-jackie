@@ -5,6 +5,7 @@
 #include "Caches.h"
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
+#include "GraphicsCards.h"
 #include "Logging.h"
 #include "MpvPlayer.h"
 #include "MpvVideoItem.h"
@@ -346,6 +347,7 @@ int main(int argc, char* argv[])
     if (smokeTest)
         QStandardPaths::setTestModeEnabled(true);
     const cj::AppPaths paths = cj::AppPaths::resolve();
+    cj::GraphicsCards::waitForEarlierCopy();
     // A copy is running already (a link clicked in the browser, a file
     // opened with the app): it takes the links and comes to the front.
     if (!smokeTest && cj::LinkInbox::handOff(cj::LinkInbox::serverName(paths.data), filesToOpen))
@@ -369,6 +371,16 @@ int main(int argc, char* argv[])
 
     // The database, preferences and everything that is not the window.
     cj::PlayerApplication core(paths.data, paths.cache);
+
+    // NVIDIA VSR is saved but Windows runs this copy on the other card (a
+    // laptop's own graphics, on battery or by preference): it can only run
+    // on its card, so the app moves there and starts again, once.
+    if (!smokeTest && core.moveToUpscalerCard() && cj::GraphicsCards::relaunch())
+        return 0;
+    QObject::connect(&core.graphics(), &cj::GraphicsCards::restartRequested, &app, [&app] {
+        if (cj::GraphicsCards::relaunch())
+            app.quit();
+    });
 
     // Torrents reach mpv through this. Its storage settings are the
     // preferences as they were at start; changes in Settings apply the next

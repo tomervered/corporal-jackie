@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QProcess>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
@@ -167,17 +168,25 @@ GraphicsCards::GraphicsCards(QObject* parent)
     m_performanceName = cardFor(2).name;
     const Card active = cardFor(start);
     m_activeName = active.name;
-    if (!MpvPlayer::vsrCapabilities(active.vendor, active.name)) {
-        for (const Card& card : cards) {
-            if (!MpvPlayer::vsrCapabilities(card.vendor, card.name))
-                continue;
-            const bool isPerformance = card.name == m_performanceName;
+    const Capabilities activeCaps = MpvPlayer::vsrCapabilities(active.vendor, active.name);
+    for (const Card& card : cards) {
+        const Capabilities caps = MpvPlayer::vsrCapabilities(card.vendor, card.name);
+        const QString upscaler = caps.testFlag(Capability::UpscaleNvidiaVsr) ? QStringLiteral("nvidia")
+                               : caps.testFlag(Capability::UpscaleIntelVsr)  ? QStringLiteral("intel")
+                                                                             : QString();
+        if (upscaler.isEmpty() || activeCaps.testAnyFlags(caps) || m_otherCard.contains(upscaler))
+            continue;
+        // Windows runs a program on the card its preference names, so only
+        // the "performance" and "saving" cards can be reached.
+        const QString preference = card.name == m_performanceName ? QStringLiteral("performance")
+                                 : card.name == m_savingName      ? QStringLiteral("saving")
+                                                                  : QString();
+        if (m_canChoose && !preference.isEmpty())
+            m_otherCard.insert(upscaler, preference);
+        if (m_vsrHint.isEmpty())
             m_vsrHint = QStringLiteral("%1 can run Video Super Resolution, but the app runs on %2. "
-                                       "Pick %3 above and restart the app to use it.")
-                            .arg(card.name, active.name.isEmpty() ? QStringLiteral("another card") : active.name,
-                                 isPerformance ? QStringLiteral("High performance") : QStringLiteral("Power saving"));
-            break;
-        }
+                                       "Picking it under Upscaling moves the app to %1 after a restart.")
+                            .arg(card.name, active.name.isEmpty() ? QStringLiteral("another card") : active.name);
     }
     qCInfo(lcTargets).noquote() << "Graphics cards:" << cards.size() << "; preference" << m_preference;
 #endif
@@ -197,6 +206,53 @@ void GraphicsCards::setPreference(const QString& preference)
     m_preference = preference;
     qCInfo(lcTargets).noquote() << "Graphics card preference:" << m_preference << "(after a restart)";
     emit preferenceChanged();
+}
+
+void GraphicsCards::pickUpscalerOnOtherCard(const QString& upscaler)
+{
+    const QString preference = m_otherCard.value(upscaler);
+    if (preference.isEmpty())
+        return;
+    setPreference(preference);
+    qCInfo(lcTargets).noquote() << "Upscaler" << upscaler << "picked; the app moves to its card after a restart";
+    emit upscalerPicked(upscaler);
+}
+
+bool GraphicsCards::moveToCardFor(const QString& upscaler)
+{
+    const QString preference = m_otherCard.value(upscaler);
+    if (preference.isEmpty() || qEnvironmentVariableIsSet("CJ_RESTARTED"))
+        return false;
+    setPreference(preference);
+    if (!restartNeeded())
+        return false;
+    qCInfo(lcTargets).noquote() << "Upscaler" << upscaler << "is saved, its card is not this run's: starting again on it";
+    return true;
+}
+
+bool GraphicsCards::relaunch()
+{
+    qputenv("CJ_RESTARTED", QByteArray::number(QCoreApplication::applicationPid()));
+    const bool started = QProcess::startDetached(QCoreApplication::applicationFilePath(),
+                                                 QCoreApplication::arguments().mid(1));
+    qunsetenv("CJ_RESTARTED");
+    if (!started)
+        qCWarning(lcTargets) << "Could not start the app again";
+    return started;
+}
+
+void GraphicsCards::waitForEarlierCopy()
+{
+#ifdef Q_OS_WIN
+    bool ok = false;
+    const DWORD pid = qEnvironmentVariable("CJ_RESTARTED").toULong(&ok);
+    if (!ok || pid == 0)
+        return;
+    if (HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+        WaitForSingleObject(old, 15000);
+        CloseHandle(old);
+    }
+#endif
 }
 
 } // namespace cj

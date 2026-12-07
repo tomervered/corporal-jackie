@@ -14,6 +14,7 @@
 
 #include "PlaybackTypes.h"
 
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -35,6 +36,9 @@ class GraphicsCards : public QObject {
     // A card here has Video Super Resolution but this run is not on it:
     // the line says which one and what to pick. Empty otherwise.
     Q_PROPERTY(QString vsrHint READ vsrHint CONSTANT)
+    // Upscalers ("nvidia", "intel") that another card here has and this
+    // run's card has not. Picking one moves the app to that card.
+    Q_PROPERTY(QStringList otherCardUpscalers READ otherCardUpscalers CONSTANT)
 
 public:
     explicit GraphicsCards(QObject* parent = nullptr);
@@ -47,6 +51,24 @@ public:
     QString performanceName() const { return m_performanceName; }
     QString activeName() const { return m_activeName; }
     QString vsrHint() const { return m_vsrHint; }
+    QStringList otherCardUpscalers() const { return m_otherCard.keys(); }
+
+    // An upscaler from otherCardUpscalers was picked: the app moves to the
+    // card that has it (after a restart) and the choice is kept for then.
+    Q_INVOKABLE void pickUpscalerOnOtherCard(const QString& upscaler);
+    Q_INVOKABLE void restartApp() { emit restartRequested(); }
+
+    // At start: upscaler is saved but only another card has it. Moves the
+    // preference to that card; true when the app must start again for it.
+    // Never twice in a row (a copy started by relaunch() does not move).
+    bool moveToCardFor(const QString& upscaler);
+
+    // Starts a new copy of the app with the same arguments, which waits for
+    // this one to end (waitForEarlierCopy) before it opens. The caller quits.
+    static bool relaunch();
+    // In a copy started by relaunch(): waits up to 15 s for the old one to
+    // end, so it does not hand its links to a copy that is closing.
+    static void waitForEarlierCopy();
 
     // The VSR this run's card has (what MpvPlayer offers). Looked up once.
     static Capabilities activeVsr();
@@ -61,6 +83,8 @@ public:
 
 signals:
     void preferenceChanged();
+    void upscalerPicked(const QString& upscaler);
+    void restartRequested();
 
 private:
     bool m_canChoose = false;
@@ -70,6 +94,7 @@ private:
     QString m_performanceName;
     QString m_activeName;
     QString m_vsrHint;
+    QMap<QString, QString> m_otherCard;  // upscaler -> the preference that runs the app on its card
 };
 
 } // namespace cj

@@ -78,6 +78,10 @@ public:
 
     LibraryDatabase& storage() const { return *m_storage; }
     Preferences& preferences() const { return *m_preferences; }
+    GraphicsCards& graphics() const { return *m_graphics; }
+    // The saved upscaler needs the other graphics card: moves the app's
+    // preference there. True when the app must start again for it.
+    bool moveToUpscalerCard();
     PlaybackSession& session() const { return *m_session; }
     StremioAdapter& addons() const { return *m_addons; }
     LocalLibrary& localFiles() const { return *m_localFiles; }
