@@ -886,7 +886,11 @@ private slots:
         for (const Size& size : {Size{"phone-portrait-412x915", 412, 915, true}, Size{"phone-landscape-915x412", 915, 412, false}}) {
             m_window->resize(size.w, size.h);
             QTRY_COMPARE(m_window->width(), size.w);
-            QTest::qWait(250);   // the scale settles after a resize
+            // The scale and the pages' size settle 200 ms after the last
+            // step of a resize; on macOS a resize can come in several steps,
+            // so settle now (0.4.3 made the pages wait too).
+            QVERIFY(QMetaObject::invokeMethod(m_window, "settleScale"));
+            QTest::qWait(50);
             // Upright: the tab bar at the foot, no side bar. Sideways: the
             // side bar's icons only.
             QCOMPARE(visibleItem(m_window->contentItem(), "tabBar") != nullptr, size.upright);
@@ -933,6 +937,7 @@ private slots:
         // instead, and big buttons in the middle.
         m_window->resize(915, 412);   // a phone held sideways, as videos usually are
         QTRY_COMPARE(m_window->width(), 915);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "settleScale"));
         PlaybackSession& session = m_core->session();
         session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
         m_target.startPlaying(600);
