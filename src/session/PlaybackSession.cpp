@@ -28,7 +28,16 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
             m_seekTarget = -1;  // arrived
             qCInfo(lcTiming) << "Seek arrived after" << m_seekClock.elapsed() << "ms";
         }
-        emit positionChanged();
+        // mpv reports the position on every video frame. The window hears it
+        // at most about four times a second: every notice re-runs each
+        // binding on the position (the time, the seek bar, their screen-reader
+        // text) and, with the controls on screen, draws the window again in
+        // between video frames (docs/PERFORMANCE.md, 7 December 2026). The
+        // time shows whole seconds and the bar moves under a pixel a frame.
+        // position() itself is always current.
+        if (qAbs(seconds - m_notifiedPosition) < kPositionNoticeStep)
+            return;
+        notifyPosition();
     });
     connect(target, &PlaybackTarget::durationChanged, this, [this](double seconds) {
         m_duration = seconds;
@@ -140,6 +149,15 @@ void PlaybackSession::setState(PlaybackState s)
     if (old == PlaybackState::Playing && s == PlaybackState::Paused)
         emitResumePoint();
     emit stateChanged();
+    // A pause or the end shows the exact time, not the last notice's.
+    if (m_position != m_notifiedPosition)
+        notifyPosition();
+}
+
+void PlaybackSession::notifyPosition()
+{
+    m_notifiedPosition = m_position;
+    emit positionChanged();
 }
 
 void PlaybackSession::emitResumePoint()
@@ -262,7 +280,7 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
 
     emit sourceChanged();
     emit titleChanged();
-    emit positionChanged();
+    notifyPosition();
     emit durationChanged();
     emit tracksChanged();
     emit chaptersChanged();
