@@ -539,6 +539,7 @@ Rectangle {
         property bool selected: false
         width: tabBar.width / 5
         height: tabBar.height
+        padding: 0   // the style's side padding pushed the names off centre
         focusPolicy: Qt.TabFocus
         Accessible.name: text
         contentItem: Column {
@@ -552,7 +553,7 @@ Rectangle {
             }
             Text {
                 textFormat: Text.PlainText
-                width: tab.width
+                width: tab.availableWidth
                 horizontalAlignment: Text.AlignHCenter
                 text: tab.text
                 color: tab.selected ? Theme.accent : Theme.muted
