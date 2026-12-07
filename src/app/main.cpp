@@ -223,17 +223,28 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     SetWindowLongPtrW(appHwnd, GWL_EXSTYLE, GetWindowLongPtrW(appHwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
     player.setNativeWindow(static_cast<int64_t>(video->winId()));
 
-    auto follow = [window, video] {
+    // Ownership keeps the video window from ever covering the app window,
+    // but not from sinking under other programs' windows: put it straight
+    // under the app window every time that one moves, changes or is raised.
+    auto follow = [window, video, videoHwnd, appHwnd] {
         const bool shown = window->isVisible() && window->visibility() != QWindow::Minimized;
         if (shown)
             video->setGeometry(window->geometry());
         video->setVisible(shown);
+        if (shown)
+            SetWindowPos(videoHwnd, appHwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     };
     QObject::connect(window, &QWindow::xChanged, video, follow);
     QObject::connect(window, &QWindow::yChanged, video, follow);
     QObject::connect(window, &QWindow::widthChanged, video, follow);
     QObject::connect(window, &QWindow::heightChanged, video, follow);
     QObject::connect(window, &QWindow::visibilityChanged, video, follow);
+    QObject::connect(window, &QWindow::activeChanged, video, follow);
+    // Another program raised over the app and then closed: the app window
+    // comes back up without an activation Qt reports. A cheap re-check.
+    auto* keepUnder = new QTimer(video);
+    QObject::connect(keepUnder, &QTimer::timeout, video, follow);
+    keepUnder->start(500);
     QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video] { video->hide(); });
     follow();
     qCInfo(lcApp) << "Native video spike: video window" << video->geometry();
