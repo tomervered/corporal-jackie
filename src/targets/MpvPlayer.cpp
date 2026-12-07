@@ -296,16 +296,18 @@ void MpvPlayer::chooseOutput(Mode mode)
         // mpv draws in its own window (setNativeWindow), which Qt does not
         // compose: on Intel graphics this halves the 3D engine load again
         // (docs/PERFORMANCE.md). Frames stay on the graphics card
-        // (zero-copy d3d11va). Our mpv has no Direct3D 11 output, so it
-        // draws with OpenGL. Keys and the mouse stay with the app window
+        // (zero-copy d3d11va). mpv picks its Direct3D 11 output first
+        // (gpu-context auto), with a DXGI flip-model swap chain that
+        // Windows syncs across a laptop's two graphics chips; OpenGL only
+        // if Direct3D 11 fails. Keys and the mouse stay with the app window
         // on top.
         setOption(m_mpv, "vo", "gpu-next");
         setOption(m_mpv, "input-vo-keyboard", "no");
         setOption(m_mpv, "input-cursor", "no");
         setOption(m_mpv, "cursor-autohide", "no");
-        // mpv's default here is DwmFlush with the swap interval at 0, which
-        // tore on Tomer's 165 Hz laptop screen. "windowed" gives real vsync
-        // (SwapInterval 1): no dropped frames, Intel 3D 12.4 % (2026-12-07).
+        // For the OpenGL fallback: mpv's default is DwmFlush with the swap
+        // interval at 0, which tore on Tomer's 165 Hz laptop screen.
+        // "windowed" gives real vsync (SwapInterval 1) (2026-12-07).
         setOption(m_mpv, "opengl-dwmflush", "windowed");
         qCInfo(lcTargets) << "Video output: mpv's own window";
     } else {

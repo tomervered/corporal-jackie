@@ -107,6 +107,16 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
   "NVIDIA VSR paused on battery"; on the charger VSR comes back. Intel
   VSR's compatibility copy (intel-copyback) tore with NVIDIA (5 of 101
   grabs) and is never used with it.
+- Direct3D 11 output (2026-12-09, Tomer OK'd the two CI libraries). OpenGL
+  on the NVIDIA card tore on Tomer's laptop on battery in BOTH drawing
+  modes, with every vsync option (nv1-nv3), and not with the upscaler off; VLC (Direct3D 11, same card, same clip, VSR, on
+  battery) was clean. OpenGL on the NVIDIA card of an Optimus laptop cannot
+  sync to a screen the Intel chip drives (a known problem: Dolphin issue
+  7671; mpv's FAQ recommends d3d11). build-mpv.sh now enables d3d11 in
+  libplacebo and mpv (shaderc + spirv-cross), and mpv's own window picks it
+  first (gpu-context auto). The Qt path stays OpenGL (libmpv's render API
+  has no Direct3D 11), so NVIDIA VSR is clean only with Lighter video
+  drawing on.
 
 What the spike showed and dropped: the empty-region trick (no saving) and
 Qt Quick on Direct3D 11 (opaque white block).
