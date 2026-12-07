@@ -9,6 +9,10 @@
     as one. Writes one CSV row a second and prints a summary at the end.
 
     CPU is a share of the whole machine: 100 means every core is busy.
+    GPU is Windows' own "GPU Engine" counter (what Task Manager shows),
+    added up over the processes counted, per engine type (3D, video decode,
+    copy...); the column is the busiest engine type, in percent of that
+    engine. Power draw is not measured: the GPU share is its stand-in.
     RAM is the private memory (what the app itself holds); the working set
     (what sits in physical RAM right now) is in the CSV too.
 
@@ -31,6 +35,26 @@ $cores = [Environment]::ProcessorCount
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $csv = Join-Path $OutDir "$Label-$stamp.csv"
 
+# GPU share of the processes with these ids: per engine type the sum over
+# the process's engines, then the busiest type. Instance names look like
+# pid_1234_luid_0x..._phys_0_eng_0_engtype_3D.
+function Get-GpuPercent([int[]]$ids) {
+    try {
+        $samples = (Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage' -ErrorAction Stop).CounterSamples
+    } catch {
+        return $null  # no counter on this computer
+    }
+    $byType = @{}
+    foreach ($c in $samples) {
+        if ($c.InstanceName -match '^pid_(\d+)_.*_engtype_(.+)$' -and ($ids -contains [int]$Matches[1])) {
+            $type = $Matches[2]
+            $byType[$type] = [double]$byType[$type] + $c.CookedValue
+        }
+    }
+    if ($byType.Count -eq 0) { return 0.0 }
+    return ($byType.Values | Measure-Object -Maximum).Maximum
+}
+
 function Get-Sample {
     $procs = @(Get-Process -Name $Name -ErrorAction SilentlyContinue)
     $cpu = 0.0
@@ -45,7 +69,7 @@ function Get-Sample {
             # A process that just exited, or one we may not read.
         }
     }
-    [pscustomobject]@{ Count = $procs.Count; Cpu = $cpu; Private = $private; Working = $working }
+    [pscustomobject]@{ Count = $procs.Count; Cpu = $cpu; Private = $private; Working = $working; Ids = @($procs | ForEach-Object { $_.Id }) }
 }
 
 $first = Get-Sample
@@ -54,7 +78,7 @@ if ($first.Count -eq 0) {
 }
 
 Write-Host "Recording $($Name -join ', ') for $Seconds s into $csv"
-"second,processes,cpu_percent,private_mb,working_set_mb" | Set-Content -Path $csv -Encoding ascii
+"second,processes,cpu_percent,gpu_percent,private_mb,working_set_mb" | Set-Content -Path $csv -Encoding ascii
 
 $rows = New-Object System.Collections.Generic.List[object]
 $previous = $first
@@ -72,15 +96,17 @@ for ($i = 1; $i -le $Seconds; $i++) {
     # meaningless for that second; it is recorded as 0.
     $used = $now.Cpu - $previous.Cpu
     if ($used -lt 0 -or $now.Count -ne $previous.Count) { $used = 0 }
+    $gpu = Get-GpuPercent $now.Ids
     $row = [pscustomobject]@{
         Second  = $i
         Count   = $now.Count
         Cpu     = [math]::Round(100.0 * $used / ($elapsed * $cores), 1)
+        Gpu     = if ($null -eq $gpu) { 0.0 } else { [math]::Round($gpu, 1) }
         Private = [math]::Round($now.Private / 1MB, 1)
         Working = [math]::Round($now.Working / 1MB, 1)
     }
     $rows.Add($row)
-    "$($row.Second),$($row.Count),$($row.Cpu),$($row.Private),$($row.Working)" | Add-Content -Path $csv -Encoding ascii
+    "$($row.Second),$($row.Count),$($row.Cpu),$($row.Gpu),$($row.Private),$($row.Working)" | Add-Content -Path $csv -Encoding ascii
     $previous = $now
     if ($now.Count -eq 0) {
         Write-Host "The app closed after $i s."
@@ -91,6 +117,7 @@ for ($i = 1; $i -le $Seconds; $i++) {
 $live = @($rows | Where-Object { $_.Count -gt 0 })
 if ($live.Count -eq 0) { return }
 $cpu = $live | Measure-Object -Property Cpu -Average -Maximum
+$gpuStat = $live | Measure-Object -Property Gpu -Average -Maximum
 $ram = $live | Measure-Object -Property Private -Average -Maximum
 $startRam = $live[0].Private
 $endRam = $live[$live.Count - 1].Private
@@ -98,6 +125,7 @@ $endRam = $live[$live.Count - 1].Private
 Write-Host ""
 Write-Host "Summary for $Label ($($live.Count) s, $cores logical cores)"
 Write-Host ("  CPU  average {0:N1} %, peak {1:N1} %" -f $cpu.Average, $cpu.Maximum)
+Write-Host ("  GPU  average {0:N1} %, peak {1:N1} % (busiest engine; stands in for power draw)" -f $gpuStat.Average, $gpuStat.Maximum)
 Write-Host ("  RAM  average {0:N0} MB, peak {1:N0} MB, start {2:N0} MB, end {3:N0} MB (growth {4:N0} MB)" -f `
     $ram.Average, $ram.Maximum, $startRam, $endRam, ($endRam - $startRam))
 Write-Host "  CSV  $csv"
