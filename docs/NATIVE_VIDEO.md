@@ -99,6 +99,15 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
   the app again at once, once (`CJ_RESTARTED` guards the loop; the new copy
   waits for the old one to end before it looks for a running copy).
 
+- NVIDIA VSR on battery (2026-12-07): NVIDIA's driver turns RTX VSR off
+  on battery on every laptop ("RTX VSR only works on laptops with a main
+  power source"), yet mpv still logs it as enabled. MpvPlayer polls the
+  power status every 3 s while NVIDIA VSR is picked; on battery it drops
+  the VSR filter, upscales with AMD FSR 1 instead, and the badge says
+  "NVIDIA VSR paused on battery"; on the charger VSR comes back. Intel
+  VSR's compatibility copy (intel-copyback) tore with NVIDIA (5 of 101
+  grabs) and is never used with it.
+
 What the spike showed and dropped: the empty-region trick (no saving) and
 Qt Quick on Direct3D 11 (opaque white block).
 

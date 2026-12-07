@@ -70,6 +70,10 @@ public:
     // end, so it does not hand its links to a copy that is closing.
     static void waitForEarlierCopy();
 
+    // A laptop running on its battery (Windows; false elsewhere or when
+    // not known). NVIDIA's driver turns RTX VSR off then, on every laptop.
+    static bool onBattery();
+
     // The VSR this run's card has (what MpvPlayer offers). Looked up once.
     static Capabilities activeVsr();
 

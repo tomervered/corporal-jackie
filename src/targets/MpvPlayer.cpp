@@ -388,6 +388,40 @@ void MpvPlayer::findUpscalers(Mode mode)
     m_vsrTimer->setSingleShot(true);
     m_vsrTimer->setInterval(400);  // a window being resized settles first
     connect(m_vsrTimer, &QTimer::timeout, this, &MpvPlayer::applyVsrFilter);
+    // Runs only while NVIDIA VSR is picked; a power-status read is cheap.
+    m_powerTimer = new QTimer(this);
+    m_powerTimer->setInterval(3000);
+    connect(m_powerTimer, &QTimer::timeout, this, &MpvPlayer::followPower);
+}
+
+bool MpvPlayer::vsrPausedOnBattery() const
+{
+    return m_upscaler == Upscaler::NvidiaVsr && m_onBattery;
+}
+
+void MpvPlayer::prepareBatteryShader()
+{
+    if (!vsrPausedOnBattery())
+        m_batteryShader.reset();
+    else if (!m_batteryShader)
+        m_batteryShader = writeShader(Upscaler::Fsr, m_upscaleHeight);
+}
+
+// The charger went in or out while NVIDIA VSR is picked.
+void MpvPlayer::followPower()
+{
+    const bool onBattery = GraphicsCards::onBattery();
+    if (onBattery == m_onBattery)
+        return;
+    m_onBattery = onBattery;
+    qCInfo(lcTargets) << (onBattery ? "On battery: NVIDIA VSR paused (NVIDIA's driver turns it off), AMD FSR instead"
+                                    : "On the charger: NVIDIA VSR back on");
+    std::unique_ptr<QTemporaryFile> old = std::move(m_batteryShader);
+    prepareBatteryShader();
+    applyShaders();
+    old.reset();
+    applyVsrFilter();
+    updateUpscalerStatus();
 }
 
 // How mpv behaves inside the app: the app draws its own bars and buttons,
@@ -981,6 +1015,8 @@ void MpvPlayer::applyShaders()
     command({"change-list", "glsl-shaders", "clr", ""});
     if (m_shaderFile && isShader(m_upscaler))
         command({"change-list", "glsl-shaders", "append", m_shaderFile->fileName().toUtf8().constData()});
+    if (m_batteryShader && vsrPausedOnBattery())
+        command({"change-list", "glsl-shaders", "append", m_batteryShader->fileName().toUtf8().constData()});
     if (m_colorShaderFile)
         command({"change-list", "glsl-shaders", "append", m_colorShaderFile->fileName().toUtf8().constData()});
 }
@@ -1070,8 +1106,17 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
     }
     if (!isShader(m_upscaler))
         m_shaderFile.reset();
+    std::unique_ptr<QTemporaryFile> oldBatteryShader = std::move(m_batteryShader);
+    if (m_upscaler == Upscaler::NvidiaVsr) {
+        m_onBattery = GraphicsCards::onBattery();
+        m_powerTimer->start();
+    } else {
+        m_powerTimer->stop();
+    }
+    prepareBatteryShader();
     applyShaders();
     oldShader.reset();
+    oldBatteryShader.reset();
 
     // VSR decodes into Direct3D 11 frames, so the filter can work on them.
     if (isVsr(m_upscaler) != wasVsr && m_hwdecEnabled)
@@ -1086,7 +1131,8 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
 
 void MpvPlayer::applyVsrFilter()
 {
-    const QString filter = vsrFilter(m_upscaler, m_videoHeight, m_upscaleHeight, m_shownHeight, m_intelCopyback);
+    const QString filter = vsrFilter(vsrPausedOnBattery() ? Upscaler::Off : m_upscaler, m_videoHeight,
+                                     m_upscaleHeight, m_shownHeight, m_intelCopyback);
     if (filter == m_vsrFilter)
         return;
     m_vsrFilter = filter;
@@ -1115,7 +1161,11 @@ void MpvPlayer::turnUpscalerOff(const QString& why)
 void MpvPlayer::updateUpscalerStatus()
 {
     const int target = m_upscaleHeight > 0 ? m_upscaleHeight : m_shownHeight;
-    const QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
+    QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
+    if (vsrPausedOnBattery() && !status.isEmpty()) {
+        const QString standIn = upscalerStatus(Upscaler::Fsr, m_videoHeight, target, m_outHeight, false);
+        status = QStringLiteral("NVIDIA VSR paused on battery · %1").arg(standIn);
+    }
     if (status == m_upscalerStatus)
         return;
     m_upscalerStatus = status;

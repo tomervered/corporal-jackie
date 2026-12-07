@@ -174,6 +174,9 @@ private:
     static std::unique_ptr<QTemporaryFile> writeShader(Upscaler upscaler, int targetHeight);
     // Sends mpv the shader list: the upscaler's, then the colour one.
     void applyShaders();
+    bool vsrPausedOnBattery() const;
+    void followPower();
+    void prepareBatteryShader();
     void applyColorShader();
     static QList<Track> parseTracks(const ::mpv_node* node);
     static QList<Chapter> parseChapters(const ::mpv_node* node);
@@ -215,6 +218,12 @@ private:
     // out when it is picked and removed when it is turned off: mpv loads shaders from files
     // (and caches them by name, so each size gets a new file).
     std::unique_ptr<QTemporaryFile> m_shaderFile;
+    // NVIDIA VSR on a laptop on battery: NVIDIA's driver does plain scaling
+    // then while still saying VSR is on, so the app pauses it and upscales
+    // with AMD FSR (this shader) until the charger is back.
+    bool m_onBattery = false;
+    std::unique_ptr<QTemporaryFile> m_batteryShader;
+    QTimer* m_powerTimer = nullptr;
     // The picture adjustments as the app gave them (-100..100), and the
     // saturation and hue shader written from them.
     VideoEqualizer m_eq;

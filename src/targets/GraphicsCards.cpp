@@ -208,6 +208,16 @@ void GraphicsCards::setPreference(const QString& preference)
     emit preferenceChanged();
 }
 
+bool GraphicsCards::onBattery()
+{
+#ifdef Q_OS_WIN
+    SYSTEM_POWER_STATUS power{};
+    return GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+#else
+    return false;
+#endif
+}
+
 void GraphicsCards::pickUpscalerOnOtherCard(const QString& upscaler)
 {
     const QString preference = m_otherCard.value(upscaler);
