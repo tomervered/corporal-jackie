@@ -85,6 +85,23 @@ Tomer's laptop: Intel Core i5-13450HX (10 cores, 16 threads), 31.7 GB RAM, Intel
 
 Idle RAM (237 MB against 200) is next.
 
+### After the fixes, 7 December 2026
+
+The fixes: eeedcc8 stops asking the drivers for the NVIDIA card (1 and 2; Windows' own per-app graphics setting still picks it), and c278b71 passes the position to the window at most about four times a second and takes the faded control bar out of the scene (3). Build 399 (the pull request at 3965e8b), same laptop, files and settings, full screen, 120 s each; the app ran on the Intel graphics.
+
+| Number | Before (NVIDIA, build 394) | After (build 399) | VLC | Budget |
+| --- | --- | --- | --- | --- |
+| Window shown | 2,088 to 2,764 ms | 890 to 943 ms (1,149 ms on the first start of the new build) | | 1,000 ms |
+| 1080p CPU / RAM | 3.3 % / 829 MB | 1.2 % / 418 MB | 1.1 % / 340 MB | 2 % / 450 MB |
+| 1080p frames drawn | about 50 a second for 30 fps | 31 a second (gaps median 33.2 ms, 95 % 35.5 ms, slowest 42 ms after the start) | | |
+| 1080p first frame | 368 ms | 229 ms | | 250 ms |
+| 4K HDR CPU / RAM | 3.4 % / 1,429 MB | 2.1 % / 1,157 MB | 1.2 % / 1,262 MB | 3 % / 1,200 MB |
+| 4K HDR frames drawn | 29 to 30 a second for 23.976 fps | 24.4 a second (gaps median 41.7 ms, slowest 49.6 ms) | | |
+| 4K HDR first frame | 315 ms | 180 ms | | 250 ms |
+| Idle CPU / RAM | | 0.0 % / 253 MB (216 MB at the end) | | 0.5 % / 200 MB |
+
+All three are within budget now. Still over: idle RAM (253 MB on average against 200 MB). Not measured again: the torrent and scrolling Discover.
+
 ## Known costs, before measuring
 
 - The disk cache's size is found by walking every file in it on every open, close and once a minute: 19 ms at 10,000 files, 184 ms at 100,000 (`diskUsage`, complexity review of 26 November).
