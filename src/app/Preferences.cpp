@@ -60,6 +60,7 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
+const QString kHaptics = QStringLiteral("player/haptics");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
 const QString kSubtitleLanguages = QStringLiteral("subtitles/languages");
@@ -153,6 +154,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
+    m_haptics = value(kHaptics, false).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
     {
@@ -378,6 +380,15 @@ void Preferences::setFindStreamsAutomatically(bool on)
     m_findStreams = on;
     m_storage.setSetting(kFindStreams, on);
     emit findStreamsAutomaticallyChanged();
+}
+
+void Preferences::setHapticFeedback(bool on)
+{
+    if (on == m_haptics)
+        return;
+    m_haptics = on;
+    m_storage.setSetting(kHaptics, on);
+    emit hapticFeedbackChanged();
 }
 
 void Preferences::setSubtitleLanguages(const QStringList& codes)

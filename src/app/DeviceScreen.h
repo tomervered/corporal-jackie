@@ -12,8 +12,13 @@ class DeviceScreen : public QObject
 public:
     using QObject::QObject;
 
-    // "landscape", "portrait" or "" (follow the phone, as before).
+    // "landscape", "portrait", "auto" (turn with the phone, even with the
+    // phone's own rotation lock on) or "" (the system's choice, as before).
     Q_INVOKABLE void requestOrientation(const QString& way);
+    // A short buzz through Android's own haptic feedback, which follows the
+    // phone's touch-vibration setting: "tick" (a seek tap, a pinch snapping)
+    // or "press" (a button). Does nothing off Android.
+    Q_INVOKABLE void haptic(const QString& kind);
 };
 
 } // namespace cj

@@ -312,7 +312,7 @@ void MpvPlayer::chooseOutput(Mode mode)
     // and a little higher, clear of the player bar.
     setOption(m_mpv, "sub-use-margins", "no");
     setOption(m_mpv, "sub-scale-by-window", "no");
-    setOption(m_mpv, "sub-margin-y", "60");
+    setOption(m_mpv, "sub-margin-y", "130");
 #endif
 }
 
@@ -806,11 +806,12 @@ void MpvPlayer::setAspectRatio(const QString& ratio)
     setProperty("video-aspect-override", ratio.isEmpty() ? "no" : ratio.toUtf8());
 }
 
-// panscan 1 scales the picture up until it covers the window, cutting what
-// overflows; 0 shows all of it.
-void MpvPlayer::setFillScreen(bool fill)
+// Crop: panscan 1 scales the picture up until it covers the window, cutting
+// what overflows. Stretch: keepaspect off pulls it to the window's shape.
+void MpvPlayer::setScreenFit(const QString& fit)
 {
-    setProperty("panscan", QByteArray(fill ? "1.0" : "0.0"));
+    setProperty("panscan", QByteArray(fit == QLatin1String("crop") ? "1.0" : "0.0"));
+    setProperty("keepaspect", QByteArray(fit == QLatin1String("stretch") ? "no" : "yes"));
 }
 
 void MpvPlayer::setCrop(const QString& ratio)

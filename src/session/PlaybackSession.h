@@ -55,6 +55,7 @@ class PlaybackSession : public QObject
     Q_PROPERTY(QString crop READ crop NOTIFY cropChanged)
     Q_PROPERTY(QStringList aspectRatios READ aspectRatios CONSTANT)   // "" = automatic
     Q_PROPERTY(QStringList crops READ crops CONSTANT)                 // "" = none
+    Q_PROPERTY(QString screenFit READ screenFit NOTIFY screenFitChanged)
     Q_PROPERTY(int brightness READ brightness NOTIFY equalizerChanged)
     Q_PROPERTY(int contrast READ contrast NOTIFY equalizerChanged)
     Q_PROPERTY(int saturation READ saturation NOTIFY equalizerChanged)
@@ -117,6 +118,7 @@ public:
     double abLoopB() const { return m_abB; }
     QString aspectRatio() const { return m_aspect; }
     QString crop() const { return m_crop; }
+    QString screenFit() const { return m_screenFit; }
     QStringList aspectRatios() const;
     QStringList crops() const;
     int brightness() const { return m_eq.brightness; }
@@ -213,7 +215,7 @@ public:
     Q_INVOKABLE void cycleCrop();
     Q_INVOKABLE void setAspectRatio(const QString& ratio);  // one of aspectRatios
     Q_INVOKABLE void setCrop(const QString& ratio);         // one of crops
-    Q_INVOKABLE void setFillScreen(bool fill);              // a phone's pinch: fill the screen or fit
+    Q_INVOKABLE void setScreenFit(const QString& fit);      // "", "crop" or "stretch" (a phone's picture chips and pinch)
     // name: brightness, contrast, saturation, gamma or hue; value -100…100.
     Q_INVOKABLE void setEqualizer(const QString& name, int value);
     Q_INVOKABLE void resetEqualizer();
@@ -248,6 +250,7 @@ signals:
     void abLoopChanged();
     void aspectRatioChanged();
     void cropChanged();
+    void screenFitChanged();
     void equalizerChanged();
     void hardwareDecodingChanged();
     void fullScreenChanged();
@@ -297,7 +300,7 @@ private:
     double m_abB = -1;
     QString m_aspect;
     QString m_crop;
-    bool m_fillScreen = false;
+    QString m_screenFit;
     VideoEqualizer m_eq;
     bool m_hardwareDecoding = true;
     bool m_fullScreen = false;

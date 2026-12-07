@@ -39,10 +39,15 @@ Window {
     // sideways; the player is full screen, opens sideways and takes taps,
     // double taps and pinches (Tomer, 2026-12-07). Tests set it.
     property bool phoneLayout: onAndroid && Math.min(width, height) < 500
-    // A phone player: the system bars hide and the screen turns sideways
-    // (or upright, after Rotate) while a video shows.
+    // A phone player: the system bars hide while a video shows, and the
+    // picture turns with the phone ("auto"), unless the lock button holds it
+    // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
     readonly property bool phonePlaying: phoneLayout && session.hasMedia && !pagesVisible
-    property string playWay: "landscape"
+    property string playWay: "auto"
+    function toggleRotationLock() {
+        playWay = playWay !== "auto" ? "auto" : width > height ? "landscape" : "portrait"
+        osd(playWay === "auto" ? "Turns with the phone" : "Locked " + playWay)
+    }
     function applyPlayWay() {
         if (typeof deviceScreen !== "undefined") deviceScreen.requestOrientation(phonePlaying ? playWay : "")
     }
@@ -245,11 +250,30 @@ Window {
     // cut) or show all of it.
     function fillScreen(fill) {
         if (!session.supports("Crop")) return
-        session.setFillScreen(fill)
-        osd(fill ? "Fill screen" : "Fit to screen")
+        session.setScreenFit(fill ? "crop" : "")
+        osd(fill ? "Crop to screen" : "Original")
+    }
+    // A short buzz on a phone, when the person switched it on (playback
+    // settings, Vibrate on touch). "tick" or "press".
+    function buzz(kind) {
+        if (root.phoneLayout && preferences.hapticFeedback && typeof deviceScreen !== "undefined")
+            deviceScreen.haptic(kind)
+    }
+    // A double tap (and each quick tap after it) on one side: 10 s more that
+    // way, the side lit with the total so far and a ripple from the finger.
+    property int tapTotal: 0
+    property point tapPoint
+    function seekTap(side, point) {
+        tapTotal = side === tapSide && tapCueTimer.running ? tapTotal + 10 : 10
+        session.seekRelative(10 * side)
+        tapSide = side
+        tapPoint = point
+        tapCueTimer.restart()
+        tapRipple.restart()
+        buzz("tick")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
-    Timer { id: tapCueTimer; interval: 650; onTriggered: root.tapSide = 0 }
+    Timer { id: tapCueTimer; interval: 800; onTriggered: { root.tapSide = 0; root.tapTotal = 0 } }
 
     function showControls() {
         root.controlsVisible = true
@@ -278,7 +302,7 @@ Window {
         }
         function onStateChanged() {
             if (session.hasMedia) root.errorText = ""
-            else { root.lastPosition = -1; root.jumpText = ""; root.playWay = "landscape" }
+            else { root.lastPosition = -1; root.jumpText = ""; root.playWay = "auto" }
         }
         // Playing moves the position by about the speed, once or twice a
         // second; anything bigger is a jump, and the person sees by how much.
@@ -323,6 +347,18 @@ Window {
         height: session.loading || session.hasMedia ? root.height : 1
         covered: root.pagesVisible
         playbackSession: session  // not "session:", which would bind to itself
+        // A phone's pinch: the picture follows the fingers until they let go.
+        scale: pinch.active ? Math.max(0.85, Math.min(1.35, pinch.activeScale)) : 1
+        Behavior on scale { enabled: !pinch.active; NumberAnimation { duration: 150 } }
+    }
+    // A phone: the picture dims while the controls show, so they read on
+    // any picture (the desktop's bar has its own fade instead).
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        visible: root.phonePlaying
+        opacity: root.controlsVisible ? 0.4 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
     }
 
     FileDialog {
@@ -415,7 +451,7 @@ Window {
         }
         // A phone: a tap shows or hides the controls (pause is the big
         // button in the middle); a double tap on the left or right third
-        // jumps 10 s back or forward (each further double tap adds 10 more).
+        // jumps 10 s back or forward, and each quick tap after it 10 more.
         TapHandler {
             enabled: root.phoneLayout
             onSingleTapped: {
@@ -424,27 +460,33 @@ Window {
                 else if (root.controlsVisible) root.controlsVisible = false
                 else root.showControls()
             }
-            onDoubleTapped: eventPoint => {
-                if (!session.hasMedia) return
+            onTapped: eventPoint => {
+                if (tapCount < 2 || !session.hasMedia || controlBar.openPanel !== "") return
                 const x = eventPoint.position.x, w = inputLayer.width
                 const side = x < w / 3 ? -1 : x > w * 2 / 3 ? 1 : 0
-                if (side === 0) { session.togglePause(); return }
-                session.seekRelative(10 * side)
-                root.tapSide = side
-                tapCueTimer.restart()
+                if (side !== 0) root.seekTap(side, eventPoint.position)
+                else if (tapCount === 2) session.togglePause()
             }
         }
-        // A phone: pinch out fills the screen (the picture's overflowing
-        // sides are cut), pinch in shows the whole picture again.
+        // A phone: pinch out crops the picture to the screen, pinch in shows
+        // all of it. The picture follows the fingers, a label says what
+        // letting go will do, and it buzzes as it passes either mark.
         PinchHandler {
+            id: pinch
             target: null
             enabled: root.phonePlaying
             property real lastScale: 1
-            onActiveScaleChanged: lastScale = activeScale
+            property int zone: 0   // -1 fit, 0 nothing, 1 crop
+            onActiveScaleChanged: {
+                lastScale = activeScale
+                const z = activeScale > 1.12 ? 1 : activeScale < 0.9 ? -1 : 0
+                if (z !== zone) { zone = z; if (z !== 0) root.buzz("tick") }
+            }
             onActiveChanged: {
-                if (active) { lastScale = 1; return }
-                if (lastScale > 1.12) root.fillScreen(true)
-                else if (lastScale < 0.9) root.fillScreen(false)
+                if (active) { lastScale = 1; zone = 0; return }
+                if (zone > 0) root.fillScreen(true)
+                else if (zone < 0) root.fillScreen(false)
+                zone = 0
             }
         }
 
@@ -625,7 +667,7 @@ Window {
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
-                 && !(root.phoneLayout && controlBar.openPanel !== "")   // a phone's panels reach the top
+                 && !root.phonePlaying   // a phone has its own top row
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         width: cornerRow.implicitWidth + Theme.s(8)
@@ -667,13 +709,110 @@ Window {
         x: root.tapSide < 0 ? -width / 4 : parent.width - width * 3 / 4
         width: parent.width * 0.4
         radius: height / 2
-        color: "#30ffffff"
-        Icon {
+        color: "#24ffffff"
+        clip: true
+        // The ripple from the finger.
+        Rectangle {
+            id: rippleDot
+            readonly property point at: mapFromItem(root.contentItem, root.tapPoint.x, root.tapPoint.y)
+            x: at.x - width / 2
+            y: at.y - height / 2
+            width: Theme.s(180); height: width; radius: width / 2
+            color: "#40ffffff"
+            scale: 0
+            opacity: 0
+        }
+        ParallelAnimation {
+            id: tapRipple
+            NumberAnimation { target: rippleDot; property: "scale"; from: 0.2; to: 1; duration: 380; easing.type: Easing.OutCubic }
+            NumberAnimation { target: rippleDot; property: "opacity"; from: 0.9; to: 0; duration: 420 }
+        }
+        Column {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: root.tapSide < 0 ? parent.width / 8 : -parent.width / 8
-            name: root.tapSide < 0 ? "back10" : "forward10"
-            size: Theme.s(40)
+            spacing: Theme.s(4)
+            Icon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: root.tapSide < 0 ? "back10" : "forward10"
+                size: Theme.s(34)
+                color: Theme.pText
+            }
+            Text {
+                objectName: "tapTotal"
+                anchors.horizontalCenter: parent.horizontalCenter
+                textFormat: Text.PlainText
+                text: (root.tapSide < 0 ? "−" : "+") + root.tapTotal + " s"
+                color: Theme.pText
+                font.pixelSize: Theme.s(16)
+                font.weight: Font.Bold
+            }
+        }
+    }
+    // While pinching: what letting go will do.
+    Rectangle {
+        objectName: "pinchCue"
+        visible: pinch.active
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: root.safeTop + Theme.s(18) }
+        width: pinchText.implicitWidth + Theme.s(32); height: Theme.s(36); radius: height / 2
+        color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.92)
+        Text {
+            id: pinchText
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: pinch.zone > 0 ? "Let go: crop to screen" : pinch.zone < 0 ? "Let go: original" : "Pinch out to crop, in for the original"
             color: Theme.pText
+            font.pixelSize: Theme.s(14)
+        }
+    }
+    // A phone's top row: back on the left with the title, subtitles,
+    // settings and Rotate on the right (Netflix and YouTube put them there).
+    Item {
+        id: phoneTopBar
+        objectName: "phoneTopBar"
+        anchors { left: parent.left; right: parent.right; top: parent.top
+                  leftMargin: root.safeLeft + Theme.s(8); rightMargin: root.safeRight + Theme.s(8); topMargin: root.safeTop + Theme.s(8) }
+        height: Theme.s(52)
+        visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
+        opacity: root.controlsVisible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        component TopButton: IconButton {
+            onPlayer: true
+            width: Theme.s(48); height: Theme.s(48)
+            iconSize: Theme.s(24)
+            enabled: root.controlsVisible
+            scale: down ? 0.88 : 1
+            Behavior on scale { NumberAnimation { duration: 90 } }
+            onPressed: root.buzz("press")
+        }
+        TopButton {
+            id: phoneBack
+            objectName: "phoneBack"
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+            iconName: "arrowLeft"
+            tip: "Back to the library (pauses)"
+            onClicked: { controlBar.closePanel(); root.toggleBrowse() }
+        }
+        Text {
+            anchors { left: phoneBack.right; leftMargin: Theme.s(6); right: phoneTools.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
+            textFormat: Text.PlainText
+            text: session.title
+            color: Theme.pText
+            font.pixelSize: Theme.s(16)
+            font.weight: Font.Medium
+            elide: Text.ElideRight
+        }
+        Row {
+            id: phoneTools
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            TopButton { objectName: "phoneCaptions"; iconName: "captions"; tip: "Audio and subtitles"; onClicked: controlBar.togglePanel("tracks") }
+            TopButton { objectName: "phoneSettingsButton"; iconName: "gear"; tip: "Playback settings"; onClicked: controlBar.togglePanel("settings") }
+            TopButton {
+                objectName: "rotateButton"
+                iconName: root.playWay === "auto" ? "rotate" : "lock"
+                active: root.playWay !== "auto"
+                tip: root.playWay === "auto" ? "Lock the way it is" : "Turn with the phone"
+                onClicked: { controlBar.closePanel(); root.toggleRotationLock() }
+            }
         }
     }
     Row {
@@ -689,7 +828,10 @@ Window {
             width: Theme.s(64); height: Theme.s(64)
             iconSize: Theme.s(38)
             enabled: root.controlsVisible
-            background: Rectangle { radius: width / 2; color: "#66000000" }
+            background: Rectangle { radius: width / 2; color: parent.down ? "#99000000" : "#59000000" }
+            scale: down ? 0.9 : 1
+            Behavior on scale { NumberAnimation { duration: 90 } }
+            onPressed: root.buzz("press")
         }
         BigButton { iconName: "back10"; tip: "Back 10 seconds"; onClicked: { session.seekRelative(-10); root.showControls() } }
         BigButton {
@@ -712,6 +854,8 @@ Window {
                   leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
         bleedLeft: root.safeLeft
         bleedRight: root.safeRight
+        bleedBottom: root.safeBottom
+        onTouched: kind => root.buzz(kind)
         // The pages have their own way back to the video.
         visible: session.hasMedia && !root.pagesVisible
         shown: root.controlsVisible
@@ -726,7 +870,7 @@ Window {
         onFullScreenRequested: root.toggleFullscreen()
         onEpisodesRequested: root.toggleEpisodes()
         phone: root.phoneLayout
-        onRotateRequested: root.playWay = root.playWay === "landscape" ? "portrait" : "landscape"
+        onRotateRequested: root.toggleRotationLock()
         onOpenPanelChanged: if (openPanel !== "") root.episodesVisible = false
     }
 

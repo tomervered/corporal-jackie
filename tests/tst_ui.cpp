@@ -793,6 +793,8 @@ private slots:
 
         // The phone player: no speaker or full screen button, Rotate
         // instead, and big buttons in the middle.
+        m_window->resize(915, 412);   // a phone held sideways, as videos usually are
+        QTRY_COMPARE(m_window->width(), 915);
         PlaybackSession& session = m_core->session();
         session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
         m_target.startPlaying(600);
@@ -804,13 +806,43 @@ private slots:
         QVERIFY(!visibleItem(m_window->contentItem(), "volumeButton"));
         QVERIFY(!visibleItem(m_window->contentItem(), "playPause"));
         shot(QStringLiteral("phone-player"));
-        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("landscape"));
+        // It turns with the phone until locked; the lock holds the way it is.
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
         QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
-        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("portrait"));
+        QCOMPARE(m_window->property("playWay").toString(),
+                 m_window->width() > m_window->height() ? QStringLiteral("landscape") : QStringLiteral("portrait"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        // The top row's gear opens the settings as a sheet inside the
+        // screen; More settings swaps it for the full list, and back.
+        QVERIFY(visibleItem(m_window->contentItem(), "phoneTopBar"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "phoneSettingsButton"), "clicked"));
+        QQuickItem* sheet = nullptr;
+        QTRY_VERIFY((sheet = visibleItem(m_window->contentItem(), "phoneSettings")));
+        QVERIFY(!visibleItem(m_window->contentItem(), "phoneCenterControls"));
+        const QRectF onScreen = sheet->mapRectToScene(QRectF(0, 0, sheet->width(), sheet->height()));
+        QVERIFY2(onScreen.left() >= -1 && onScreen.right() <= m_window->width() + 1 && onScreen.top() >= -1
+                 && onScreen.bottom() <= m_window->height() + 1, "settings sheet off the screen");
+        QVERIFY(visibleItem(m_window->contentItem(), "hapticsRow"));
+        shot(QStringLiteral("phone-player-settings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "allSettings"), "clicked"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "settingsPopup"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "shortcutsItem"));
+        shot(QStringLiteral("phone-player-more-settings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "settingsPopup"), "backRequested"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneSettings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "controlBar"), "closePanel"));
+        // A double tap's cue counts the seconds.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
+        QCOMPARE(m_window->property("tapTotal").toInt(), 20);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "tapTotal"));
+        shot(QStringLiteral("phone-player-double-tap"));
         session.stop();
         m_target.setState(PlaybackState::Idle);   // as the player answers a stop
         QTRY_VERIFY(!session.hasMedia());
-        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("landscape"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
         session.setFullScreen(false);
         noWarnings();
 

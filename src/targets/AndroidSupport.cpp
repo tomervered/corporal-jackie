@@ -70,4 +70,19 @@ void requestAndroidOrientation(int orientation)
     });
 }
 
+void performAndroidHaptic(int feedback)
+{
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([feedback] {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (!activity.isValid())
+            return;
+        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+        if (!window.isValid())
+            return;
+        const QJniObject view = window.callObjectMethod("getDecorView", "()Landroid/view/View;");
+        if (view.isValid())
+            view.callMethod<jboolean>("performHapticFeedback", "(I)Z", feedback);
+    });
+}
+
 } // namespace cj

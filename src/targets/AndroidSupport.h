@@ -13,4 +13,7 @@ void keepAndroidScreenOn(bool on);
 // Activity.setRequestedOrientation: an ActivityInfo.SCREEN_ORIENTATION_* value.
 void requestAndroidOrientation(int orientation);
 
+// View.performHapticFeedback on the window: a HapticFeedbackConstants value.
+void performAndroidHaptic(int feedback);
+
 } // namespace cj

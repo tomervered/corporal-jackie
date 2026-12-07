@@ -29,6 +29,7 @@ var paths = {
     // Phone player: back and forward 10 seconds, and turn the phone.
     back10: ["M4 12a8 8 0 1 0 2.4-5.7M3.5 3.5v4h4", false],
     forward10: ["M20 12a8 8 0 1 1-2.4-5.7M20.5 3.5v4h-4", false],
+    lock: ["M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z", false],
     rotate: ["M9 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM3 9v6M21 9v6", false],
     arrowLeft: ["M20 12H5m6-6-6 6 6 6", false],
     close: ["M6 6l12 12M18 6 6 18", false],
