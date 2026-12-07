@@ -6,6 +6,7 @@
 
 #include <QElapsedTimer>
 #include <QOpenGLContext>
+#include <QOpenGLFunctions>
 #include <QOpenGLFramebufferObject>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
@@ -241,7 +242,13 @@ private:
             QMetaObject::invokeMethod(static_cast<MpvVideoItem*>(ctx), &QQuickItem::update,
                                       Qt::QueuedConnection);
         }, item);
-        qCInfo(lcTargets) << "mpv render context ready";
+        // Which graphics chip draws the video: on a computer with two, the
+        // built-in one is slower and uses shared memory.
+        const char* renderer = nullptr;
+        if (QOpenGLContext* ctx = QOpenGLContext::currentContext())
+            renderer = reinterpret_cast<const char*>(ctx->functions()->glGetString(GL_RENDERER));
+        qCInfo(lcTargets).noquote() << "mpv render context ready on"
+                                    << (renderer ? QString::fromUtf8(renderer) : QStringLiteral("an unknown GPU"));
     }
 
     mpv_render_context* m_ctx = nullptr;
