@@ -90,7 +90,20 @@ Tomer's laptop: Intel Core i5-13450HX (10 cores, 16 threads), 31.7 GB RAM, Intel
 | VLC 1080p (chose Intel itself) | Intel UHD | 1.2 / 1.9 % | 11.7 / 15.4 % | 369 MB |
 | VLC 4K HDR (chose Intel itself) | Intel UHD | 1.1 / 2.5 % | 8.7 / 11.7 % | 1,260 MB |
 
-On the same Intel card Jackie keeps the GPU about 6 times busier than VLC. The percentages across cards cannot be compared 1:1 (a share of a bigger card), and a laptop's RTX draws power just by being on. The upscaler (FSR 1 to the screen size) is the likely cause; a run with the upscaler off is the check.
+On the same Intel card Jackie keeps the GPU about 6 times busier than VLC. The percentages across cards cannot be compared 1:1 (a share of a bigger card), and a laptop's RTX draws power just by being on. With the upscaler off (same files, 60 s, full screen) the Intel card saves only a little, so the upscaler is not the cause:
+
+| Run | Card | Upscaler | CPU avg / peak | GPU avg / peak | RAM avg |
+| --- | --- | --- | --- | --- | --- |
+| 1080p | Intel UHD | FSR 1 | 1.4 / 2.4 % | 68.0 / 69.3 % | 458 MB |
+| 1080p | Intel UHD | Off | 0.7 / 1.8 % | 59.2 / 74.2 % | 456 MB |
+| 4K HDR | Intel UHD | FSR 1 | 2.2 / 5.1 % | 73.2 / 74.8 % | 1,169 MB |
+| 4K HDR | Intel UHD | Off | 1.6 / 2.6 % | 69.1 / 73.5 % | 1,136 MB |
+| 1080p | RTX 4060 | FSR 1 | 2.8 / 4.8 % | 17.2 / 21.8 % | 834 MB |
+| 1080p | RTX 4060 | Off | 3.4 / 8.5 % | 17.7 / 27.6 % | 771 MB |
+| 4K HDR | RTX 4060 | FSR 1 | 3.4 / 6.0 % | 15.4 / 25.9 % | 1,452 MB |
+| 4K HDR | RTX 4060 | Off | 3.5 / 9.2 % | 17.3 / 100 % (one 1 s spike) | 1,465 MB |
+
+The window draws 30 frames a second for a 30 fps video and 24 for a 24 fps one, so redraw count is not the cause either. Jackie keeps the Intel card 5 to 8 times busier than VLC. Likely cause, not yet tested: the decode path. Our Windows build decodes with `d3d11va-copy` (every frame copied back from the graphics card, then uploaded again to OpenGL), where VLC keeps frames on the card.
 
 ### The three worst results
 
