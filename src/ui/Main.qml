@@ -648,6 +648,10 @@ Window {
         id: upscalerBadge
         objectName: "upscalerBadge"
         anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
+        // A phone: under the top row (Back, X and the title), clear of the
+        // status bar and the cutout (Tomer, 2026-12-07: it sat on them).
+        anchors.topMargin: root.phonePlaying ? phoneTopBar.y + phoneTopBar.height + Theme.s(4) : Theme.s(16)
+        anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(16) : Theme.s(16)
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
         width: badgeRow.implicitWidth + Theme.s(24)
@@ -794,6 +798,8 @@ Window {
         visible: root.tapSide !== 0 && !root.pagesVisible
         x: (root.tapSide < 0 ? parent.width * 0.18 : parent.width * 0.82) - width / 2
         anchors.verticalCenter: parent.verticalCenter
+        // Under the big buttons while they show, not on top of them.
+        anchors.verticalCenterOffset: root.phonePlaying && root.controlsVisible ? Theme.s(78) : 0
         spacing: Theme.s(6)
         Row {
             id: tapArrows
@@ -919,7 +925,8 @@ Window {
             width: Theme.s(64); height: Theme.s(64)
             iconSize: Theme.s(38)
             enabled: root.controlsVisible
-            background: Rectangle { radius: width / 2; color: parent.down ? "#99000000" : "#59000000" }
+            // One even disc on each (a touch can leave a button "hovered").
+            background: Rectangle { radius: width / 2; color: "#73000000" }
             scale: down ? 0.9 : 1
             Behavior on scale { NumberAnimation { duration: 90 } }
             onPressed: root.buzz("press")

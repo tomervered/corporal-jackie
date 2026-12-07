@@ -980,6 +980,15 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
         QCOMPARE(m_window->property("tapTotal").toInt(), 20);
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "tapTotal"));
+        // With the big buttons showing, the cue sits under them, not on
+        // them (upright it covered Forward 10 seconds).
+        m_window->setProperty("controlsVisible", true);
+        {
+            QQuickItem* cue = visibleItem(m_window->contentItem(), "tapCue");
+            QQuickItem* buttons = visibleItem(m_window->contentItem(), "phoneCenterControls");
+            QVERIFY(cue && buttons);
+            QTRY_VERIFY(!cue->mapRectToScene(cue->boundingRect()).intersects(buttons->mapRectToScene(buttons->boundingRect())));
+        }
         shot(QStringLiteral("phone-player-double-tap"));
         // Back to the pages sideways: no logo and no play button in the
         // side bar (it ran into Downloads); the way back is in the header.
