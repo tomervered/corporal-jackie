@@ -702,50 +702,64 @@ Window {
 
     // --- A phone: the double tap's mark, and big buttons in the middle ---------
 
+    // A double tap's cue, kept small (Tomer found a lit half of the screen
+    // ugly, 2026-12-07): a faint ripple where the finger was, and on that
+    // side three arrows that pulse in turn over the seconds so far.
     Rectangle {
+        id: rippleDot
+        visible: root.tapSide !== 0 && !root.pagesVisible
+        x: root.tapPoint.x - width / 2
+        y: root.tapPoint.y - height / 2
+        width: Theme.s(110); height: width; radius: width / 2
+        color: "#ffffff"
+        scale: 0
+        opacity: 0
+    }
+    ParallelAnimation {
+        id: tapRipple
+        NumberAnimation { target: rippleDot; property: "scale"; from: 0.3; to: 1; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { target: rippleDot; property: "opacity"; from: 0.22; to: 0; duration: 360 }
+    }
+    Column {
         objectName: "tapCue"
         visible: root.tapSide !== 0 && !root.pagesVisible
-        anchors { top: parent.top; bottom: parent.bottom }
-        x: root.tapSide < 0 ? -width / 4 : parent.width - width * 3 / 4
-        width: parent.width * 0.4
-        radius: height / 2
-        color: "#24ffffff"
-        clip: true
-        // The ripple from the finger.
-        Rectangle {
-            id: rippleDot
-            readonly property point at: mapFromItem(root.contentItem, root.tapPoint.x, root.tapPoint.y)
-            x: at.x - width / 2
-            y: at.y - height / 2
-            width: Theme.s(180); height: width; radius: width / 2
-            color: "#40ffffff"
-            scale: 0
-            opacity: 0
-        }
-        ParallelAnimation {
-            id: tapRipple
-            NumberAnimation { target: rippleDot; property: "scale"; from: 0.2; to: 1; duration: 380; easing.type: Easing.OutCubic }
-            NumberAnimation { target: rippleDot; property: "opacity"; from: 0.9; to: 0; duration: 420 }
-        }
-        Column {
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: root.tapSide < 0 ? parent.width / 8 : -parent.width / 8
-            spacing: Theme.s(4)
-            Icon {
-                anchors.horizontalCenter: parent.horizontalCenter
-                name: root.tapSide < 0 ? "back10" : "forward10"
-                size: Theme.s(34)
-                color: Theme.pText
+        x: (root.tapSide < 0 ? parent.width * 0.18 : parent.width * 0.82) - width / 2
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.s(6)
+        Row {
+            id: tapArrows
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: -Theme.s(4)
+            rotation: root.tapSide < 0 ? 180 : 0
+            property int lit: 0
+            Repeater {
+                model: 3
+                Icon {
+                    required property int index
+                    name: "play"
+                    size: Theme.s(18)
+                    color: Theme.pText
+                    opacity: tapArrows.lit === index ? 1 : 0.35
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                }
             }
-            Text {
-                objectName: "tapTotal"
-                anchors.horizontalCenter: parent.horizontalCenter
-                textFormat: Text.PlainText
-                text: (root.tapSide < 0 ? "−" : "+") + root.tapTotal + " s"
-                color: Theme.pText
-                font.pixelSize: Theme.s(16)
-                font.weight: Font.Bold
+            Timer {
+                running: parent.parent.visible
+                interval: 160
+                repeat: true
+                onTriggered: tapArrows.lit = (tapArrows.lit + 1) % 3
             }
+        }
+        Text {
+            objectName: "tapTotal"
+            anchors.horizontalCenter: parent.horizontalCenter
+            textFormat: Text.PlainText
+            text: root.tapTotal + " seconds"
+            color: Theme.pText
+            style: Text.Raised
+            styleColor: "#80000000"
+            font.pixelSize: Theme.s(13)
+            font.weight: Font.DemiBold
         }
     }
     // While pinching: what letting go will do.
