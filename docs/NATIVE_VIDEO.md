@@ -1,6 +1,6 @@
-# Native Direct3D 11 video on Windows
+# Native video window on Windows
 
-Status: step 1 spike measured (PR #43): Intel 3D 28 % -> 12-14.7 %, VLC 9.5 %, mpv alone 10.7 % (table in `docs/PERFORMANCE.md`). The route holds; step 2 next.
+Status: step 1 spike measured (PR #43): Intel 3D 28 % -> 12-14.7 %, VLC 9.5 %, mpv alone 10.7 % (table in `docs/PERFORMANCE.md`). The route holds; step 2 is built (below), waiting for a hand test.
 
 Our Windows libmpv is built with `-Dd3d11=disabled`: `gpu-api=d3d11` is rejected and mpv draws with OpenGL (`win` context) in its window. The saving comes from leaving Qt's composition out, not from Direct3D. The `d3d11` mode for Qt Quick's own window showed a white block over the video and is dropped.
 
@@ -49,45 +49,39 @@ overlay's composition cost brings it back to 25 % or more, the route is not
 worth its risk and the work stops here. Measured on Tomer's PC with
 `tools/perf/measure.ps1` (1080p, full screen, 30 s, upscaler off).
 
-### Running the spike
+The spike ran with `CJ_NATIVE_VIDEO=gl` (Qt Quick on OpenGL) and `d3d11`
+(Qt Quick on Direct3D 11), 1080p, full screen, 30 s, bar hidden and shown,
+on Tomer's laptop; results in `docs/PERFORMANCE.md`.
 
-Windows only, off unless asked for. Start the app with the environment
-variable `CJ_NATIVE_VIDEO` set:
+## Step 2: built (PR #43)
 
-- `CJ_NATIVE_VIDEO=gl`: the app window is drawn with OpenGL, as today.
-- `CJ_NATIVE_VIDEO=d3d11`: the app window is drawn with Direct3D 11 (Qt can
-  then use DirectComposition for the see-through window).
+- Settings > Picture > **Lighter video drawing** (Windows only, off by
+  default until hand-tested; read at start, "Restart the app to switch").
+  `CJ_NATIVE_VIDEO=on` or `off` overrides the setting for one run.
+- `MpvPlayer::Mode::NativeWindow`: `vo=gpu-next`, `hwdec=d3d11va`
+  (zero-copy; also after the hardware-decoding switch or an upscaler
+  change), mpv's input on its window off, and the `fast` profile as before.
+  Loads start at once (nothing waits for the Qt framebuffer).
+- `NativeVideoWindow` (src/targets, Windows): owns the plain window, keeps
+  it straight under the app window (same geometry; `SetWindowPos` on every
+  move, resize, activation and every 500 ms), hides it while the app window
+  is minimized, reports the picture's height for the upscalers, and on quit
+  lets mpv close its output (pumping window messages) before the window
+  goes. A close sent to it goes to the app window; closing the app window
+  ends the app (Qt 6's quit gives up if any window refuses to close).
+- `NativeVideoWindow::prepareGraphics()`: an alpha channel for the app
+  window, Qt Quick on OpenGL. `Main.qml` is transparent while a video
+  shows and the pages are hidden; `VideoSurface` is hidden and never makes
+  a render context.
+- Shader upscalers are mpv options and keep working. NVIDIA and Intel VSR
+  already decode with `d3d11va`; to be checked on Tomer's PC.
+- Tests: `tst_app` covers the setting. The window logic needs Windows and a
+  GPU: hand test.
 
-mpv then uses `vo=gpu-next`, `gpu-api=d3d11`, `hwdec=d3d11va` and the `fast`
-profile, drawing into a plain window kept under the app window (the app
-window is its owned window, so Windows keeps it on top). The app window turns
-see-through while a video plays and the pages are hidden; `VideoSurface` is
-hidden. Subtitles are drawn by mpv in its window. Upscalers are untested in
-this mode: keep them off.
-
-Measure, for each of `gl` and `d3d11`, 1080p, full screen, 30 s:
-control bar hidden, and control bar shown (mouse moved every few seconds).
-Compare with the 6.3 % (mpv alone) and 25 % (as built with `fast`) rows.
-
-Code: `prepareNativeVideoSpike` and `attachNativeVideoWindow` in
-`src/app/main.cpp`, `MpvPlayer::nativeWindowRequest` / `setNativeWindow`, and
-the `nativeVideo` context property in `Main.qml`. All of it goes if the
-spike fails.
-
-## Step 2: if the spike holds
-
-- `MpvPlayer`: a `Mode::NativeWindow` that sets `wid` and the D3D11 options,
-  falls back to the render API if the window cannot be created.
-- A `NativeVideoWindow` class that owns the HWND, follows the overlay, handles
-  full screen and DPI.
-- Upscalers: the shader upscalers (FSR 1 and others) are mpv options and keep
-  working; NVIDIA and Intel VSR go through `d3d11va` and become simpler.
-- Settings: a switch to return to the old path while this is new.
-- Tests: `tst_ui` still uses the old path (offscreen); the window logic needs a
-  Windows-only test.
+What the spike showed and dropped: the empty-region trick (no saving) and
+Qt Quick on Direct3D 11 (opaque white block).
 
 ## Open
 
-- Does the translucent overlay cost too much (Step 1)?
 - Mouse and keyboard focus between the two windows, and the cursor hiding.
 - Screen readers and the Windows taskbar thumbnail show only one of the two.

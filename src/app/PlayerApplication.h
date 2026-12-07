@@ -64,8 +64,12 @@ public:
     void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents);
 
     // Gives QML its context properties: session, browser, preferences,
-    // library, caches, downloads, desktop, inbox and appVersion.
+    // library, caches, downloads, desktop, inbox, appVersion and nativeVideo.
     void exposeTo(QQmlContext* context) const;
+    // This run's video is drawn by mpv in a window under the app window
+    // (docs/NATIVE_VIDEO.md), so the app window is see-through there.
+    // Set before exposeTo().
+    void setNativeVideo(bool on) { m_nativeVideo = on; }
 
     // Records where playback is and stops the torrent waits; call when the
     // app is about to quit.
@@ -97,6 +101,7 @@ private:
     QString m_dataDir;
     QString m_cacheDir;
     TorrentTransport* m_torrents = nullptr;
+    bool m_nativeVideo = false;
     // Destroyed in reverse: the library and browser go before the PlaybackSession,
     // the PlaybackSession before the adapters' data, the database last.
     std::unique_ptr<LibraryDatabase> m_storage;

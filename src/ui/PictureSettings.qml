@@ -10,6 +10,15 @@ SettingsGroup {
         checked: session.hardwareDecoding
         onToggled: on => session.hardwareDecoding = on
     }
+    SettingSwitch {
+        visible: Qt.platform.os === "windows"
+        objectName: "nativeVideoToggle"
+        title: "Lighter video drawing"
+        detail: (preferences.nativeVideoRestartNeeded ? "Restart the app to switch. " : "")
+              + "The video gets a window of its own under the controls, which takes about half the graphics power. Turn it off if the picture or the controls misbehave."
+        checked: preferences.nativeVideo
+        onToggled: on => preferences.nativeVideo = on
+    }
     // Laptops with two graphics cards (Windows): which one the app runs on.
     SettingChoice {
         visible: graphics.canChoose

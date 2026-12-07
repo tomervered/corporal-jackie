@@ -60,6 +60,7 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
+const QString kNativeVideo = QStringLiteral("video/nativeWindow");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
 const QString kLibrarySort = QStringLiteral("ui/librarySort");
@@ -157,6 +158,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
+    m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, false).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
     {
@@ -406,6 +408,15 @@ void Preferences::setFindStreamsAutomatically(bool on)
     m_findStreams = on;
     m_storage.setSetting(kFindStreams, on);
     emit findStreamsAutomaticallyChanged();
+}
+
+void Preferences::setNativeVideo(bool on)
+{
+    if (on == m_nativeVideo)
+        return;
+    m_nativeVideo = on;
+    m_storage.setSetting(kNativeVideo, on);
+    emit nativeVideoChanged();
 }
 
 void Preferences::setSubtitleLanguages(const QStringList& codes)

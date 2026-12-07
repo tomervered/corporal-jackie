@@ -227,12 +227,17 @@ private slots:
             p.setSubtitleLanguage(QStringLiteral("xxx"), true);
             QVERIFY(!p.findStreamsAutomatically());
             p.setFindStreamsAutomatically(true);
+            QVERIFY(!p.nativeVideo());
+            p.setNativeVideo(true);
+            QVERIFY(p.nativeVideoRestartNeeded());
         }
         {
             Run run(m_root->path());
             Preferences& p = run.core.preferences();
             QCOMPARE(p.subtitleLanguages(), (QStringList{"ara", "cze", "fre", "ger", "heb", "ita", "jpn", "pol", "por", "rus", "spa"}));
             QVERIFY(p.findStreamsAutomatically());
+            QVERIFY(p.nativeVideo());
+            QVERIFY(!p.nativeVideoRestartNeeded());
             p.setSubtitleLanguages({});
         }
         Run run(m_root->path());

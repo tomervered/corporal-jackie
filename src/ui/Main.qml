@@ -34,7 +34,7 @@ Window {
     // its new edge before the pages are drawn there, and that strip was
     // black on a light look.
     color: root.pagesVisible && !session.hasMedia && !session.loading ? Theme.background
-         : nativeVideo && !root.pagesVisible ? "transparent"   // spike: video in a window below
+         : nativeVideo && !root.pagesVisible ? "transparent"   // the video is in a window below (docs/NATIVE_VIDEO.md)
          : "black"
 
     // The look: Theme follows the saved choice, and Qt's own controls (menus,
@@ -327,7 +327,7 @@ Window {
         width: session.loading || session.hasMedia ? root.width : 1
         height: session.loading || session.hasMedia ? root.height : 1
         covered: root.pagesVisible
-        visible: !nativeVideo   // spike: mpv draws in its own window (docs/NATIVE_VIDEO.md)
+        visible: !nativeVideo   // mpv draws in its own window instead
         playbackSession: session  // not "session:", which would bind to itself
     }
 

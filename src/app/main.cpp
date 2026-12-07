@@ -35,12 +35,7 @@
 #include <QTimer>
 #ifdef Q_OS_WIN
 #  include <QtGui/qpa/qplatformwindow_p.h>
-#  include <QSurfaceFormat>
-#  include <QWindow>
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
+#  include "NativeVideoWindow.h"
 #endif
 #include <algorithm>
 #include <clocale>
@@ -183,114 +178,6 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     return true;
 }
 
-#ifdef Q_OS_WIN
-// --- Native video window spike (docs/NATIVE_VIDEO.md, step 1) ----------------
-// CJ_NATIVE_VIDEO=gl or d3d11. Throwaway code to measure one thing: the GPU
-// load when mpv draws with Direct3D 11 in a window of its own and the app's
-// window sits on top of it, see-through where the video is. "gl" or "d3d11"
-// is the API Qt Quick draws the app window with.
-
-// Before the first window: an alpha channel for the app window, and Qt
-// Quick's graphics API.
-void prepareNativeVideoSpike(const QByteArray& api)
-{
-    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
-    format.setAlphaBufferSize(8);
-    QSurfaceFormat::setDefaultFormat(format);
-    QQuickWindow::setGraphicsApi(api == "d3d11" ? QSGRendererInterface::Direct3D11
-                                                : QSGRendererInterface::OpenGL);
-    qCInfo(lcApp).noquote() << "Native video spike: app window drawn with" << api;
-}
-
-// A plain window under the app window, the same size, that mpv draws in.
-// The app window is made its owned window, so Windows keeps it on top; it
-// gets the taskbar button, the video window none.
-void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& player)
-{
-    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-    if (!window)
-        return;
-    auto* video = new QWindow;  // lives as long as the app
-    video->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
-    video->setTitle(window->title());
-    video->setGeometry(window->geometry());
-    // No alpha channel: the default format asks for one (for the app window),
-    // and Qt makes such windows layered, which Windows then never shows.
-    QSurfaceFormat opaque = video->format();
-    opaque.setAlphaBufferSize(0);
-    video->setFormat(opaque);
-    video->create();
-    const auto videoHwnd = reinterpret_cast<HWND>(video->winId());
-    const auto appHwnd = reinterpret_cast<HWND>(window->winId());
-    SetWindowLongPtrW(videoHwnd, GWL_EXSTYLE,
-                      (GetWindowLongPtrW(videoHwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
-                          & ~static_cast<LONG_PTR>(WS_EX_LAYERED));
-    SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(videoHwnd));
-    SetWindowLongPtrW(appHwnd, GWL_EXSTYLE, GetWindowLongPtrW(appHwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
-    player.setNativeWindow(static_cast<int64_t>(video->winId()));
-
-    // Ownership keeps the video window from ever covering the app window,
-    // but not from sinking under other programs' windows: put it straight
-    // under the app window every time that one moves, changes or is raised.
-    auto follow = [window, video, videoHwnd, appHwnd] {
-        const bool shown = window->isVisible() && window->visibility() != QWindow::Minimized;
-        if (shown)
-            video->setGeometry(window->geometry());
-        video->setVisible(shown);
-        if (shown)
-            SetWindowPos(videoHwnd, appHwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    };
-    QObject::connect(window, &QWindow::xChanged, video, follow);
-    QObject::connect(window, &QWindow::yChanged, video, follow);
-    QObject::connect(window, &QWindow::widthChanged, video, follow);
-    QObject::connect(window, &QWindow::heightChanged, video, follow);
-    QObject::connect(window, &QWindow::visibilityChanged, video, follow);
-    QObject::connect(window, &QWindow::activeChanged, video, follow);
-    // Another program raised over the app and then closed: the app window
-    // comes back up without an activation Qt reports. A cheap re-check.
-    auto* keepUnder = new QTimer(video);
-    QObject::connect(keepUnder, &QTimer::timeout, video, follow);
-    keepUnder->start(500);
-
-    // Qt quits when its last visible window closes, and the video window
-    // would keep it open: closing the app window ends the app.
-    QObject::connect(window, &QWindow::visibleChanged, video, [video](bool visible) {
-        if (!visible) {
-            qCInfo(lcApp) << "Native video spike: app window closed";
-            video->hide();
-            QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
-        }
-    });
-
-    // A close sent to the video window (Alt+F4 can't reach it, but a script's
-    // CloseMainWindow can) closes the app window instead.
-    struct CloseForwarder : QObject {
-        QWindow* app;
-        explicit CloseForwarder(QWindow* a, QObject* parent) : QObject(parent), app(a) {}
-        bool eventFilter(QObject*, QEvent* e) override
-        {
-            // Qt's quit closes every window first and gives up if one
-            // refuses: once the app window is gone, let this one close.
-            if (e->type() != QEvent::Close || !app->isVisible())
-                return false;
-            e->ignore();
-            QMetaObject::invokeMethod(app, &QWindow::close, Qt::QueuedConnection);
-            return true;
-        }
-    };
-    video->installEventFilter(new CloseForwarder(window, video));
-    // Let go of the app window before the video window goes, or Windows
-    // destroys the app window with its owner behind Qt's back.
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video, appHwnd, &player] {
-        qCInfo(lcApp) << "Native video spike: closing";
-        player.releaseNativeWindow();
-        SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, 0);
-        video->hide();
-    });
-    follow();
-    qCInfo(lcApp) << "Native video spike: video window" << video->geometry();
-}
-#endif
 
 // What the command line names, made independent of this copy's working
 // folder: a relative file path becomes absolute, since it may be handed to
@@ -489,9 +376,15 @@ int main(int argc, char* argv[])
     // time the app opens.
     transport = std::make_unique<cj::TorrentTransport>(core.brokerSettings());
 
+    // Windows: mpv draws in its own window under the app window
+    // (docs/NATIVE_VIDEO.md). The Settings switch as it was at start.
+    const bool nativeVideo = cj::MpvPlayer::nativeWindowWanted(core.preferences().nativeVideo());
+    core.setNativeVideo(nativeVideo);
+
     // Rule 3: one mpv instance for the whole app, reused for every item.
     try {
-        player = std::make_unique<cj::MpvPlayer>();
+        player = std::make_unique<cj::MpvPlayer>(nativeVideo ? cj::MpvPlayer::Mode::NativeWindow
+                                                             : cj::MpvPlayer::Mode::Video);
     } catch (const std::exception& e) {
         qCCritical(lcTargets) << "Could not start mpv:" << e.what();
         return 1;
@@ -501,21 +394,22 @@ int main(int argc, char* argv[])
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);
 
-    const QByteArray nativeVideo = cj::MpvPlayer::nativeWindowRequest();
-    if (nativeVideo.isEmpty())
-        cj::MpvVideoItem::useOpenGL();
 #ifdef Q_OS_WIN
+    if (nativeVideo)
+        cj::NativeVideoWindow::prepareGraphics();
     else
-        prepareNativeVideoSpike(nativeVideo);
 #endif
+        cj::MpvVideoItem::useOpenGL();
     registerQmlTypes();
     QStringList qmlWarnings;  // declared first: the engine writes to it until it is gone
     QQmlApplicationEngine engine;
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
 #ifdef Q_OS_WIN
-    if (!nativeVideo.isEmpty())
-        attachNativeVideoWindow(engine, *player);
+    if (nativeVideo) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()))
+            new cj::NativeVideoWindow(window, player.get());  // owned by the window
+    }
 #endif
     logFirstFrame(engine, sinceStart);
     logFrameTimes(engine);

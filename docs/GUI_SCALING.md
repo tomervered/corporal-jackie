@@ -86,6 +86,8 @@ Six changes do more than wrap a number in `Theme.s()`:
 
 The other breakpoint (`controlBar.width > 640` for the player's total time) now compares against a scaled value, so it trips at the same layout, not the same pixel count.
 
+Later (PR #43, Windows only): Settings > Picture gains a "Lighter video drawing" switch (`video/nativeWindow`, off by default). It is a plain `SettingSwitch`, so it scales like the others. With it on, the video is drawn by mpv in a window under the app window (`docs/NATIVE_VIDEO.md`); the player's controls, subtitles' size and every scaled size stay as they are, since only the picture moves out of Qt.
+
 One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`, `130`, `150`, `175`, `200`, `250`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.
 
 ## Files touched

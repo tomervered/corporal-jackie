@@ -269,7 +269,7 @@ MpvPlayer::MpvPlayer(Mode mode, QObject* parent)
     // Every file mpv is about to open, playlist entries included, passes
     // through onLoadHook() first.
     mpv_hook_add(m_mpv, kOnLoadHook, "on_load", 0);
-    if (mode == Mode::Video)
+    if (mode != Mode::Headless)
         mpv_hook_add(m_mpv, kOnPreloadedHook, "on_preloaded", 0);
 
     logLibraryVersions();
@@ -292,35 +292,44 @@ void MpvPlayer::chooseOutput(Mode mode)
         // sync with frame blending ("smooth motion") were tried on
         // 2026-11-08 and each made playback stutter in this embedded
         // Qt Quick output, even on an RTX 4060.
-#ifdef Q_OS_WIN
-        // Except mpv's "fast" profile (simple scaler, no dithering, no
-        // peak detection): on Intel graphics it halves the 3D engine load
-        // (53 % -> 25 % at 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and
-        // lowers RAM by ~100 MB. docs/PERFORMANCE.md has the numbers.
-        setOption(m_mpv, "profile", "fast");
-#endif
+    } else if (mode == Mode::NativeWindow) {
+        // mpv draws in its own window (setNativeWindow), which Qt does not
+        // compose: on Intel graphics this halves the 3D engine load again
+        // (docs/PERFORMANCE.md). Frames stay on the graphics card
+        // (zero-copy d3d11va). Our mpv has no Direct3D 11 output, so it
+        // draws with OpenGL. Keys and the mouse stay with the app window
+        // on top.
+        setOption(m_mpv, "vo", "gpu-next");
+        setOption(m_mpv, "input-vo-keyboard", "no");
+        setOption(m_mpv, "input-cursor", "no");
+        setOption(m_mpv, "cursor-autohide", "no");
+        qCInfo(lcTargets) << "Video output: mpv's own window";
     } else {
         setOption(m_mpv, "vo", "null");
         setOption(m_mpv, "ao", "null");
     }
-    setOption(m_mpv, "hwdec", kHwdecOn);
-    if (mode == Mode::Video && !nativeWindowRequest().isEmpty()) {
-        // Spike: mpv's own Direct3D 11 output with zero-copy decoding, as in
-        // the 6.3 % measurement (docs/PERFORMANCE.md). Keys and the mouse
-        // stay with the app window on top.
-        setOption(m_mpv, "vo", "gpu-next");
-        setOption(m_mpv, "gpu-api", "d3d11");
-        setOption(m_mpv, "hwdec", "d3d11va");
-        setOption(m_mpv, "input-vo-keyboard", "no");
-        setOption(m_mpv, "input-cursor", "no");
-        setOption(m_mpv, "cursor-autohide", "no");
-        qCInfo(lcTargets) << "Native video window spike: mpv draws with Direct3D 11 in its own window";
-    }
+#ifdef Q_OS_WIN
+    // mpv's "fast" profile (simple scaler, no dithering, no peak detection):
+    // on Intel graphics it halves the 3D engine load (53 % -> 25 % at
+    // 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and lowers RAM by ~100 MB.
+    // docs/PERFORMANCE.md has the numbers.
+    if (mode != Mode::Headless)
+        setOption(m_mpv, "profile", "fast");
+#endif
+    setOption(m_mpv, "hwdec", hwdecOn());
+}
+
+// The decoder setting while hardware decoding is on. VSR, and mpv's own
+// window, take Direct3D 11 frames as they are; the app's framebuffer
+// path copies them back.
+const char* MpvPlayer::hwdecOn() const
+{
+    return isVsr(m_upscaler) || m_mode == Mode::NativeWindow ? "d3d11va" : kHwdecOn;
 }
 
 void MpvPlayer::releaseNativeWindow()
 {
-    if (!m_nativeWindow || !m_mpv)
+    if (m_mode != Mode::NativeWindow || !m_mpv)
         return;
     // mpv's output window is a child of a window of the GUI thread: tearing
     // it down needs this thread to answer window messages, so mpv must not
@@ -338,19 +347,23 @@ void MpvPlayer::releaseNativeWindow()
                       << (configured ? "(mpv output still open)" : "");
 }
 
-QByteArray MpvPlayer::nativeWindowRequest()
+bool MpvPlayer::nativeWindowWanted(bool preference)
 {
 #ifdef Q_OS_WIN
     const QByteArray value = qgetenv("CJ_NATIVE_VIDEO").trimmed().toLower();
-    if (value == "gl" || value == "d3d11")
-        return value;
+    if (value == "on" || value == "1")
+        return true;
+    if (value == "off" || value == "0")
+        return false;
+    return preference;
+#else
+    Q_UNUSED(preference)
+    return false;
 #endif
-    return {};
 }
 
 void MpvPlayer::setNativeWindow(int64_t wid)
 {
-    m_nativeWindow = true;
     if (const int err = mpv_set_property(m_mpv, "wid", MPV_FORMAT_INT64, &wid); err < 0)
         qCWarning(lcTargets) << "mpv refused the video window:" << mpv_error_string(err);
 }
@@ -359,7 +372,7 @@ void MpvPlayer::setNativeWindow(int64_t wid)
 // applies the vendor upscaler after a window resize.
 void MpvPlayer::findUpscalers(Mode mode)
 {
-    if (mode == Mode::Video) {
+    if (mode != Mode::Headless) {
         m_vsrCaps = GraphicsCards::activeVsr();
 #ifdef Q_OS_MACOS
         if (MetalFxUpscaler::available())
@@ -576,7 +589,7 @@ void MpvPlayer::load(const PlayableSource& source, double startSeconds)
     m_pendingSubtitles = source.subtitles;
     setState(PlaybackState::Loading);
     const QString shown = logging::redactUrl(url);
-    if (m_mode == Mode::Video && !m_nativeWindow) {
+    if (m_mode == Mode::Video) {
         m_pendingTarget = target;
         m_pendingShown = shown;
         m_pendingStart = startSeconds;
@@ -971,7 +984,7 @@ void MpvPlayer::applyShaders()
 void MpvPlayer::setHardwareDecoding(bool enabled)
 {
     m_hwdecEnabled = enabled;
-    setProperty("hwdec", !enabled ? "no" : isVsr(m_upscaler) ? "d3d11va" : kHwdecOn);
+    setProperty("hwdec", !enabled ? "no" : hwdecOn());
     qCInfo(lcTargets) << "Hardware decoding" << (enabled ? "on" : "off");
     emitStats();
 }
@@ -1058,7 +1071,7 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
 
     // VSR decodes into Direct3D 11 frames, so the filter can work on them.
     if (isVsr(m_upscaler) != wasVsr && m_hwdecEnabled)
-        setProperty("hwdec", isVsr(m_upscaler) ? "d3d11va" : kHwdecOn);
+        setProperty("hwdec", hwdecOn());
     m_vsrTimer->stop();
     applyVsrFilter();
 

@@ -33,8 +33,10 @@ class MpvPlayer : public PlaybackTarget
 
 public:
     enum class Mode {
-        Video,     // renders through the VideoSurface item (vo=libmpv)
-        Headless,  // no video or audio output; for tests
+        Video,         // renders through the VideoSurface item (vo=libmpv)
+        NativeWindow,  // Windows: mpv draws in a window of its own under the
+                       // app window (docs/NATIVE_VIDEO.md)
+        Headless,      // no video or audio output; for tests
     };
 
     explicit MpvPlayer(Mode mode = Mode::Video, QObject* parent = nullptr);
@@ -43,13 +45,12 @@ public:
     // The raw handle, only for the render bridge in this layer.
     mpv_handle* handle() const { return m_mpv; }
 
-    // Spike (docs/NATIVE_VIDEO.md, step 1): CJ_NATIVE_VIDEO=gl or d3d11 on
-    // Windows makes mpv draw with Direct3D 11 into a window of its own,
-    // under a see-through app window. Not a setting: for measuring only.
-    static QByteArray nativeWindowRequest();
+    // Whether to play in Mode::NativeWindow: the person's setting, unless
+    // CJ_NATIVE_VIDEO=on or off says otherwise. Always false off Windows.
+    static bool nativeWindowWanted(bool preference);
     // Hands mpv the window to draw in (its HWND). Call before the first load.
     void setNativeWindow(int64_t wid);
-    bool usesNativeWindow() const { return m_nativeWindow; }
+    bool usesNativeWindow() const { return m_mode == Mode::NativeWindow; }
     // Stops playback and waits (handling window messages) until mpv has
     // closed its video output, which lives in a window of this thread.
     void releaseNativeWindow();
@@ -133,6 +134,7 @@ signals:
 private:
     // The steps of the constructor, in order.
     void chooseOutput(Mode mode);
+    const char* hwdecOn() const;
     void findUpscalers(Mode mode);
     void setPlayerBehaviour();
     void setSafetyLimits();
@@ -179,7 +181,6 @@ private:
     mpv_handle* m_mpv = nullptr;
     std::atomic_bool m_eventDrainQueued = false;
     Mode m_mode;
-    bool m_nativeWindow = false;  // spike: mpv draws in its own window
     uint64_t m_renderLoadId = 0;
     QByteArray m_pendingTarget;
     int m_loadsInFlight = 0;      // loadfile sent, START_FILE not yet seen
