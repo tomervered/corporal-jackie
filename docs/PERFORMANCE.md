@@ -77,6 +77,21 @@ Tomer's laptop: Intel Core i5-13450HX (10 cores, 16 threads), 31.7 GB RAM, Intel
 - Scrolling Discover was not measured: Windows Firewall's "allow this app on networks?" box for the new build covered the window and takes the input, and that choice is Tomer's.
 - CPU is a share of all 16 threads, so 1 % is about one sixth of one core.
 
+### GPU use as the stand-in for power draw, 7 December 2026
+
+`measure.ps1` records the GPU share Windows reports (the busiest engine of one card, per second). Build 399, full screen, 60 s each, the upscaler on AMD FSR 1 to the 2560×1440 screen:
+
+| Run | Card | CPU avg / peak | GPU avg / peak | RAM avg |
+| --- | --- | --- | --- | --- |
+| Jackie 1080p | Intel UHD | 1.4 / 2.4 % | 68.0 / 69.3 % | 458 MB |
+| Jackie 4K HDR | Intel UHD | 2.2 / 5.1 % | 73.2 / 74.8 % | 1,169 MB |
+| Jackie 1080p | RTX 4060 | 2.8 / 4.8 % | 17.2 / 21.8 % | 834 MB |
+| Jackie 4K HDR | RTX 4060 | 3.4 / 6.0 % | 15.4 / 25.9 % | 1,452 MB |
+| VLC 1080p (chose Intel itself) | Intel UHD | 1.2 / 1.9 % | 11.7 / 15.4 % | 369 MB |
+| VLC 4K HDR (chose Intel itself) | Intel UHD | 1.1 / 2.5 % | 8.7 / 11.7 % | 1,260 MB |
+
+On the same Intel card Jackie keeps the GPU about 6 times busier than VLC. The percentages across cards cannot be compared 1:1 (a share of a bigger card), and a laptop's RTX draws power just by being on. The upscaler (FSR 1 to the screen size) is the likely cause; a run with the upscaler off is the check.
+
 ### The three worst results
 
 1. **RAM while playing on the NVIDIA card**: 829 MB at 1080p against VLC's 340 MB, and 756 MB on a torrent (budget 450). Only 260 to 430 MB of it appeared with the switch to NVIDIA.
