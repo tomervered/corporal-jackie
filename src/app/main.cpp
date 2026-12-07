@@ -323,6 +323,19 @@ void logFrameTimes(QQmlApplicationEngine& engine)
 
 } // namespace
 
+#ifdef Q_OS_WIN
+// On a computer with two graphics chips (an Intel or AMD one built into the
+// processor and an NVIDIA or AMD card), Windows gives a program the built-in
+// one unless the program asks otherwise. These two exported values are how a
+// program asks the NVIDIA and AMD drivers for the card. mpv draws through
+// this process's OpenGL context, so video decoding and scaling follow it.
+// The user can still choose per app in Windows' graphics settings.
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 int main(int argc, char* argv[])
 {
     static QElapsedTimer sinceStart;
