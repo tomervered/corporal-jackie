@@ -35,6 +35,12 @@
 #include <QTimer>
 #ifdef Q_OS_WIN
 #  include <QtGui/qpa/qplatformwindow_p.h>
+#  include <QSurfaceFormat>
+#  include <QWindow>
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
 #endif
 #include <algorithm>
 #include <clocale>
@@ -176,6 +182,63 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
 #endif
     return true;
 }
+
+#ifdef Q_OS_WIN
+// --- Native video window spike (docs/NATIVE_VIDEO.md, step 1) ----------------
+// CJ_NATIVE_VIDEO=gl or d3d11. Throwaway code to measure one thing: the GPU
+// load when mpv draws with Direct3D 11 in a window of its own and the app's
+// window sits on top of it, see-through where the video is. "gl" or "d3d11"
+// is the API Qt Quick draws the app window with.
+
+// Before the first window: an alpha channel for the app window, and Qt
+// Quick's graphics API.
+void prepareNativeVideoSpike(const QByteArray& api)
+{
+    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+    format.setAlphaBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(format);
+    QQuickWindow::setGraphicsApi(api == "d3d11" ? QSGRendererInterface::Direct3D11
+                                                : QSGRendererInterface::OpenGL);
+    qCInfo(lcApp).noquote() << "Native video spike: app window drawn with" << api;
+}
+
+// A plain window under the app window, the same size, that mpv draws in.
+// The app window is made its owned window, so Windows keeps it on top; it
+// gets the taskbar button, the video window none.
+void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& player)
+{
+    auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
+    if (!window)
+        return;
+    auto* video = new QWindow;  // lives as long as the app
+    video->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
+    video->setTitle(window->title());
+    video->setGeometry(window->geometry());
+    video->create();
+    const auto videoHwnd = reinterpret_cast<HWND>(video->winId());
+    const auto appHwnd = reinterpret_cast<HWND>(window->winId());
+    SetWindowLongPtrW(videoHwnd, GWL_EXSTYLE,
+                      GetWindowLongPtrW(videoHwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+    SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(videoHwnd));
+    SetWindowLongPtrW(appHwnd, GWL_EXSTYLE, GetWindowLongPtrW(appHwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
+    player.setNativeWindow(static_cast<int64_t>(video->winId()));
+
+    auto follow = [window, video] {
+        const bool shown = window->isVisible() && window->visibility() != QWindow::Minimized;
+        if (shown)
+            video->setGeometry(window->geometry());
+        video->setVisible(shown);
+    };
+    QObject::connect(window, &QWindow::xChanged, video, follow);
+    QObject::connect(window, &QWindow::yChanged, video, follow);
+    QObject::connect(window, &QWindow::widthChanged, video, follow);
+    QObject::connect(window, &QWindow::heightChanged, video, follow);
+    QObject::connect(window, &QWindow::visibilityChanged, video, follow);
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video] { video->hide(); });
+    follow();
+    qCInfo(lcApp) << "Native video spike: video window" << video->geometry();
+}
+#endif
 
 // What the command line names, made independent of this copy's working
 // folder: a relative file path becomes absolute, since it may be handed to
@@ -386,12 +449,22 @@ int main(int argc, char* argv[])
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);
 
-    cj::MpvVideoItem::useOpenGL();
+    const QByteArray nativeVideo = cj::MpvPlayer::nativeWindowRequest();
+    if (nativeVideo.isEmpty())
+        cj::MpvVideoItem::useOpenGL();
+#ifdef Q_OS_WIN
+    else
+        prepareNativeVideoSpike(nativeVideo);
+#endif
     registerQmlTypes();
     QStringList qmlWarnings;  // declared first: the engine writes to it until it is gone
     QQmlApplicationEngine engine;
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
+#ifdef Q_OS_WIN
+    if (!nativeVideo.isEmpty())
+        attachNativeVideoWindow(engine, *player);
+#endif
     logFirstFrame(engine, sinceStart);
     logFrameTimes(engine);
 

@@ -10,6 +10,7 @@
 #include "Library.h"
 #include "LocalLibrary.h"
 #include "Logging.h"
+#include "MpvPlayer.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "SleepBlocker.h"
@@ -197,6 +198,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
     context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
     context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
+    // Spike (docs/NATIVE_VIDEO.md): the video is drawn in a window under this one.
+    context->setContextProperty(QStringLiteral("nativeVideo"), !MpvPlayer::nativeWindowRequest().isEmpty());
 }
 
 void PlayerApplication::shutDown()

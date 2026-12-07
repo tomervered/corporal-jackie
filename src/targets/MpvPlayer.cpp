@@ -302,6 +302,35 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "ao", "null");
     }
     setOption(m_mpv, "hwdec", kHwdecOn);
+    if (mode == Mode::Video && !nativeWindowRequest().isEmpty()) {
+        // Spike: mpv's own Direct3D 11 output with zero-copy decoding, as in
+        // the 6.3 % measurement (docs/PERFORMANCE.md). Keys and the mouse
+        // stay with the app window on top.
+        setOption(m_mpv, "vo", "gpu-next");
+        setOption(m_mpv, "gpu-api", "d3d11");
+        setOption(m_mpv, "hwdec", "d3d11va");
+        setOption(m_mpv, "input-vo-keyboard", "no");
+        setOption(m_mpv, "input-cursor", "no");
+        setOption(m_mpv, "cursor-autohide", "no");
+        qCInfo(lcTargets) << "Native video window spike: mpv draws with Direct3D 11 in its own window";
+    }
+}
+
+QByteArray MpvPlayer::nativeWindowRequest()
+{
+#ifdef Q_OS_WIN
+    const QByteArray value = qgetenv("CJ_NATIVE_VIDEO").trimmed().toLower();
+    if (value == "gl" || value == "d3d11")
+        return value;
+#endif
+    return {};
+}
+
+void MpvPlayer::setNativeWindow(int64_t wid)
+{
+    m_nativeWindow = true;
+    if (const int err = mpv_set_property(m_mpv, "wid", MPV_FORMAT_INT64, &wid); err < 0)
+        qCWarning(lcTargets) << "mpv refused the video window:" << mpv_error_string(err);
 }
 
 // Asks which upscalers this computer can run, and sets up the timer that
@@ -525,7 +554,7 @@ void MpvPlayer::load(const PlayableSource& source, double startSeconds)
     m_pendingSubtitles = source.subtitles;
     setState(PlaybackState::Loading);
     const QString shown = logging::redactUrl(url);
-    if (m_mode == Mode::Video) {
+    if (m_mode == Mode::Video && !m_nativeWindow) {
         m_pendingTarget = target;
         m_pendingShown = shown;
         m_pendingStart = startSeconds;

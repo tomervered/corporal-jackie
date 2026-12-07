@@ -43,6 +43,13 @@ public:
     // The raw handle, only for the render bridge in this layer.
     mpv_handle* handle() const { return m_mpv; }
 
+    // Spike (docs/NATIVE_VIDEO.md, step 1): CJ_NATIVE_VIDEO=gl or d3d11 on
+    // Windows makes mpv draw with Direct3D 11 into a window of its own,
+    // under a see-through app window. Not a setting: for measuring only.
+    static QByteArray nativeWindowRequest();
+    // Hands mpv the window to draw in (its HWND). Call before the first load.
+    void setNativeWindow(int64_t wid);
+
     // A load can start once the renderer confirms it has a framebuffer for it.
     uint64_t pendingRenderLoad() const { return m_pendingTarget.isEmpty() ? 0 : m_renderLoadId; }
     void updateViewportHeight(int height, uint64_t loadId);
@@ -168,6 +175,7 @@ private:
     mpv_handle* m_mpv = nullptr;
     std::atomic_bool m_eventDrainQueued = false;
     Mode m_mode;
+    bool m_nativeWindow = false;  // spike: mpv draws in its own window
     uint64_t m_renderLoadId = 0;
     QByteArray m_pendingTarget;
     int m_loadsInFlight = 0;      // loadfile sent, START_FILE not yet seen

@@ -1,6 +1,6 @@
 # Native Direct3D 11 video on Windows
 
-Status: plan, nothing built yet. Branch `claude/native-d3d11-video`.
+Status: step 1 spike built (PR #43), not measured yet.
 
 ## Why
 
@@ -46,6 +46,31 @@ still near 6 % while the control bar is idle and while it fades? If the
 overlay's composition cost brings it back to 25 % or more, the route is not
 worth its risk and the work stops here. Measured on Tomer's PC with
 `tools/perf/measure.ps1` (1080p, full screen, 30 s, upscaler off).
+
+### Running the spike
+
+Windows only, off unless asked for. Start the app with the environment
+variable `CJ_NATIVE_VIDEO` set:
+
+- `CJ_NATIVE_VIDEO=gl`: the app window is drawn with OpenGL, as today.
+- `CJ_NATIVE_VIDEO=d3d11`: the app window is drawn with Direct3D 11 (Qt can
+  then use DirectComposition for the see-through window).
+
+mpv then uses `vo=gpu-next`, `gpu-api=d3d11`, `hwdec=d3d11va` and the `fast`
+profile, drawing into a plain window kept under the app window (the app
+window is its owned window, so Windows keeps it on top). The app window turns
+see-through while a video plays and the pages are hidden; `VideoSurface` is
+hidden. Subtitles are drawn by mpv in its window. Upscalers are untested in
+this mode: keep them off.
+
+Measure, for each of `gl` and `d3d11`, 1080p, full screen, 30 s:
+control bar hidden, and control bar shown (mouse moved every few seconds).
+Compare with the 6.3 % (mpv alone) and 25 % (as built with `fast`) rows.
+
+Code: `prepareNativeVideoSpike` and `attachNativeVideoWindow` in
+`src/app/main.cpp`, `MpvPlayer::nativeWindowRequest` / `setNativeWindow`, and
+the `nativeVideo` context property in `Main.qml`. All of it goes if the
+spike fails.
 
 ## Step 2: if the spike holds
 
