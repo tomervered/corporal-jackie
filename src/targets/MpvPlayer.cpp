@@ -303,6 +303,10 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "input-vo-keyboard", "no");
         setOption(m_mpv, "input-cursor", "no");
         setOption(m_mpv, "cursor-autohide", "no");
+        // mpv's default here is DwmFlush with the swap interval at 0, which
+        // tore on Tomer's 165 Hz laptop screen. "windowed" gives real vsync
+        // (SwapInterval 1): no dropped frames, Intel 3D 12.4 % (2026-12-07).
+        setOption(m_mpv, "opengl-dwmflush", "windowed");
         qCInfo(lcTargets) << "Video output: mpv's own window";
     } else {
         setOption(m_mpv, "vo", "null");
