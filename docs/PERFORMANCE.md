@@ -46,19 +46,44 @@ Linux numbers come from `tst_bench` in CI-like conditions (a local seeder, no re
 
 | # | Number | Linux | Windows: Jackie | Windows: Stremio | Windows: VLC | Budget |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Window shown | 340 ms (no add-ons) | | | | |
-| 1 | Home all rows | | | | | |
-| 1 | Idle CPU | | | | | |
-| 1 | Idle RAM | about 110 MB | about 250 MB | | | |
-| 2 | First frame (1080p) | 150 ms (small test file) | | | | |
-| 2 | CPU / RAM (1080p) | | | | | |
-| 3 | CPU / RAM / dropped (4K HDR) | | | | | |
-| 4 | First frame (torrent) | about 1.1 s to first byte | | | | |
-| 4 | Seek recovery | 98 to 365 ms (median) | | | | |
-| 4 | Buffering pauses | 0 with a seeder leaving | | | | |
-| 4 | Peak RAM | 78 to 97 MB | | | | |
-| 5 | First frame, pauses (weak swarm) | | | | | |
-| 6 | Frame gaps while scrolling | | | | | |
+Windows: Jackie has two columns of numbers where the graphics chip matters: **Intel** is build 389, which drew on the built-in Intel UHD Graphics; **NVIDIA** is build 394 (10a7d83), which asks the drivers for the RTX 4060 (d98ca29).
+
+| # | Number | Linux | Windows: Jackie | Windows: Stremio | Windows: VLC | Budget |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Window shown | 340 ms (no add-ons) | Intel 797 to 978 ms (4,721 ms on the first start of a new build); NVIDIA 2,088 to 2,764 ms | not logged | | 1,000 ms |
+| 1 | Home all rows | | 151 to 415 ms (12 rows, 0 failed) | not logged | | 500 ms |
+| 1 | Idle CPU | | 0.0 % (peak 0.4 %); no frames drawn after the first 5 s | 0.1 % (peak 1.3 %) | | 0.5 % |
+| 1 | Idle RAM | about 110 MB | 237 MB (Intel) | 508 MB (10 processes, web view included) | | 200 MB |
+| 2 | First frame (1080p) | 150 ms (small test file) | Intel 130 ms (10 s clip); NVIDIA 368 ms (Big Buck Bunny) | not measured | not logged | 250 ms |
+| 2 | CPU / RAM (1080p, full screen) | | NVIDIA 3.3 % / 829 MB (d3d11va-copy, FSR to 1440p); Intel 1.6 % / 399 MB (10 s clip, in a window) | not measured | 1.1 % / 340 MB | 2 % / 450 MB |
+| 3 | CPU / RAM / dropped (4K HDR) | | NVIDIA 3.4 % / 1,429 MB (full screen); Intel 2.2 % / 1,165 MB (window) / not logged | not measured | 1.2 % / 1,262 MB | 3 % / 1,200 MB / 0 |
+| 4 | First frame (torrent) | about 1.1 s to first byte | 2,826 ms (Sintel, nothing cached, 4 peers at the start, 27 after 7 s) | | | 3,000 ms |
+| 4 | Seek recovery | 98 to 365 ms (median) | 157 ms and 135 ms (+5 min twice, but the whole 129 MB film was on disk by then) | | | 2,000 ms |
+| 4 | Buffering pauses | 0 with a seeder leaving | 0 in 120 s | | | 0 |
+| 4 | Peak RAM | 78 to 97 MB | Intel 421 MB; NVIDIA 756 MB (whole app) | | | 450 MB |
+| 5 | First frame, pauses (weak swarm) | | skipped: no legal weak-swarm torrent at hand | | | |
+| 6 | Frame gaps while scrolling | | not measured (see below) | | | 95 % under 20 ms |
+
+### First Windows run, 7 December 2026
+
+Tomer's laptop: Intel Core i5-13450HX (10 cores, 16 threads), 31.7 GB RAM, Intel UHD Graphics and an NVIDIA GeForce RTX 4060 Laptop GPU, Windows 11 Pro build 26300, a 2560×1440 screen at 175 %, the upscaler set to AMD FSR 1. Started with `CJ_FRAME_TIMES=1`. The raw CSVs, logs and screenshots are in `D:\CorporalJackie\perf` on that computer.
+
+- Test files: Big Buck Bunny 1080p 30 fps (blender.org, H.264); *The Hunger Games: The Ballad of Songbirds and Snakes* (HEVC Main 10, 3832×1600, HDR10 and Dolby Vision); the Sintel magnet from webtorrent.io. The Intel 1080p numbers come from a 10 s game capture, played on a loop for 30 s in a window.
+- Full screen and the seeks went through mpv, not keys: `CJ_MPV_OPTS=fullscreen=yes,input-ipc-server=\\.\pipe\cjperf`, then `seek 300 relative` through the pipe, timed until the position moved again. Sintel is 14.8 minutes, so the seeks were 5 minutes, not 20. Seeks sent through mpv do not set the app's own `Seek arrived` timer.
+- Frames: the window draws more often than the video changes. 1080p at 30 fps: about 50 frames a second on NVIDIA (gaps median 30.7 ms, so some frames come in pairs), about 45 on Intel. 4K at 23.976 fps: 29 to 32 frames a second on either chip, gaps median 35 to 41 ms, slowest 56 ms.
+- NVIDIA compared with Intel: the window shows about 1.3 s later (2.1 to 2.8 s), and the app holds 260 to 430 MB more while playing. The frame gaps did not get better.
+- `hwdec=nvdec` (zero-copy on NVIDIA) is not in our Windows mpv (`Unsupported hwdec: nvdec`); with it requested mpv decoded in software at the same CPU and RAM, so the copy back from the graphics card is not where the 1080p RAM goes.
+- Stremio: measured with every process it starts (`stremio-shell-ng`, `stremio-runtime` and their `msedgewebview2` children; `D:\CorporalJackie\perf\measure-tree.ps1`), since this Stremio (shell-ng 5) has no `stremio` or `QtWebEngineProcess` processes. It does not open a file given on its command line, and playing a local file needs dragging it into the window, so its scenarios 2 and 3 are missing.
+- Scrolling Discover was not measured: Windows Firewall's "allow this app on networks?" box for the new build covered the window and takes the input, and that choice is Tomer's.
+- CPU is a share of all 16 threads, so 1 % is about one sixth of one core.
+
+### The three worst results
+
+1. **RAM while playing on the NVIDIA card**: 829 MB at 1080p against VLC's 340 MB, and 756 MB on a torrent (budget 450). Only 260 to 430 MB of it appeared with the switch to NVIDIA.
+2. **Window shown on the NVIDIA card**: 2.1 to 2.8 s (budget 1 s; 0.8 to 1.0 s on Intel). Loading NVIDIA's OpenGL driver happens before the first frame.
+3. **CPU while playing**: 3.3 % at 1080p against VLC's 1.1 %, with the window drawing about 50 frames a second for a 30 fps video.
+
+Idle RAM (237 MB against 200) is next.
 
 ## Known costs, before measuring
 
