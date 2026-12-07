@@ -232,13 +232,37 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     // Ownership keeps the video window from ever covering the app window,
     // but not from sinking under other programs' windows: put it straight
     // under the app window every time that one moves, changes or is raised.
-    auto follow = [window, video, videoHwnd, appHwnd] {
+    //
+    // Round 2: while only the video shows (bar hidden, nothing else on the
+    // app window), the app window is cut to an empty region, so Windows has
+    // nothing to blend over the video. The first mouse move brings it back.
+    struct Clip { bool on = false; POINT cursor{}; };
+    auto clip = std::make_shared<Clip>();
+    auto follow = [window, video, videoHwnd, appHwnd, clip] {
         const bool shown = window->isVisible() && window->visibility() != QWindow::Minimized;
         if (shown)
             video->setGeometry(window->geometry());
         video->setVisible(shown);
         if (shown)
             SetWindowPos(videoHwnd, appHwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+        const bool alone = shown && window->property("nativeVideoAlone").toBool();
+        if (alone && !clip->on) {
+            GetCursorPos(&clip->cursor);
+            SetWindowRgn(appHwnd, CreateRectRgn(0, 0, 0, 0), TRUE);  // Windows owns the region now
+            clip->on = true;
+        } else if (clip->on) {
+            POINT now{};
+            GetCursorPos(&now);
+            const bool moved = now.x != clip->cursor.x || now.y != clip->cursor.y;
+            if (!alone || moved) {
+                SetWindowRgn(appHwnd, nullptr, TRUE);
+                clip->on = false;
+                if (moved)
+                    QMetaObject::invokeMethod(window, "showControls");
+                window->requestUpdate();
+            }
+        }
     };
     QObject::connect(window, &QWindow::xChanged, video, follow);
     QObject::connect(window, &QWindow::yChanged, video, follow);
@@ -250,7 +274,23 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     // comes back up without an activation Qt reports. A cheap re-check.
     auto* keepUnder = new QTimer(video);
     QObject::connect(keepUnder, &QTimer::timeout, video, follow);
-    keepUnder->start(500);
+    keepUnder->start(100);  // also how soon a mouse move brings the bar back
+
+    // A close sent to the video window (Alt+F4 can't reach it, but a script's
+    // CloseMainWindow can) closes the app window instead.
+    struct CloseForwarder : QObject {
+        QWindow* app;
+        explicit CloseForwarder(QWindow* a, QObject* parent) : QObject(parent), app(a) {}
+        bool eventFilter(QObject*, QEvent* e) override
+        {
+            if (e->type() != QEvent::Close)
+                return false;
+            e->ignore();
+            QMetaObject::invokeMethod(app, &QWindow::close, Qt::QueuedConnection);
+            return true;
+        }
+    };
+    video->installEventFilter(new CloseForwarder(window, video));
     // Let go of the app window before the video window goes, or Windows
     // destroys the app window with its owner behind Qt's back.
     QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video, appHwnd] {

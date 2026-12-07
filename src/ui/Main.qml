@@ -140,6 +140,10 @@ Window {
     title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : "Corporal Jackie"
 
     property bool controlsVisible: true
+    // Spike (docs/NATIVE_VIDEO.md): nothing but the video on screen, so the
+    // app window can step aside.
+    readonly property bool nativeVideoAlone: nativeVideo && session.hasMedia && !root.pagesVisible
+        && !root.controlsVisible && root.osdText === "" && root.jumpText === "" && root.errorText === ""
     property bool statsVisible: false
     property bool browseVisible: false
     // The pages fill the window when nothing plays, and cover the video on B.
