@@ -1,6 +1,7 @@
 // Stream broker tests against a local swarm (tests/TorrentHarness.h).
 // Each test makes its own torrents and seeders in a temporary folder.
 
+#include "BrokerEngine.h"
 #include "FakeHttpServer.h"
 #include "StreamBroker.h"
 #include "TorrentHarness.h"
@@ -98,6 +99,32 @@ class TestBroker : public QObject
     Q_OBJECT
 
 private slots:
+    void homeNetworkTrackersAreLeftOut()
+    {
+        using cj::broker_detail::isHomeNetworkUrl;
+        for (const char* url : {"http://192.168.1.1/announce", "udp://10.0.0.5:6969/announce",
+                                "http://172.20.3.4/x", "http://127.0.0.1:8080/", "http://[::1]/",
+                                "http://[fe80::1]/a", "http://[fd00::2]/a", "http://[::ffff:192.168.0.1]/",
+                                "http://169.254.169.254/latest", "http://0.0.0.0/", "http://100.64.1.1/",
+                                "http://localhost:9091/", "http://router/announce", "http://nas.local/",
+                                "http://printer.lan./", "http://2130706433/", "not a url"})
+            QVERIFY2(isHomeNetworkUrl(url), url);
+        for (const char* url : {"udp://tracker.opentrackr.org:1337/announce", "http://93.184.216.34/announce",
+                                "https://example.com/seed/", "http://[2001:db8::1]/", "http://172.32.0.1/"})
+            QVERIFY2(!isHomeNetworkUrl(url), url);
+
+        lt::error_code ec;
+        lt::add_torrent_params atp = lt::parse_magnet_uri(
+            "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
+            "&tr=udp%3A%2F%2F192.168.1.1%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.example.org%3A80%2Fannounce"
+            "&ws=http%3A%2F%2F10.0.0.2%2Ff&ws=https%3A%2F%2Fseed.example.org%2Ff", ec);
+        QVERIFY(!ec);
+        QCOMPARE(cj::broker_detail::dropHomeNetworkHosts(atp), 2);
+        QCOMPARE(atp.trackers, std::vector<std::string>{"udp://tracker.example.org:80/announce"});
+        QCOMPARE(atp.tracker_tiers.size(), atp.trackers.size());
+        QCOMPARE(atp.url_seeds, std::vector<std::string>{"https://seed.example.org/f"});
+    }
+
     void readAheadFollowsBitrateAndSpeed()
     {
         const qint64 piece = 4 * MiB;
@@ -600,6 +627,53 @@ private slots:
         }
         QVERIFY(QFileInfo::exists(QDir(cache).filePath(harness::infoHash(second))));
         qInfo("Cache: %lld MiB of %lld MiB", StreamBroker::diskUsage(cache) / MiB, settings.cacheCapBytes / MiB);
+    }
+
+    // Folders an earlier run left count toward the cap and go oldest first,
+    // also on a later open, when their sizes come from what was measured
+    // before instead of a new walk.
+    void foldersFromAnEarlierRunCountTowardTheCap()
+    {
+        QTemporaryDir dir;
+        const QString cache = dir.filePath("cache");
+        auto leave = [&](const QString& name, qint64 bytes, qint64 lastUsed) {
+            QDir(cache).mkpath(name);
+            QFile data(QDir(cache).filePath(name + "/data.bin"));
+            QVERIFY(data.open(QIODevice::WriteOnly));
+            data.write(QByteArray(int(bytes), 'x'));
+            QFile used(QDir(cache).filePath(name + "/.last-used"));
+            QVERIFY(used.open(QIODevice::WriteOnly));
+            used.write(QByteArray::number(lastUsed));
+        };
+        leave("a1", 6 * MiB, 1000);
+        leave("a2", 6 * MiB, 2000);
+        leave("a3", 6 * MiB, 3000);
+
+        const TestTorrent one = harness::makeTorrent(dir.filePath("seed1"), "one.mkv", {4 * MiB}, kPiece, 21);
+        const TestTorrent two = harness::makeTorrent(dir.filePath("seed2"), "two.mkv", {4 * MiB}, kPiece, 22);
+        Seeder s1(one, one.root);
+        Seeder s2(two, two.root);
+        BrokerSettings settings = testSettings(cache);
+        settings.cacheCapBytes = 20 * MiB;
+        StreamBroker broker(settings);
+
+        auto h1 = broker.open({harness::magnet(one, {s1.port()})});
+        QVERIFY(h1);
+        QVERIFY(readRange(*h1, 0, h1->size()) == one.data[0]);
+        h1->close();
+        // 18 MiB left behind + 4 MiB: the oldest goes, the others stay.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a1")), 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a2")));
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a3")));
+
+        auto h2 = broker.open({harness::magnet(two, {s2.port()})});
+        QVERIFY(h2);
+        QVERIFY(readRange(*h2, 0, h2->size()) == two.data[0]);
+        h2->close();
+        // 12 + 4 + 4 MiB plus resume files: a2, the next oldest, goes.
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a2")), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(StreamBroker::diskUsage(cache) <= settings.cacheCapBytes, 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath(harness::infoHash(two))));
     }
 
     // A torrent watched before opens without peers: the file list and the

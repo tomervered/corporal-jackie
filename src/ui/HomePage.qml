@@ -152,6 +152,7 @@ Flickable {
                     textFormat: Text.PlainText
                     width: parent.width
                     text: !homePage.latest ? ""
+                        : homePage.latest.upNext ? homePage.latest.subtitle
                         : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + homePage.clock(homePage.latest.position) + " · ")
                           + homePage.remaining(homePage.latest)
                     color: Theme.muted
@@ -166,11 +167,15 @@ Flickable {
                         objectName: "resumeButton"
                         primary: true
                         iconName: "play"
-                        text: "Resume"
-                        onClicked: { library.resume(homePage.latest.key); nav.closeRequested() }
+                        text: homePage.latest && homePage.latest.upNext ? "Next episode" : "Resume"
+                        onClicked: {
+                            if (homePage.latest.upNext) { library.openNext(homePage.latest.itemKey, homePage.latest.videoId); return }
+                            library.resume(homePage.latest.key)
+                            nav.closeRequested()
+                        }
                     }
                     AppButton {
-                        visible: homePage.latest !== null && homePage.latest.canOpen === true
+                        visible: homePage.latest !== null && homePage.latest.canOpen === true && !homePage.latest.upNext
                         text: "Details"
                         onClicked: { const k = homePage.latest.itemKey; library.open(k) }
                     }

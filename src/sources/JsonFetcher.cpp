@@ -7,6 +7,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QElapsedTimer>
 #include <QTimer>
 
 #include <algorithm>
@@ -26,6 +27,15 @@ struct Transfer
     qint64 maxBytes = 0;
     QByteArray body;
     QString failure;  // our own reason for giving up, in words; empty if none yet
+    // How far the request got, for the log when it fails: whether the time
+    // went to waiting in Qt's queue, reaching the server, or the server's answer.
+    const char* stage = "queued, not connecting yet";
+    QElapsedTimer clock;
+
+    QString progress() const
+    {
+        return QStringLiteral("%1, after %2 s").arg(QLatin1String(stage)).arg(clock.elapsed() / 1000.0, 0, 'f', 1);
+    }
 
     // Gives up on the request. Only the first reason counts.
     void giveUp(const QString& why)
@@ -69,13 +79,21 @@ QNetworkRequest makeJsonRequest(const QUrl& url, int transferTimeoutMs)
 void limitTransfer(QObject* owner, const std::shared_ptr<Transfer>& transfer, int deadlineMs)
 {
     QNetworkReply* reply = transfer->reply;
+    transfer->clock.start();
+    QObject::connect(reply, &QNetworkReply::socketStartedConnecting, owner,
+                     [transfer] { transfer->stage = "connecting (name lookup, TCP, TLS)"; });
+    QObject::connect(reply, &QNetworkReply::requestSent, owner,
+                     [transfer] { transfer->stage = "sent, waiting for the server"; });
     QObject::connect(reply, &QNetworkReply::readyRead, owner, [transfer] {
+        transfer->stage = "reading the answer";
         readSome(*transfer->reply, transfer->body, transfer->maxBytes);
         if (transfer->body.size() > transfer->maxBytes)
             transfer->giveUp(kTooLarge);
     });
     // A server that says up front how big the answer is can be refused at once.
     QObject::connect(reply, &QNetworkReply::metaDataChanged, owner, [transfer] {
+        if (qstrcmp(transfer->stage, "reading the answer") != 0)
+            transfer->stage = "answer started";
         bool known = false;
         const qint64 length = transfer->reply->header(QNetworkRequest::ContentLengthHeader).toLongLong(&known);
         if (known && length > transfer->maxBytes)
@@ -182,7 +200,8 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
         // stalled for a moment (a wake from sleep, a VPN coming up), so ask once more.
         const bool timedOut = transfer->failure.isEmpty() && !wasCancelledByUs(*reply) && hitTransferTimeout(*reply);
         if (timedOut && attemptsLeft > 1) {
-            qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "timed out; trying once more";
+            qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "timed out (" + transfer->progress()
+                                        + QStringLiteral(", %1 requests open); trying once more").arg(m_inFlight + 1);
             fetch(url, std::move(done), attemptsLeft - 1);
             return;
         }
@@ -194,7 +213,8 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
         else if (error.isEmpty() && reply->error() != QNetworkReply::NoError)
             error = reply->errorString();
         if (!error.isEmpty()) {
-            qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "failed:" << error;
+            qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "failed:" << error
+                                        << "(" + transfer->progress() + ")";
             done({}, error);
             return;
         }

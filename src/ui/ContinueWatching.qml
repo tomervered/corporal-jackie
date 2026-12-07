@@ -2,8 +2,9 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
-// A row of what the user started and did not finish, newest first: a click
-// (or Enter) goes on from where they left off, ✕ (or Delete) takes it off
+// A row of what the user started and did not finish, newest first, and of
+// series with a next episode to watch: a click (or Enter) goes on from
+// where they left off, or opens the next episode's details, ✕ (or Delete) takes it off
 // the row. `skip` leaves out the first ones (Home shows the newest on its
 // own, larger). Binds to `library`.
 ListView {
@@ -17,6 +18,8 @@ ListView {
     function resumeAt(index) {
         const item = entries[index]
         if (!item) return
+        // A series' next episode opens its details page at that episode.
+        if (item.upNext) { library.openNext(item.itemKey, item.videoId); return }
         library.resume(item.key)
         row.resumed()
     }

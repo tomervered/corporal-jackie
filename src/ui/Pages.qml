@@ -46,6 +46,13 @@ Rectangle {
         history = history.concat([page])
         page = next
     }
+    // An add-on link from outside (a stremio:// link clicked in the
+    // browser): the Add-ons page shows it with the usual install question.
+    property string addonOffer: ""
+    function offerAddon(link) {
+        addonOffer = link
+        goTop("addons")
+    }
     // Top-level pages from the side bar start a fresh history.
     function goTop(next) {
         if (settingsOpen) settingsRequested()

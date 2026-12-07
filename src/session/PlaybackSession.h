@@ -273,6 +273,7 @@ private:
     bool require(Capability c, const char* what) const;
     void emitResumePoint();
     void setState(PlaybackState s);
+    void notifyPosition();
     void applyItemSettings();
     void applyTargetSetting(const QString& name, const QVariant& value);
     QVariantList tracksOf(Track::Type type) const;
@@ -284,6 +285,10 @@ private:
     PlayableSource m_source;
     QString m_title;
     double m_position = 0;
+    // The position the last positionChanged() told the window about.
+    double m_notifiedPosition = -1;
+    // Smallest move, in seconds, that is passed on to the window at once.
+    static constexpr double kPositionNoticeStep = 0.25;
     double m_duration = 0;
     bool m_buffering = false;
     int m_bufferPercent = 0;
@@ -319,6 +324,8 @@ private:
     // seeks (a held arrow key) add to this, not to the old position.
     double m_seekTarget = -1;
     QElapsedTimer m_seekClock;
+    QElapsedTimer m_loadClock;    // Loading until the first Playing, for the timing log
+    QElapsedTimer m_bufferClock;  // one buffering pause during playback
     QTimer m_resumeTimer;
 };
 

@@ -10,8 +10,11 @@
 #include "PlaybackTypes.h"
 
 #include <QJsonArray>
+#include <QDate>
+#include <QHash>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QStringList>
 #include <QVariant>
 
@@ -50,6 +53,42 @@ struct HistoryEntry
     QString itemKey() const { return adapter.isEmpty() ? key : adapter + QLatin1Char(':') + itemId; }
 };
 
+// One episode of a series, as the add-on behind its details page listed it.
+struct SeriesEpisode
+{
+    QString id;
+    int season = 0;      // 0: a special
+    int episode = 0;
+    QString title;
+    QString released;    // "YYYY-MM-DD", or "" when the add-on gave no date
+
+    bool operator==(const SeriesEpisode&) const = default;
+};
+
+// A series the person has watch history for: its episode list (kept so
+// Continue Watching can show the next episode without asking the add-on
+// again) and which episodes are watched. The watched set is part of the
+// watch history: it keeps completions that the history's size cap has
+// dropped, and goes with Clear history and Forget.
+struct SeriesRecord
+{
+    QString itemKey;     // as HistoryEntry::itemKey()
+    QString provider;    // the add-on the list came from
+    qint64 fetchedAt = 0;  // when this list was taken (ms since the epoch)
+    qint64 updatedAt = 0;  // last change to the list or the watched set
+    QList<SeriesEpisode> episodes;
+    QSet<QString> watched;  // episode ids
+};
+
+// A row of Continue Watching: an episode or movie to resume (its history
+// entry), or a series' next episode (`upNext`: an entry made from the
+// show's newest one, naming that episode, with no position or source).
+struct ContinueRow
+{
+    HistoryEntry entry;
+    bool upNext = false;
+};
+
 // An item the user saved to their library.
 struct LibraryItem
 {
@@ -70,9 +109,10 @@ class LibraryDatabase : public QObject
     Q_OBJECT
 
 public:
-    static constexpr int kSchemaVersion = 2;
+    static constexpr int kSchemaVersion = 3;
     static constexpr int kMaxHistory = 2000;   // oldest entries go first
     static constexpr int kMaxLibrary = 5000;
+    static constexpr int kMaxSeries = 500;     // series records; the least recently changed go first
     static constexpr double kMinResumeSeconds = 30;  // earlier than this starts from the beginning
 
     // Opens (or creates and migrates) the database and loads the in-memory
@@ -110,10 +150,29 @@ public:
     // Both overwrite the deleted rows (secure_delete) and empty the WAL, so
     // the entries do not linger in the database files.
     void forget(const QString& itemKey);     // every entry of one show or movie
+    // Several entries by their keys (an episode or a movie marked unwatched).
+    void forgetEntries(const QStringList& keys);
+    // Several entries in one write and one historyChanged (a season marked watched).
+    void recordAll(const QList<HistoryEntry>& entries);
     void clearHistory();
-    // One entry per show or movie, newest first: unfinished ones past
-    // kMinResumeSeconds.
-    QList<HistoryEntry> continueWatching(int limit = 20) const;
+    // One row per show or movie, ordered by its newest history entry:
+    //  - the newest unfinished entry past kMinResumeSeconds, to resume;
+    //  - otherwise, for a series with a record, the first episode in season
+    //    and episode order that is a regular one (not a special), not
+    //    watched, and released by `today` (no date counts as released, as
+    //    on the details page). None: the series is not shown.
+    QList<ContinueRow> continueWatching(int limit = 20, const QDate& today = QDate::currentDate()) const;
+    // The next episode of a series by the rule above, or nullopt.
+    static std::optional<SeriesEpisode> nextEpisode(const SeriesRecord& series, const QDate& today);
+
+    // --- Series records (the episode lists behind Continue Watching) --------------
+    // Keeps a series' episode list from its add-on, when the person has
+    // watch history for it (browsing alone stores nothing) and history is
+    // on. A new record's watched set starts from the finished entries in
+    // the history. Unchanged lists are not written again.
+    void rememberSeries(const QString& itemKey, const QString& provider, const QList<SeriesEpisode>& episodes);
+    std::optional<SeriesRecord> series(const QString& itemKey) const;
+    QList<SeriesRecord> allSeries() const { return m_series.values(); }
     // Where to start a source: its saved position, or 0 if new or finished.
     double resumePosition(const PlayableSource& source) const;
 
@@ -178,6 +237,11 @@ private:
     void trimLibrary();
     void keepInMemory(const HistoryEntry& e);
     void keepInMemory(const LibraryItem& i);
+    // Brings the watched sets in line with these history entries (their
+    // series' records only), and writes the records that changed.
+    void noteWatched(const QList<HistoryEntry>& entries);
+    void writeSeries(const SeriesRecord& r);
+    void trimSeries();
 
     std::unique_ptr<Worker> m_worker;
     bool m_open = false;
@@ -188,6 +252,7 @@ private:
     std::optional<QStringList> m_folders;
     QList<HistoryEntry> m_history;
     QList<LibraryItem> m_library;
+    QHash<QString, SeriesRecord> m_series;  // by itemKey
 };
 
 } // namespace cj

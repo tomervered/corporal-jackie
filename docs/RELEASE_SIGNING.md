@@ -4,13 +4,13 @@ Three kinds of signature matter for Corporal Jackie. Only the first works today,
 
 | Signature | Protects | Status |
 |---|---|---|
-| Update signature (`manifest.sig`) | Windows update packages: the updater refuses a package that this CI did not sign | Code done. Needs the key pair below. |
+| Update signature (`manifest.sig2`) | Windows update packages: the updater refuses a package that this CI did not sign | Code done. Needs the key pair below. |
 | Authenticode (Windows) | The `.exe` and `.dll` files: SmartScreen and Chrome stop calling them dangerous | Needs a certificate or a signing service |
 | Developer ID and notarization (macOS) | The `.app`: Gatekeeper opens it without a right-click | Needs an Apple Developer account |
 
 ## Update signature
 
-The full Windows build ships `app\updater\apply-update.ps1` and `app\updater\update-key.xml`, an RSA public key. An update package is data only (changed files, `build.txt`, `manifest.txt`, `manifest.sig`). The installed updater checks the signature over `build.txt` followed by `manifest.txt`, then the hash of every file, before it changes anything. A package signed with another key, or not signed, is refused.
+The full Windows build ships `app\updater\apply-update.ps1` and `app\updater\update-key.xml`, an RSA public key. An update package is data only (changed files, `build.txt`, `manifest.txt`, `manifest.sig2`, `manifest.sig`). The installed updater checks `manifest.sig2`, a signature over a short text that names the SHA-256 of `build.txt` and of `manifest.txt`, then the hash of every file, before it changes anything. `manifest.sig` is the older form (the two files' bytes joined), kept for updaters from 0.4.2 and before; updaters from 0.4.3 on ignore it. A package signed with another key, or not signed, is refused.
 
 Until the key exists, CI builds carry no `update-key.xml` and sign nothing, so every update package is refused and the full build is the only way to update.
 

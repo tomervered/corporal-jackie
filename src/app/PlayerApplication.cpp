@@ -4,6 +4,8 @@
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DeviceScreen.h"
+#include "DesktopIntegration.h"
+#include "LinkInbox.h"
 #include "Downloads.h"
 #include "GraphicsCards.h"
 #include "Library.h"
@@ -81,6 +83,8 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     m_preferences = std::make_unique<Preferences>(*m_storage, QDir(cacheDir).filePath(QStringLiteral("torrents")));
     m_graphics = std::make_unique<GraphicsCards>();
     m_deviceScreen = std::make_unique<DeviceScreen>();
+    m_desktop = std::make_unique<DesktopIntegration>(*m_storage, DesktopIntegration::places());
+    m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
 
 PlayerApplication::~PlayerApplication() = default;
@@ -194,6 +198,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
     context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
+    context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
+    context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
 }
 
 void PlayerApplication::shutDown()

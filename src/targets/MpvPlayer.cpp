@@ -300,6 +300,13 @@ void MpvPlayer::chooseOutput(Mode mode)
         // sync with frame blending ("smooth motion") were tried on
         // 2026-11-08 and each made playback stutter in this embedded
         // Qt Quick output, even on an RTX 4060.
+#ifdef Q_OS_WIN
+        // Except mpv's "fast" profile (simple scaler, no dithering, no
+        // peak detection): on Intel graphics it halves the 3D engine load
+        // (53 % -> 25 % at 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and
+        // lowers RAM by ~100 MB. docs/PERFORMANCE.md has the numbers.
+        setOption(m_mpv, "profile", "fast");
+#endif
     } else {
         setOption(m_mpv, "vo", "null");
         setOption(m_mpv, "ao", "null");
@@ -1175,6 +1182,11 @@ void MpvPlayer::onFileEnded(const mpv_event_end_file* end)
 {
     const bool failed = end->reason == MPV_END_FILE_REASON_ERROR;
     const bool stopped = end->reason == MPV_END_FILE_REASON_STOP || end->reason == MPV_END_FILE_REASON_QUIT;
+    if (m_fileLoaded)
+        qCInfo(lcTiming).noquote() << "Playback ended: decoder"
+                                   << (m_hwdecCurrent.isEmpty() || m_hwdecCurrent == QLatin1String("no")
+                                           ? QStringLiteral("software") : m_hwdecCurrent)
+                                   << "| dropped" << m_dropped << "drawing," << m_decoderDropped << "decoding";
     if (!failed && !stopped)
         return;  // the end of the file or a redirect: nothing to do here
     m_fileLoaded = false;

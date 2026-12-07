@@ -39,6 +39,11 @@ constexpr qint64 kRamCap = 32 * MiB;      // small, so played pieces get dropped
 constexpr int kSwarmSeeders = 4;
 constexpr int kSwarmRate = 3 * 1024 * 1024;   // bytes/s each: 12 MB/s together, 9 after one leaves
 constexpr int kSwarmLeaveMs = 4000;           // when one of them leaves
+// A weak swarm: two seeders at 2 MB/s each, 4 MB/s together against the 8 MB/s
+// the player reads, and one leaves, so 2 MB/s. Playback has to stall; the run
+// records how often and for how long, and that it recovers (docs/PERFORMANCE.md).
+constexpr int kWeakSeeders = 2;
+constexpr int kWeakRate = 2 * 1024 * 1024;
 
 QString msLine(std::vector<qint64> v)
 {
@@ -172,12 +177,15 @@ private slots:
     {
         QTest::addColumn<bool>("ram");
         QTest::addColumn<bool>("swarm");
+        QTest::addColumn<bool>("weak");
         const int runs = qMax(1, qEnvironmentVariableIntValue("CJ_BENCH_RUNS"));
         for (int i = 1; i <= runs; ++i) {
-            QTest::addRow("disk %d", i) << false << false;
-            QTest::addRow("ram %d", i) << true << false;
-            QTest::addRow("swarm disk %d", i) << false << true;
-            QTest::addRow("swarm ram %d", i) << true << true;
+            QTest::addRow("disk %d", i) << false << false << false;
+            QTest::addRow("ram %d", i) << true << false << false;
+            QTest::addRow("swarm disk %d", i) << false << true << false;
+            QTest::addRow("swarm ram %d", i) << true << true << false;
+            QTest::addRow("weak disk %d", i) << false << true << true;
+            QTest::addRow("weak ram %d", i) << true << true << true;
         }
     }
 
@@ -185,7 +193,9 @@ private slots:
     {
         QFETCH(bool, ram);
         QFETCH(bool, swarm);
-        const char* mode = swarm ? (ram ? "swarm ram " : "swarm disk") : (ram ? "ram " : "disk");
+        QFETCH(bool, weak);
+        const char* mode = weak ? (ram ? "weak ram  " : "weak disk")
+                                : swarm ? (ram ? "swarm ram " : "swarm disk") : (ram ? "ram " : "disk");
         QString magnet = m_magnet;
         std::vector<std::unique_ptr<Seeder>> seeders;
         std::thread leaver;
@@ -193,8 +203,9 @@ private slots:
             // New seeders each run, cold as above: the swarm's first byte
             // includes their start-up, for every client alike.
             std::vector<int> ports;
-            for (int i = 0; i < kSwarmSeeders; ++i) {
-                seeders.push_back(std::make_unique<Seeder>(m_torrent, m_torrent.root, kSwarmRate, true));
+            const int count = weak ? kWeakSeeders : kSwarmSeeders;
+            for (int i = 0; i < count; ++i) {
+                seeders.push_back(std::make_unique<Seeder>(m_torrent, m_torrent.root, weak ? kWeakRate : kSwarmRate, true));
                 QVERIFY(seeders.back()->waitUntilSeeding());
                 ports.push_back(seeders.back()->port());
             }
@@ -214,7 +225,7 @@ private slots:
         QFile save(qEnvironmentVariable("CJ_BENCH_OUT"));
         if (!save.fileName().isEmpty() && save.open(QIODevice::WriteOnly | QIODevice::Append)) {
             QJsonObject tagged = r.isEmpty() ? QJsonObject{{"failed", true}} : r;
-            tagged.insert("scenario", swarm ? "peer-departure" : "single-seeder");
+            tagged.insert("scenario", weak ? "weak-swarm" : swarm ? "peer-departure" : "single-seeder");
             tagged.insert("ramOnly", ram);
             const bool external = qEnvironmentVariableIsSet("CJ_BENCH_EXTERNAL");
             tagged.insert("engine", external ? qEnvironmentVariable("CJ_COMPETITOR", "webtorrent")
@@ -231,7 +242,7 @@ private slots:
         // from a seeder leaving: without the patched libtorrent a stall of
         // about 3 s shows up in one run of four. The limit is far above a
         // healthy run's, so a slow runner does not trip it.
-        if (swarm && !qEnvironmentVariableIsSet("CJ_BENCH_EXTERNAL") && !qEnvironmentVariableIsSet("CJ_BENCH_PLAYER_PATH")) {
+        if (swarm && !weak && !qEnvironmentVariableIsSet("CJ_BENCH_EXTERNAL") && !qEnvironmentVariableIsSet("CJ_BENCH_PLAYER_PATH")) {
             const qint64 limit = qEnvironmentVariable("CJ_BENCH_MAX_DEPARTURE_STALL_MS", QStringLiteral("2500")).toLongLong();
             const qint64 longest = r[QStringLiteral("longestStallMs")].toInteger();
             if (longest > limit)

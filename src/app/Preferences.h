@@ -70,6 +70,11 @@ class Preferences : public QObject
     // Subtitle languages shown from add-ons (OpenSubtitles' codes, see
     // SubtitleLanguages.h). At first WikiMaze's 11 languages.
     Q_PROPERTY(QStringList subtitleLanguages READ subtitleLanguages WRITE setSubtitleLanguages NOTIFY subtitleLanguagesChanged)
+    // The Library page's saved row: "added" (newest first), "name" or
+    // "watched" (last played first), and the type shown ("" = all, "movie",
+    // "series").
+    Q_PROPERTY(QString librarySort READ librarySort WRITE setLibrarySort NOTIFY libraryViewChanged)
+    Q_PROPERTY(QString libraryType READ libraryType WRITE setLibraryType NOTIFY libraryViewChanged)
     // Palettes the person named and saved: [{name, accent, canvas, panel, text}].
     Q_PROPERTY(QVariantList savedPalettes READ savedPalettes NOTIFY savedPalettesChanged)
 
@@ -129,6 +134,10 @@ public:
     // Every language to pick from: [{code, name}], English first.
     Q_INVOKABLE QVariantList subtitleLanguageChoices() const;
     void setFindStreamsAutomatically(bool on);
+    QString librarySort() const { return m_librarySort; }
+    void setLibrarySort(const QString& sort);
+    QString libraryType() const { return m_libraryType; }
+    void setLibraryType(const QString& type);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
     // or what went wrong.
@@ -172,6 +181,7 @@ signals:
     void findStreamsAutomaticallyChanged();
     void subtitleLanguagesFirstChanged();
     void sideBarCollapsedChanged();
+    void libraryViewChanged();
     void subtitleLanguagesChanged();
 
 private:
@@ -203,6 +213,8 @@ private:
     bool m_findStreams = false;
     bool m_subtitleLanguagesFirst = true;
     bool m_sideBarCollapsed = false;
+    QString m_librarySort = QStringLiteral("added");
+    QString m_libraryType;
     QStringList m_subtitleLanguages;
     void storePalettes();
     struct Started { bool inMemory; int memoryCapMB; int diskCacheGB; QString folder; } m_started;
