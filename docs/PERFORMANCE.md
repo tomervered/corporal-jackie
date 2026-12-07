@@ -61,7 +61,7 @@ Windows: Jackie has two columns of numbers where the graphics chip matters: **In
 | 4 | Seek recovery | 98 to 365 ms (median) | 157 ms and 135 ms (+5 min twice, but the whole 129 MB film was on disk by then) | | | 2,000 ms |
 | 4 | Buffering pauses | 0 with a seeder leaving | 0 in 120 s | | | 0 |
 | 4 | Peak RAM | 78 to 97 MB | Intel 421 MB; NVIDIA 756 MB (whole app) | | | 450 MB |
-| 5 | First frame, pauses (weak swarm) | | skipped: no legal weak-swarm torrent at hand | | | |
+| 5 | First frame, pauses (weak swarm) | Bench, disk mode: first byte 1.3 s; two seeders at 2 MB/s against 8 MB/s of playback: 47 stalls, 20.4 s stalled in all, longest 0.6 s; kept playing to the end | not run: no legal weak-swarm torrent at hand | | | no stall over 1 s |
 | 6 | Frame gaps while scrolling | | not measured (see below) | | | 95 % under 20 ms |
 
 ### First Windows run, 7 December 2026
