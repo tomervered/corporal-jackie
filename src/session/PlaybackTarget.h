@@ -56,6 +56,8 @@ public:
     virtual void setAbLoop(double /*a*/, double /*b*/) {}
     virtual void setAspectRatio(const QString&) {}
     virtual void setCrop(const QString&) {}
+    // Fill the window with the picture, cutting its overflowing sides (a phone's pinch).
+    virtual void setFillScreen(bool) {}
     virtual void setVideoEqualizer(const VideoEqualizer&) {}
     virtual void setHardwareDecoding(bool) {}
     // Upscale*: only called with an upscaler whose capability is listed, or

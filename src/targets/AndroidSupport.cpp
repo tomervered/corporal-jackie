@@ -53,8 +53,20 @@ void requestAndroidOrientation(int orientation)
 {
     QNativeInterface::QAndroidApplication::runOnAndroidMainThread([orientation] {
         const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (activity.isValid())
-            activity.callMethod<void>("setRequestedOrientation", "(I)V", orientation);
+        if (!activity.isValid())
+            return;
+        activity.callMethod<void>("setRequestedOrientation", "(I)V", orientation);
+        // Draw into the camera cut-out's edge too (LAYOUT_IN_DISPLAY_CUTOUT_MODE
+        // _SHORT_EDGES): otherwise a phone held sideways leaves a black strip
+        // beside the video. The pages keep out of it through the safe margins.
+        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+        if (!window.isValid())
+            return;
+        QJniObject attrs = window.callObjectMethod("getAttributes", "()Landroid/view/WindowManager$LayoutParams;");
+        if (!attrs.isValid() || attrs.getField<jint>("layoutInDisplayCutoutMode") == 1)
+            return;
+        attrs.setField<jint>("layoutInDisplayCutoutMode", 1);
+        window.callMethod<void>("setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V", attrs.object());
     });
 }
 

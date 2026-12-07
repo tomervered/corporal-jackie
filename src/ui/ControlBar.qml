@@ -76,9 +76,13 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
 
+    // How far the fade reaches past the bar's sides: a phone keeps its
+    // buttons clear of the camera cut-out, but the fade runs to the edges.
+    property real bleedLeft: 0
+    property real bleedRight: 0
     // The fade that keeps the icons readable over a bright picture.
     Rectangle {
-        anchors.fill: parent
+        anchors { fill: parent; leftMargin: -controlBar.bleedLeft; rightMargin: -controlBar.bleedRight }
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0) }
             GradientStop { position: 0.7; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, Theme.haloStrength) }
@@ -374,7 +378,10 @@ Item {
     // --- Panels, above the bar -------------------------------------------------------
 
     readonly property real panelBottom: (phone ? seek.y : rightGroup.y) - Theme.s(8)
-    readonly property real panelMaxHeight: Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))
+    // A phone: from the top of the screen down to the seek bar (the corner
+    // buttons and the big middle buttons hide while a panel is open).
+    readonly property real panelMaxHeight: phone ? Math.max(Theme.s(160), y + panelBottom - Theme.s(12))
+                                                 : Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))
 
     // Chapters: the file's names (or "Chapter N"), where each starts, and
     // the one playing filled. A click goes there.

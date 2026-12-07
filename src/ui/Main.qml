@@ -241,20 +241,12 @@ Window {
         }
     }
 
-    // A phone's pinch: the crop shape nearest the screen's, or none.
+    // A phone's pinch: fill the screen (the picture's overflowing sides are
+    // cut) or show all of it.
     function fillScreen(fill) {
         if (!session.supports("Crop")) return
-        if (!fill) { session.setCrop(""); osd("Fit to screen"); return }
-        const want = Math.max(width, height) / Math.max(1, Math.min(width, height))
-        let best = "", bestGap = 1e9
-        session.crops.forEach(c => {
-            const parts = c.split(":")
-            if (parts.length !== 2) return
-            const gap = Math.abs(Number(parts[0]) / Number(parts[1]) - want)
-            if (gap < bestGap) { best = c; bestGap = gap }
-        })
-        session.setCrop(best)
-        osd("Fill screen")
+        session.setFillScreen(fill)
+        osd(fill ? "Fill screen" : "Fit to screen")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
     Timer { id: tapCueTimer; interval: 650; onTriggered: root.tapSide = 0 }
@@ -411,34 +403,48 @@ Window {
             cursorShape: root.controlsVisible || !session.hasMedia ? Qt.ArrowCursor : Qt.BlankCursor
             onPositionChanged: if (!root.phoneLayout) root.showControls()
             // With a panel open, a click on the picture closes it instead.
-            // On a phone a tap shows or hides the controls (pause is the big
-            // button in the middle).
+            // A phone uses the tap and pinch handlers below instead: this
+            // area would take the first finger and leave pinch nothing.
+            enabled: !root.phoneLayout
             onClicked: {
                 inputLayer.forceActiveFocus()
                 if (controlBar.openPanel !== "") controlBar.closePanel()
-                else if (root.phoneLayout) { if (root.controlsVisible) root.controlsVisible = false; else root.showControls() }
                 else if (session.hasMedia) session.togglePause()
             }
-            // A phone: a double tap on the left or right third jumps 10 s
-            // back or forward (each further double tap adds 10 more).
-            onDoubleClicked: mouse => {
-                if (!root.phoneLayout) { root.toggleFullscreen(); return }
+            onDoubleClicked: root.toggleFullscreen()
+        }
+        // A phone: a tap shows or hides the controls (pause is the big
+        // button in the middle); a double tap on the left or right third
+        // jumps 10 s back or forward (each further double tap adds 10 more).
+        TapHandler {
+            enabled: root.phoneLayout
+            onSingleTapped: {
+                inputLayer.forceActiveFocus()
+                if (controlBar.openPanel !== "") controlBar.closePanel()
+                else if (root.controlsVisible) root.controlsVisible = false
+                else root.showControls()
+            }
+            onDoubleTapped: eventPoint => {
                 if (!session.hasMedia) return
-                const side = mouse.x < width / 3 ? -1 : mouse.x > width * 2 / 3 ? 1 : 0
+                const x = eventPoint.position.x, w = inputLayer.width
+                const side = x < w / 3 ? -1 : x > w * 2 / 3 ? 1 : 0
                 if (side === 0) { session.togglePause(); return }
                 session.seekRelative(10 * side)
                 root.tapSide = side
                 tapCueTimer.restart()
             }
         }
-        // A phone: pinch out fills the screen (the picture is cropped to the
-        // screen's shape), pinch in shows the whole picture again.
+        // A phone: pinch out fills the screen (the picture's overflowing
+        // sides are cut), pinch in shows the whole picture again.
         PinchHandler {
             target: null
             enabled: root.phonePlaying
-            onActiveChanged: if (!active) {
-                if (activeScale > 1.15) root.fillScreen(true)
-                else if (activeScale < 0.87) root.fillScreen(false)
+            property real lastScale: 1
+            onActiveScaleChanged: lastScale = activeScale
+            onActiveChanged: {
+                if (active) { lastScale = 1; return }
+                if (lastScale > 1.12) root.fillScreen(true)
+                else if (lastScale < 0.9) root.fillScreen(false)
             }
         }
 
@@ -619,6 +625,7 @@ Window {
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
+                 && !(root.phoneLayout && controlBar.openPanel !== "")   // a phone's panels reach the top
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         width: cornerRow.implicitWidth + Theme.s(8)
@@ -672,7 +679,7 @@ Window {
     Row {
         objectName: "phoneCenterControls"
         anchors.centerIn: parent
-        visible: root.phonePlaying && opacity > 0
+        visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
         opacity: root.controlsVisible ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         spacing: Theme.s(56)
@@ -703,6 +710,8 @@ Window {
         objectName: "controlBar"
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
+        bleedLeft: root.safeLeft
+        bleedRight: root.safeRight
         // The pages have their own way back to the video.
         visible: session.hasMedia && !root.pagesVisible
         shown: root.controlsVisible

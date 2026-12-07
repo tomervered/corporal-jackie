@@ -806,6 +806,13 @@ void MpvPlayer::setAspectRatio(const QString& ratio)
     setProperty("video-aspect-override", ratio.isEmpty() ? "no" : ratio.toUtf8());
 }
 
+// panscan 1 scales the picture up until it covers the window, cutting what
+// overflows; 0 shows all of it.
+void MpvPlayer::setFillScreen(bool fill)
+{
+    setProperty("panscan", QByteArray(fill ? "1.0" : "0.0"));
+}
+
 void MpvPlayer::setCrop(const QString& ratio)
 {
     m_cropRatio = ratio;

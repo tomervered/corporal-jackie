@@ -84,6 +84,7 @@ public:
     void setAbLoop(double a, double b) override;
     void setAspectRatio(const QString& ratio) override;
     void setCrop(const QString& ratio) override;
+    void setFillScreen(bool fill) override;
     void setVideoEqualizer(const VideoEqualizer& eq) override;
     // The app's picture adjustments go from -100 to 100; mpv gets 40% of
     // that (Tomer, 2026-12-02: more than mpv's 40 is never wanted, and the

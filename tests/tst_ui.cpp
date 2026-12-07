@@ -766,6 +766,20 @@ private slots:
                 QVERIFY(search);
                 QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
             }
+            // A film's details: both buttons inside the screen; upright, each
+            // as wide as the page.
+            call("goTop", "home");
+            QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+            call("go", "detail");
+            QTRY_VERIFY(!m_core->browser().detailLoading());
+            QTest::qWait(100);
+            shot(QString::fromLatin1(size.name) + QStringLiteral("-detail"));
+            QQuickItem* find = visibleItem(m_window->contentItem(), "findStreams");
+            QQuickItem* save = visibleItem(m_window->contentItem(), "libraryButton");
+            QVERIFY(find && save);
+            QVERIFY2(rightEdge(find) <= size.w + 1 && rightEdge(save) <= size.w + 1, qPrintable(QStringLiteral("detail buttons to %1 on %2").arg(rightEdge(save)).arg(size.name)));
+            if (size.upright)
+                QCOMPARE(find->width(), save->width());
             // Upright, Discover's filters wait behind a Filters button.
             call("goTop", "discover");
             QCOMPARE(visibleItem(m_window->contentItem(), "filtersButton") != nullptr, size.upright);

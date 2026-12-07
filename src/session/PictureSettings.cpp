@@ -66,6 +66,14 @@ void PlaybackSession::setCrop(const QString& ratio)
     emit cropChanged();
 }
 
+void PlaybackSession::setFillScreen(bool fill)
+{
+    if (!hasMedia() || !require(Capability::Crop, "Crop"))
+        return;
+    m_fillScreen = fill;
+    m_target->setFillScreen(fill);
+}
+
 QStringList PlaybackSession::aspectRatios() const { return kPictureShapes; }
 QStringList PlaybackSession::crops() const { return kPictureShapes; }
 

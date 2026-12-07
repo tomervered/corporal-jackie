@@ -213,6 +213,7 @@ public:
     Q_INVOKABLE void cycleCrop();
     Q_INVOKABLE void setAspectRatio(const QString& ratio);  // one of aspectRatios
     Q_INVOKABLE void setCrop(const QString& ratio);         // one of crops
+    Q_INVOKABLE void setFillScreen(bool fill);              // a phone's pinch: fill the screen or fit
     // name: brightness, contrast, saturation, gamma or hue; value -100…100.
     Q_INVOKABLE void setEqualizer(const QString& name, int value);
     Q_INVOKABLE void resetEqualizer();
@@ -296,6 +297,7 @@ private:
     double m_abB = -1;
     QString m_aspect;
     QString m_crop;
+    bool m_fillScreen = false;
     VideoEqualizer m_eq;
     bool m_hardwareDecoding = true;
     bool m_fullScreen = false;
