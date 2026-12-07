@@ -3,6 +3,7 @@
 #include "AppInfo.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
+#include "DeviceScreen.h"
 #include "Downloads.h"
 #include "GraphicsCards.h"
 #include "Library.h"
@@ -79,6 +80,7 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     importOldSettings();
     m_preferences = std::make_unique<Preferences>(*m_storage, QDir(cacheDir).filePath(QStringLiteral("torrents")));
     m_graphics = std::make_unique<GraphicsCards>();
+    m_deviceScreen = std::make_unique<DeviceScreen>();
 }
 
 PlayerApplication::~PlayerApplication() = default;
@@ -191,6 +193,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("caches"), m_caches.get());
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
+    context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
 }
 
 void PlayerApplication::shutDown()

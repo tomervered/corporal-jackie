@@ -743,12 +743,20 @@ private slots:
         Preferences& p = m_core->preferences();
         p.setInterfaceSize(QStringLiteral("auto"));
         m_window->setMinimumSize(QSize(0, 0));   // Main.qml drops the minimum on Android
-        struct Size { const char* name; int w, h; };
-        for (const Size& size : {Size{"phone-portrait-412x915", 412, 915}, Size{"phone-landscape-915x412", 915, 412}}) {
+        m_window->setProperty("phoneLayout", true);   // as on an Android phone
+        struct Size { const char* name; int w, h; bool upright; };
+        for (const Size& size : {Size{"phone-portrait-412x915", 412, 915, true}, Size{"phone-landscape-915x412", 915, 412, false}}) {
             m_window->resize(size.w, size.h);
             QTRY_COMPARE(m_window->width(), size.w);
             QTest::qWait(250);   // the scale settles after a resize
-            for (const char* top : {"home", "discover", "library", "addons", "downloads"}) {
+            // Upright: the tab bar at the foot, no side bar. Sideways: the
+            // side bar's icons only.
+            QCOMPARE(visibleItem(m_window->contentItem(), "tabBar") != nullptr, size.upright);
+            QQuickItem* side = visibleItem(m_window->contentItem(), "sideBar");
+            QCOMPARE(side != nullptr, !size.upright);
+            if (side)
+                QVERIFY(side->width() <= 64);
+            for (const char* top : {"home", "discover", "library", "addons", "downloads", "more"}) {
                 call("goTop", top);
                 shot(QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
                 QQuickItem* header = visibleItem(m_window->contentItem(), "pageHeader");
@@ -758,12 +766,41 @@ private slots:
                 QVERIFY(search);
                 QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
             }
+            // Upright, Discover's filters wait behind a Filters button.
+            call("goTop", "discover");
+            QCOMPARE(visibleItem(m_window->contentItem(), "filtersButton") != nullptr, size.upright);
+            QCOMPARE(visibleItem(m_window->contentItem(), "filterRow") != nullptr, !size.upright);
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             shot(QString::fromLatin1(size.name) + QStringLiteral("-settings"));
             QVERIFY2(paletteRightEdge() <= size.w + 1, qPrintable(QStringLiteral("palettes to %1 on %2").arg(paletteRightEdge()).arg(size.name)));
             QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
             noWarnings();
         }
+
+        // The phone player: no speaker or full screen button, Rotate
+        // instead, and big buttons in the middle.
+        PlaybackSession& session = m_core->session();
+        session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
+        m_target.startPlaying(600);
+        QTRY_VERIFY(session.hasMedia());
+        QTRY_VERIFY(!m_pages->isVisible());
+        m_window->setProperty("controlsVisible", true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneCenterControls"));
+        QVERIFY(visibleItem(m_window->contentItem(), "rotateButton"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "volumeButton"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "playPause"));
+        shot(QStringLiteral("phone-player"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("landscape"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("portrait"));
+        session.stop();
+        m_target.setState(PlaybackState::Idle);   // as the player answers a stop
+        QTRY_VERIFY(!session.hasMedia());
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("landscape"));
+        session.setFullScreen(false);
+        noWarnings();
+
+        m_window->setProperty("phoneLayout", false);
         m_window->setMinimumSize(QSize(640, 360));
         m_window->resize(1280, 720);
         QTRY_COMPARE(m_window->width(), 1280);

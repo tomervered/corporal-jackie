@@ -87,6 +87,17 @@ The other breakpoint (`controlBar.width > 640` for the player's total time) now 
 
 One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`, `130`, `150`, `175`, `200`, `250`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.
 
+## Phones (Android only)
+
+`Main.qml`'s `phoneLayout` is true on Android when the screen's short side is under 500 px. Everything below hangs off it, so desktops and TVs are unchanged; `Theme.s()` sizes are kept throughout.
+
+- **Upright**: no side bar. A bottom tab bar (`tabBar` in `Pages.qml`, 64 x scale): Home, Discover, Library, Downloads, More. More (`MorePage.qml`) holds Add-ons, Local and Settings. Home's Continue Watching hero becomes a tall poster card; Discover's filters move into a bottom sheet behind one Filters button (`filtersButton`), with the chosen filters on one line under it. Inside the sheet `filterRow` wraps (it is a `Flow`); in the page bar `fit()` still shrinks the boxes so they stay on one row.
+- **Sideways**: the icons-only side bar as a slim rail, no hero and no "Watch Something" box, smaller posters (96 x scale) so more fit on screen.
+- **Player**: plays sideways by default (`DeviceScreen.requestOrientation`), full screen so Android hides its bars. Tap shows the controls; double tap the left or right third seeks 10 s, the middle toggles pause; pinch out crops to the screen, pinch in fits. Big back 10 / play / forward 10 in the middle. The control bar (`phone`) puts the times beside the seek bar, keeps icon-only buttons, drops volume and full screen, and adds Rotate.
+- **Subtitles**: on Android mpv keeps them on the picture and sized to the video (`sub-use-margins=no`, `sub-scale-by-window=no`).
+
+`tst_ui`'s `phoneSizesFitTheScreen` checks 412 x 915 and 915 x 412 with `phoneLayout` forced on.
+
 ## Files touched
 
 | File | Lines (+/-) | Lines with Theme.s() | Commits |

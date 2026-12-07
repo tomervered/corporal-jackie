@@ -12,7 +12,7 @@ Flickable {
     // The keyboard starts on Resume (or the first row), so Enter and the
     // arrows work at once, and B (and the other letters) still reach the pages.
     function takeFocus() {
-        if (hero.visible) resumeButton.forceActiveFocus()
+        if (hero.visible) (hero.tall ? tallResume : resumeButton).forceActiveFocus()
         else if (homeContinue.count > 0) homeContinue.forceActiveFocus()
         else if (homeRows.count > 0) homeRows.itemAt(0).takeFocus()
         else openVideoButton.forceActiveFocus()
@@ -29,6 +29,8 @@ Flickable {
         return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0")
     }
     readonly property real columnsWidth: width - Theme.s(14)
+    // Posters per row: about 3 across a phone held upright, 8 sideways.
+    readonly property real minTileWidth: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(108) : Theme.s(96)
 
     contentHeight: homeColumn.implicitHeight + Theme.s(24)
     clip: true
@@ -37,18 +39,24 @@ Flickable {
     Column {
         id: homeColumn
         width: homePage.columnsWidth
-        spacing: Theme.s(26)
+        spacing: nav.phone ? Theme.s(18) : Theme.s(26)
 
         // --- Go on watching ----------------------------------------------------
         Rectangle {
             id: hero
             objectName: "homeHero"
-            visible: homePage.latest !== null
+            // A phone sideways leaves it out: the rows of posters get the
+            // screen (Tomer, 2026-12-07: more titles on screen).
+            visible: homePage.latest !== null && !(nav.phone && !nav.tabBarShown)
+            // Upright on a phone: a tall card, the poster over all of it and
+            // the words and buttons at its foot, as Netflix does.
+            readonly property bool tall: nav.tabBarShown
             width: parent.width
             // Shorter on a short window (a maximized 10 inch laptop), so the
             // first row of posters starts on screen. 250 from about 600 px
             // of page height up, as before.
-            height: Math.min(Theme.s(250), Math.max(Theme.s(170), Math.round(homePage.height * 0.42)))
+            height: tall ? Math.min(Math.round(width * 1.2), Math.round(homePage.height * 0.72))
+                         : Math.min(Theme.s(250), Math.max(Theme.s(170), Math.round(homePage.height * 0.42)))
             radius: Theme.s(12)
             color: Theme.panel
             clip: true
@@ -64,7 +72,7 @@ Flickable {
                 id: heroBlur
                 objectName: "heroBlur"
                 anchors.fill: parent
-                visible: heroArt.status !== Image.Ready
+                visible: heroArt.status !== Image.Ready && !hero.tall
                 source: homePage.latest ? homePage.latest.poster : ""
                 // Decoded tiny and drawn large: the smooth scaling blurs it.
                 sourceSize.width: 24
@@ -76,15 +84,26 @@ Flickable {
             Image {
                 id: heroArt
                 objectName: "heroArt"
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                anchors { left: hero.tall ? parent.left : undefined; right: parent.right; top: parent.top; bottom: parent.bottom }
                 width: parent.width * 0.68
-                source: hero.artIndex < hero.arts.length ? hero.arts[hero.artIndex] : ""
+                source: hero.tall ? (homePage.latest ? homePage.latest.poster : "")
+                      : hero.artIndex < hero.arts.length ? hero.arts[hero.artIndex] : ""
                 fillMode: Image.PreserveAspectCrop
                 sourceSize.width: 960
                 asynchronous: true
-                onStatusChanged: if (status === Image.Error) hero.artIndex++
+                onStatusChanged: if (status === Image.Error && !hero.tall) hero.artIndex++
             }
             Rectangle {
+                visible: hero.tall
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.45; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0) }
+                    GradientStop { position: 0.8; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.85) }
+                    GradientStop { position: 1.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.97) }
+                }
+            }
+            Rectangle {
+                visible: !hero.tall
                 anchors.fill: parent
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
@@ -102,7 +121,7 @@ Flickable {
                 y: Theme.s(22)
                 height: parent.height - Theme.s(44)
                 width: Math.round(height / 1.5)
-                visible: status === Image.Ready
+                visible: status === Image.Ready && !hero.tall
                 source: homePage.latest ? homePage.latest.poster : ""
                 fillMode: Image.PreserveAspectFit
                 progress: homePage.latest ? homePage.latest.progress : -1
@@ -114,6 +133,7 @@ Flickable {
                 }
             }
             Column {
+                visible: !hero.tall
                 anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : Theme.s(30); verticalCenter: parent.verticalCenter }
                 width: parent.width * 0.55
                 spacing: Theme.s(4)
@@ -156,13 +176,64 @@ Flickable {
                     }
                 }
             }
+            // The tall card's words and buttons.
+            Column {
+                objectName: "heroTallText"
+                visible: hero.tall
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(16) }
+                spacing: Theme.s(6)
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: homePage.latest ? homePage.latest.name : ""
+                    color: Theme.text
+                    font.pixelSize: Theme.s(28)
+                    font.weight: Font.Bold
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: !homePage.latest ? ""
+                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + homePage.remaining(homePage.latest)
+                    color: Theme.muted
+                    font.pixelSize: Theme.smallSize
+                    elide: Text.ElideRight
+                    bottomPadding: Theme.s(6)
+                }
+                Row {
+                    width: parent.width
+                    spacing: Theme.s(8)
+                    AppButton {
+                        id: tallResume
+                        objectName: "tallResumeButton"
+                        width: homePage.latest !== null && homePage.latest.canOpen === true ? (parent.width - parent.spacing) / 2 : parent.width
+                        primary: true
+                        iconName: "play"
+                        text: "Resume"
+                        onClicked: { library.resume(homePage.latest.key); nav.closeRequested() }
+                    }
+                    AppButton {
+                        visible: homePage.latest !== null && homePage.latest.canOpen === true
+                        width: (parent.width - parent.spacing) / 2
+                        text: "Details"
+                        onClicked: { const k = homePage.latest.itemKey; library.open(k) }
+                    }
+                }
+            }
             // Rounded corners over the pictures.
             CornerMask { anchors.fill: parent; radius: hero.radius }
         }
 
         // --- Nothing to go on with: how to open something ---------------------
+        // A phone held sideways keeps its few lines for posters: the header's
+        // link and file buttons open things there.
         Rectangle {
-            visible: !hero.visible
+            visible: homePage.latest === null && !(nav.phone && !nav.tabBarShown)
             width: parent.width
             height: openColumn.implicitHeight + Theme.s(48)
             radius: Theme.s(10)
@@ -194,7 +265,7 @@ Flickable {
             Heading { text: "In progress" }
             ContinueWatching {
                 id: homeContinue
-                skip: 1
+                skip: hero.visible ? 1 : 0
                 width: parent.width
                 tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - Theme.s(2) : Theme.s(148)
                 height: implicitHeight
@@ -222,6 +293,7 @@ Flickable {
                 loading: entry.loading
                 error: entry.error
                 canSeeAll: true
+                minTileWidth: homePage.minTileWidth
                 // Within half a screen of the view. (Every row made its tiles
                 // and kept their posters, about 2.5 MB a row.)
                 near: y + height >= homePage.contentY - homePage.height / 2

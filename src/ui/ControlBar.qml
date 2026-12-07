@@ -18,6 +18,11 @@ Item {
     property string jumpCue: ""
     property bool fullScreen: false
     property bool statsShown: false
+    // A phone (Main.phoneLayout): the seek bar on a line of its own above
+    // the icons, no text, no speaker (phones have volume keys) and no full
+    // screen (the player is always full screen); Rotate instead. Play and
+    // the 10 s jumps are big in the middle of the picture (Main.qml).
+    property bool phone: false
     // "", "chapters", "volume", "tracks", "settings", "picture" or "shortcuts".
     property string openPanel: ""
     // The playback setting showing its choices, or "".
@@ -34,6 +39,7 @@ Item {
     signal cueShown()
     signal fullScreenRequested()
     signal episodesRequested()
+    signal rotateRequested()
 
     function togglePanel(name) {
         openPanel = openPanel === name ? "" : name
@@ -65,7 +71,7 @@ Item {
     }
     Timer { id: volumeCueTimer; interval: 1200 }
 
-    height: Theme.s(84)
+    height: phone ? Theme.s(112) : Theme.s(84)
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
@@ -85,10 +91,12 @@ Item {
     Row {
         id: leftGroup
         anchors { left: parent.left; leftMargin: Theme.s(14); bottom: parent.bottom; bottomMargin: Theme.s(10) }
+        height: Theme.s(40)   // also when a phone shows none of its buttons: the right icons line up on it
         spacing: Theme.s(2)
         IconButton {
             onPlayer: true
             objectName: "playPause"
+            visible: !controlBar.phone
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
             tip: session.paused || session.state === Playback.Ended ? "Play (Space)" : "Pause (Space)"
             Accessible.name: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
@@ -119,6 +127,7 @@ Item {
         // Where it is, bright; how long it is, muted. A jump shows its size
         // above it ("+0:05"), the way a key press on the volume shows above the speaker.
         Item {
+            visible: !controlBar.phone
             anchors.verticalCenter: parent.verticalCenter
             width: timeRow.width
             height: timeRow.height
@@ -160,7 +169,13 @@ Item {
     Slider {
         id: seek
         objectName: "seekBar"
-        anchors { left: leftGroup.right; right: rightGroup.left; leftMargin: Theme.s(14); rightMargin: Theme.s(8); verticalCenter: leftGroup.verticalCenter }
+        anchors {
+            left: controlBar.phone ? phonePlayed.right : leftGroup.right
+            right: controlBar.phone ? phoneTotal.left : rightGroup.left
+            leftMargin: controlBar.phone ? Theme.s(10) : Theme.s(14)
+            rightMargin: controlBar.phone ? Theme.s(10) : Theme.s(8)
+            verticalCenter: controlBar.phone ? phonePlayed.verticalCenter : leftGroup.verticalCenter
+        }
         height: Theme.s(30)
         from: 0
         to: Math.max(1, session.duration)
@@ -256,6 +271,27 @@ Item {
         }
     }
 
+    // A phone's times, at either end of the seek bar.
+    Text {
+        id: phonePlayed
+        objectName: "phonePlayed"
+        visible: controlBar.phone
+        anchors { left: parent.left; leftMargin: Theme.s(18); bottom: leftGroup.top; bottomMargin: Theme.s(10) }
+        textFormat: Text.PlainText
+        text: Format.time(seek.pressed ? seek.value : session.position)
+        color: Theme.pText
+        font.pixelSize: Theme.smallSize + 1
+    }
+    Text {
+        id: phoneTotal
+        visible: controlBar.phone
+        anchors { right: parent.right; rightMargin: Theme.s(18); verticalCenter: phonePlayed.verticalCenter }
+        textFormat: Text.PlainText
+        text: Format.time(session.duration)
+        color: Theme.pMuted
+        font.pixelSize: Theme.smallSize + 1
+    }
+
     // --- Right-hand icons ----------------------------------------------------------
 
     Row {
@@ -278,6 +314,7 @@ Item {
             onPlayer: true
             id: speaker
             objectName: "volumeButton"
+            visible: !controlBar.phone
             readonly property real level: session.muted ? 0 : session.volume
             iconName: session.muted ? "muted"
                     : level <= 0 ? "volume0" : level <= 33 ? "volume1" : level <= 66 ? "volume2" : "volume3"
@@ -319,6 +356,15 @@ Item {
         }
         IconButton {
             onPlayer: true
+            objectName: "rotateButton"
+            visible: controlBar.phone
+            iconName: "rotate"
+            tip: "Rotate"
+            onClicked: { controlBar.closePanel(); controlBar.rotateRequested() }
+        }
+        IconButton {
+            onPlayer: true
+            visible: !controlBar.phone
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
             tip: controlBar.fullScreen ? "Exit full screen (F)" : "Full screen (F)"
             onClicked: controlBar.fullScreenRequested()
@@ -327,7 +373,7 @@ Item {
 
     // --- Panels, above the bar -------------------------------------------------------
 
-    readonly property real panelBottom: rightGroup.y - Theme.s(8)
+    readonly property real panelBottom: (phone ? seek.y : rightGroup.y) - Theme.s(8)
     readonly property real panelMaxHeight: Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))
 
     // Chapters: the file's names (or "Chapter N"), where each starts, and

@@ -13,13 +13,19 @@ import "Format.js" as Format
 Rectangle {
     id: pages
 
-    property string page: "home"   // home, discover, search, detail, streams, library, addons, folders, downloads
+    property string page: "home"   // home, discover, search, detail, streams, library, addons, folders, downloads, more
+    // A phone (Main.phoneLayout). Upright: a bottom tab bar (Home, Discover,
+    // Library, Downloads, More) in place of the side bar, which gives the
+    // posters its width; More holds Add-ons, Local and Settings. Sideways:
+    // the side bar's icons only, close together.
+    property bool phone: false
+    readonly property bool tabBarShown: phone && height > width
     // Settings shows over whichever page is open, and closes back to it.
     property bool settingsOpen: false
     readonly property string shownPage: settingsOpen ? "settings" : page
     readonly property var titles: ({
         home: "Home", discover: "Discover", search: "Search", library: "Library",
-        addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", detail: ""
+        addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", more: "More", detail: ""
     })
     property var history: []
     property string searchType: ""     // the type picked on the search page; "" = all
@@ -166,7 +172,8 @@ Rectangle {
     Component.onCompleted: if (visible) show()
     readonly property var pageLoaders: ({
         search: searchPage, discover: discoverPage, detail: detailPage, streams: streamsPage,
-        library: libraryPage, addons: addonsPage, folders: foldersPage, downloads: downloadsPage, settings: settingsPage
+        library: libraryPage, addons: addonsPage, folders: foldersPage, downloads: downloadsPage, settings: settingsPage,
+        more: morePage
     })
 
     // Incubate on first visit and retain scroll position on return.
@@ -201,13 +208,14 @@ Rectangle {
     // The side bar's own button folds it to the icons in any window, and
     // the choice is kept (Preferences.sideBarCollapsed).
     readonly property bool narrowSide: pages.width < Theme.s(1100)
-    readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed
+    readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed || phone
 
     Rectangle {
         id: sideBar
         objectName: "sideBar"
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
+        visible: !pages.tabBarShown
+        width: pages.tabBarShown ? 0 : pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
@@ -220,7 +228,7 @@ Rectangle {
             id: sideBarToggle
             objectName: "sideBarToggle"
             z: 1
-            visible: !pages.narrowSide
+            visible: !pages.narrowSide && !pages.phone
             width: Theme.s(28); height: Theme.s(28)
             iconSize: Theme.s(20)
             iconColor: Theme.accent
@@ -248,16 +256,16 @@ Rectangle {
             ScrollBar.vertical: ScrollBar { policy: sideScroll.contentHeight > sideScroll.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         Column {
             id: sideTop
-            x: Theme.s(12); y: Theme.s(22)
+            x: Theme.s(12); y: pages.phone ? Theme.s(10) : Theme.s(22)
             width: parent.width - Theme.s(24)
             spacing: Theme.s(4)
             // Folded: the room for the fold button's row, above the logo.
-            Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide }
+            Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide && !pages.phone }
             Row {
                 id: logoRow
                 spacing: Theme.s(10)
                 leftPadding: Theme.s(2)
-                bottomPadding: Theme.s(26)
+                bottomPadding: pages.phone ? Theme.s(8) : Theme.s(26)
                 Image {
                     id: logoImage
                     objectName: "sideLogo"
@@ -306,7 +314,7 @@ Rectangle {
 
         Column {
             id: sideBottom
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: Theme.s(16) }
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: pages.phone ? Theme.s(8) : Theme.s(16) }
             spacing: Theme.s(4)
             // What plays behind the pages, and the way back to it.
             // Compact side bar: only the way back to the video.
@@ -411,8 +419,11 @@ Rectangle {
 
     Item {
         id: content
-        anchors { left: sideBar.right; right: parent.right; top: parent.top; bottom: parent.bottom
-                  leftMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); rightMargin: pages.compactSide ? Theme.s(20) : Theme.s(32); topMargin: Theme.s(22) }
+        anchors { left: pages.tabBarShown ? parent.left : sideBar.right; right: parent.right; top: parent.top
+                  bottom: pages.tabBarShown ? tabBar.top : parent.bottom
+                  leftMargin: pages.phone ? Theme.s(14) : pages.compactSide ? Theme.s(20) : Theme.s(32)
+                  rightMargin: pages.phone ? Theme.s(14) : pages.compactSide ? Theme.s(20) : Theme.s(32)
+                  topMargin: pages.phone ? Theme.s(10) : Theme.s(22) }
 
         // The title, Back on a page reached from another one, and search,
         // which is the same on every page: it asks every add-on.
@@ -467,6 +478,17 @@ Rectangle {
                 anchors { right: parent.right; top: parent.top }
                 height: header.lineHeight
                 spacing: Theme.s(4)
+                // Upright on a phone the side bar's way back to the video is gone.
+                IconButton {
+                    objectName: "tabBackToVideo"
+                    visible: pages.tabBarShown && (session.hasMedia || session.loading)
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "play"
+                    active: true
+                    tip: "Back to video"
+                    takesFocus: true
+                    onClicked: pages.closeRequested()
+                }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "link"
@@ -498,12 +520,75 @@ Rectangle {
         PageLoader { id: addonsPage; route: "addons"; sourceComponent: AddonsPage { nav: pages } }
         PageLoader { id: foldersPage; route: "folders"; sourceComponent: FoldersPage { nav: pages } }
         PageLoader { id: downloadsPage; route: "downloads"; sourceComponent: DownloadsPage { nav: pages } }
+        PageLoader { id: morePage; route: "more"; sourceComponent: MorePage { nav: pages } }
         PageLoader {
             id: settingsPage
             route: "settings"
             sourceComponent: SettingsPanel {
                 objectName: "settingsPanel"
                 onCloseRequested: pages.settingsRequested()
+            }
+        }
+    }
+
+    // --- A phone held upright: the tab bar ------------------------------------------
+
+    component TabEntry: ToolButton {
+        id: tab
+        property string iconName
+        property bool selected: false
+        width: tabBar.width / 5
+        height: tabBar.height
+        focusPolicy: Qt.TabFocus
+        Accessible.name: text
+        contentItem: Column {
+            spacing: Theme.s(3)
+            topPadding: Theme.s(8)
+            Icon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                name: tab.iconName
+                size: Theme.s(22)
+                color: tab.selected ? Theme.accent : Theme.muted
+            }
+            Text {
+                textFormat: Text.PlainText
+                width: tab.width
+                horizontalAlignment: Text.AlignHCenter
+                text: tab.text
+                color: tab.selected ? Theme.accent : Theme.muted
+                font.pixelSize: Theme.s(12)
+                font.weight: tab.selected ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+            }
+        }
+        background: Rectangle { color: tab.down ? Theme.pressed : "transparent" }
+    }
+    Rectangle {
+        id: tabBar
+        objectName: "tabBar"
+        visible: pages.tabBarShown
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: visible ? Theme.s(64) : 0
+        color: Theme.panel
+        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.divider }
+        Row {
+            anchors.fill: parent
+            TabEntry { objectName: "tabHome"; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
+            TabEntry { objectName: "tabDiscover"; text: "Discover"; iconName: "discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
+            TabEntry { objectName: "tabLibrary"; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
+            TabEntry {
+                objectName: "tabDownloads"
+                text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
+                iconName: "downloads"
+                selected: pages.shownPage === "downloads"
+                onClicked: pages.goTop("downloads")
+            }
+            TabEntry {
+                objectName: "tabMore"
+                text: "More"
+                iconName: "more"
+                selected: ["more", "addons", "folders", "settings"].indexOf(pages.shownPage) >= 0
+                onClicked: pages.goTop("more")
             }
         }
     }

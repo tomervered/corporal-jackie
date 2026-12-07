@@ -27,6 +27,7 @@ namespace cj {
 class CatalogBrowser;
 class Caches;
 class Downloads;
+class DeviceScreen;
 class GraphicsCards;
 class Library;
 class LocalLibrary;
@@ -105,6 +106,7 @@ private:
     std::unique_ptr<Library> m_library;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
+    std::unique_ptr<DeviceScreen> m_deviceScreen;
     // First to go: its torrent readers must let go before anything else.
     std::unique_ptr<Downloads> m_downloads;
 };

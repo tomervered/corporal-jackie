@@ -49,4 +49,13 @@ void keepAndroidScreenOn(bool on)
     });
 }
 
+void requestAndroidOrientation(int orientation)
+{
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([orientation] {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (activity.isValid())
+            activity.callMethod<void>("setRequestedOrientation", "(I)V", orientation);
+    });
+}
+
 } // namespace cj

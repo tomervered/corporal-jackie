@@ -33,6 +33,21 @@ Window {
         y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
         settleScale()   // the first size is used at once
     }
+    // A phone: Android with a short side under 500 (phones are 360 to 480
+    // wide; a tablet or an Android TV, 540 and more, keeps the desktop
+    // layout). The pages get a bottom tab bar when upright and a slim rail
+    // sideways; the player is full screen, opens sideways and takes taps,
+    // double taps and pinches (Tomer, 2026-12-07). Tests set it.
+    property bool phoneLayout: onAndroid && Math.min(width, height) < 500
+    // A phone player: the system bars hide and the screen turns sideways
+    // (or upright, after Rotate) while a video shows.
+    readonly property bool phonePlaying: phoneLayout && session.hasMedia && !pagesVisible
+    property string playWay: "landscape"
+    function applyPlayWay() {
+        if (typeof deviceScreen !== "undefined") deviceScreen.requestOrientation(phonePlaying ? playWay : "")
+    }
+    onPhonePlayingChanged: { session.fullScreen = phonePlaying; applyPlayWay() }
+    onPlayWayChanged: applyPlayWay()
     minimumWidth: onAndroid ? 0 : 640
     minimumHeight: onAndroid ? 0 : 360
     // The parts of the window under the status bar, the navigation bar and a
@@ -226,6 +241,24 @@ Window {
         }
     }
 
+    // A phone's pinch: the crop shape nearest the screen's, or none.
+    function fillScreen(fill) {
+        if (!session.supports("Crop")) return
+        if (!fill) { session.setCrop(""); osd("Fit to screen"); return }
+        const want = Math.max(width, height) / Math.max(1, Math.min(width, height))
+        let best = "", bestGap = 1e9
+        session.crops.forEach(c => {
+            const parts = c.split(":")
+            if (parts.length !== 2) return
+            const gap = Math.abs(Number(parts[0]) / Number(parts[1]) - want)
+            if (gap < bestGap) { best = c; bestGap = gap }
+        })
+        session.setCrop(best)
+        osd("Fill screen")
+    }
+    property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
+    Timer { id: tapCueTimer; interval: 650; onTriggered: root.tapSide = 0 }
+
     function showControls() {
         root.controlsVisible = true
         hideTimer.restart()
@@ -253,7 +286,7 @@ Window {
         }
         function onStateChanged() {
             if (session.hasMedia) root.errorText = ""
-            else { root.lastPosition = -1; root.jumpText = "" }
+            else { root.lastPosition = -1; root.jumpText = ""; root.playWay = "landscape" }
         }
         // Playing moves the position by about the speed, once or twice a
         // second; anything bigger is a jump, and the person sees by how much.
@@ -376,14 +409,37 @@ Window {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: root.controlsVisible || !session.hasMedia ? Qt.ArrowCursor : Qt.BlankCursor
-            onPositionChanged: root.showControls()
+            onPositionChanged: if (!root.phoneLayout) root.showControls()
             // With a panel open, a click on the picture closes it instead.
+            // On a phone a tap shows or hides the controls (pause is the big
+            // button in the middle).
             onClicked: {
                 inputLayer.forceActiveFocus()
                 if (controlBar.openPanel !== "") controlBar.closePanel()
+                else if (root.phoneLayout) { if (root.controlsVisible) root.controlsVisible = false; else root.showControls() }
                 else if (session.hasMedia) session.togglePause()
             }
-            onDoubleClicked: root.toggleFullscreen()
+            // A phone: a double tap on the left or right third jumps 10 s
+            // back or forward (each further double tap adds 10 more).
+            onDoubleClicked: mouse => {
+                if (!root.phoneLayout) { root.toggleFullscreen(); return }
+                if (!session.hasMedia) return
+                const side = mouse.x < width / 3 ? -1 : mouse.x > width * 2 / 3 ? 1 : 0
+                if (side === 0) { session.togglePause(); return }
+                session.seekRelative(10 * side)
+                root.tapSide = side
+                tapCueTimer.restart()
+            }
+        }
+        // A phone: pinch out fills the screen (the picture is cropped to the
+        // screen's shape), pinch in shows the whole picture again.
+        PinchHandler {
+            target: null
+            enabled: root.phonePlaying
+            onActiveChanged: if (!active) {
+                if (activeScale > 1.15) root.fillScreen(true)
+                else if (activeScale < 0.87) root.fillScreen(false)
+            }
         }
 
         DropArea {
@@ -429,6 +485,7 @@ Window {
         Binding on width { when: root.pagesVisible; value: root.width - root.safeLeft - root.safeRight; restoreMode: Binding.RestoreNone }
         Binding on height { when: root.pagesVisible; value: root.height - root.safeTop - root.safeBottom; restoreMode: Binding.RestoreNone }
         settingsOpen: root.settingsVisible
+        phone: root.phoneLayout
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
@@ -594,6 +651,51 @@ Window {
         }
     }
 
+    // --- A phone: the double tap's mark, and big buttons in the middle ---------
+
+    Rectangle {
+        objectName: "tapCue"
+        visible: root.tapSide !== 0 && !root.pagesVisible
+        anchors { top: parent.top; bottom: parent.bottom }
+        x: root.tapSide < 0 ? -width / 4 : parent.width - width * 3 / 4
+        width: parent.width * 0.4
+        radius: height / 2
+        color: "#30ffffff"
+        Icon {
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: root.tapSide < 0 ? parent.width / 8 : -parent.width / 8
+            name: root.tapSide < 0 ? "back10" : "forward10"
+            size: Theme.s(40)
+            color: Theme.pText
+        }
+    }
+    Row {
+        objectName: "phoneCenterControls"
+        anchors.centerIn: parent
+        visible: root.phonePlaying && opacity > 0
+        opacity: root.controlsVisible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        spacing: Theme.s(56)
+        component BigButton: IconButton {
+            onPlayer: true
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.s(64); height: Theme.s(64)
+            iconSize: Theme.s(38)
+            enabled: root.controlsVisible
+            background: Rectangle { radius: width / 2; color: "#66000000" }
+        }
+        BigButton { iconName: "back10"; tip: "Back 10 seconds"; onClicked: { session.seekRelative(-10); root.showControls() } }
+        BigButton {
+            objectName: "phonePlayPause"
+            width: Theme.s(80); height: Theme.s(80)
+            iconSize: Theme.s(40)
+            iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
+            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            onClicked: { session.togglePause(); root.showControls() }
+        }
+        BigButton { iconName: "forward10"; tip: "Forward 10 seconds"; onClicked: { session.seekRelative(10); root.showControls() } }
+    }
+
     // --- Controls bar ---------------------------------------------------------
 
     ControlBar {
@@ -614,6 +716,8 @@ Window {
         onSettingsRequested: root.toggleSettings()
         onFullScreenRequested: root.toggleFullscreen()
         onEpisodesRequested: root.toggleEpisodes()
+        phone: root.phoneLayout
+        onRotateRequested: root.playWay = root.playWay === "landscape" ? "portrait" : "landscape"
         onOpenPanelChanged: if (openPanel !== "") root.episodesVisible = false
     }
 

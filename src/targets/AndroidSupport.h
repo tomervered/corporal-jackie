@@ -10,4 +10,7 @@ void prepareMpvForAndroid();
 // Keeps the screen on while a video plays (FLAG_KEEP_SCREEN_ON on the window).
 void keepAndroidScreenOn(bool on);
 
+// Activity.setRequestedOrientation: an ActivityInfo.SCREEN_ORIENTATION_* value.
+void requestAndroidOrientation(int orientation);
+
 } // namespace cj

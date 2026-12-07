@@ -10,6 +10,13 @@ Item {
     id: discoverPage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     function takeFocus() { grid.forceActiveFocus() }
+    // Upright on a phone the filters do not fit across: a Filters button
+    // opens them in a sheet from the bottom, one under the other, and the
+    // picks are written under the button (Tomer, 2026-12-07: they ran off
+    // the right edge).
+    readonly property bool sheet: nav.tabBarShown
+    readonly property string filterSummary: [addonBox.visible ? addonBox.displayText : "", catalogBox.displayText,
+        genreBox.visible ? genreBox.displayText : "", yearBox.visible ? yearBox.displayText : ""].filter(t => t !== "").join(" · ")
 
     // An add-on's lists are named "Add-on · List type".
     function addonOf(c) { const i = c.name.indexOf(" · "); return i >= 0 ? c.name.slice(0, i) : c.name }
@@ -85,14 +92,32 @@ Item {
                     onClicked: { nav.discoverType = modelData; discoverPage.keepAListOpen(); discoverPage.takeFocus() }
                 }
             }
+            AppButton {
+                objectName: "filtersButton"
+                visible: discoverPage.sheet
+                iconName: "settings"
+                text: "Filters"
+                onClicked: filterSheet.open()
+            }
         }
+        Muted {
+            objectName: "filterSummary"
+            visible: discoverPage.sheet
+            width: parent.width
+            text: discoverPage.filterSummary
+            maximumLineCount: 1
+            elide: Text.ElideRight
+        }
+        // Where the filters are, unless they are in the sheet.
+        Item { id: barSlot; width: parent.width; height: discoverPage.sheet ? 0 : filterRow.height; visible: !discoverPage.sheet }
         // One row at any width: the boxes keep their usual widths when they
         // fit and all narrow by the same share when they do not, down to
         // 90 x scale each. Was a Flow, which wrapped Filter this list (and
         // on narrow windows the year and genre) to a second line.
-        Row {
+        Flow {
             id: filterRow
             objectName: "filterRow"
+            parent: discoverPage.sheet ? sheetSlot : barSlot
             width: parent.width
             spacing: Theme.s(8)
             readonly property real catalogWidth: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
@@ -102,7 +127,7 @@ Item {
             readonly property int shown: wanted.filter(w => w > 0).length
             readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
                                                       / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
-            function fit(i) { return Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
+            function fit(i) { return discoverPage.sheet ? width : Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
             FilterBox {
                 id: addonBox
                 objectName: "addonFilter"
@@ -176,7 +201,8 @@ Item {
     GridView {
         id: grid
         anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
-        readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
+        readonly property real minTileWidth: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
+        readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (minTileWidth + Theme.posterGap)))
         cellWidth: Math.floor((width - Theme.s(26)) / columns)
         cellHeight: (cellWidth - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)
         clip: true
@@ -213,5 +239,24 @@ Item {
         onCellWidthChanged: { keepingTop = true; Qt.callLater(keepTop) }
         onCellHeightChanged: { keepingTop = true; Qt.callLater(keepTop) }
         footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }
+    }
+
+    Popup {
+        id: filterSheet
+        objectName: "filterSheet"
+        parent: Overlay.overlay
+        modal: true
+        width: parent ? parent.width : Theme.s(400)
+        x: 0
+        y: parent ? parent.height - height : 0
+        padding: Theme.s(16)
+        bottomPadding: Theme.s(24)
+        background: Rectangle { color: Theme.panel; radius: Theme.s(14); border.color: Theme.divider }
+        contentItem: Column {
+            spacing: Theme.s(12)
+            Heading { text: "Filters" }
+            Item { id: sheetSlot; width: parent.width; height: discoverPage.sheet ? filterRow.height : 0 }
+            AppButton { primary: true; width: parent.width; text: "Done"; onClicked: filterSheet.close() }
+        }
     }
 }

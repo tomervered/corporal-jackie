@@ -305,6 +305,15 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "ao", "null");
     }
     setOption(m_mpv, "hwdec", kHwdecOn);
+#ifdef Q_OS_ANDROID
+    // A phone held upright has a tall window round a short picture: mpv
+    // sized the subtitles to the window (giant) and put them in the black
+    // below the picture (Tomer, 2026-12-07). On the picture, sized to it,
+    // and a little higher, clear of the player bar.
+    setOption(m_mpv, "sub-use-margins", "no");
+    setOption(m_mpv, "sub-scale-by-window", "no");
+    setOption(m_mpv, "sub-margin-y", "60");
+#endif
 }
 
 // Asks which upscalers this computer can run, and sets up the timer that
