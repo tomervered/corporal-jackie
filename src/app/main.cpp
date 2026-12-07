@@ -170,7 +170,11 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     // A borderless full-screen OpenGL window makes Windows switch it to
     // exclusive full screen, which makes the video flash and stall. Keeping a
     // 1-pixel border in full screen is Qt's documented workaround.
-    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
+    // Not with mpv's own video window under a see-through app window: the
+    // border then shows as a frame, with the video peeking out at the bottom
+    // edge (Tomer, 2026-12-07), and neither window draws the full screen
+    // through Qt's OpenGL.
+    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()); window && !core.nativeVideo()) {
         if (auto* native = window->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
             native->setHasBorderInFullScreen(true);
     }

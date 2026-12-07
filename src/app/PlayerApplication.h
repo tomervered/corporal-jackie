@@ -70,6 +70,7 @@ public:
     // (docs/NATIVE_VIDEO.md), so the app window is see-through there.
     // Set before exposeTo().
     void setNativeVideo(bool on) { m_nativeVideo = on; }
+    bool nativeVideo() const { return m_nativeVideo; }
 
     // Records where playback is and stops the torrent waits; call when the
     // app is about to quit.
