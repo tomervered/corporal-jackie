@@ -103,7 +103,24 @@ On the same Intel card Jackie keeps the GPU about 6 times busier than VLC. The p
 | 4K HDR | RTX 4060 | FSR 1 | 3.4 / 6.0 % | 15.4 / 25.9 % | 1,452 MB |
 | 4K HDR | RTX 4060 | Off | 3.5 / 9.2 % | 17.3 / 100 % (one 1 s spike) | 1,465 MB |
 
-The window draws 30 frames a second for a 30 fps video and 24 for a 24 fps one, so redraw count is not the cause either. Jackie keeps the Intel card 5 to 8 times busier than VLC. Likely cause, not yet tested: the decode path. Our Windows build decodes with `d3d11va-copy` (every frame copied back from the graphics card, then uploaded again to OpenGL), where VLC keeps frames on the card.
+The window draws 30 frames a second for a 30 fps video and 24 for a 24 fps one, so redraw count is not the cause either. Jackie keeps the Intel card 5 to 8 times busier than VLC.
+
+#### Where the Intel 3D load comes from (7 December 2026)
+
+Intel UHD, 1080p, full screen, upscaler off, 30 s each (a repeated run moves by up to about 10 points). Video decode is only 4 to 6 %, copy 0 %: nearly all of it is the 3D engine.
+
+| Setup | Intel 3D | RAM |
+| --- | --- | --- |
+| Jackie as built (build 399) | 52 to 53 % | 387 MB |
+| Dithering off, 8-bit frame buffer, swap interval 0, sigmoid scaling off | no change | |
+| Zero-copy `d3d11va` through the OpenGL bridge | 53 % and a visible staircase glitch | |
+| Simple scaler (`scale=bilinear`) alone | 36 to 44 % | 337 MB |
+| mpv's `fast` profile | 25.5 % (twice) | 288 MB |
+| The same mpv library drawing straight through Direct3D 11 in its own window, default quality | 14.8 % | 281 MB |
+| The same, with the `fast` profile | 6.3 % | 222 MB |
+| VLC | 6.1 % | 369 MB |
+
+4K HDR: 74 % as built, 46 % with `fast`. Decode is not the cause. The `fast` profile (simple scaler, no dithering, no peak detection) is now the Windows default. The rest of the gap is the drawing path: mpv's OpenGL render API, converted to Direct3D and composited by Qt, costs about 3.5 times as much as mpv drawing with Direct3D itself.
 
 ### The three worst results
 

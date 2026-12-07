@@ -290,6 +290,13 @@ void MpvPlayer::chooseOutput(Mode mode)
         // sync with frame blending ("smooth motion") were tried on
         // 2026-11-08 and each made playback stutter in this embedded
         // Qt Quick output, even on an RTX 4060.
+#ifdef Q_OS_WIN
+        // Except mpv's "fast" profile (simple scaler, no dithering, no
+        // peak detection): on Intel graphics it halves the 3D engine load
+        // (53 % -> 25 % at 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and
+        // lowers RAM by ~100 MB. docs/PERFORMANCE.md has the numbers.
+        setOption(m_mpv, "profile", "fast");
+#endif
     } else {
         setOption(m_mpv, "vo", "null");
         setOption(m_mpv, "ao", "null");
