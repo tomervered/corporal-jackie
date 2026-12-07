@@ -269,7 +269,9 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
         explicit CloseForwarder(QWindow* a, QObject* parent) : QObject(parent), app(a) {}
         bool eventFilter(QObject*, QEvent* e) override
         {
-            if (e->type() != QEvent::Close)
+            // Qt's quit closes every window first and gives up if one
+            // refuses: once the app window is gone, let this one close.
+            if (e->type() != QEvent::Close || !app->isVisible())
                 return false;
             e->ignore();
             QMetaObject::invokeMethod(app, &QWindow::close, Qt::QueuedConnection);
