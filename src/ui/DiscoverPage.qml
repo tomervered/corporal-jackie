@@ -244,7 +244,7 @@ Item {
     Popup {
         id: filterSheet
         objectName: "filterSheet"
-        parent: Overlay.overlay
+        parent: discoverPage.Window.contentItem   // the whole window (older Qt has no Overlay in Controls.Basic)
         modal: true
         width: parent ? parent.width : Theme.s(400)
         x: 0
