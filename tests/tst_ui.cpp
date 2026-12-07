@@ -824,7 +824,6 @@ private slots:
         const QRectF onScreen = sheet->mapRectToScene(QRectF(0, 0, sheet->width(), sheet->height()));
         QVERIFY2(onScreen.left() >= -1 && onScreen.right() <= m_window->width() + 1 && onScreen.top() >= -1
                  && onScreen.bottom() <= m_window->height() + 1, "settings sheet off the screen");
-        QVERIFY(visibleItem(m_window->contentItem(), "hapticsRow"));
         shot(QStringLiteral("phone-player-settings"));
         QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "allSettings"), "clicked"));
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "settingsPopup"));
@@ -839,7 +838,21 @@ private slots:
         QCOMPARE(m_window->property("tapTotal").toInt(), 20);
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "tapTotal"));
         shot(QStringLiteral("phone-player-double-tap"));
-        session.stop();
+        // Back to the pages sideways: no logo and no play button in the
+        // side bar (it ran into Downloads); the way back is in the header.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "toggleBrowse"));
+        QTRY_VERIFY(m_pages->isVisible());
+        QVERIFY(!visibleItem(m_window->contentItem(), "sideLogo"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "backToVideoCompact"));
+        QVERIFY(visibleItem(m_window->contentItem(), "tabBackToVideo"));
+        shot(QStringLiteral("phone-pages-while-playing"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "toggleBrowse"));
+        QTRY_VERIFY(!m_pages->isVisible());
+        // The X beside Back closes the video.
+        m_window->setProperty("controlsVisible", true);
+        QQuickItem* closeButton = nullptr;
+        QTRY_VERIFY((closeButton = visibleItem(m_window->contentItem(), "phoneClose")));
+        QVERIFY(QMetaObject::invokeMethod(closeButton, "clicked"));
         m_target.setState(PlaybackState::Idle);   // as the player answers a stop
         QTRY_VERIFY(!session.hasMedia());
         QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));

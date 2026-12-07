@@ -253,10 +253,11 @@ Window {
         session.setScreenFit(fill ? "crop" : "")
         osd(fill ? "Crop to screen" : "Original")
     }
-    // A short buzz on a phone, when the person switched it on (playback
-    // settings, Vibrate on touch). "tick" or "press".
+    // A short buzz on a phone: "tick" or "press". Android plays it only when
+    // the phone's own touch vibration is on, so there is no setting of ours
+    // (Tomer, 2026-12-07).
     function buzz(kind) {
-        if (root.phoneLayout && preferences.hapticFeedback && typeof deviceScreen !== "undefined")
+        if (root.phoneLayout && typeof deviceScreen !== "undefined")
             deviceScreen.haptic(kind)
     }
     // A double tap (and each quick tap after it) on one side: 10 s more that
@@ -335,6 +336,18 @@ Window {
         id: hideTimer
         interval: 2500
         onTriggered: if (session.hasMedia && !session.paused && !controlBar.inUse && !cornerHover.hovered && !root.episodesVisible) root.controlsVisible = false
+    }
+
+    // Android: leaving the app (home, another app, the screen off) pauses
+    // the video; it does not play on unseen (Tomer, 2026-12-07).
+    Connections {
+        target: Qt.application
+        enabled: root.onAndroid
+        function onStateChanged() {
+            if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
+                    && session.hasMedia && !session.paused)
+                session.pause()
+        }
     }
 
     // --- Video --------------------------------------------------------------
@@ -522,6 +535,21 @@ Window {
 
     // --- Pages: home, discover, details, library... (press B while playing) -----
 
+    // A phone: the pages keep clear of the status bar and the cutout, so
+    // fill that room too, or the paused picture shows through it after
+    // going back from a video (Tomer, 2026-12-07). Sideways, the side bar's
+    // colour runs on under the cutout.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.phoneLayout && root.pagesVisible
+        color: Theme.background
+        Rectangle {
+            visible: !pagesView.tabBarShown
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: root.safeLeft
+            color: Theme.panel
+        }
+    }
     Pages {
         id: pagesView
         objectName: "pages"
@@ -762,10 +790,10 @@ Window {
             font.weight: Font.DemiBold
         }
     }
-    // While pinching: what letting go will do.
+    // While pinching: only the name of what letting go picks.
     Rectangle {
         objectName: "pinchCue"
-        visible: pinch.active
+        visible: pinch.active && pinch.zone !== 0
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: root.safeTop + Theme.s(18) }
         width: pinchText.implicitWidth + Theme.s(32); height: Theme.s(36); radius: height / 2
         color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.92)
@@ -773,7 +801,7 @@ Window {
             id: pinchText
             anchors.centerIn: parent
             textFormat: Text.PlainText
-            text: pinch.zone > 0 ? "Let go: crop to screen" : pinch.zone < 0 ? "Let go: original" : "Pinch out to crop, in for the original"
+            text: pinch.zone > 0 ? "Crop to screen" : "Original"
             color: Theme.pText
             font.pixelSize: Theme.s(14)
         }
@@ -806,8 +834,16 @@ Window {
             tip: "Back to the library (pauses)"
             onClicked: { controlBar.closePanel(); root.toggleBrowse() }
         }
+        TopButton {
+            id: phoneClose
+            objectName: "phoneClose"
+            anchors { left: phoneBack.right; verticalCenter: parent.verticalCenter }
+            iconName: "close"
+            tip: "Close the video"
+            onClicked: { controlBar.closePanel(); session.stop() }
+        }
         Text {
-            anchors { left: phoneBack.right; leftMargin: Theme.s(6); right: phoneTools.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
+            anchors { left: phoneClose.right; leftMargin: Theme.s(6); right: phoneTools.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
             textFormat: Text.PlainText
             text: session.title
             color: Theme.pText

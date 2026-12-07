@@ -261,8 +261,11 @@ Rectangle {
             spacing: Theme.s(4)
             // Folded: the room for the fold button's row, above the logo.
             Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide && !pages.phone }
+            // A phone has no room for the logo on the side: it would push
+            // the pages under the way back to the video (2026-12-07).
             Row {
                 id: logoRow
+                visible: !pages.phone
                 spacing: Theme.s(10)
                 leftPadding: Theme.s(2)
                 bottomPadding: pages.phone ? Theme.s(8) : Theme.s(26)
@@ -320,7 +323,7 @@ Rectangle {
             // Compact side bar: only the way back to the video.
             IconButton {
                 objectName: "backToVideoCompact"
-                visible: pages.compactSide && (session.hasMedia || session.loading)
+                visible: pages.compactSide && !pages.phone && (session.hasMedia || session.loading)
                 anchors.horizontalCenter: parent.horizontalCenter
                 iconName: "play"
                 active: true
@@ -478,10 +481,11 @@ Rectangle {
                 anchors { right: parent.right; top: parent.top }
                 height: header.lineHeight
                 spacing: Theme.s(4)
-                // Upright on a phone the side bar's way back to the video is gone.
+                // A phone: the way back to the video is up here, upright or
+                // sideways, not in the side bar.
                 IconButton {
                     objectName: "tabBackToVideo"
-                    visible: pages.tabBarShown && (session.hasMedia || session.loading)
+                    visible: (pages.tabBarShown || pages.phone) && (session.hasMedia || session.loading)
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "play"
                     active: true

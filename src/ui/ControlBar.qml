@@ -836,19 +836,6 @@ Item {
             implicitHeight: Theme.s(46)
             onClicked: { controlBar.closePanel(); controlBar.statsRequested() }
         }
-        PanelRow {
-            id: hapticsRow
-            objectName: "hapticsRow"
-            label: "Vibrate on touch"
-            detail: "A light buzz on taps, seeks and pinches"
-            fontSize: Theme.s(15)
-            onClicked: preferences.hapticFeedback = !preferences.hapticFeedback
-            AppSwitch {
-                anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
-                checked: preferences.hapticFeedback
-                onToggled: preferences.hapticFeedback = checked
-            }
-        }
     }
 
     // Playback settings: each choice shows its value and opens its list in

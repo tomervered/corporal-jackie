@@ -61,7 +61,6 @@ class Preferences : public QObject
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
     // A phone's player: a short buzz on taps and pinches. Off unless switched on.
-    Q_PROPERTY(bool hapticFeedback READ hapticFeedback WRITE setHapticFeedback NOTIFY hapticFeedbackChanged)
     // Settings > Subtitles: put the ticked languages first and turn one on.
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
@@ -120,7 +119,6 @@ public:
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
     bool findStreamsAutomatically() const { return m_findStreams; }
-    bool hapticFeedback() const { return m_haptics; }
     bool subtitleLanguagesFirst() const { return m_subtitleLanguagesFirst; }
     void setSubtitleLanguagesFirst(bool on);
     bool sideBarCollapsed() const { return m_sideBarCollapsed; }
@@ -131,7 +129,6 @@ public:
     // Every language to pick from: [{code, name}], English first.
     Q_INVOKABLE QVariantList subtitleLanguageChoices() const;
     void setFindStreamsAutomatically(bool on);
-    void setHapticFeedback(bool on);
     QVariantList savedPalettes() const { return m_savedPalettes; }
     // Adds a palette under `name` (one of the same name is replaced). ""
     // or what went wrong.
@@ -173,7 +170,6 @@ signals:
     void interfaceSizeChanged();
     void savedPalettesChanged();
     void findStreamsAutomaticallyChanged();
-    void hapticFeedbackChanged();
     void subtitleLanguagesFirstChanged();
     void sideBarCollapsedChanged();
     void subtitleLanguagesChanged();
@@ -205,7 +201,6 @@ private:
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
     bool m_findStreams = false;
-    bool m_haptics = false;
     bool m_subtitleLanguagesFirst = true;
     bool m_sideBarCollapsed = false;
     QStringList m_subtitleLanguages;
