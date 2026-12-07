@@ -1,6 +1,8 @@
 # Native Direct3D 11 video on Windows
 
-Status: step 1 spike built (PR #43), not measured yet.
+Status: step 1 spike measured (PR #43): Intel 3D 28 % -> 12-14.7 %, VLC 9.5 %, mpv alone 10.7 % (table in `docs/PERFORMANCE.md`). The route holds; step 2 next.
+
+Our Windows libmpv is built with `-Dd3d11=disabled`: `gpu-api=d3d11` is rejected and mpv draws with OpenGL (`win` context) in its window. The saving comes from leaving Qt's composition out, not from Direct3D. The `d3d11` mode for Qt Quick's own window showed a white block over the video and is dropped.
 
 ## Why
 
