@@ -96,6 +96,30 @@ private slots:
         QVERIFY(!s.hasMedia());
     }
 
+    void positionNoticesAreThinnedOut()
+    {
+        FakeTarget t;
+        PlaybackSession s(&t);
+        startItem(s, t, 600);
+        t.movePosition(10.0);
+        QSignalSpy spy(&s, &PlaybackSession::positionChanged);
+        // A second of 30 fps video: the window hears about it a few times.
+        for (int frame = 1; frame <= 30; ++frame)
+            t.movePosition(10.0 + frame / 30.0);
+        QCOMPARE(s.position(), 11.0);
+        QVERIFY2(spy.count() >= 3 && spy.count() <= 4, qPrintable(QString::number(spy.count())));
+        // A jump is passed on at once, however small the frames around it.
+        spy.clear();
+        t.movePosition(300.0);
+        QCOMPARE(spy.count(), 1);
+        // A pause shows the exact position.
+        t.movePosition(300.1);
+        QCOMPARE(spy.count(), 1);
+        t.setState(PlaybackState::Paused);
+        QCOMPARE(spy.count(), 2);
+        QCOMPARE(s.position(), 300.1);
+    }
+
     void eventsUpdateProperties()
     {
         FakeTarget t;

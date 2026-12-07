@@ -17,6 +17,7 @@ Q_LOGGING_CATEGORY(lcSources,    "cj.sources")
 Q_LOGGING_CATEGORY(lcTransports, "cj.transports")
 Q_LOGGING_CATEGORY(lcBroker,     "cj.broker")
 Q_LOGGING_CATEGORY(lcStorage,    "cj.storage")
+Q_LOGGING_CATEGORY(lcTiming,     "cj.timing")
 
 namespace cj::logging {
 namespace {

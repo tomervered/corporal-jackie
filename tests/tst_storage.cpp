@@ -66,6 +66,26 @@ HistoryEntry episode(int n, double position, qint64 at, double duration = 1500)
     return e;
 }
 
+// The episode list of tt100 (A Show): a special, season 1 (1-10) and
+// season 2 (1-2). S2E2 airs on 2027-01-10; S1E7 has no date.
+QList<SeriesEpisode> showEpisodes()
+{
+    QList<SeriesEpisode> list{{QStringLiteral("tt100:0:1"), 0, 1, QStringLiteral("Special"), QStringLiteral("2019-01-01")}};
+    for (int n = 1; n <= 10; ++n)
+        list.append({QStringLiteral("tt100:1:%1").arg(n), 1, n, QStringLiteral("Ep %1").arg(n),
+                     n == 7 ? QString() : QStringLiteral("2020-01-%1").arg(n, 2, 10, QLatin1Char('0'))});
+    list.append({QStringLiteral("tt100:2:1"), 2, 1, QStringLiteral("S2 Ep 1"), QStringLiteral("2026-12-01")});
+    list.append({QStringLiteral("tt100:2:2"), 2, 2, QStringLiteral("S2 Ep 2"), QStringLiteral("2027-01-10")});
+    return list;
+}
+
+HistoryEntry watched(int n, qint64 at)
+{
+    HistoryEntry e = episode(n, 1500, at);
+    e.finished = true;
+    return e;
+}
+
 HistoryEntry direct(const QString& url, double position, qint64 at)
 {
     HistoryEntry e;
@@ -651,19 +671,178 @@ private slots:
         done.finished = true;
         s.record(done);
 
-        const QList<HistoryEntry> rows = s.continueWatching();
+        const QList<ContinueRow> rows = s.continueWatching();
         QCOMPARE(rows.size(), 2);
-        QCOMPARE(rows.at(0).source.url, QUrl(QStringLiteral("https://example.com/a.mp4")));
-        QCOMPARE(rows.at(1).episode, 2);  // the newest episode of the show, once
+        QCOMPARE(rows.at(0).entry.source.url, QUrl(QStringLiteral("https://example.com/a.mp4")));
+        QCOMPARE(rows.at(1).entry.episode, 2);  // the newest episode of the show, once
+        QVERIFY(!rows.at(1).upNext);
         QCOMPARE(s.continueWatching(1).size(), 1);
 
-        QCOMPARE(s.resumePosition(rows.at(0).source), 120.0);
+        QCOMPARE(s.resumePosition(rows.at(0).entry.source), 120.0);
         QCOMPARE(s.resumePosition(done.source), 0.0);
         QCOMPARE(s.resumePosition(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {})), 0.0);
 
         s.forget(QStringLiteral("stremio:tt100"));
         QCOMPARE(s.history().size(), 3);
         QCOMPARE(s.continueWatching().size(), 1);
+    }
+
+    // The series stays in Continue Watching with its next episode, until
+    // only episodes not yet aired are left.
+    void continueWatchingShowsTheNextEpisode()
+    {
+        const QDate today(2026, 12, 3);
+        const QString show = QStringLiteral("stremio:tt100");
+        LibraryDatabase s({});
+        s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+        QVERIFY(!s.series(show));  // browsing alone stores nothing
+
+        s.record(watched(1, 1000));
+        QVERIFY(s.continueWatching(20, today).isEmpty());  // no list yet (as after the upgrade)
+        s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+        QVERIFY(s.series(show));
+        QCOMPARE(s.series(show)->watched, QSet<QString>{QStringLiteral("tt100:1:1")});  // from the history
+
+        QList<ContinueRow> rows = s.continueWatching(20, today);
+        QCOMPARE(rows.size(), 1);
+        QVERIFY(rows.at(0).upNext);
+        QCOMPARE(rows.at(0).entry.videoId, QStringLiteral("tt100:1:2"));
+        QCOMPARE(rows.at(0).entry.key, QStringLiteral("stremio:tt100:tt100:1:2"));
+        QCOMPARE(rows.at(0).entry.itemName, QStringLiteral("A Show"));
+        QVERIFY(rows.at(0).entry.source.url.isEmpty());
+
+        // Started past the resume point: that episode resumes instead.
+        s.record(episode(4, 600, 2000));
+        rows = s.continueWatching(20, today);
+        QVERIFY(!rows.at(0).upNext);
+        QCOMPARE(rows.at(0).entry.episode, 4);
+        QCOMPARE(rows.at(0).entry.position, 600.0);
+
+        // Finished: the first unwatched regular episode in order is next,
+        // not the one after the newest.
+        s.record(watched(4, 3000));
+        rows = s.continueWatching(20, today);
+        QCOMPARE(rows.at(0).entry.videoId, QStringLiteral("tt100:1:2"));
+
+        // An episode with no date counts as aired; a date to come does not.
+        QList<HistoryEntry> most;
+        for (int n = 1; n <= 10; ++n)
+            if (n != 7)
+                most << watched(n, 4000 + n);
+        s.recordAll(most);
+        QCOMPARE(s.continueWatching(20, today).at(0).entry.videoId, QStringLiteral("tt100:1:7"));
+        s.recordAll({watched(7, 5000)});
+        QCOMPARE(s.continueWatching(20, today).at(0).entry.videoId, QStringLiteral("tt100:2:1"));
+        HistoryEntry s2e1 = episode(1, 1500, 6000);
+        s2e1.videoId = QStringLiteral("tt100:2:1");
+        s2e1.key = QStringLiteral("stremio:tt100:tt100:2:1");
+        s2e1.season = 2;
+        s2e1.finished = true;
+        s.record(s2e1);
+        QVERIFY(s.continueWatching(20, today).isEmpty());  // only S2E2 left, airing 2027-01-10
+        // Once its date has passed, it comes back without a new list.
+        QCOMPARE(s.continueWatching(20, QDate(2027, 1, 10)).at(0).entry.videoId, QStringLiteral("tt100:2:2"));
+        // The special was never needed.
+        QVERIFY(!s.series(show)->watched.contains(QStringLiteral("tt100:0:1")));
+    }
+
+    // Tomer's case: the finale marked watched while an earlier episode is
+    // still unwatched keeps the earlier one in Continue Watching.
+    void markingTheFinaleKeepsAnEarlierEpisode()
+    {
+        const QDate today(2026, 12, 3);
+        const QString show = QStringLiteral("stremio:tt100");
+        LibraryDatabase s({});
+        QList<HistoryEntry> marked;
+        for (int n = 1; n <= 10; ++n)
+            if (n != 9)
+                marked << watched(n, 1000 + n);
+        s.recordAll(marked);
+        s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+        QList<ContinueRow> rows = s.continueWatching(20, today);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.at(0).entry.videoId, QStringLiteral("tt100:1:9"));
+        // Unmarking an episode makes it next again.
+        s.recordAll({watched(9, 2000)});
+        HistoryEntry s2e1 = watched(1, 2100);
+        s2e1.videoId = QStringLiteral("tt100:2:1");
+        s2e1.key = QStringLiteral("stremio:tt100:tt100:2:1");
+        s.record(s2e1);
+        QVERIFY(s.continueWatching(20, today).isEmpty());
+        s.forgetEntries({watched(3, 0).key});
+        QCOMPARE(s.continueWatching(20, today).at(0).entry.videoId, QStringLiteral("tt100:1:3"));
+    }
+
+    // Completions the history's size cap dropped still count, and
+    // unmarking one of them works.
+    void oldCompletionsOutliveTheHistoryCap()
+    {
+        const QDate today(2026, 12, 3);
+        const QString show = QStringLiteral("stremio:tt100");
+        LibraryDatabase s({});
+        s.record(watched(1, 1000));
+        s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+        for (int i = 0; i < LibraryDatabase::kMaxHistory; ++i)
+            s.record(direct(QStringLiteral("https://example.com/%1.mp4").arg(i), 10, 2000 + i));
+        QVERIFY(!s.find(watched(1, 0).key));  // the entry is gone
+        s.record(watched(5, 9000));               // watching again, later
+        QCOMPARE(s.continueWatching(20, today).first().entry.videoId, QStringLiteral("tt100:1:2"));
+        s.forgetEntries({watched(1, 0).key});
+        QCOMPARE(s.continueWatching(20, today).first().entry.videoId, QStringLiteral("tt100:1:1"));
+    }
+
+    // Clear history, Forget and history off reach the series records.
+    void seriesRecordsFollowTheHistorySwitches()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("cj.sqlite"));
+        const QString show = QStringLiteral("stremio:tt100");
+        {
+            LibraryDatabase s(file);
+            s.record(watched(1, 1000));
+            s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+        }
+        {
+            LibraryDatabase s(file);  // kept on disk
+            QVERIFY(s.series(show));
+            QCOMPARE(s.series(show)->episodes, showEpisodes());
+            QCOMPARE(s.series(show)->provider, QStringLiteral("org.example"));
+            QVERIFY(s.series(show)->fetchedAt > 0);
+            QVERIFY(s.series(show)->watched.contains(QStringLiteral("tt100:1:1")));
+            s.forget(show);
+            QVERIFY(!s.series(show));
+            s.record(watched(1, 1000));
+            s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+            s.clearHistory();
+            QVERIFY(!s.series(show));
+            s.setKeepsHistory(false);
+            s.rememberSeries(show, QStringLiteral("org.example"), showEpisodes());
+            QVERIFY(!s.series(show));
+        }
+        LibraryDatabase s(file);
+        QVERIFY(!s.series(show));
+    }
+
+    // A database from 0.4.2 (schema 2) keeps its history; series records
+    // start empty.
+    void upgradeFromSchemaTwoKeepsProgress()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("cj.sqlite"));
+        {
+            LibraryDatabase s(file);
+            s.record(episode(3, 600, 1000));
+        }
+        sqlite3* db = nullptr;
+        QCOMPARE(sqlite3_open(file.toUtf8().constData(), &db), SQLITE_OK);
+        QCOMPARE(sqlite3_exec(db, "DROP TABLE series; PRAGMA user_version=2", nullptr, nullptr, nullptr), SQLITE_OK);
+        sqlite3_close(db);
+        LibraryDatabase s(file);
+        QVERIFY(s.isOpen());
+        QCOMPARE(s.history().size(), 1);
+        QCOMPARE(s.continueWatching().size(), 1);
+        QCOMPARE(s.continueWatching().at(0).entry.position, 600.0);
+        QVERIFY(s.allSeries().isEmpty());
     }
 
     void historyIsCapped()

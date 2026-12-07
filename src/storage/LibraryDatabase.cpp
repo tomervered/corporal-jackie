@@ -47,6 +47,14 @@ const char* const kMigrations[] = {
     R"sql(
     ALTER TABLE addons ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
     )sql",
+    // 3: series records, for the next episode in Continue Watching (0.4.3).
+    // Empty after the upgrade: the next details page or playback of a
+    // series fills its record. The history is not touched.
+    R"sql(
+    CREATE TABLE series(
+        item_key TEXT PRIMARY KEY, provider TEXT, fetched_at INTEGER, updated_at INTEGER,
+        episodes TEXT NOT NULL, watched TEXT NOT NULL);
+    )sql",
 };
 static_assert(std::size(kMigrations) == LibraryDatabase::kSchemaVersion, "one migration per schema version");
 
@@ -323,6 +331,51 @@ bool writeItem(sqlite3* db, const LibraryItem& i)
     return s.run();
 }
 
+QString seriesEpisodesJson(const QList<SeriesEpisode>& episodes)
+{
+    QJsonArray out;
+    for (const SeriesEpisode& e : episodes)
+        out.append(QJsonObject{{"id", e.id}, {"s", e.season}, {"e", e.episode}, {"t", e.title}, {"r", e.released}});
+    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+
+QList<SeriesEpisode> seriesEpisodesFromJson(const QString& json)
+{
+    QList<SeriesEpisode> out;
+    for (const QJsonValue& v : QJsonDocument::fromJson(json.toUtf8()).array()) {
+        const QJsonObject o = v.toObject();
+        out.append({o.value("id").toString(), o.value("s").toInt(), o.value("e").toInt(), o.value("t").toString(),
+                    o.value("r").toString()});
+    }
+    return out;
+}
+
+// A series record as the text its row holds, made on the caller's thread:
+// the worker writes only these strings (no shared containers cross threads).
+struct SeriesRow
+{
+    QString itemKey, provider, episodes, watched;
+    qint64 fetchedAt = 0, updatedAt = 0;
+};
+
+SeriesRow seriesRowOf(const SeriesRecord& r)
+{
+    QStringList watched(r.watched.begin(), r.watched.end());
+    watched.sort();  // the same set always writes the same text
+    return {r.itemKey, r.provider, seriesEpisodesJson(r.episodes),
+            QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(watched)).toJson(QJsonDocument::Compact)),
+            r.fetchedAt, r.updatedAt};
+}
+
+bool writeSeriesRow(sqlite3* db, const SeriesRow& r)
+{
+    Statement s(db, "INSERT OR REPLACE INTO series(item_key, provider, fetched_at, updated_at, episodes, watched)"
+                    " VALUES(?1,?2,?3,?4,?5,?6)");
+    s.bind(1, r.itemKey).bind(2, r.provider).bind(3, r.fetchedAt).bind(4, r.updatedAt).bind(5, r.episodes)
+        .bind(6, r.watched);
+    return s.run();
+}
+
 bool writeAddons(sqlite3* db, const QJsonArray& addons)
 {
     if (!exec(db, "DELETE FROM addons"))
@@ -542,6 +595,24 @@ QList<HistoryEntry> loadHistory(sqlite3* db)
     return history;
 }
 
+QHash<QString, SeriesRecord> loadSeries(sqlite3* db)
+{
+    QHash<QString, SeriesRecord> out;
+    Statement s(db, "SELECT item_key, provider, fetched_at, updated_at, episodes, watched FROM series");
+    while (s.step()) {
+        SeriesRecord r;
+        r.itemKey = text(s.get(), 0);
+        r.provider = text(s.get(), 1);
+        r.fetchedAt = sqlite3_column_int64(s.get(), 2);
+        r.updatedAt = sqlite3_column_int64(s.get(), 3);
+        r.episodes = seriesEpisodesFromJson(text(s.get(), 4));
+        for (const QJsonValue& v : QJsonDocument::fromJson(text(s.get(), 5).toUtf8()).array())
+            r.watched.insert(v.toString());
+        out.insert(r.itemKey, r);
+    }
+    return out;
+}
+
 QList<LibraryItem> loadLibrary(sqlite3* db)
 {
     QList<LibraryItem> library;
@@ -628,6 +699,7 @@ LibraryDatabase::LibraryDatabase(const QString& file, QObject* parent)
             m_folders = loadFolders(db);
         m_history = loadHistory(db);
         m_library = loadLibrary(db);
+        m_series = loadSeries(db);
         moveOldMagnetKeys(db, m_history);
         m_open = true;
     });
@@ -727,6 +799,7 @@ void LibraryDatabase::record(const HistoryEntry& entry)
         e.updatedAt = QDateTime::currentMSecsSinceEpoch();
     keepInMemory(e);
     write([e](sqlite3* db) { return writeEntry(db, e); });
+    noteWatched({e});
     trimHistory();
     emit historyChanged();
 }
@@ -774,12 +847,19 @@ std::optional<HistoryEntry> LibraryDatabase::findBySource(const PlayableSource& 
 
 void LibraryDatabase::forget(const QString& itemKey)
 {
+    if (m_series.remove(itemKey) > 0) {
+        write([itemKey](sqlite3* db) {
+            return Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, itemKey).run() && emptyWal(db);
+        });
+    }
     QStringList keys;
     for (const HistoryEntry& e : std::as_const(m_history))
         if (e.itemKey() == itemKey)
             keys << e.key;
-    if (keys.isEmpty())
+    if (keys.isEmpty()) {
+        emit historyChanged();  // the series record alone may have gone
         return;
+    }
     // The same rows as `keys`, matched without a search of `keys` per row.
     m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
                                    [&](const HistoryEntry& e) { return e.itemKey() == itemKey; }),
@@ -795,30 +875,267 @@ void LibraryDatabase::forget(const QString& itemKey)
     emit historyChanged();
 }
 
-void LibraryDatabase::clearHistory()
+void LibraryDatabase::forgetEntries(const QStringList& keys)
 {
-    m_history.clear();
-    write([](sqlite3* db) { return exec(db, "DELETE FROM history") && emptyWal(db); });
+    const QSet<QString> gone(keys.begin(), keys.end());
+    // Unwatched: out of the series' watched sets too.
+    QList<HistoryEntry> unwatched;
+    for (const HistoryEntry& e : std::as_const(m_history)) {
+        if (gone.contains(e.key)) {
+            HistoryEntry u = e;
+            u.finished = false;
+            unwatched << u;
+        }
+    }
+    // An episode whose history entry the size cap already dropped is only
+    // in its series' watched set: found by its key, "<itemKey>:<videoId>".
+    for (const SeriesRecord& r : std::as_const(m_series)) {
+        const QString prefix = r.itemKey + QLatin1Char(':');
+        for (const QString& key : keys) {
+            if (!key.startsWith(prefix) || !r.watched.contains(key.mid(prefix.size())))
+                continue;
+            HistoryEntry u;
+            const QStringList parts = r.itemKey.split(QLatin1Char(':'));
+            u.adapter = parts.value(0);
+            u.itemId = r.itemKey.mid(u.adapter.size() + 1);
+            u.videoId = key.mid(prefix.size());
+            unwatched << u;
+        }
+    }
+    noteWatched(unwatched);
+    const auto before = m_history.size();
+    m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
+                                   [&](const HistoryEntry& e) { return gone.contains(e.key); }),
+                    m_history.end());
+    // A series left with nothing watched and no history goes too: the
+    // record exists only alongside watch history.
+    QStringList emptied;
+    for (const HistoryEntry& u : std::as_const(unwatched)) {
+        const QString item = u.itemKey();
+        const auto r = m_series.constFind(item);
+        if (r == m_series.constEnd() || !r->watched.isEmpty() || emptied.contains(item))
+            continue;
+        if (std::none_of(m_history.begin(), m_history.end(), [&](const HistoryEntry& h) { return h.itemKey() == item; }))
+            emptied << item;
+    }
+    for (const QString& item : std::as_const(emptied))
+        m_series.remove(item);
+    if (!emptied.isEmpty()) {
+        write([emptied](sqlite3* db) {
+            return transaction(db, [&] {
+                for (const QString& k : emptied)
+                    if (!Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, k).run())
+                        return false;
+                return true;
+            });
+        });
+    }
+    if (m_history.size() == before) {
+        if (!unwatched.isEmpty())
+            emit historyChanged();  // only a watched set changed
+        return;
+    }
+    write([keys](sqlite3* db) {
+        return transaction(db, [&] {
+            for (const QString& k : keys)
+                if (!Statement(db, "DELETE FROM history WHERE key = ?1").bind(1, k).run())
+                    return false;
+            return true;
+        }) && emptyWal(db);
+    });
     emit historyChanged();
 }
 
-QList<HistoryEntry> LibraryDatabase::continueWatching(int limit) const
+void LibraryDatabase::recordAll(const QList<HistoryEntry>& entries)
 {
-    QList<HistoryEntry> out;
-    QSet<QString> seen;
+    if (entries.isEmpty() || !keepsHistory())
+        return;
+    QList<HistoryEntry> stamped;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (HistoryEntry e : entries) {
+        if (e.key.isEmpty())
+            continue;
+        if (e.updatedAt == 0)
+            e.updatedAt = now;
+        keepInMemory(e);
+        stamped << e;
+    }
+    noteWatched(stamped);
+    write([stamped](sqlite3* db) {
+        return transaction(db, [&] {
+            for (const HistoryEntry& e : stamped)
+                if (!writeEntry(db, e))
+                    return false;
+            return true;
+        });
+    });
+    trimHistory();
+    emit historyChanged();
+}
+
+void LibraryDatabase::clearHistory()
+{
+    m_history.clear();
+    m_series.clear();
+    write([](sqlite3* db) { return exec(db, "DELETE FROM history") && exec(db, "DELETE FROM series") && emptyWal(db); });
+    emit historyChanged();
+}
+
+QList<ContinueRow> LibraryDatabase::continueWatching(int limit, const QDate& today) const
+{
+    // Per show, its newest entry (for the order and the show's details) and
+    // its newest entry to resume. The history is newest first.
+    QStringList order;
+    QHash<QString, const HistoryEntry*> newest;
+    QHash<QString, const HistoryEntry*> resumable;
     for (const HistoryEntry& e : m_history) {
+        const QString item = e.itemKey();
+        if (!newest.contains(item)) {
+            newest.insert(item, &e);
+            order << item;
+        }
+        if (!e.finished && e.position >= kMinResumeSeconds && !resumable.contains(item))
+            resumable.insert(item, &e);
+    }
+    QList<ContinueRow> out;
+    for (const QString& item : std::as_const(order)) {
         if (out.size() >= limit)
             break;
-        // The newest entry of each show decides: an episode just finished
-        // hides the show until the next one is started (Step 7 adds "next
-        // episode").
-        if (seen.contains(e.itemKey()))
+        if (const HistoryEntry* e = resumable.value(item)) {
+            out.append({*e, false});
             continue;
-        seen.insert(e.itemKey());
-        if (!e.finished && e.position >= kMinResumeSeconds)
-            out.append(e);
+        }
+        const auto record = m_series.constFind(item);
+        if (record == m_series.constEnd())
+            continue;
+        const std::optional<SeriesEpisode> next = nextEpisode(*record, today);
+        if (!next)
+            continue;
+        HistoryEntry e = *newest.value(item);
+        e.videoId = next->id;
+        e.videoTitle = next->title;
+        e.season = next->season;
+        e.episode = next->episode;
+        e.key = e.adapter + QLatin1Char(':') + e.itemId + QLatin1Char(':') + next->id;
+        e.source = {};
+        e.position = 0;
+        e.duration = 0;
+        e.finished = false;
+        out.append({e, true});
     }
     return out;
+}
+
+std::optional<SeriesEpisode> LibraryDatabase::nextEpisode(const SeriesRecord& series, const QDate& today)
+{
+    QList<SeriesEpisode> regular;
+    for (const SeriesEpisode& e : series.episodes)
+        if (e.season > 0)
+            regular << e;
+    std::stable_sort(regular.begin(), regular.end(), [](const SeriesEpisode& a, const SeriesEpisode& b) {
+        return std::pair(a.season, a.episode) < std::pair(b.season, b.episode);
+    });
+    for (const SeriesEpisode& e : std::as_const(regular)) {
+        if (series.watched.contains(e.id))
+            continue;
+        // A date not yet reached: known to be in the future. No date (or
+        // one that can't be read) does not say it hasn't aired.
+        const QDate released = QDate::fromString(e.released.left(10), Qt::ISODate);
+        if (released.isValid() && released > today)
+            continue;
+        return e;
+    }
+    return std::nullopt;
+}
+
+// --- Series records --------------------------------------------------------------------------
+
+void LibraryDatabase::rememberSeries(const QString& itemKey, const QString& provider, const QList<SeriesEpisode>& episodes)
+{
+    if (itemKey.isEmpty() || episodes.isEmpty() || !keepsHistory())
+        return;
+    auto it = m_series.find(itemKey);
+    if (it == m_series.end()) {
+        // Only for a series the person has watched some of.
+        SeriesRecord r;
+        r.itemKey = itemKey;
+        bool watchedAny = false;
+        for (const HistoryEntry& e : std::as_const(m_history)) {
+            if (e.itemKey() != itemKey)
+                continue;
+            watchedAny = true;
+            if (e.finished)
+                r.watched.insert(e.videoId);
+        }
+        if (!watchedAny)
+            return;
+        it = m_series.insert(itemKey, r);
+    } else if (it->provider == provider && it->episodes == episodes) {
+        return;  // nothing new
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    it->provider = provider;
+    it->episodes = episodes;
+    it->fetchedAt = now;
+    it->updatedAt = now;
+    writeSeries(*it);
+    trimSeries();
+    emit historyChanged();
+}
+
+std::optional<SeriesRecord> LibraryDatabase::series(const QString& itemKey) const
+{
+    const auto it = m_series.constFind(itemKey);
+    return it == m_series.constEnd() ? std::nullopt : std::optional<SeriesRecord>(*it);
+}
+
+void LibraryDatabase::noteWatched(const QList<HistoryEntry>& entries)
+{
+    QSet<QString> changed;
+    for (const HistoryEntry& e : entries) {
+        const auto it = m_series.find(e.itemKey());
+        if (it == m_series.end() || e.videoId.isEmpty())
+            continue;
+        const bool was = it->watched.contains(e.videoId);
+        if (e.finished && !was)
+            it->watched.insert(e.videoId);
+        else if (!e.finished && was)
+            it->watched.remove(e.videoId);
+        else
+            continue;
+        it->updatedAt = QDateTime::currentMSecsSinceEpoch();
+        changed.insert(it->itemKey);
+    }
+    for (const QString& key : std::as_const(changed))
+        writeSeries(m_series.value(key));
+}
+
+void LibraryDatabase::writeSeries(const SeriesRecord& r)
+{
+    write([row = seriesRowOf(r)](sqlite3* db) { return writeSeriesRow(db, row); });
+}
+
+void LibraryDatabase::trimSeries()
+{
+    if (m_series.size() <= kMaxSeries)
+        return;
+    QList<const SeriesRecord*> all;
+    for (const SeriesRecord& r : std::as_const(m_series))
+        all << &r;
+    std::sort(all.begin(), all.end(), [](const SeriesRecord* a, const SeriesRecord* b) { return a->updatedAt > b->updatedAt; });
+    QStringList gone;
+    for (qsizetype i = kMaxSeries; i < all.size(); ++i)
+        gone << all[i]->itemKey;
+    for (const QString& key : std::as_const(gone))
+        m_series.remove(key);
+    write([gone](sqlite3* db) {
+        return transaction(db, [&] {
+            for (const QString& k : gone)
+                if (!Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, k).run())
+                    return false;
+            return true;
+        });
+    });
 }
 
 double LibraryDatabase::resumePosition(const PlayableSource& source) const
@@ -1154,6 +1471,7 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     // 3. Only now the in-memory copy, and the signals.
     mergeNewestFirst(m_history, newHistory, [](const HistoryEntry& e) { return e.key; },
                      [](const HistoryEntry& e) { return e.updatedAt; });
+    noteWatched(newHistory);
     mergeNewestFirst(m_library, newItems, [](const LibraryItem& i) { return i.key(); },
                      [](const LibraryItem& i) { return i.addedAt; });
     trimHistory();

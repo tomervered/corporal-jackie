@@ -64,11 +64,11 @@ A piece is held whole in memory, so RAM-only storage refuses torrents whose piec
 
 ## Known gaps
 
-These were rated low in the review and are not fixed yet:
+These were rated low in the review:
 
-- libtorrent listens for peers on all interfaces while the engine runs. Every piece is hash-checked; the risk left is a bug in libtorrent's own parsers.
-- Trackers from add-ons and web seeds from pasted magnets are not checked, so a tracker on the home network can get a blind GET request.
-- The update signature covers `build.txt` and `manifest.txt` joined with no separator, and `apply-update.cmd` passes `%1` unquoted.
+- libtorrent listens for peers on all interfaces while the engine runs. Peers on the internet have to reach it for torrents to work, so this stays. Every piece is hash-checked; the risk left is a bug in libtorrent's own parsers.
+- Trackers and web seeds in a magnet link (an add-on's or a pasted one) that name the home network are left out since 0.4.3: an address in a private, loopback or link-local range, `localhost`, a `.local` or `.lan` name, or a one-word name (`isHomeNetworkUrl` in `TorrentNetworkSettings.cpp`). A public name that resolves to a home address still gets through; libtorrent's own check refuses loopback ones. A `.torrent` file the person opens keeps its trackers.
+- Fixed in 0.4.3: the updater checks `manifest.sig2`, which signs the SHA-256 of `build.txt` and of `manifest.txt` on separate lines, so no line can move from one file to the other. The older `manifest.sig` (the two joined) is still written for updaters from 0.4.2 and before. `Update Corporal Jackie.cmd` passes the dropped path in quotes.
 
 ## The local relay for links with credentials
 

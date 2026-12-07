@@ -3,6 +3,8 @@
 
 #include "BrokerEngine.h"
 
+#include <unordered_set>
+
 namespace cj {
 namespace broker_detail {
 
@@ -186,16 +188,43 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
     qint64 total = 0;
 
     // Measuring walks every file, so do it before taking the lock that the
-    // alert thread and every open need.
+    // alert thread and every open need. Only loaded torrents can change on
+    // disk; the other folders are measured once and remembered.
+    std::unordered_set<std::string> loaded;
+    {
+        std::lock_guard lock(m_mutex);
+        for (const auto& [id, t] : m_torrents)
+            loaded.insert(id);
+    }
     const QFileInfoList dirs = QDir(settings.cacheDir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    QHash<QString, FolderSize> known;
+    {
+        std::lock_guard lock(m_folderSizesMutex);
+        known = m_folderSizes;
+    }
+    QHash<QString, FolderSize> stillThere;
     for (const QFileInfo& d : dirs) {
-        const qint64 size = StreamBroker::diskUsage(d.absoluteFilePath());
-        total += size;
-        QFile f(QDir(d.absoluteFilePath()).filePath(QString::fromLatin1(kLastUsedFile)));
-        qint64 used = d.lastModified().toMSecsSinceEpoch();
-        if (f.open(QIODevice::ReadOnly))
-            used = f.readAll().toLongLong();
-        entries.push_back({d.absoluteFilePath(), d.fileName().toStdString(), size, used});
+        const QString dir = d.absoluteFilePath();
+        const std::string id = d.fileName().toStdString();
+        const bool isLoaded = loaded.count(id) > 0;
+        FolderSize measured{};
+        if (auto it = known.constFind(dir); !isLoaded && it != known.constEnd()) {
+            measured = *it;
+        } else {
+            measured.size = StreamBroker::diskUsage(dir);
+            QFile f(QDir(dir).filePath(QString::fromLatin1(kLastUsedFile)));
+            measured.lastUsed = d.lastModified().toMSecsSinceEpoch();
+            if (f.open(QIODevice::ReadOnly))
+                measured.lastUsed = f.readAll().toLongLong();
+        }
+        if (!isLoaded)
+            stillThere.insert(dir, measured);
+        total += measured.size;
+        entries.push_back({dir, id, measured.size, measured.lastUsed});
+    }
+    {
+        std::lock_guard lock(m_folderSizesMutex);
+        m_folderSizes = stillThere;  // drops folders that are gone or loaded now
     }
 
     // Never fill the disk: the cap shrinks to what fits while leaving a reserve.
@@ -230,6 +259,8 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
         } else {
             // Not loaded this run: nothing has its files open.
             QDir(e.dir).removeRecursively();
+            std::lock_guard sizes(m_folderSizesMutex);
+            m_folderSizes.remove(e.dir);
         }
         // A loaded torrent's folder goes once libtorrent has deleted its files
         // (see torrent_deleted_alert).

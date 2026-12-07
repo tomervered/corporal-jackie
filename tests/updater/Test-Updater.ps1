@@ -179,6 +179,25 @@ $package = New-Package 'edited-pkg'
 $before = Get-State $root
 Test-Unchanged $case $root $before (Invoke-Updater $root $package)
 
+$case = 'only the older signature (manifest.sig)'
+$root = New-Install 'sig1only'
+$package = New-Package 'sig1only-pkg'
+Remove-Item -LiteralPath (Join-Path $package 'manifest.sig2')
+$before = Get-State $root
+Test-Unchanged $case $root $before (Invoke-Updater $root $package)
+
+# The older signature covers build.txt and manifest.txt joined, so a line
+# moved from one file to the other kept it valid. The v2 one does not.
+$case = 'a line moved from manifest.txt to build.txt'
+$root = New-Install 'moved'
+$package = New-Package 'moved-pkg'
+$lines = [IO.File]::ReadAllText((Join-Path $package 'manifest.txt'))
+$first = $lines.Substring(0, $lines.IndexOf("`n") + 1)
+[IO.File]::AppendAllText((Join-Path $package 'build.txt'), $first)
+[IO.File]::WriteAllText((Join-Path $package 'manifest.txt'), $lines.Substring($first.Length))
+$before = Get-State $root
+Test-Unchanged $case $root $before (Invoke-Updater $root $package)
+
 $case = 'unsigned package'
 $root = New-Install 'unsigned'
 $package = New-Package 'unsigned-pkg' -signWith $null

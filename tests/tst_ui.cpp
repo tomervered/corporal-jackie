@@ -6,6 +6,7 @@
 // Set CJ_UI_SHOTS to a folder to save a picture of each page there.
 
 #include "PlayerApplication.h"
+#include "LinkInbox.h"
 #include "CatalogBrowser.h"
 #include "Downloads.h"
 #include "FakeHttpServer.h"
@@ -98,7 +99,8 @@ private slots:
                          R"({"metas":[{"id":"tt1","type":"movie","name":"First Film"}]})");
         m_server.setJson("/films/meta/movie/tt1.json",
                          R"({"meta":{"id":"tt1","type":"movie","name":"First Film","description":"A film.",
-                                     "releaseInfo":"2001","genres":["Drama"]}})");
+                                     "releaseInfo":"2001","genres":["Drama"],
+                                     "cast":["Ann Actor","Bo Actor"],"director":["Dee Rector"],"imdbRating":"7.4"}})");
         m_server.setJson("/films/meta/series/tt9.json",
                          R"({"meta":{"id":"tt9","type":"series","name":"A Show","videos":[
                                {"id":"tt9:1:1","season":1,"episode":1,"title":"Pilot"},
@@ -279,6 +281,14 @@ private slots:
         call("go", "detail");
         QTRY_VERIFY(!m_core->browser().detailLoading());
         QCOMPARE(m_core->browser().detail().value("name").toString(), QStringLiteral("First Film"));
+        // Who made it and the rating, from the add-on's details.
+        QCOMPARE(m_core->browser().detail().value("rating").toString(), QStringLiteral("7.4"));
+        QQuickItem* people = m_window->findChild<QQuickItem*>(QStringLiteral("detailPeople"));
+        QVERIFY(people);
+        QTRY_COMPARE(people->property("text").toString(), QStringLiteral("Director: Dee Rector\nCast: Ann Actor, Bo Actor"));
+        QQuickItem* imdb = m_window->findChild<QQuickItem*>(QStringLiteral("imdbButton"));
+        QVERIFY(imdb && imdb->isVisible());
+        QCOMPARE(m_core->browser().detail().value("imdbPage").toString(), QStringLiteral("https://www.imdb.com/title/tt1/"));
         // Opening a movie asks the add-ons nothing; Find streams does.
         QQuickItem* find = m_window->findChild<QQuickItem*>(QStringLiteral("findStreams"));
         QQuickItem* list = m_window->findChild<QQuickItem*>(QStringLiteral("movieStreams"));
@@ -377,6 +387,122 @@ private slots:
         shot("home-continue");
     }
 
+    // Episodes and seasons, and a movie, marked watched by hand, and back.
+    void markWatchedByHand()
+    {
+        CatalogBrowser& browser = m_core->browser();
+        Library& library = m_core->library();
+        const QVariantMap first = rows("homeRows").value(0).toMap().value("items").toList().value(0).toMap();
+        const QString adapter = first.value("adapter").toString();
+        browser.openPreview(MetaPreview{adapter, first.value("provider").toString(),
+                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}});
+        call("go", "detail");
+        QTRY_VERIFY(!browser.detailLoading());
+        const QString ep1 = adapter + QStringLiteral(":tt9:tt9:1:1");
+        const QString ep2 = adapter + QStringLiteral(":tt9:tt9:1:2");
+        QCOMPARE(library.progress(ep1), -1.0);
+
+        QTRY_VERIFY(countItems(m_pages, "episodeWatched") == 2);
+        QQuickItem* toggle = findVisible(m_pages, "episodeWatched");
+        QVERIFY(toggle);
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QTRY_COMPARE(library.progress(ep1), 1.0);
+        QCOMPARE(library.progress(ep2), -1.0);
+        QVERIFY(!library.seasonWatched(QStringLiteral("Season 1")));
+        shot("episode-watched");
+
+        // The series stays in Continue Watching with its next episode, and
+        // that row opens the details page at it.
+        const auto nextRow = [&]() -> QVariantMap {
+            for (const QVariant& v : library.continueWatching())
+                if (v.toMap().value("itemKey").toString() == adapter + QStringLiteral(":tt9"))
+                    return v.toMap();
+            return {};
+        };
+        QTRY_VERIFY(nextRow().value("upNext").toBool());
+        QCOMPARE(nextRow().value("videoId").toString(), QStringLiteral("tt9:1:2"));
+        QVERIFY(nextRow().value("subtitle").toString().startsWith(QStringLiteral("Next: S1 E2")));
+        QQuickItem* episodeList = m_window->findChild<QQuickItem*>(QStringLiteral("episodeList"));
+        QVERIFY(episodeList);
+        episodeList->setProperty("currentIndex", 0);
+        library.openNext(adapter + QStringLiteral(":tt9"), QStringLiteral("tt9:1:2"));
+        QTRY_VERIFY(!browser.detailLoading());
+        QTRY_COMPARE(episodeList->property("currentIndex").toInt(), 1);
+
+        QQuickItem* season = findVisible(m_pages, "seasonWatched");
+        QVERIFY(season);
+        QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
+        QTRY_COMPARE(library.progress(ep2), 1.0);
+        QVERIFY(library.seasonWatched(QStringLiteral("Season 1")));
+        QVERIFY(nextRow().isEmpty());  // the whole series is watched
+        // Clicked again: the whole season is unwatched, gone from the history.
+        QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
+        QTRY_COMPARE(library.progress(ep1), -1.0);
+        QCOMPARE(library.progress(ep2), -1.0);
+        QVERIFY(!m_core->storage().series(adapter + QStringLiteral(":tt9")));  // no history, no record
+
+        // A movie: the button next to Add to library. It is in Continue
+        // Watching (libraryAndContinueWatching): put back afterwards.
+        const std::optional<HistoryEntry> inProgress = m_core->storage().find(adapter + QStringLiteral(":tt1:tt1"));
+        QVERIFY(QMetaObject::invokeMethod(&browser, "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+        QTRY_VERIFY(!browser.detailLoading());
+        const QString movie = adapter + QStringLiteral(":tt1:tt1");
+        QQuickItem* movieButton = m_window->findChild<QQuickItem*>(QStringLiteral("movieWatched"));
+        QVERIFY(movieButton);
+        QTRY_VERIFY(movieButton->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(movieButton, "clicked"));
+        QTRY_COMPARE(library.progress(movie), 1.0);
+        QCOMPARE(movieButton->property("text").toString(), QStringLiteral("Watched"));
+        QVERIFY(QMetaObject::invokeMethod(movieButton, "clicked"));
+        QTRY_COMPARE(library.progress(movie), -1.0);
+        if (inProgress)
+            m_core->storage().record(*inProgress);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+    }
+
+    // The Library's saved row by type and in three orders; the choice is kept.
+    void librarySortAndFilter()
+    {
+        Library& library = m_core->library();
+        Preferences& p = m_core->preferences();
+        const QVariantMap film = library.items().value(0).toMap();
+        QCOMPARE(film.value("name").toString(), QStringLiteral("First Film"));
+        library.add(QVariantMap{{"adapter", film.value("adapter")}, {"provider", film.value("provider")},
+                                {"id", QStringLiteral("tt9")}, {"type", QStringLiteral("series")},
+                                {"name", QStringLiteral("A Show")}});
+        QTRY_COMPARE(library.items().size(), 2);
+        call("goTop", "library");
+        QQuickItem* row = m_window->findChild<QQuickItem*>(QStringLiteral("savedRow"));
+        QQuickItem* filters = m_window->findChild<QQuickItem*>(QStringLiteral("libraryFilters"));
+        QVERIFY(row && filters);
+        QTRY_VERIFY(filters->isVisible());
+        const auto names = [row] {
+            QStringList out;
+            const QVariantList shown = row->parentItem()->parentItem()->property("shownItems").toList();
+            for (const QVariant& v : shown)
+                out << v.toMap().value("name").toString();
+            return out;
+        };
+        QTRY_COMPARE(row->property("count").toInt(), 2);
+        QCOMPARE(names(), (QStringList{"A Show", "First Film"}));   // newest first
+        p.setLibrarySort(QStringLiteral("name"));
+        QCOMPARE(names(), (QStringList{"A Show", "First Film"}));
+        // First Film played (Continue Watching), A Show never did.
+        p.setLibrarySort(QStringLiteral("watched"));
+        QCOMPARE(names(), (QStringList{"First Film", "A Show"}));
+        p.setLibraryType(QStringLiteral("movie"));
+        QTRY_COMPARE(row->property("count").toInt(), 1);
+        QCOMPARE(names(), QStringList{"First Film"});
+        shot("library-filtered");
+        p.setLibraryType(QStringLiteral("nonsense"));   // ignored
+        QCOMPARE(p.libraryType(), QStringLiteral("movie"));
+        p.setLibraryType(QString());
+        p.setLibrarySort(QStringLiteral("added"));
+        QTRY_COMPARE(row->property("count").toInt(), 2);
+        library.remove(film.value("adapter").toString() + QStringLiteral(":tt9"));
+        QTRY_COMPARE(library.items().size(), 1);
+    }
+
     void addonsAndFolders()
     {
         call("goTop", "addons");
@@ -404,6 +530,18 @@ private slots:
         click(install);
         QTRY_VERIFY(!m_server.requests.isEmpty());
         QTRY_VERIFY(!m_core->browser().installing());
+
+        // A stremio:// link clicked in the browser lands here with the same
+        // question, from any page; nothing is contacted before Install.
+        call("goTop", "library");
+        m_server.requests.clear();
+        m_core->inbox().deliver(QStringLiteral("stremio://example.org/x/manifest.json"));
+        QTRY_COMPARE(m_pages->property("page").toString(), QStringLiteral("addons"));
+        QTRY_VERIFY(consent->isVisible());
+        QCOMPARE(addons->property("pendingLink").toString(), QStringLiteral("stremio://example.org/x/manifest.json"));
+        click(cancel);
+        QTRY_VERIFY(!consent->isVisible());
+        QVERIFY(m_server.requests.isEmpty());
         call("goTop", "folders");
         shot("folders");
     }
@@ -749,11 +887,18 @@ private slots:
             return heroPoster->property("image").value<QQuickItem*>()->property("sourceSize").toSize().width();
         };
         const int firstDecode = decoded();
+        QQuickItem* pages = m_window->findChild<QQuickItem*>(QStringLiteral("pages"));
+        QVERIFY(pages);
+        const qreal pagesWidth = pages->width();
         for (int w = 1280, h = 720; w <= 2560; w += 64, h += 36) {
             m_window->resize(w, h);
             QTest::qWait(30);
             QCOMPARE(heroPoster->property("status").toInt(), 1);
+            // The pages keep their size while the edge moves (laid out once at the end).
+            QCOMPARE(pages->width(), pagesWidth);
         }
+        QTRY_COMPARE(pages->width(), qreal(m_window->width()));
+        QCOMPARE(pages->height(), qreal(m_window->height()));
         QTRY_VERIFY(heroPoster->property("neededWidth").toInt() > before);
         // Settled: the decode fits the shown width (no more than a quarter
         // under it, no more than twice over), and the old one let go.
@@ -1131,6 +1276,15 @@ private:
         return n;
     }
     // The first visible item of that name under `item`, delegates included.
+    static QQuickItem* findVisible(QQuickItem* item, const char* name)
+    {
+        if (item->objectName() == QLatin1String(name) && item->isVisible())
+            return item;
+        for (QQuickItem* child : item->childItems())
+            if (QQuickItem* found = findVisible(child, name))
+                return found;
+        return nullptr;
+    }
     // How many columns the palette tiles in Settings > Appearance sit in.
     int paletteColumns() const
     {

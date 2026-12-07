@@ -24,9 +24,20 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
     });
     connect(target, &PlaybackTarget::positionChanged, this, [this](double seconds) {
         m_position = seconds;
-        if (m_seekTarget >= 0 && qAbs(seconds - m_seekTarget) < 1.0)
+        if (m_seekTarget >= 0 && qAbs(seconds - m_seekTarget) < 1.0) {
             m_seekTarget = -1;  // arrived
-        emit positionChanged();
+            qCInfo(lcTiming) << "Seek arrived after" << m_seekClock.elapsed() << "ms";
+        }
+        // mpv reports the position on every video frame. The window hears it
+        // at most about four times a second: every notice re-runs each
+        // binding on the position (the time, the seek bar, their screen-reader
+        // text) and, with the controls on screen, draws the window again in
+        // between video frames (docs/PERFORMANCE.md, 7 December 2026). The
+        // time shows whole seconds and the bar moves under a pixel a frame.
+        // position() itself is always current.
+        if (qAbs(seconds - m_notifiedPosition) < kPositionNoticeStep)
+            return;
+        notifyPosition();
     });
     connect(target, &PlaybackTarget::durationChanged, this, [this](double seconds) {
         m_duration = seconds;
@@ -47,6 +58,12 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         emit chaptersChanged();
     });
     connect(target, &PlaybackTarget::bufferingChanged, this, [this](bool buffering, int percent) {
+        if (buffering && !m_buffering && m_state == PlaybackState::Playing)
+            m_bufferClock.start();
+        else if (!buffering && m_buffering && m_bufferClock.isValid()) {
+            qCInfo(lcTiming) << "Buffering pause lasted" << m_bufferClock.elapsed() << "ms";
+            m_bufferClock.invalidate();
+        }
         m_buffering = buffering;
         m_bufferPercent = percent;
         emit bufferingChanged();
@@ -118,6 +135,13 @@ void PlaybackSession::setState(PlaybackState s)
         return;
     const PlaybackState old = m_state;
     m_state = s;
+    if (s == PlaybackState::Loading)
+        m_loadClock.start();
+    else if (s == PlaybackState::Playing && m_loadClock.isValid()) {
+        qCInfo(lcTiming) << "First frame after" << m_loadClock.elapsed() << "ms";
+        m_loadClock.invalidate();
+    } else if (s == PlaybackState::Idle || s == PlaybackState::Ended)
+        m_loadClock.invalidate();
     if (s == PlaybackState::Playing)
         m_resumeTimer.start();
     else
@@ -125,6 +149,15 @@ void PlaybackSession::setState(PlaybackState s)
     if (old == PlaybackState::Playing && s == PlaybackState::Paused)
         emitResumePoint();
     emit stateChanged();
+    // A pause or the end shows the exact time, not the last notice's.
+    if (m_position != m_notifiedPosition)
+        notifyPosition();
+}
+
+void PlaybackSession::notifyPosition()
+{
+    m_notifiedPosition = m_position;
+    emit positionChanged();
 }
 
 void PlaybackSession::emitResumePoint()
@@ -247,7 +280,7 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
 
     emit sourceChanged();
     emit titleChanged();
-    emit positionChanged();
+    notifyPosition();
     emit durationChanged();
     emit tracksChanged();
     emit chaptersChanged();

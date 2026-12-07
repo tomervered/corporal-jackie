@@ -98,6 +98,12 @@ public:
             *error = BrokerError::InvalidUri;
             return 0;
         }
+        // A link (not a .torrent file the person has): no trackers or web
+        // seeds on the home network.
+        if (!atp.ti && !m_settings.loopbackOnly) {
+            if (const int dropped = broker_detail::dropHomeNetworkHosts(atp))
+                qCInfo(lcBroker) << "Left out" << dropped << "trackers or web seeds on the home network";
+        }
         if (!QDir().mkpath(folder)) {
             *error = BrokerError::TorrentError;
             return 0;

@@ -111,7 +111,18 @@ Item {
             Muted {
                 width: parent.width
                 visible: text !== ""
-                text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres].filter(s => s).join("  ·  ")
+                text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
+                       browser.detail.rating ? "IMDb " + browser.detail.rating : ""].filter(s => s).join("  ·  ")
+            }
+            Muted {
+                objectName: "detailPeople"
+                width: parent.width
+                visible: text !== ""
+                text: [browser.detail.directors ? "Director: " + browser.detail.directors : "",
+                       browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
             }
             Muted {
                 width: parent.width
@@ -121,7 +132,9 @@ Item {
                 maximumLineCount: 6
                 elide: Text.ElideRight
             }
-            Row {
+            // Wraps on a narrow page: up to five buttons.
+            Flow {
+                width: parent.width
                 spacing: Theme.s(8)
                 AppButton {
                     id: findStreamsButton
@@ -133,6 +146,26 @@ Item {
                     onClicked: detailPage.askForStreams()
                     Keys.onReturnPressed: detailPage.askForStreams()
                     Keys.onEnterPressed: detailPage.askForStreams()
+                }
+                AppButton {
+                    id: watchedButton
+                    objectName: "movieWatched"
+                    // Reads historyCount so it updates when the history changes.
+                    readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
+                        && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
+                    visible: detailPage.isMovie && library.keepHistory && (browser.detail.id || "") !== ""
+                    iconName: watched ? "check" : "eye"
+                    text: watched ? "Watched" : "Mark watched"
+                    onClicked: library.setWatched("", !watched)
+                }
+                // IMDb's page for the title, in the browser (only IMDb's own
+                // title pages: CatalogBrowser checks the link).
+                AppButton {
+                    objectName: "imdbButton"
+                    visible: (browser.detail.imdbPage || "") !== ""
+                    iconName: "link"
+                    text: "IMDb"
+                    onClicked: Qt.openUrlExternally(browser.detail.imdbPage)
                 }
                 AppButton {
                     id: libraryButton
@@ -170,6 +203,7 @@ Item {
     }
     ListView {
         id: episodes
+        objectName: "episodeList"
         anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
         visible: browser.detail.isSeries === true
         clip: true
@@ -177,17 +211,78 @@ Item {
         keyNavigationEnabled: true
         model: browser.videos
         ScrollBar.vertical: ScrollBar {}
+        // Opened from Continue Watching's next episode: that episode is
+        // selected and in view once the list is here.
+        function selectFocusVideo() {
+            const id = browser.focusVideoId
+            if (id === "") return
+            const list = browser.videos
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].id !== id) continue
+                currentIndex = i
+                positionViewAtIndex(i, ListView.Center)
+                if (detailPage.visible) forceActiveFocus()
+                return
+            }
+        }
+        Connections {
+            target: browser
+            function onDetailChanged() { Qt.callLater(episodes.selectFocusVideo) }
+        }
         section.property: "season"
-        section.delegate: SectionLabel {}
+        // The season's name, and a button that marks all of it watched or not.
+        section.delegate: Item {
+            id: seasonHeading
+            required property string section
+            // Reads historyCount so it updates when the history changes.
+            readonly property bool allWatched: library.historyCount >= 0 && library.seasonWatched(section)
+            width: ListView.view ? ListView.view.width : 0
+            height: Math.max(seasonLabel.height, seasonButton.visible ? seasonButton.height + Theme.s(10) : 0)
+            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; section: seasonHeading.section }
+            AppButton {
+                id: seasonButton
+                objectName: "seasonWatched"
+                visible: library.keepHistory
+                anchors { right: parent.right; rightMargin: Theme.s(8); bottom: parent.bottom; bottomMargin: Theme.s(2) }
+                iconName: seasonHeading.allWatched ? "check" : "eye"
+                text: seasonHeading.allWatched ? "Season watched" : "Mark season watched"
+                onClicked: library.setSeasonWatched(seasonHeading.section, !seasonHeading.allWatched)
+            }
+        }
         delegate: RowItem {
+            id: episodeRow
             required property var modelData
             required property int index
+            readonly property bool watched: progress >= 1
             primary: modelData.label
             secondary: modelData.released
             progress: library.historyCount >= 0 ? library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + modelData.id) : -1
             onClicked: { episodes.currentIndex = index; browser.openVideo(index); nav.go("streams") }
+            trailing: library.keepHistory ? watchedToggle : null
+            Component {
+                id: watchedToggle
+                IconButton {
+                    objectName: "episodeWatched"
+                    iconName: "check"
+                    active: episodeRow.watched
+                    iconColor: episodeRow.watched ? Theme.accent : Theme.muted
+                    opacity: episodeRow.watched || hovered ? 1 : 0.5
+                    tip: episodeRow.watched ? "Mark unwatched (W)" : "Mark watched (W)"
+                    onClicked: library.setWatched(episodeRow.modelData.id, !episodeRow.watched)
+                }
+            }
         }
         Keys.onReturnPressed: { browser.openVideo(currentIndex); nav.go("streams") }
         Keys.onEnterPressed: { browser.openVideo(currentIndex); nav.go("streams") }
+        // W marks the selected episode watched, or not (the keyboard and TV
+        // remote way to the check button on each row).
+        Keys.onPressed: event => {
+            if (event.key !== Qt.Key_W || !library.keepHistory || currentIndex < 0) return
+            const video = browser.videos[currentIndex]
+            if (!video) return
+            const key = browser.detail.adapter + ":" + browser.detail.id + ":" + video.id
+            library.setWatched(video.id, library.progress(key) < 1)
+            event.accepted = true
+        }
     }
 }
