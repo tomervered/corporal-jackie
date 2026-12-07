@@ -377,10 +377,6 @@ int main(int argc, char* argv[])
     // on its card, so the app moves there and starts again, once.
     if (!smokeTest && core.moveToUpscalerCard() && cj::GraphicsCards::relaunch())
         return 0;
-    QObject::connect(&core.graphics(), &cj::GraphicsCards::restartRequested, &app, [&app] {
-        if (cj::GraphicsCards::relaunch())
-            app.quit();
-    });
 
     // Torrents reach mpv through this. Its storage settings are the
     // preferences as they were at start; changes in Settings apply the next
@@ -422,6 +418,17 @@ int main(int argc, char* argv[])
             new cj::NativeVideoWindow(window, player.get());  // owned by the window
     }
 #endif
+    // Settings' "Restart now" (a new graphics card): a new copy starts, then
+    // this one closes its window, the way a person would. Not
+    // QCoreApplication::quit: with mpv's own video window, Qt's quit closes
+    // that window first, it refuses while the app window is open, and the
+    // quit is cancelled (NativeVideoWindow).
+    if (auto* window = qobject_cast<QWindow*>(engine.rootObjects().first())) {
+        QObject::connect(&core.graphics(), &cj::GraphicsCards::restartRequested, window, [window] {
+            if (cj::GraphicsCards::relaunch())
+                window->close();
+        });
+    }
     logFirstFrame(engine, sinceStart);
     logFrameTimes(engine);
 
