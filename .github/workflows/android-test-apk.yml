@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
-      WORK: ${{ github.workspace }}/../android-work
+      WORK: /home/runner/android-work
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +40,8 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The SDK, Qt and the native libraries take most of an hour to build;
+      # build-apk.sh skips each part whose output is already in the cache.
+      # The SDK, Qt and the native libraries take most of the build time;
       # the key changes only when build-apk.sh or the libtorrent patch changes.
       - name: Cache SDK, Qt and native libraries
         uses: actions/cache@v4
@@ -54,7 +55,6 @@ jobs:
             ${{ env.WORK }}/src/boost_1_92_0/boost
           key: android-deps-${{ hashFiles('packaging/android/build-apk.sh', 'third_party/libtorrent/*.patch') }}
 
-      # build-apk.sh skips each part whose output is already in the cache.
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_TEST_KEYSTORE }}
