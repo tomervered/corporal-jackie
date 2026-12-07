@@ -49,6 +49,7 @@ public:
     static QByteArray nativeWindowRequest();
     // Hands mpv the window to draw in (its HWND). Call before the first load.
     void setNativeWindow(int64_t wid);
+    bool usesNativeWindow() const { return m_nativeWindow; }
 
     // A load can start once the renderer confirms it has a framebuffer for it.
     uint64_t pendingRenderLoad() const { return m_pendingTarget.isEmpty() ? 0 : m_renderLoadId; }

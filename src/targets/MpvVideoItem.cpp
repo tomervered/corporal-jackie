@@ -47,7 +47,9 @@ public:
         auto* video = static_cast<MpvVideoItem*>(item);
         MpvPlayer* t = video->target();
         const auto* session = video->session();
-        const bool hasVideoOutput = t && session && (session->hasMedia() || session->loading());
+        // Spike: with mpv in its own window there is nothing to draw here.
+        const bool hasVideoOutput = t && !t->usesNativeWindow() && session
+                                    && (session->hasMedia() || session->loading());
         if (!m_ctx && hasVideoOutput)
             createContext(video, t);
         m_hasVideoOutput = hasVideoOutput;

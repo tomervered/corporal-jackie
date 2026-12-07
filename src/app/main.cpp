@@ -214,11 +214,17 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     video->setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus);
     video->setTitle(window->title());
     video->setGeometry(window->geometry());
+    // No alpha channel: the default format asks for one (for the app window),
+    // and Qt makes such windows layered, which Windows then never shows.
+    QSurfaceFormat opaque = video->format();
+    opaque.setAlphaBufferSize(0);
+    video->setFormat(opaque);
     video->create();
     const auto videoHwnd = reinterpret_cast<HWND>(video->winId());
     const auto appHwnd = reinterpret_cast<HWND>(window->winId());
     SetWindowLongPtrW(videoHwnd, GWL_EXSTYLE,
-                      GetWindowLongPtrW(videoHwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+                      (GetWindowLongPtrW(videoHwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+                          & ~static_cast<LONG_PTR>(WS_EX_LAYERED));
     SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(videoHwnd));
     SetWindowLongPtrW(appHwnd, GWL_EXSTYLE, GetWindowLongPtrW(appHwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
     player.setNativeWindow(static_cast<int64_t>(video->winId()));
@@ -245,7 +251,12 @@ void attachNativeVideoWindow(QQmlApplicationEngine& engine, cj::MpvPlayer& playe
     auto* keepUnder = new QTimer(video);
     QObject::connect(keepUnder, &QTimer::timeout, video, follow);
     keepUnder->start(500);
-    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video] { video->hide(); });
+    // Let go of the app window before the video window goes, or Windows
+    // destroys the app window with its owner behind Qt's back.
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, video, [video, appHwnd] {
+        SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, 0);
+        video->hide();
+    });
     follow();
     qCInfo(lcApp) << "Native video spike: video window" << video->geometry();
 }
