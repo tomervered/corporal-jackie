@@ -11,6 +11,9 @@ Button {
     // A click flips `checked` and drops the binding; put it back so the
     // chip always shows `selected`.
     onToggled: checked = Qt.binding(() => chip.selected)
+    // Android: a light buzz on touch (the phone's own touch-vibration
+    // setting decides; Tomer, 2026-12-08).
+    onPressed: if (Qt.platform.os === "android" && typeof deviceScreen !== "undefined") deviceScreen.haptic("press")
     focusPolicy: Qt.StrongFocus
     font.pixelSize: Theme.bodySize - 1
     implicitHeight: Theme.s(34)

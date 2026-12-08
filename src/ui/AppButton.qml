@@ -11,6 +11,9 @@ Button {
     // Centre the icon and words, for a button stretched wider than its words
     // (the full-width buttons of a phone's details page).
     property bool centered: false
+    // Android: a light buzz on touch (the phone's own touch-vibration
+    // setting decides; Tomer, 2026-12-08).
+    onPressed: if (Qt.platform.os === "android" && typeof deviceScreen !== "undefined") deviceScreen.haptic("press")
     font.pixelSize: Theme.bodySize
     implicitHeight: Theme.controlHeight
     leftPadding: iconName !== "" && text !== "" ? Theme.s(12) : Theme.s(14)

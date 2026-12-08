@@ -84,6 +84,7 @@ ListView {
             tip: "Remove"
             background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }
             onClicked: library.forget(tile.entry.itemKey)
+            onPressed: if (Qt.platform.os === "android" && typeof deviceScreen !== "undefined") deviceScreen.haptic("press")
         }
     }
 }
