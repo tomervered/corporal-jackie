@@ -738,35 +738,6 @@ Item {
         font.letterSpacing: 0.6
         font.capitalization: Font.AllUppercase
     }
-    component SheetChip: AbstractButton {
-        id: sheetChip
-        property bool selected: false
-        focusPolicy: Qt.NoFocus
-        implicitHeight: Theme.s(36)
-        leftPadding: Theme.s(13)
-        rightPadding: Theme.s(13)
-        Accessible.name: text + (selected ? ", chosen" : "")
-        scale: down ? 0.94 : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
-        onPressed: controlBar.touched("press")
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: sheetChip.text
-            color: sheetChip.selected ? Theme.accentText : Theme.pText
-            font.pixelSize: Theme.s(14)
-            font.weight: sheetChip.selected ? Font.DemiBold : Font.Normal
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: height / 2
-            color: sheetChip.selected ? Theme.accent : sheetChip.down ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
-            border.width: sheetChip.selected ? 0 : 1
-            border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3)
-        }
-    }
-    // A tap on the player wants a buzz (Main.qml decides whether to give one).
-    signal touched(string kind)
 
     PlayerPanel {
         id: phoneSettings
@@ -787,7 +758,8 @@ Item {
             spacing: Theme.s(6)
             Repeater {
                 model: [0.5, 0.75, 1, 1.25, 1.5, 2]
-                SheetChip {
+                Chip {
+                    onPlayer: true
                     required property real modelData
                     objectName: "speedChip"
                     text: modelData + "×"
@@ -803,7 +775,8 @@ Item {
             spacing: Theme.s(6)
             Repeater {
                 model: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
-                SheetChip {
+                Chip {
+                    onPlayer: true
                     required property var modelData
                     objectName: "fitChip"
                     text: modelData[1]

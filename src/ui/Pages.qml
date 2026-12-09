@@ -551,9 +551,8 @@ Rectangle {
         width: tabBar.width / 5
         height: tabBar.height
         padding: 0   // the style's side padding pushed the names off centre
-        // Android: a light buzz on touch (the phone's own touch-vibration
-        // setting decides; Tomer, 2026-12-08).
-        onPressed: if (Qt.platform.os === "android" && typeof deviceScreen !== "undefined") deviceScreen.haptic("press")
+        // A light buzz on touch (Android).
+        onPressed: Theme.buzz("press")
         focusPolicy: Qt.TabFocus
         Accessible.name: text
         contentItem: Column {

@@ -23,6 +23,7 @@ Window {
     // (2026-12-07).
     readonly property bool onAndroid: Qt.platform.os === "android"
     Component.onCompleted: {
+        if (onAndroid && typeof deviceScreen !== "undefined") Theme.device = deviceScreen
         if (onAndroid) { showMaximized(); settleScale(); return }
         const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
         const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
@@ -294,13 +295,6 @@ Window {
         session.setScreenFit(fill ? "crop" : "")
         osd(fill ? "Crop to screen" : "Original")
     }
-    // A short buzz on a phone: "tick" or "press". Android plays it only when
-    // the phone's own touch vibration is on, so there is no setting of ours
-    // (Tomer, 2026-12-07).
-    function buzz(kind) {
-        if (root.phoneLayout && typeof deviceScreen !== "undefined")
-            deviceScreen.haptic(kind)
-    }
     // A double tap (and each quick tap after it) on one side: 10 s more that
     // way, the side lit with the total so far and a ripple from the finger.
     property int tapTotal: 0
@@ -311,13 +305,16 @@ Window {
         tapSide = side
         tapPoint = point
         tapCueTimer.restart()
-        if (phonePlaying) (side < 0 ? backSkip : forwardSkip).turn()
-        buzz("tick")
+        if (phonePlaying) phonePlayer.turnSkip(side)
+        Theme.buzz("tick")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
     // A phone, Netflix style: while double taps seek, only the skip mark
     // shows; the rest of the controls step aside and come back as they were.
     readonly property bool tapSeeking: phonePlaying && tapSide !== 0
+    // For PhonePlayer.qml: a stream still opening, and the pinch.
+    readonly property bool streamOpening: corner.opening
+    readonly property var pinchHandler: pinch
     Timer { id: tapCueTimer; interval: 800; onTriggered: { root.tapSide = 0; root.tapTotal = 0 } }
 
     function showControls() {
@@ -540,7 +537,7 @@ Window {
             onActiveScaleChanged: {
                 lastScale = activeScale
                 const z = activeScale > 1.12 ? 1 : activeScale < 0.9 ? -1 : 0
-                if (z !== zone) { zone = z; if (z !== 0) root.buzz("tick") }
+                if (z !== zone) { zone = z; if (z !== 0) Theme.buzz("tick") }
             }
             onActiveChanged: {
                 if (active) { lastScale = 1; zone = 0; return }
@@ -656,7 +653,7 @@ Window {
         anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
         // A phone: under the top row (Back, X and the title), clear of the
         // status bar and the cutout (Tomer, 2026-12-07: it sat on them).
-        anchors.topMargin: root.phonePlaying ? phoneTopBar.y + phoneTopBar.height + Theme.s(4) : Theme.s(16)
+        anchors.topMargin: root.phonePlaying ? phonePlayer.topRowBottom + Theme.s(4) : Theme.s(16)
         anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(16) : Theme.s(16)
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
@@ -779,154 +776,12 @@ Window {
         }
     }
 
-    // --- A phone: the double tap's mark, and big buttons in the middle ---------
+    // --- A phone's controls: top row, big buttons, pinch label ---------------
 
-    // While pinching: only the name of what letting go picks.
-    Rectangle {
-        objectName: "pinchCue"
-        visible: pinch.active && pinch.zone !== 0
-        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: root.safeTop + Theme.s(18) }
-        width: pinchText.implicitWidth + Theme.s(32); height: Theme.s(36); radius: height / 2
-        color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.92)
-        Text {
-            id: pinchText
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: pinch.zone > 0 ? "Crop to screen" : "Original"
-            color: Theme.pText
-            font.pixelSize: Theme.s(14)
-        }
-    }
-    // A phone's top row: back on the left with the title, subtitles,
-    // settings and Rotate on the right (Netflix and YouTube put them there).
-    Item {
-        id: phoneTopBar
-        objectName: "phoneTopBar"
-        anchors { left: parent.left; right: parent.right; top: parent.top
-                  leftMargin: root.safeLeft + Theme.s(8); rightMargin: root.safeRight + Theme.s(8); topMargin: root.safeTop + Theme.s(8) }
-        height: Theme.s(52)
-        // Also while a stream is still opening: Back and X only, in the same
-        // place (Tomer, 2026-12-09: the desktop's corner pill sat under the
-        // status bar there).
-        readonly property bool opening: root.phoneLayout && corner.opening && !root.pagesVisible
-        visible: (root.phonePlaying || opening) && opacity > 0 && controlBar.openPanel === ""
-        opacity: opening || (root.controlsVisible && !root.tapSeeking) ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        component TopButton: IconButton {
-            onPlayer: true
-            width: Theme.s(48); height: Theme.s(48)
-            iconSize: Theme.s(24)
-            enabled: root.controlsVisible || phoneTopBar.opening
-            scale: down ? 0.88 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
-            onPressed: root.buzz("press")
-        }
-        TopButton {
-            id: phoneBack
-            objectName: "phoneBack"
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            iconName: "arrowLeft"
-            tip: "Back to the library (pauses)"
-            onClicked: { controlBar.closePanel(); root.toggleBrowse() }
-        }
-        TopButton {
-            id: phoneClose
-            objectName: "phoneClose"
-            anchors { left: phoneBack.right; verticalCenter: parent.verticalCenter }
-            iconName: "close"
-            tip: "Close the video"
-            onClicked: { controlBar.closePanel(); session.stop() }
-        }
-        Text {
-            anchors { left: phoneClose.right; leftMargin: Theme.s(6); right: phoneTools.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
-            textFormat: Text.PlainText
-            text: session.title
-            color: Theme.pText
-            font.pixelSize: Theme.s(16)
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-        }
-        Row {
-            id: phoneTools
-            visible: session.hasMedia
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            TopButton { objectName: "phoneCaptions"; iconName: "captions"; tip: "Audio and subtitles"; onClicked: controlBar.togglePanel("tracks") }
-            TopButton { objectName: "phoneSettingsButton"; iconName: "gear"; tip: "Playback settings"; onClicked: controlBar.togglePanel("settings") }
-            TopButton {
-                objectName: "rotateButton"
-                iconName: root.playWay === "auto" ? "rotate" : "lock"
-                active: root.playWay !== "auto"
-                tip: root.playWay === "auto" ? "Lock the way it is" : "Turn with the phone"
-                onClicked: { controlBar.closePanel(); root.toggleRotationLock() }
-            }
-        }
-    }
-    // The big buttons. A double tap's mark is the skip button itself
-    // (Tomer, 2026-12-09): while the taps seek, that button alone stays,
-    // turns once per tap and shows the seconds so far; a press on it does
-    // the same as a double tap on that side.
-    Row {
-        objectName: "phoneCenterControls"
-        anchors.centerIn: parent
-        visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
-        opacity: root.controlsVisible || root.tapSeeking ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
-        spacing: Theme.s(56)
-        component BigButton: IconButton {
-            onPlayer: true
-            anchors.verticalCenter: parent.verticalCenter
-            width: Theme.s(64); height: Theme.s(64)
-            iconSize: Theme.s(38)
-            enabled: root.controlsVisible || root.tapSeeking
-            // One even disc on each (a touch can leave a button "hovered").
-            background: Rectangle { radius: width / 2; color: "#73000000" }
-            scale: down ? 0.9 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
-            Behavior on opacity { NumberAnimation { duration: 150 } }
-            onPressed: root.buzz("press")
-        }
-        component SkipButton: BigButton {
-            id: skip
-            property int side: 1
-            iconName: side < 0 ? "back10" : "forward10"
-            tip: side < 0 ? "Back 10 seconds" : "Forward 10 seconds"
-            opacity: root.tapSeeking && root.tapSide !== side ? 0 : 1
-            // The seconds so far, upright while the button turns.
-            Text {
-                objectName: skip.side > 0 ? "tapTotal" : "tapTotalBack"
-                visible: root.tapSide === skip.side
-                anchors.centerIn: parent
-                anchors.verticalCenterOffset: Theme.s(1)
-                rotation: -skip.rotation
-                textFormat: Text.PlainText
-                text: root.tapTotal
-                color: Theme.pText
-                font.pixelSize: Theme.s(14)
-                font.weight: Font.Bold
-            }
-            RotationAnimation on rotation {
-                id: spin
-                running: false
-                from: 0; to: skip.side * 360
-                direction: skip.side < 0 ? RotationAnimation.Counterclockwise : RotationAnimation.Clockwise
-                duration: 380
-                easing.type: Easing.OutCubic
-            }
-            function turn() { spin.restart() }
-            onClicked: { root.seekTap(side, Qt.point(x, y)); root.showControls() }
-        }
-        SkipButton { id: backSkip; side: -1 }
-        BigButton {
-            objectName: "phonePlayPause"
-            width: Theme.s(80); height: Theme.s(80)
-            iconSize: Theme.s(40)
-            enabled: root.controlsVisible && !root.tapSeeking
-            opacity: root.tapSeeking ? 0 : 1
-            iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
-            onClicked: { session.togglePause(); root.showControls() }
-        }
-        SkipButton { id: forwardSkip; side: 1 }
+    PhonePlayer {
+        id: phonePlayer
+        player: root
+        bar: controlBar
     }
 
     // --- Controls bar ---------------------------------------------------------
@@ -939,7 +794,6 @@ Window {
         bleedLeft: root.safeLeft
         bleedRight: root.safeRight
         bleedBottom: root.safeBottom
-        onTouched: kind => root.buzz(kind)
         // The pages have their own way back to the video. Faded out it leaves
         // the scene too: its time and seek bar follow the position, and a
         // change to an item still in the scene asks for a new window frame
