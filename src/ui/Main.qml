@@ -311,10 +311,13 @@ Window {
         tapSide = side
         tapPoint = point
         tapCueTimer.restart()
-        tapRipple.restart()
+        tapSpin.restart()
         buzz("tick")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
+    // A phone, Netflix style: while double taps seek, only the skip mark
+    // shows; the rest of the controls step aside and come back as they were.
+    readonly property bool tapSeeking: phonePlaying && tapSide !== 0
     Timer { id: tapCueTimer; interval: 800; onTriggered: { root.tapSide = 0; root.tapTotal = 0 } }
 
     function showControls() {
@@ -411,7 +414,7 @@ Window {
         anchors.fill: parent
         color: "black"
         visible: root.phonePlaying
-        opacity: root.controlsVisible ? 0.4 : 0
+        opacity: root.controlsVisible && !root.tapSeeking ? 0.4 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
     }
 
@@ -510,6 +513,9 @@ Window {
             enabled: root.phoneLayout
             onSingleTapped: {
                 inputLayer.forceActiveFocus()
+                // The tap after a double tap's run is part of it, not a
+                // tap to show or hide the controls (they flashed, 2026-12-08).
+                if (tapCueTimer.running) return
                 if (controlBar.openPanel !== "") controlBar.closePanel()
                 else if (root.controlsVisible) root.controlsVisible = false
                 else root.showControls()
@@ -775,67 +781,45 @@ Window {
 
     // --- A phone: the double tap's mark, and big buttons in the middle ---------
 
-    // A double tap's cue, kept small (Tomer found a lit half of the screen
-    // ugly, 2026-12-07): a faint ripple where the finger was, and on that
-    // side three arrows that pulse in turn over the seconds so far.
-    Rectangle {
-        id: rippleDot
-        visible: root.tapSide !== 0 && !root.pagesVisible
-        x: root.tapPoint.x - width / 2
-        y: root.tapPoint.y - height / 2
-        width: Theme.s(110); height: width; radius: width / 2
-        color: "#ffffff"
-        scale: 0
-        opacity: 0
-    }
-    ParallelAnimation {
-        id: tapRipple
-        NumberAnimation { target: rippleDot; property: "scale"; from: 0.3; to: 1; duration: 320; easing.type: Easing.OutCubic }
-        NumberAnimation { target: rippleDot; property: "opacity"; from: 0.22; to: 0; duration: 360 }
-    }
-    Column {
+    // A double tap's mark, Netflix style (Tomer, 2026-12-08): the skip icon
+    // alone, where its button sits, turning once per tap around the seconds
+    // so far. Nothing else shows meanwhile (tapSeeking).
+    Item {
+        id: tapCue
         objectName: "tapCue"
         visible: root.tapSide !== 0 && !root.pagesVisible
-        x: (root.tapSide < 0 ? parent.width * 0.18 : parent.width * 0.82) - width / 2
-        anchors.verticalCenter: parent.verticalCenter
-        // Under the big buttons while they show, not on top of them.
-        anchors.verticalCenterOffset: root.phonePlaying && root.controlsVisible ? Theme.s(78) : 0
-        spacing: Theme.s(6)
-        Row {
-            id: tapArrows
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: -Theme.s(4)
-            rotation: root.tapSide < 0 ? 180 : 0
-            property int lit: 0
-            Repeater {
-                model: 3
-                Icon {
-                    required property int index
-                    name: "play"
-                    size: Theme.s(18)
-                    color: Theme.pText
-                    opacity: tapArrows.lit === index ? 1 : 0.35
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
-                }
-            }
-            Timer {
-                running: parent.parent.visible
-                interval: 160
-                repeat: true
-                onTriggered: tapArrows.lit = (tapArrows.lit + 1) % 3
-            }
+        width: Theme.s(72); height: width
+        // The big buttons' spots: Back 10 and Forward 10 sit 128 from the
+        // middle; a desktop window has no big buttons, so a fifth in.
+        x: (root.phoneLayout ? parent.width / 2 + root.tapSide * Theme.s(128)
+                             : (root.tapSide < 0 ? parent.width * 0.2 : parent.width * 0.8)) - width / 2
+        y: (parent.height - height) / 2
+        Rectangle { anchors.fill: parent; radius: width / 2; color: "#59000000" }
+        Icon {
+            id: tapIcon
+            anchors.centerIn: parent
+            name: root.tapSide < 0 ? "back10" : "forward10"
+            size: Theme.s(56)
+            color: Theme.pText
         }
         Text {
             objectName: "tapTotal"
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: Theme.s(1)
             textFormat: Text.PlainText
-            text: root.tapTotal + " seconds"
+            text: root.tapTotal
             color: Theme.pText
-            style: Text.Raised
-            styleColor: "#80000000"
-            font.pixelSize: Theme.s(13)
-            font.weight: Font.DemiBold
+            font.pixelSize: Theme.s(16)
+            font.weight: Font.Bold
         }
+    }
+    RotationAnimation {
+        id: tapSpin
+        target: tapIcon
+        from: 0; to: root.tapSide < 0 ? -360 : 360
+        direction: root.tapSide < 0 ? RotationAnimation.Counterclockwise : RotationAnimation.Clockwise
+        duration: 380
+        easing.type: Easing.OutCubic
     }
     // While pinching: only the name of what letting go picks.
     Rectangle {
@@ -862,7 +846,7 @@ Window {
                   leftMargin: root.safeLeft + Theme.s(8); rightMargin: root.safeRight + Theme.s(8); topMargin: root.safeTop + Theme.s(8) }
         height: Theme.s(52)
         visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
-        opacity: root.controlsVisible ? 1 : 0
+        opacity: root.controlsVisible && !root.tapSeeking ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         component TopButton: IconButton {
             onPlayer: true
@@ -916,7 +900,7 @@ Window {
         objectName: "phoneCenterControls"
         anchors.centerIn: parent
         visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
-        opacity: root.controlsVisible ? 1 : 0
+        opacity: root.controlsVisible && !root.tapSeeking ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         spacing: Theme.s(56)
         component BigButton: IconButton {
@@ -959,7 +943,7 @@ Window {
         // change to an item still in the scene asks for a new window frame
         // even at opacity 0 (docs/PERFORMANCE.md, 7 December 2026).
         visible: session.hasMedia && !root.pagesVisible && (opacity > 0 || openPanel !== "")
-        shown: root.controlsVisible
+        shown: root.controlsVisible && !root.tapSeeking
         fullScreen: root.visibility === Window.FullScreen
         statsShown: root.statsVisible
         jumpCue: root.jumpText
