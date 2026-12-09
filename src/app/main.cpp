@@ -165,6 +165,22 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
         return false;
     }
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    // Android draws the app under the status and navigation bars; the window
+    // keeps its pages and controls out of them (Main.qml safeLeft and so on).
+    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
+        const auto applyMargins = [window] {
+            const QMargins m = window->safeAreaMargins();
+            window->setProperty("safeLeft", m.left());
+            window->setProperty("safeTop", m.top());
+            window->setProperty("safeRight", m.right());
+            window->setProperty("safeBottom", m.bottom());
+        };
+        QObject::connect(window, &QWindow::safeAreaMarginsChanged, window, applyMargins);
+        applyMargins();
+    }
+#endif
+
 #ifdef Q_OS_WIN
     // A borderless full-screen OpenGL window makes Windows switch it to
     // exclusive full screen, which makes the video flash and stall. Keeping a

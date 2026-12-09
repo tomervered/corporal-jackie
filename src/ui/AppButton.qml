@@ -8,6 +8,11 @@ Button {
     id: control
     property bool primary: false
     property string iconName: ""
+    // Centre the icon and words, for a button stretched wider than its words
+    // (the full-width buttons of a phone's details page).
+    property bool centered: false
+    // A light buzz on touch (Android).
+    onPressed: Theme.buzz("press")
     font.pixelSize: Theme.bodySize
     implicitHeight: Theme.controlHeight
     leftPadding: iconName !== "" && text !== "" ? Theme.s(12) : Theme.s(14)
@@ -16,11 +21,13 @@ Button {
     // The words get cut short (…) when the button is narrower than they are.
     contentItem: Item {
         readonly property real iconRoom: control.iconName !== "" ? Theme.s(16) + (label.visible ? Theme.s(8) : 0) : 0
+        readonly property real start: control.centered ? Math.max(0, (width - implicitWidth) / 2) : 0
         implicitWidth: iconRoom + (label.visible ? label.implicitWidth : 0)
         implicitHeight: Math.max(Theme.s(16), label.implicitHeight)
         Icon {
             id: buttonIcon
             visible: control.iconName !== ""
+            x: parent.start
             anchors.verticalCenter: parent.verticalCenter
             name: control.iconName
             size: Theme.s(16)
@@ -29,7 +36,7 @@ Button {
         Text {
             id: label
             textFormat: Text.PlainText
-            x: parent.iconRoom
+            x: parent.start + parent.iconRoom
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - parent.iconRoom)
             visible: text !== ""

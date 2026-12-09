@@ -60,6 +60,7 @@ class Preferences : public QObject
     // Find streams button. Off unless the person turns it on (the button is
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
+    // A phone's player: a short buzz on taps and pinches. Off unless switched on.
     // Settings > Subtitles: put the ticked languages first and turn one on.
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)

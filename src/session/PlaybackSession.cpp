@@ -268,6 +268,7 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     m_abA = m_abB = -1;
     m_aspect.clear();
     m_crop.clear();
+    m_screenFit.clear();
     m_seekTarget = -1;
     m_sourceErrorReported = false;
     const bool streamWasSet = m_stream.phase != StreamPhase::Inactive;
@@ -322,6 +323,7 @@ void PlaybackSession::applyItemSettings()
     if (m_target->supports(Capability::AbLoop))        m_target->setAbLoop(-1, -1);
     if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspect);
     if (m_target->supports(Capability::Crop))          m_target->setCrop(m_crop);
+    if (m_target->supports(Capability::Crop))          m_target->setScreenFit(m_screenFit);
 }
 
 void PlaybackSession::play()        { if (hasMedia()) m_target->play(); }

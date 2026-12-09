@@ -17,7 +17,14 @@ Window {
     // Set once when the window is made, so it keeps the size it is dragged to.
     width: 1280
     height: 720
+    // Android: the system sizes the window to the screen and turns it with
+    // the phone. A size set here, or the desktop's 640 x 360 minimum, made it
+    // wider than a phone in portrait and cut the pages off on the right
+    // (2026-12-07).
+    readonly property bool onAndroid: Qt.platform.os === "android"
     Component.onCompleted: {
+        if (onAndroid && typeof deviceScreen !== "undefined") Theme.device = deviceScreen
+        if (onAndroid) { showMaximized(); settleScale(); return }
         const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
         const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
         if (freeWidth <= 0 || freeHeight <= 0) return   // no screen known (tests)
@@ -27,8 +34,35 @@ Window {
         y = Screen.virtualY + Math.max(0, (freeHeight - height) / 2)
         settleScale()   // the first size is used at once
     }
-    minimumWidth: 640
-    minimumHeight: 360
+    // A phone: Android with a short side under 500 (phones are 360 to 480
+    // wide; a tablet or an Android TV, 540 and more, keeps the desktop
+    // layout). The pages get a bottom tab bar when upright and a slim rail
+    // sideways; the player is full screen, opens sideways and takes taps,
+    // double taps and pinches (Tomer, 2026-12-07). Tests set it.
+    property bool phoneLayout: onAndroid && Math.min(width, height) < 500
+    // A phone player: the system bars hide while a video shows, and the
+    // picture turns with the phone ("auto"), unless the lock button holds it
+    // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
+    readonly property bool phonePlaying: phoneLayout && session.hasMedia && !pagesVisible
+    property string playWay: "auto"
+    function toggleRotationLock() {
+        playWay = playWay !== "auto" ? "auto" : width > height ? "landscape" : "portrait"
+        osd(playWay === "auto" ? "Turns with the phone" : "Locked " + playWay)
+    }
+    function applyPlayWay() {
+        if (typeof deviceScreen !== "undefined") deviceScreen.requestOrientation(phonePlaying ? playWay : "")
+    }
+    onPhonePlayingChanged: { session.fullScreen = phonePlaying; applyPlayWay() }
+    onPlayWayChanged: applyPlayWay()
+    minimumWidth: onAndroid ? 0 : 640
+    minimumHeight: onAndroid ? 0 : 360
+    // The parts of the window under the status bar, the navigation bar and a
+    // camera cut-out (Android draws the app behind them). main.cpp sets them
+    // from QWindow::safeAreaMargins (Qt 6.9 and newer); 0 on the desktop.
+    property real safeLeft: 0
+    property real safeRight: 0
+    property real safeTop: 0
+    property real safeBottom: 0
     visible: true
     // Behind the pages, the pages' own colour: a window dragged bigger shows
     // its new edge before the pages are drawn there, and that strip was
@@ -254,6 +288,35 @@ Window {
         }
     }
 
+    // A phone's pinch: fill the screen (the picture's overflowing sides are
+    // cut) or show all of it.
+    function fillScreen(fill) {
+        if (!session.supports("Crop")) return
+        session.setScreenFit(fill ? "crop" : "")
+        osd(fill ? "Crop to screen" : "Original")
+    }
+    // A double tap (and each quick tap after it) on one side: 10 s more that
+    // way, the side lit with the total so far and a ripple from the finger.
+    property int tapTotal: 0
+    property point tapPoint
+    function seekTap(side, point) {
+        tapTotal = side === tapSide && tapCueTimer.running ? tapTotal + 10 : 10
+        session.seekRelative(10 * side)
+        tapSide = side
+        tapPoint = point
+        tapCueTimer.restart()
+        if (phonePlaying) phonePlayer.turnSkip(side)
+        Theme.buzz("tick")
+    }
+    property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
+    // A phone, Netflix style: while double taps seek, only the skip mark
+    // shows; the rest of the controls step aside and come back as they were.
+    readonly property bool tapSeeking: phonePlaying && tapSide !== 0
+    // For PhonePlayer.qml: a stream still opening, and the pinch.
+    readonly property bool streamOpening: corner.opening
+    readonly property var pinchHandler: pinch
+    Timer { id: tapCueTimer; interval: 800; onTriggered: { root.tapSide = 0; root.tapTotal = 0 } }
+
     function showControls() {
         root.controlsVisible = true
         hideTimer.restart()
@@ -281,7 +344,7 @@ Window {
         }
         function onStateChanged() {
             if (session.hasMedia) root.errorText = ""
-            else { root.lastPosition = -1; root.jumpText = "" }
+            else { root.lastPosition = -1; root.jumpText = ""; root.playWay = "auto" }
         }
         // Playing moves the position by about the speed, once or twice a
         // second; anything bigger is a jump, and the person sees by how much.
@@ -316,6 +379,18 @@ Window {
         onTriggered: if (session.hasMedia && !session.paused && !controlBar.inUse && !cornerHover.hovered && !root.episodesVisible) root.controlsVisible = false
     }
 
+    // Android: leaving the app (home, another app, the screen off) pauses
+    // the video; it does not play on unseen (Tomer, 2026-12-07).
+    Connections {
+        target: Qt.application
+        enabled: root.onAndroid
+        function onStateChanged() {
+            if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
+                    && session.hasMedia && !session.paused)
+                session.pause()
+        }
+    }
+
     // --- Video --------------------------------------------------------------
 
     VideoSurface {
@@ -326,6 +401,18 @@ Window {
         height: session.loading || session.hasMedia ? root.height : 1
         covered: root.pagesVisible
         playbackSession: session  // not "session:", which would bind to itself
+        // A phone's pinch: the picture follows the fingers until they let go.
+        scale: pinch.active ? Math.max(0.85, Math.min(1.35, pinch.activeScale)) : 1
+        Behavior on scale { enabled: !pinch.active; NumberAnimation { duration: 150 } }
+    }
+    // A phone: the picture dims while the controls show, so they read on
+    // any picture (the desktop's bar has its own fade instead).
+    Rectangle {
+        anchors.fill: parent
+        color: "black"
+        visible: root.phonePlaying
+        opacity: root.controlsVisible && !root.tapSeeking ? 0.4 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
     }
 
     FileDialog {
@@ -404,14 +491,60 @@ Window {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: root.controlsVisible || !session.hasMedia ? Qt.ArrowCursor : Qt.BlankCursor
-            onPositionChanged: root.showControls()
+            onPositionChanged: if (!root.phoneLayout) root.showControls()
             // With a panel open, a click on the picture closes it instead.
+            // A phone uses the tap and pinch handlers below instead: this
+            // area would take the first finger and leave pinch nothing.
+            enabled: !root.phoneLayout
             onClicked: {
                 inputLayer.forceActiveFocus()
                 if (controlBar.openPanel !== "") controlBar.closePanel()
                 else if (session.hasMedia) session.togglePause()
             }
             onDoubleClicked: root.toggleFullscreen()
+        }
+        // A phone: a tap shows or hides the controls (pause is the big
+        // button in the middle); a double tap on the left or right third
+        // jumps 10 s back or forward, and each quick tap after it 10 more.
+        TapHandler {
+            enabled: root.phoneLayout
+            onSingleTapped: {
+                inputLayer.forceActiveFocus()
+                // The tap after a double tap's run is part of it, not a
+                // tap to show or hide the controls (they flashed, 2026-12-08).
+                if (tapCueTimer.running) return
+                if (controlBar.openPanel !== "") controlBar.closePanel()
+                else if (root.controlsVisible) root.controlsVisible = false
+                else root.showControls()
+            }
+            onTapped: eventPoint => {
+                if (tapCount < 2 || !session.hasMedia || controlBar.openPanel !== "") return
+                const x = eventPoint.position.x, w = inputLayer.width
+                const side = x < w / 3 ? -1 : x > w * 2 / 3 ? 1 : 0
+                if (side !== 0) root.seekTap(side, eventPoint.position)
+                else if (tapCount === 2) session.togglePause()
+            }
+        }
+        // A phone: pinch out crops the picture to the screen, pinch in shows
+        // all of it. The picture follows the fingers, a label says what
+        // letting go will do, and it buzzes as it passes either mark.
+        PinchHandler {
+            id: pinch
+            target: null
+            enabled: root.phonePlaying
+            property real lastScale: 1
+            property int zone: 0   // -1 fit, 0 nothing, 1 crop
+            onActiveScaleChanged: {
+                lastScale = activeScale
+                const z = activeScale > 1.12 ? 1 : activeScale < 0.9 ? -1 : 0
+                if (z !== zone) { zone = z; if (z !== 0) Theme.buzz("tick") }
+            }
+            onActiveChanged: {
+                if (active) { lastScale = 1; zone = 0; return }
+                if (zone > 0) root.fillScreen(true)
+                else if (zone < 0) root.fillScreen(false)
+                zone = 0
+            }
         }
 
         DropArea {
@@ -446,15 +579,33 @@ Window {
 
     // --- Pages: home, discover, details, library... (press B while playing) -----
 
+    // A phone: the pages keep clear of the status bar and the cutout, so
+    // fill that room too, or the paused picture shows through it after
+    // going back from a video (Tomer, 2026-12-07). Sideways, the side bar's
+    // colour runs on under the cutout.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.phoneLayout && root.pagesVisible
+        color: Theme.background
+        Rectangle {
+            visible: !pagesView.tabBarShown
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: root.safeLeft
+            color: Theme.panel
+        }
+    }
     Pages {
         id: pagesView
         objectName: "pages"
         visible: root.pagesVisible
         // Keep the library state while watching without relaying out its
         // hidden pages at every step of a native window resize.
-        Binding on width { when: root.pagesVisible; value: root.pagesWidth; restoreMode: Binding.RestoreNone }
-        Binding on height { when: root.pagesVisible; value: root.pagesHeight; restoreMode: Binding.RestoreNone }
+        x: root.safeLeft
+        y: root.safeTop
+        Binding on width { when: root.pagesVisible; value: root.pagesWidth - root.safeLeft - root.safeRight; restoreMode: Binding.RestoreNone }
+        Binding on height { when: root.pagesVisible; value: root.pagesHeight - root.safeTop - root.safeBottom; restoreMode: Binding.RestoreNone }
         settingsOpen: root.settingsVisible
+        phone: root.phoneLayout
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
@@ -500,6 +651,10 @@ Window {
         id: upscalerBadge
         objectName: "upscalerBadge"
         anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
+        // A phone: under the top row (Back, X and the title), clear of the
+        // status bar and the cutout (Tomer, 2026-12-07: it sat on them).
+        anchors.topMargin: root.phonePlaying ? phonePlayer.topRowBottom + Theme.s(4) : Theme.s(16)
+        anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(16) : Theme.s(16)
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
         width: badgeRow.implicitWidth + Theme.s(24)
@@ -588,6 +743,7 @@ Window {
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
+                 && !root.phoneLayout   // a phone has its own top row
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         width: cornerRow.implicitWidth + Theme.s(8)
@@ -620,18 +776,30 @@ Window {
         }
     }
 
+    // --- A phone's controls: top row, big buttons, pinch label ---------------
+
+    PhonePlayer {
+        id: phonePlayer
+        player: root
+        bar: controlBar
+    }
+
     // --- Controls bar ---------------------------------------------------------
 
     ControlBar {
         id: controlBar
         objectName: "controlBar"
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
+        bleedLeft: root.safeLeft
+        bleedRight: root.safeRight
+        bleedBottom: root.safeBottom
         // The pages have their own way back to the video. Faded out it leaves
         // the scene too: its time and seek bar follow the position, and a
         // change to an item still in the scene asks for a new window frame
         // even at opacity 0 (docs/PERFORMANCE.md, 7 December 2026).
         visible: session.hasMedia && !root.pagesVisible && (opacity > 0 || openPanel !== "")
-        shown: root.controlsVisible
+        shown: root.controlsVisible && !root.tapSeeking
         fullScreen: root.visibility === Window.FullScreen
         statsShown: root.statsVisible
         jumpCue: root.jumpText
@@ -642,6 +810,8 @@ Window {
         onSettingsRequested: root.toggleSettings()
         onFullScreenRequested: root.toggleFullscreen()
         onEpisodesRequested: root.toggleEpisodes()
+        phone: root.phoneLayout
+        onRotateRequested: root.toggleRotationLock()
         onOpenPanelChanged: if (openPanel !== "") root.episodesVisible = false
     }
 
@@ -649,7 +819,7 @@ Window {
 
     PrivacyScreen {
         id: privacyScreen
-        anchors.fill: parent
+        anchors { fill: parent; leftMargin: root.safeLeft; rightMargin: root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
         visible: !preferences.privacyChosen
         onVisibleChanged: if (visible) forceActiveFocus(); else if (root.pagesVisible) pagesView.focusPage(); else inputLayer.forceActiveFocus()
         Component.onCompleted: if (visible) forceActiveFocus()

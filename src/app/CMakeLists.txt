@@ -1,7 +1,7 @@
 # Everything but the window, as a library the tests link too.
 add_library(cj_app STATIC PlayerApplication.cpp PlayerApplication.h KeyedListModel.cpp KeyedListModel.h Preferences.cpp Preferences.h Caches.cpp Caches.h
-            Downloads.cpp Downloads.h DownloadFiles.cpp DownloadFiles.h DesktopIntegration.cpp DesktopIntegration.h
-            LinkInbox.cpp LinkInbox.h)
+            Downloads.cpp Downloads.h DownloadFiles.cpp DownloadFiles.h DeviceScreen.cpp DeviceScreen.h
+            DesktopIntegration.cpp DesktopIntegration.h LinkInbox.cpp LinkInbox.h)
 target_include_directories(cj_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_sources cj_storage
                       Qt6::Gui Qt6::Network Qt6::Qml)
@@ -46,6 +46,37 @@ if(WIN32)
     target_link_libraries(corporal-jackie PRIVATE Qt6::GuiPrivate)
 endif()
 
+# Android (phones, tablets and Android TV): one APK. The manifest, launcher
+# icon and TV banner are in packaging/android; libmpv and FFmpeg's shared
+# libraries go into the APK beside the app.
+if(ANDROID)
+    qt_policy(SET QTP0002 NEW)
+    string(REPLACE "." ";" _cj_v "${PROJECT_VERSION}")
+    list(GET _cj_v 0 _cj_major)
+    list(GET _cj_v 1 _cj_minor)
+    list(GET _cj_v 2 _cj_patch)
+    math(EXPR _cj_version_code "${_cj_major} * 10000 + ${_cj_minor} * 100 + ${_cj_patch}")
+    file(GLOB _cj_mpv_libs "${MPV_LIBRARY_DIRS}/libmpv.so" "${MPV_LIBRARY_DIRS}/libav*.so" "${MPV_LIBRARY_DIRS}/libsw*.so"
+                           "${MPV_LIBRARY_DIRS}/libpostproc.so")
+    # Qt finds no OpenSSL on Android, and https (add-ons, posters) fails with
+    # "TLS initialization failed" without one. CJ_ANDROID_OPENSSL_DIR is a
+    # folder with libssl_3.so and libcrypto_3.so (KDAB's android_openssl).
+    set(CJ_ANDROID_OPENSSL_DIR "" CACHE PATH "Folder with libssl_3.so and libcrypto_3.so for the APK")
+    if(NOT EXISTS "${CJ_ANDROID_OPENSSL_DIR}/libssl_3.so")
+        message(FATAL_ERROR "Set CJ_ANDROID_OPENSSL_DIR to a folder with libssl_3.so and libcrypto_3.so")
+    endif()
+    list(APPEND _cj_mpv_libs "${CJ_ANDROID_OPENSSL_DIR}/libcrypto_3.so" "${CJ_ANDROID_OPENSSL_DIR}/libssl_3.so")
+    set_target_properties(corporal-jackie PROPERTIES
+        QT_ANDROID_APP_NAME            "${CJ_APP_NAME}"
+        QT_ANDROID_PACKAGE_SOURCE_DIR  "${PROJECT_SOURCE_DIR}/packaging/android"
+        QT_ANDROID_MIN_SDK_VERSION     28
+        QT_ANDROID_TARGET_SDK_VERSION  36
+        QT_ANDROID_VERSION_NAME        "${CJ_VERSION_LABEL}"
+        QT_ANDROID_VERSION_CODE        ${_cj_version_code}
+        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}")
+endif()
+
 install(TARGETS corporal-jackie
     BUNDLE  DESTINATION .
-    RUNTIME DESTINATION bin)
+    RUNTIME DESTINATION bin
+    LIBRARY DESTINATION lib)  # Android builds the app as a library inside the APK

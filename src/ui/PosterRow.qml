@@ -21,7 +21,9 @@ Column {
     width: parent ? parent.width : Theme.s(400)
     spacing: Theme.s(12)
 
-    readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
+    // The narrowest a poster may get (smaller on a phone: more of them).
+    property real minTileWidth: Theme.s(140)
+    readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (minTileWidth + Theme.posterGap)))
     readonly property real tileWidth: Math.floor((width - (columns - 1) * Theme.posterGap) / columns)
 
     Item {

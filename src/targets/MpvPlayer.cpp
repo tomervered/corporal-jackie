@@ -5,6 +5,9 @@
 #include "ScopedHttp.h"
 
 #include "PlaybackSession.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidSupport.h"
+#endif
 
 #include <QFile>
 #include <QRegularExpression>
@@ -153,8 +156,12 @@ double parseRatio(const QString& text)
 // our mpv also has a zero-copy Direct3D 11 bridge (mpv-patches), which the
 // app uses only while NVIDIA or Intel VSR is picked, because it converts
 // every frame to 8-bit RGB.
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN)
 constexpr const char* kHwdecOn = "auto-copy-safe";
+#elif defined(Q_OS_ANDROID)
+// mpv draws into Qt Quick's OpenGL ES scene, which allows only MediaCodec's
+// copy-back mode (the direct mode needs a surface of its own).
+constexpr const char* kHwdecOn = "mediacodec-copy";
 #else
 constexpr const char* kHwdecOn = "auto-safe";
 #endif
@@ -242,6 +249,9 @@ MpvPlayer::MpvPlayer(Mode mode, QObject* parent)
     : PlaybackTarget(parent)
     , m_mode(mode)
 {
+#ifdef Q_OS_ANDROID
+    prepareMpvForAndroid();  // MediaCodec and AudioTrack reach Java through FFmpeg
+#endif
     m_mpv = mpv_create();
     if (!m_mpv)
         throw std::runtime_error("mpv_create failed");
@@ -302,6 +312,15 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "ao", "null");
     }
     setOption(m_mpv, "hwdec", kHwdecOn);
+#ifdef Q_OS_ANDROID
+    // A phone held upright has a tall window round a short picture: mpv
+    // sized the subtitles to the window (giant) and put them in the black
+    // below the picture (Tomer, 2026-12-07). On the picture, sized to it,
+    // and a little higher, clear of the player bar.
+    setOption(m_mpv, "sub-use-margins", "no");
+    setOption(m_mpv, "sub-scale-by-window", "no");
+    setOption(m_mpv, "sub-margin-y", "130");
+#endif
 }
 
 // Asks which upscalers this computer can run, and sets up the timer that
@@ -792,6 +811,14 @@ void MpvPlayer::setAbLoop(double a, double b)
 void MpvPlayer::setAspectRatio(const QString& ratio)
 {
     setProperty("video-aspect-override", ratio.isEmpty() ? "no" : ratio.toUtf8());
+}
+
+// Crop: panscan 1 scales the picture up until it covers the window, cutting
+// what overflows. Stretch: keepaspect off pulls it to the window's shape.
+void MpvPlayer::setScreenFit(const QString& fit)
+{
+    setProperty("panscan", QByteArray(fit == QLatin1String("crop") ? "1.0" : "0.0"));
+    setProperty("keepaspect", QByteArray(fit == QLatin1String("stretch") ? "no" : "yes"));
 }
 
 void MpvPlayer::setCrop(const QString& ratio)

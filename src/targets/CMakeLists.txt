@@ -21,6 +21,12 @@ if(WIN32)
     target_link_libraries(cj_targets PRIVATE dxgi)  # the graphics cards (GraphicsCards.cpp)
 endif()
 
+if(ANDROID)
+    # FFmpeg's JNI hooks (AndroidSupport.cpp); libavcodec comes with libmpv.
+    target_sources(cj_targets PRIVATE AndroidSupport.cpp AndroidSupport.h)
+    target_link_libraries(cj_targets PRIVATE cj::avcodec)
+endif()
+
 if(APPLE)
     target_link_libraries(cj_targets PRIVATE "-framework IOKit" "-framework CoreFoundation")
     # Apple MetalFX upscaling. MetalFX is weak-linked: on macOS 12 the
