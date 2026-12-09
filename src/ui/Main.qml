@@ -311,7 +311,7 @@ Window {
         tapSide = side
         tapPoint = point
         tapCueTimer.restart()
-        tapSpin.restart()
+        if (phonePlaying) (side < 0 ? backSkip : forwardSkip).turn()
         buzz("tick")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
@@ -746,7 +746,7 @@ Window {
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
-                 && !root.phonePlaying   // a phone has its own top row
+                 && !root.phoneLayout   // a phone has its own top row
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         width: cornerRow.implicitWidth + Theme.s(8)
@@ -781,46 +781,6 @@ Window {
 
     // --- A phone: the double tap's mark, and big buttons in the middle ---------
 
-    // A double tap's mark, Netflix style (Tomer, 2026-12-08): the skip icon
-    // alone, where its button sits, turning once per tap around the seconds
-    // so far. Nothing else shows meanwhile (tapSeeking).
-    Item {
-        id: tapCue
-        objectName: "tapCue"
-        visible: root.tapSide !== 0 && !root.pagesVisible
-        width: Theme.s(72); height: width
-        // The big buttons' spots: Back 10 and Forward 10 sit 128 from the
-        // middle; a desktop window has no big buttons, so a fifth in.
-        x: (root.phoneLayout ? parent.width / 2 + root.tapSide * Theme.s(128)
-                             : (root.tapSide < 0 ? parent.width * 0.2 : parent.width * 0.8)) - width / 2
-        y: (parent.height - height) / 2
-        Rectangle { anchors.fill: parent; radius: width / 2; color: "#59000000" }
-        Icon {
-            id: tapIcon
-            anchors.centerIn: parent
-            name: root.tapSide < 0 ? "back10" : "forward10"
-            size: Theme.s(56)
-            color: Theme.pText
-        }
-        Text {
-            objectName: "tapTotal"
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: Theme.s(1)
-            textFormat: Text.PlainText
-            text: root.tapTotal
-            color: Theme.pText
-            font.pixelSize: Theme.s(16)
-            font.weight: Font.Bold
-        }
-    }
-    RotationAnimation {
-        id: tapSpin
-        target: tapIcon
-        from: 0; to: root.tapSide < 0 ? -360 : 360
-        direction: root.tapSide < 0 ? RotationAnimation.Counterclockwise : RotationAnimation.Clockwise
-        duration: 380
-        easing.type: Easing.OutCubic
-    }
     // While pinching: only the name of what letting go picks.
     Rectangle {
         objectName: "pinchCue"
@@ -845,14 +805,18 @@ Window {
         anchors { left: parent.left; right: parent.right; top: parent.top
                   leftMargin: root.safeLeft + Theme.s(8); rightMargin: root.safeRight + Theme.s(8); topMargin: root.safeTop + Theme.s(8) }
         height: Theme.s(52)
-        visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
-        opacity: root.controlsVisible && !root.tapSeeking ? 1 : 0
+        // Also while a stream is still opening: Back and X only, in the same
+        // place (Tomer, 2026-12-09: the desktop's corner pill sat under the
+        // status bar there).
+        readonly property bool opening: root.phoneLayout && corner.opening && !root.pagesVisible
+        visible: (root.phonePlaying || opening) && opacity > 0 && controlBar.openPanel === ""
+        opacity: opening || (root.controlsVisible && !root.tapSeeking) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         component TopButton: IconButton {
             onPlayer: true
             width: Theme.s(48); height: Theme.s(48)
             iconSize: Theme.s(24)
-            enabled: root.controlsVisible
+            enabled: root.controlsVisible || phoneTopBar.opening
             scale: down ? 0.88 : 1
             Behavior on scale { NumberAnimation { duration: 90 } }
             onPressed: root.buzz("press")
@@ -884,6 +848,7 @@ Window {
         }
         Row {
             id: phoneTools
+            visible: session.hasMedia
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             TopButton { objectName: "phoneCaptions"; iconName: "captions"; tip: "Audio and subtitles"; onClicked: controlBar.togglePanel("tracks") }
             TopButton { objectName: "phoneSettingsButton"; iconName: "gear"; tip: "Playback settings"; onClicked: controlBar.togglePanel("settings") }
@@ -896,11 +861,15 @@ Window {
             }
         }
     }
+    // The big buttons. A double tap's mark is the skip button itself
+    // (Tomer, 2026-12-09): while the taps seek, that button alone stays,
+    // turns once per tap and shows the seconds so far; a press on it does
+    // the same as a double tap on that side.
     Row {
         objectName: "phoneCenterControls"
         anchors.centerIn: parent
         visible: root.phonePlaying && opacity > 0 && controlBar.openPanel === ""
-        opacity: root.controlsVisible && !root.tapSeeking ? 1 : 0
+        opacity: root.controlsVisible || root.tapSeeking ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         spacing: Theme.s(56)
         component BigButton: IconButton {
@@ -908,23 +877,56 @@ Window {
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.s(64); height: Theme.s(64)
             iconSize: Theme.s(38)
-            enabled: root.controlsVisible
+            enabled: root.controlsVisible || root.tapSeeking
             // One even disc on each (a touch can leave a button "hovered").
             background: Rectangle { radius: width / 2; color: "#73000000" }
             scale: down ? 0.9 : 1
             Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on opacity { NumberAnimation { duration: 150 } }
             onPressed: root.buzz("press")
         }
-        BigButton { iconName: "back10"; tip: "Back 10 seconds"; onClicked: { session.seekRelative(-10); root.showControls() } }
+        component SkipButton: BigButton {
+            id: skip
+            property int side: 1
+            iconName: side < 0 ? "back10" : "forward10"
+            tip: side < 0 ? "Back 10 seconds" : "Forward 10 seconds"
+            opacity: root.tapSeeking && root.tapSide !== side ? 0 : 1
+            // The seconds so far, upright while the button turns.
+            Text {
+                objectName: skip.side > 0 ? "tapTotal" : "tapTotalBack"
+                visible: root.tapSide === skip.side
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: Theme.s(1)
+                rotation: -skip.rotation
+                textFormat: Text.PlainText
+                text: root.tapTotal
+                color: Theme.pText
+                font.pixelSize: Theme.s(14)
+                font.weight: Font.Bold
+            }
+            RotationAnimation on rotation {
+                id: spin
+                running: false
+                from: 0; to: skip.side * 360
+                direction: skip.side < 0 ? RotationAnimation.Counterclockwise : RotationAnimation.Clockwise
+                duration: 380
+                easing.type: Easing.OutCubic
+            }
+            function turn() { spin.restart() }
+            onClicked: { root.seekTap(side, Qt.point(x, y)); root.showControls() }
+        }
+        SkipButton { id: backSkip; side: -1 }
         BigButton {
             objectName: "phonePlayPause"
             width: Theme.s(80); height: Theme.s(80)
             iconSize: Theme.s(40)
+            enabled: root.controlsVisible && !root.tapSeeking
+            opacity: root.tapSeeking ? 0 : 1
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
             tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
             onClicked: { session.togglePause(); root.showControls() }
         }
-        BigButton { iconName: "forward10"; tip: "Forward 10 seconds"; onClicked: { session.seekRelative(10); root.showControls() } }
+        SkipButton { id: forwardSkip; side: 1 }
     }
 
     // --- Controls bar ---------------------------------------------------------

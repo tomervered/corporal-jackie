@@ -983,11 +983,12 @@ private slots:
         // Netflix style: while the taps seek only the mark shows; the rest
         // of the controls step aside and come back as they were.
         m_window->setProperty("controlsVisible", true);
-        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "phoneCenterControls"));
-        QVERIFY(!visibleItem(m_window->contentItem(), "phoneTopBar"));
+        // The mark is the Forward button itself: it stays, Play goes.
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "phoneTopBar"));
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("phonePlayPause"))->opacity(), 0.0);
         QCOMPARE(visibleItem(m_window->contentItem(), "tapTotal")->property("text").toString(), QStringLiteral("20"));
         shot(QStringLiteral("phone-player-double-tap"));
-        QTRY_VERIFY_WITH_TIMEOUT(visibleItem(m_window->contentItem(), "phoneCenterControls"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(visibleItem(m_window->contentItem(), "phoneTopBar"), 3000);
         // Back to the pages sideways: no logo and no play button in the
         // side bar (it ran into Downloads); the way back is in the header.
         QVERIFY(QMetaObject::invokeMethod(m_window, "toggleBrowse"));
@@ -1075,6 +1076,16 @@ private slots:
         QTRY_VERIFY(close->isVisible() && close->isEnabled());
         QVERIFY(back->isVisible() && back->isEnabled());
         shot("looking-for-peers");
+        // A phone: Back and X in the player's top row, under the status
+        // bar, not the desktop's corner pill.
+        m_window->setProperty("phoneLayout", true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneClose"));
+        QVERIFY(visibleItem(m_window->contentItem(), "phoneBack"));
+        QVERIFY(!close->isVisible());
+        QVERIFY(!visibleItem(m_window->contentItem(), "phoneSettingsButton"));
+        shot("phone-looking-for-peers");
+        m_window->setProperty("phoneLayout", false);
+        QTRY_VERIFY(close->isVisible());
         m_target.commands.clear();
         QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
         QVERIFY(m_target.sent(QStringLiteral("stop")));
