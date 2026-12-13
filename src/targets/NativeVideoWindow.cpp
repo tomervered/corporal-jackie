@@ -3,6 +3,7 @@
 #include "Logging.h"
 #include "MpvPlayer.h"
 
+#include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
@@ -45,7 +46,85 @@ private:
     QPointer<QWindow> m_app;
 };
 
+// The screen a window rectangle fills exactly, if it fills one.
+bool fillsAScreen(const RECT& rect, RECT* screen)
+{
+    MONITORINFO info { sizeof info };
+    if (!GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &info))
+        return false;
+    *screen = info.rcMonitor;
+    return EqualRect(&rect, &info.rcMonitor);
+}
+
+// A window that exactly fills a screen grows by one pixel row (or column)
+// past an edge that no other screen touches; that row is drawn nowhere.
+RECT pastAFreeEdge(const RECT& screen)
+{
+    const RECT grown[] = {
+        { screen.left, screen.top, screen.right, screen.bottom + 1 },
+        { screen.left, screen.top - 1, screen.right, screen.bottom },
+        { screen.left, screen.top, screen.right + 1, screen.bottom },
+        { screen.left - 1, screen.top, screen.right, screen.bottom },
+    };
+    for (const RECT& rect : grown) {
+        RECT strip {};
+        SubtractRect(&strip, &rect, &screen);
+        if (!MonitorFromRect(&strip, MONITOR_DEFAULTTONULL))
+            return rect;
+    }
+    return grown[0];  // screens on all four sides: the row shows on one
+}
+
+// See keepOutOfExclusiveFullScreen.
+class FullScreenGrower : public QAbstractNativeEventFilter
+{
+public:
+    explicit FullScreenGrower(HWND window) : m_window(window) {}
+
+    bool nativeEventFilter(const QByteArray&, void* message, qintptr*) override
+    {
+        auto* msg = static_cast<MSG*>(message);
+        if (msg->hwnd != m_window || msg->message != WM_WINDOWPOSCHANGING)
+            return false;
+        auto* pos = reinterpret_cast<WINDOWPOS*>(msg->lParam);
+        if ((pos->flags & SWP_NOMOVE) && (pos->flags & SWP_NOSIZE))
+            return false;
+        RECT now {};
+        GetWindowRect(m_window, &now);
+        RECT next = now;
+        if (!(pos->flags & SWP_NOMOVE))
+            OffsetRect(&next, pos->x - now.left, pos->y - now.top);
+        if (!(pos->flags & SWP_NOSIZE)) {
+            next.right = next.left + pos->cx;
+            next.bottom = next.top + pos->cy;
+        }
+        RECT screen {};
+        if (!fillsAScreen(next, &screen))
+            return false;
+        const RECT grown = pastAFreeEdge(screen);
+        pos->x = grown.left;
+        pos->y = grown.top;
+        pos->cx = grown.right - grown.left;
+        pos->cy = grown.bottom - grown.top;
+        pos->flags &= ~static_cast<UINT>(SWP_NOMOVE | SWP_NOSIZE);
+        return false;  // Qt goes on with the grown rectangle
+    }
+
+private:
+    HWND m_window;
+};
+
 } // namespace
+
+void keepOutOfExclusiveFullScreen(QWindow* window)
+{
+    auto* grower = new FullScreenGrower(hwndOf(window));
+    QCoreApplication::instance()->installNativeEventFilter(grower);
+    QObject::connect(window, &QObject::destroyed, qApp, [grower] {
+        QCoreApplication::instance()->removeNativeEventFilter(grower);
+        delete grower;
+    });
+}
 
 void removeWindowBorder(QWindow* window)
 {
@@ -148,6 +227,11 @@ void NativeVideoWindow::follow()
     POINT origin { 0, 0 };
     ClientToScreen(appHwnd, &origin);
     OffsetRect(&area, origin.x, origin.y);
+    // In full screen the app window reaches one row past the screen
+    // (keepOutOfExclusiveFullScreen); the video fills the screen exactly.
+    MONITORINFO screen { sizeof screen };
+    if (GetMonitorInfoW(MonitorFromWindow(appHwnd, MONITOR_DEFAULTTONEAREST), &screen))
+        IntersectRect(&area, &area, &screen.rcMonitor);
     RECT now {};
     GetWindowRect(video, &now);
     UINT flags = SWP_NOACTIVATE;

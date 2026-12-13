@@ -88,6 +88,14 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
   window's client area (Qt's logical geometry at 175 % left it 2 px off),
   and the control bar's fade runs 1 px past the bottom, since at 175 % the
   last pixel row of the screen is past the window's logical height.
+  Seen on 2026-12-13 on the Intel chip: in full screen the video came and
+  went (fine with the Start menu open over it). A borderless OpenGL window
+  that exactly fills a screen is taken out of composition by the driver,
+  and the see-through app window goes black. `keepOutOfExclusiveFullScreen`
+  grows the app window one pixel row past a screen edge that no other
+  screen touches (bottom first) whenever it would fill a screen exactly;
+  that row is drawn nowhere, so there is still no border. The video window
+  is clipped to the screen.
 
 - NVIDIA VSR follows its card (2026-12-07). On a laptop running Jackie on
   the Intel chip (Power saving, or Windows' own pick), NVIDIA VSR used to

@@ -172,8 +172,10 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     // workaround for exclusive full screen, showed as a frame with the
     // picture peeking out; and Windows 11 draws its own 1 px border round
     // framed windows, taken off here.
-    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()))
+    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
         cj::removeWindowBorder(window);
+        cj::keepOutOfExclusiveFullScreen(window);
+    }
 #endif
     return true;
 }

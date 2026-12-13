@@ -14,6 +14,15 @@ class MpvPlayer;
 // full screen (Tomer, 2026-12-07: no border, ever; OLED screens).
 void removeWindowBorder(QWindow* window);
 
+// Windows only. A borderless OpenGL window that exactly fills a screen is
+// taken out of the desktop's composition by the graphics driver (on Intel,
+// 2026-12-13): a see-through app window then goes black over mpv's video
+// window, which comes and goes, and Qt's own video flashes and stalls. Qt's
+// answer is a 1 px border, which Tomer ruled out. Instead the window grows
+// one pixel row past a screen edge no other screen touches, where nothing
+// is drawn, whenever it would fill a screen exactly.
+void keepOutOfExclusiveFullScreen(QWindow* window);
+
 // Windows only (docs/NATIVE_VIDEO.md). A plain window that mpv draws the
 // video in, kept straight under the app window, which is see-through where
 // the video shows. Qt never composes the video, which roughly halves the
