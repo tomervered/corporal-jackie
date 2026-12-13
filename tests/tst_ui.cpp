@@ -1320,13 +1320,15 @@ private slots:
             tap(R::A);
             QTRY_VERIFY(visible("chaptersPanel"));
             QVERIFY(ring().isEmpty());
+            QSignalSpy padActions(&input, &InputRouter::action);
             tap(R::Down);
             {
                 auto* panel = bar->property("padPanel").value<QQuickItem*>();
                 const QString why = QStringLiteral("panel %1, rows %2, bar shown %3 visible %4, context %5")
                     .arg(panel ? panel->objectName() : QStringLiteral("none"))
                     .arg(panel ? input.pressables(panel).size() : -1)
-                    .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context());
+                    .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context())
+                    + QStringLiteral(", actions %1").arg(padActions.isEmpty() ? QStringLiteral("none") : padActions.first().first().toString());
                 QTRY_VERIFY2(!ring().isEmpty(), qPrintable(why));
             }
             const double volume = session.volume();

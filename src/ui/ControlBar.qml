@@ -1045,6 +1045,7 @@ Item {
     // and right walk the bar's buttons; with a panel open, the D-pad walks
     // the panel's rows and A presses the one with the ring.
     property Item padItem: null
+    property QtObject router: null   // InputRouter (Main.qml sets it)
     readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
         .find(p => p.visible) || null
     onOpenPanelChanged: padClear()
@@ -1067,7 +1068,7 @@ Item {
     // In C++ (InputRouter::pressables): a walk over `children` here came
     // back with holes on CI's QML engine.
     function padTargets(root) {
-        return typeof input !== "undefined" ? input.pressables(root) : []
+        return router ? router.pressables(root) : []
     }
     function padRect(item) {
         const p = item.mapToItem(controlBar, 0, 0)
