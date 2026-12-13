@@ -1321,7 +1321,14 @@ private slots:
             QTRY_VERIFY(visible("chaptersPanel"));
             QVERIFY(ring().isEmpty());
             tap(R::Down);
-            QVERIFY(!ring().isEmpty());
+            {
+                auto* panel = bar->property("padPanel").value<QQuickItem*>();
+                const QString why = QStringLiteral("panel %1, rows %2, bar shown %3 visible %4, context %5")
+                    .arg(panel ? panel->objectName() : QStringLiteral("none"))
+                    .arg(panel ? input.pressables(panel).size() : -1)
+                    .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context());
+                QVERIFY2(!ring().isEmpty(), qPrintable(why));
+            }
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
