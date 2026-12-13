@@ -53,7 +53,7 @@ Button {
         color: control.primary ? (control.down ? Qt.darker(Theme.accent, 1.15) : control.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
              : control.down ? Theme.pressed : control.hovered || control.checked ? Theme.raised : Theme.panel
         border.width: control.visualFocus ? Theme.s(2) : 1
-        border.color: control.visualFocus ? Theme.accent : control.primary ? "transparent" : control.checked ? Theme.accent : Theme.line
+        border.color: control.visualFocus ? (control.primary ? Theme.text : Theme.accent) : control.primary ? "transparent" : control.checked ? Theme.accent : Theme.line
         opacity: control.enabled ? 1 : 0.6
     }
 }

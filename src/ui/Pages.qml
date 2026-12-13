@@ -20,6 +20,9 @@ Rectangle {
     // the side bar's icons only, close together.
     property bool phone: false
     readonly property bool tabBarShown: phone && height > width
+    // An Android TV (Main.tvLayout): tabs at the top in place of the side
+    // bar, and a wider margin for the TV's edges.
+    property bool tv: false
     // Settings shows over whichever page is open, and closes back to it.
     property bool settingsOpen: false
     readonly property string shownPage: settingsOpen ? "settings" : page
@@ -83,7 +86,6 @@ Rectangle {
             pendingSettingsGroup = ""
         }
     }
-    function focusSearch() { globalSearch.forceActiveFocus(); globalSearch.selectAll() }
     function back() {
         if (history.length > 0) {
             page = history[history.length - 1]
@@ -165,7 +167,10 @@ Rectangle {
     onVisibleChanged: if (visible) show()
     // Each page starts with the keyboard on its main list, so arrows and
     // Enter work at once.
-    onPageChanged: Qt.callLater(focusPage)
+    onPageChanged: {
+        if (topPages.indexOf(page) >= 0) lastTop = page
+        Qt.callLater(focusPage)
+    }
     onSettingsOpenChanged: {
         if (!settingsOpen) pendingSettingsGroup = ""
         Qt.callLater(focusPage)
@@ -206,23 +211,62 @@ Rectangle {
         }
     }
 
-    // --- Side bar ----------------------------------------------------------------
+    // --- Gamepad and remote ------------------------------------------------------
 
+    // The top-level pages in the order LB and RB step through them, the
+    // order of the side bar, the TV's tabs and the phone's tab bar.
+    readonly property var topPages: phone ? ["home", "discover", "library", "downloads", "more"]
+                                          : ["home", "discover", "library", "downloads", "addons", "folders"]
+    property string lastTop: "home"
+    function openTop(name) {
+        if (name === "discover") openDiscover()
+        else goTop(name)
+    }
+    // LB / RB: the page before or after the one that shows. From Settings
+    // (the last stop on a TV, where it is a tab) they go on round.
+    function cyclePage(step) {
+        const order = tv ? topPages.concat(["settings"]) : topPages
+        const at = order.indexOf(settingsOpen ? "settings" : topPages.indexOf(page) >= 0 ? page : lastTop)
+        const next = order[(Math.max(0, at) + step + order.length) % order.length]
+        if (next === "settings") { if (!settingsOpen) settingsRequested() }
+        else openTop(next)
+        Theme.buzz("tick")
+    }
+    // The search page, with the keyboard in its field.
+    function openSearch() {
+        goTop("search")
+        Qt.callLater(() => { globalSearch.forceActiveFocus(); globalSearch.selectAll() })
+    }
+    // "/" and Y: the side bar's field where there is one, else the search page.
+    function focusSearch() {
+        if (sideSearch.visible) { sideSearch.forceActiveFocus(); sideSearch.selectAll() }
+        else openSearch()
+    }
+
+    // --- Side bar (desktop, and a phone held sideways) -----------------------------
+    //
+    // The same on every page, Settings included (Tomer, 2026-12-13): the
+    // logo and name with the fold button, a search field, then Home,
+    // Discover, Library, Downloads, Add-ons and Local. Settings is the gear
+    // at the top right of every page. Folded, it is a rail of icons, the
+    // fold button above the logo and a search icon under it.
+    //
     // In a narrow window (under 1100 x scale: a maximized 10 inch laptop, or a
     // window dragged small) the side bar keeps only its icons, each with its
-    // name as a tooltip, and the page gets the room. Before: 132 px wide with
-    // names under 760 px, else 184.
-    // The side bar's own button folds it to the icons in any window, and
-    // the choice is kept (Preferences.sideBarCollapsed).
+    // name as a tooltip, and the page gets the room. The side bar's own button
+    // folds it to the icons in any window, and the choice is kept
+    // (Preferences.sideBarCollapsed). A TV has tabs at the top instead, and a
+    // phone held upright a tab bar at the foot.
     readonly property bool narrowSide: pages.width < Theme.s(1100)
     readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed || phone
+    readonly property bool sideShown: !tv && !tabBarShown
 
     Rectangle {
         id: sideBar
         objectName: "sideBar"
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        visible: !pages.tabBarShown
-        width: pages.tabBarShown ? 0 : pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
+        visible: pages.sideShown
+        width: !pages.sideShown ? 0 : pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
@@ -253,7 +297,7 @@ Rectangle {
         }
 
         // The pages list scrolls when the window is too short to show it all
-        // above Settings and the version.
+        // above the way back to the video.
         Flickable {
             id: sideScroll
             anchors { left: parent.left; right: parent.right; top: parent.top; bottom: sideBottom.top }
@@ -275,7 +319,7 @@ Rectangle {
                 visible: !pages.phone
                 spacing: Theme.s(10)
                 leftPadding: Theme.s(2)
-                bottomPadding: pages.phone ? Theme.s(8) : Theme.s(26)
+                bottomPadding: Theme.s(18)
                 Image {
                     id: logoImage
                     objectName: "sideLogo"
@@ -300,6 +344,30 @@ Rectangle {
                     lineHeight: 0.95
                 }
             }
+            // Search every add-on, from any page.
+            AppField {
+                id: sideSearch
+                objectName: "sideSearch"
+                visible: !pages.compactSide
+                width: parent.width
+                search: true
+                placeholderText: "Search"
+                Accessible.name: "Search all your add-ons"
+                onAccepted: pages.searchAll(text)
+                Keys.onEscapePressed: event => {
+                    if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
+                }
+            }
+            Item { width: 1; height: Theme.s(6); visible: sideSearch.visible }
+            NavButton {
+                objectName: "searchNav"
+                visible: pages.compactSide && !pages.phone
+                compact: true
+                text: "Search"
+                iconName: "search"
+                selected: pages.shownPage === "search"
+                onClicked: pages.openSearch()
+            }
             NavButton { objectName: "homeNav"; compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             NavButton {
                 compact: pages.compactSide
@@ -309,8 +377,6 @@ Rectangle {
                 onClicked: pages.openDiscover()
             }
             NavButton { compact: pages.compactSide; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
-            NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
             NavButton {
                 compact: pages.compactSide
                 objectName: "downloadsNav"
@@ -319,6 +385,8 @@ Rectangle {
                 selected: pages.shownPage === "downloads"
                 onClicked: pages.goTop("downloads")
             }
+            NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
+            NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
         }
         }
 
@@ -338,119 +406,177 @@ Rectangle {
                 takesFocus: true
                 onClicked: pages.closeRequested()
             }
-            Rectangle {
-                objectName: "nowPlaying"
+            NowPlayingCard {
                 visible: !pages.compactSide && (session.hasMedia || session.loading)
                 width: parent.width
-                height: nowColumn.implicitHeight + Theme.s(20)
-                radius: Theme.s(8)
-                color: Theme.raised
-                border.color: Theme.line
-                Column {
-                    id: nowColumn
-                    anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(10) }
-                    spacing: Theme.s(8)
-                    Text {
-                        textFormat: Text.PlainText
-                        width: parent.width
-                        text: session.loading && !session.hasMedia ? "Opening…" : session.paused ? "Paused" : "Playing"
-                        color: Theme.muted
-                        font.pixelSize: Theme.s(12)
-                    }
-                    Text {
-                        textFormat: Text.PlainText
-                        width: parent.width
-                        text: session.title
-                        visible: text !== ""
-                        color: Theme.text
-                        font.pixelSize: Theme.s(14)
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                        maximumLineCount: 2
-                        wrapMode: Text.Wrap
-                    }
-                    // How far in, and how much is left.
-                    Column {
-                        width: parent.width
-                        spacing: Theme.s(4)
-                        visible: session.duration > 0
-                        Rectangle {
-                            objectName: "nowPlayingProgress"
-                            width: parent.width
-                            height: Theme.s(4)
-                            radius: Theme.s(2)
-                            color: Theme.line
-                            Rectangle {
-                                width: parent.width * Math.min(1, session.position / Math.max(1, session.duration))
-                                height: parent.height
-                                radius: Theme.s(2)
-                                color: Theme.accent
-                            }
-                        }
-                        Text {
-                            textFormat: Text.PlainText
-                            width: parent.width
-                            text: Format.time(session.position) + " / " + Format.time(session.duration)
-                            color: Theme.muted
-                            font.pixelSize: Theme.s(11)
-                            elide: Text.ElideRight
-                        }
-                    }
-                    AppButton {
-                        objectName: "backToVideo"
-                        width: parent.width
-                        font.pixelSize: Theme.smallSize + 1
-                        primary: true
-                        iconName: "play"
-                        text: "Back to video"
-                        onClicked: pages.closeRequested()
-                    }
-                }
+                onBackRequested: pages.closeRequested()
             }
-            NavButton {
-                compact: pages.compactSide
-                text: "Settings"
-                iconName: "settings"
-                selected: pages.settingsOpen
+        }
+    }
+
+    // --- TV: tabs at the top -------------------------------------------------------------
+    //
+    // Android TV (InputRouter.tvDevice): search, the six pages and the gear
+    // in one row at the top, the clock in the corner, as the Gallery
+    // mock-up (2026-12-13). LB and RB step through them.
+
+    component TvTab: ItemDelegate {
+        id: tab
+        property bool selected: false
+        height: Theme.s(34)
+        leftPadding: Theme.s(14); rightPadding: Theme.s(14)
+        topPadding: 0; bottomPadding: 0
+        font.pixelSize: Theme.s(14)
+        font.weight: selected ? Font.DemiBold : Font.Normal
+        Accessible.name: text
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: tab.text
+            font: tab.font
+            color: tab.selected ? Theme.canvas : tab.hovered || tab.activeFocus ? Theme.text : Theme.muted
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: tab.selected ? Theme.text : tab.down ? Theme.pressed : tab.hovered ? Theme.hover : "transparent"
+            border.width: tab.visualFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
+    }
+    Item {
+        id: tvBar
+        objectName: "tvBar"
+        visible: pages.tv
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Theme.s(18) }
+        height: visible ? Theme.s(40) : 0
+        IconButton {
+            objectName: "tvBackToVideo"
+            visible: session.hasMedia || session.loading
+            anchors { left: parent.left; leftMargin: Theme.s(40); verticalCenter: parent.verticalCenter }
+            iconName: "play"
+            active: true
+            tip: "Back to video"
+            takesFocus: true
+            onClicked: pages.closeRequested()
+        }
+        Row {
+            id: tvTabs
+            anchors.centerIn: parent
+            spacing: Theme.s(6)
+            IconButton {
+                objectName: "tvSearch"
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.s(34); height: Theme.s(34)
+                iconSize: Theme.s(17)
+                iconName: "search"
+                tip: "Search"
+                takesFocus: true
+                active: pages.shownPage === "search"
+                onClicked: pages.openSearch()
+            }
+            TvTab { objectName: "tvHome"; text: "Home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
+            TvTab { text: "Discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
+            TvTab { text: "Library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
+            TvTab {
+                text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
+                selected: pages.shownPage === "downloads"
+                onClicked: pages.goTop("downloads")
+            }
+            TvTab { text: "Add-ons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
+            TvTab { text: "Local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
+            IconButton {
+                objectName: "tvSettings"
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.s(34); height: Theme.s(34)
+                iconSize: Theme.s(18)
+                iconName: "gear"
+                tip: "Settings"
+                takesFocus: true
+                active: pages.settingsOpen
                 onClicked: pages.settingsRequested()
             }
-            Text {
-                textFormat: Text.PlainText
-                visible: !pages.compactSide
-                leftPadding: Theme.s(14)
-                text: "Version " + appVersion
-                color: Theme.faint
-                font.pixelSize: Theme.s(11)
-            }
+        }
+        Text {
+            id: tvClock
+            objectName: "tvClock"
+            textFormat: Text.PlainText
+            anchors { right: parent.right; rightMargin: Theme.s(40); verticalCenter: parent.verticalCenter }
+            color: Theme.muted
+            font.pixelSize: Theme.s(14)
+            text: Qt.formatTime(clockTick.now, "HH:mm")
+        }
+        Timer {
+            id: clockTick
+            property date now: new Date()
+            running: pages.tv && pages.visible
+            interval: 10000
+            repeat: true
+            triggeredOnStart: true
+            onTriggered: now = new Date()
         }
     }
 
     // --- The page ------------------------------------------------------------------
 
+    // The gear: Settings, at the top right of every page (desktop and
+    // phone). Was a "Settings" entry at the foot of the side bar. 36 px at
+    // the 1280 x 720 size (the mock-up's 46 was too big, Tomer 2026-12-13).
+    component GearButton: IconButton {
+        objectName: "settingsButton"
+        iconName: "gear"
+        tip: "Settings (P)"
+        takesFocus: true
+        active: pages.settingsOpen
+        width: pages.phone ? Theme.s(40) : Theme.s(36)
+        height: width
+        iconSize: Theme.s(20)
+        background: Rectangle {
+            radius: Theme.s(8)
+            color: pages.phone ? (parent.down ? Theme.pressed : "transparent")
+                 : parent.down ? Theme.pressed : parent.hovered || parent.active ? Theme.hover : Theme.panel
+            border.width: parent.visualFocus ? Theme.s(2) : pages.phone ? 0 : 1
+            border.color: parent.visualFocus ? Theme.accent : Theme.line
+        }
+        onClicked: pages.settingsRequested()
+    }
+
     Item {
         id: content
-        anchors { left: pages.tabBarShown ? parent.left : sideBar.right; right: parent.right; top: parent.top
+        readonly property real sideMargin: pages.phone ? Theme.s(14) : pages.tv ? Theme.s(48)
+                                         : pages.compactSide ? Theme.s(20) : Theme.s(32)
+        anchors { left: pages.sideShown ? sideBar.right : parent.left; right: parent.right
+                  top: pages.tv ? tvBar.bottom : parent.top
                   bottom: pages.tabBarShown ? tabBar.top : parent.bottom
-                  leftMargin: pages.phone ? Theme.s(14) : pages.compactSide ? Theme.s(20) : Theme.s(32)
-                  rightMargin: pages.phone ? Theme.s(14) : pages.compactSide ? Theme.s(20) : Theme.s(32)
-                  topMargin: pages.phone ? Theme.s(10) : Theme.s(22) }
+                  leftMargin: sideMargin; rightMargin: sideMargin
+                  topMargin: pages.phone ? Theme.s(10) : pages.tv ? Theme.s(14) : Theme.s(22) }
 
-        // The title, Back on a page reached from another one, and search,
-        // which is the same on every page: it asks every add-on.
+        // The header: Back on a page reached from another one and the page's
+        // name on the left, the gear on the right. The search field shows
+        // here on the search page (desktop, phone, TV); a phone has search
+        // and link buttons here for the pages its tab bar does not have.
         Item {
             id: header
             objectName: "pageHeader"
             anchors { left: parent.left; right: parent.right; top: parent.top }
+            readonly property bool searchShown: pages.shownPage === "search"
+            readonly property string titleText: {
+                if (pages.shownPage === "streams") return browser.streamsTitle
+                if (pages.tv) return pages.shownPage === "settings" ? "Settings" : ""
+                if (pages.shownPage === "home" && !pages.phone) return ""
+                return pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage] : ""
+            }
+            visible: !pages.tv || titleText !== "" || backButton.visible || searchShown
             // On a phone-narrow page the search field gets a line of its
             // own under the title (Android, 2026-12-07: beside the field the
             // title was cut to "Settin…").
-            readonly property bool stacked: content.width < Theme.s(600)
+            readonly property bool stacked: searchShown && content.width < Theme.s(600)
             readonly property real lineHeight: Theme.s(44)
-            height: stacked ? lineHeight * 2 + Theme.s(8) : lineHeight
+            height: !visible ? 0 : stacked ? lineHeight * 2 + Theme.s(8) : lineHeight
             Row {
                 anchors { left: parent.left; top: parent.top }
                 height: header.lineHeight
-                width: Math.max(0, (header.stacked ? headerTools.x : globalSearch.x) - Theme.s(16))
+                width: Math.max(0, (header.searchShown && !header.stacked ? globalSearch.x : headerTools.x) - Theme.s(16))
                 spacing: Theme.s(6)
                 IconButton {
                     id: backButton
@@ -465,18 +591,19 @@ Rectangle {
                 PageTitle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (backButton.visible ? backButton.width + Theme.s(6) : 0)
-                    text: pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage]
-                        : pages.shownPage === "streams" ? browser.streamsTitle : ""
+                    text: header.titleText
                 }
             }
             AppField {
                 id: globalSearch
                 objectName: "globalSearch"
+                visible: header.searchShown
                 search: true
                 width: header.stacked ? header.width : Math.min(Theme.s(290), content.width * 0.4)
                 x: header.stacked ? 0 : headerTools.x - Theme.s(4) - width
                 y: header.stacked ? header.lineHeight + Theme.s(8) + (header.lineHeight - height) / 2 : (header.lineHeight - height) / 2
                 placeholderText: "Search titles"
+                text: browser.searchAllText
                 Accessible.name: "Search all your add-ons"
                 onAccepted: pages.searchAll(text)
                 Keys.onEscapePressed: event => {
@@ -492,7 +619,7 @@ Rectangle {
                 // sideways, not in the side bar.
                 IconButton {
                     objectName: "tabBackToVideo"
-                    visible: (pages.tabBarShown || pages.phone) && (session.hasMedia || session.loading)
+                    visible: pages.phone && (session.hasMedia || session.loading)
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "play"
                     active: true
@@ -501,6 +628,17 @@ Rectangle {
                     onClicked: pages.closeRequested()
                 }
                 IconButton {
+                    objectName: "headerSearch"
+                    visible: pages.phone && !header.searchShown
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "search"
+                    tip: "Search"
+                    takesFocus: true
+                    onClicked: pages.openSearch()
+                }
+                IconButton {
+                    objectName: "headerLink"
+                    visible: header.searchShown || (pages.phone && pages.shownPage === "home")
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "link"
                     tip: "Open a link or magnet (U)"
@@ -508,18 +646,25 @@ Rectangle {
                     onClicked: pages.openLinkRequested()
                 }
                 IconButton {
+                    objectName: "headerFile"
+                    visible: header.searchShown && !pages.phone && !pages.tv
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "file"
                     tip: "Open a video file (O)"
                     takesFocus: true
                     onClicked: pages.openFileRequested()
                 }
+                GearButton {
+                    visible: !pages.tv
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
         }
         // Where a page goes.
         Item {
             id: pageArea
-            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
+            anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom
+                      topMargin: header.visible ? Theme.s(18) : 0 }
         }
 
         HomePage { id: homePage; nav: pages; anchors.fill: pageArea; visible: pages.shownPage === "home" }
@@ -540,6 +685,20 @@ Rectangle {
                 onCloseRequested: pages.settingsRequested()
             }
         }
+    }
+
+    // What the gamepad's buttons do here, at the foot of the pages, only
+    // while a gamepad is connected (never for a TV remote or a keyboard).
+    ButtonHints {
+        objectName: "pageHints"
+        visible: typeof input !== "undefined" && input.gamepadConnected && !pages.phone
+        anchors { horizontalCenter: content.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.s(14) }
+        hints: [
+            { button: "A", text: "Select" },
+            { button: "Y", text: "Search" },
+            { button: "LB", button2: "RB", text: pages.tv ? "Tabs" : "Pages" },
+            { button: "B", text: "Back" }
+        ]
     }
 
     // --- A phone held upright: the tab bar ------------------------------------------
@@ -575,7 +734,11 @@ Rectangle {
                 elide: Text.ElideRight
             }
         }
-        background: Rectangle { color: tab.down ? Theme.pressed : "transparent" }
+        background: Rectangle {
+            color: tab.down ? Theme.pressed : "transparent"
+            border.width: tab.visualFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
     }
     Rectangle {
         id: tabBar
@@ -601,7 +764,7 @@ Rectangle {
                 objectName: "tabMore"
                 text: "More"
                 iconName: "more"
-                selected: ["more", "addons", "folders", "settings"].indexOf(pages.shownPage) >= 0
+                selected: ["more", "addons", "folders"].indexOf(pages.shownPage) >= 0
                 onClicked: pages.goTop("more")
             }
         }

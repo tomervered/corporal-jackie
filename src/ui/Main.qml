@@ -23,6 +23,8 @@ Window {
     // (2026-12-07).
     readonly property bool onAndroid: Qt.platform.os === "android"
     Component.onCompleted: {
+        // Gamepads, TV remotes and focus mode (docs/CONTROLLERS.md).
+        if (typeof input !== "undefined") input.attach(root)
         if (onAndroid && typeof deviceScreen !== "undefined") Theme.device = deviceScreen
         if (onAndroid) { showMaximized(); settleScale(); return }
         const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
@@ -40,6 +42,11 @@ Window {
     // sideways; the player is full screen, opens sideways and takes taps,
     // double taps and pinches (Tomer, 2026-12-07). Tests set it.
     property bool phoneLayout: onAndroid && Math.min(width, height) < 500
+    // An Android TV: the pages get tabs at the top (the Gallery look picked
+    // 2026-12-13) and the TV size. A PC on a TV keeps its side bar (Tomer:
+    // the desktop's side bar never turns into tabs). Tests set it.
+    readonly property bool tvDevice: typeof input !== "undefined" && input.tvDevice
+    property bool tvLayout: tvDevice && !phoneLayout
     // A phone player: the system bars hide while a video shows, and the
     // picture turns with the phone ("auto"), unless the lock button holds it
     // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
@@ -108,9 +115,11 @@ Window {
     // Settings does it on any screen, for a TV that reports no size or a
     // small one. Capped at 3.
     readonly property bool tvDistance: preferences.interfaceSize === "tv"
-        || (preferences.interfaceSize === "auto" && screenInches >= 45)
+        || (preferences.interfaceSize === "auto" && (screenInches >= 45 || tvDevice))
+    // An Android TV reports a 1080p screen as 960 x 540 (density 2): the
+    // 1280 x 720 page is shrunk to 0.75 to fit, not cut off at 0.85.
     readonly property real tvScale:
-        Math.max(0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
+        Math.max(tvDevice ? 0.5 : 0.85, Math.min(3, Math.round(Math.min(width / 1280, height / 720) * 20) / 20))
     readonly property bool followsWindow: preferences.interfaceSize === "auto" || preferences.interfaceSize === "tv"
     readonly property real wantedScale: followsWindow
         ? (tvDistance ? tvScale : fitScale)
@@ -609,11 +618,62 @@ Window {
         Binding on height { when: root.pagesVisible; value: root.pagesHeight - root.safeTop - root.safeBottom; restoreMode: Binding.RestoreNone }
         settingsOpen: root.settingsVisible
         phone: root.phoneLayout
+        tv: root.tvLayout
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
         onOpenLinkRequested: linkPopup.open()
         onMessage: (text, isError) => { if (isError) { root.errorText = text; errorTimer.restart() } else root.osd(text) }
+    }
+
+    // --- Gamepad and remote (docs/CONTROLLERS.md) ----------------------------------
+    //
+    // InputRouter turns the pad's D-pad, A and B into keys for the pages
+    // (and moves the focus to the nearest control when a list ends); the
+    // rest arrives here as actions. In the player every button is an action.
+    Binding {
+        when: typeof input !== "undefined"
+        target: typeof input !== "undefined" ? input : null
+        property: "context"
+        value: root.pagesVisible ? "browse" : "player"
+    }
+    Binding {
+        when: typeof input !== "undefined"
+        target: typeof input !== "undefined" ? input : null
+        property: "focusRoot"
+        value: pagesView
+    }
+    Connections {
+        target: typeof input !== "undefined" ? input : null
+        function onAction(name, repeat) {
+            switch (name) {
+            // The pages.
+            case "nextPage": pagesView.cyclePage(1); break
+            case "prevPage": pagesView.cyclePage(-1); break
+            case "pageDown": input.pageMove(1); break
+            case "pageUp": input.pageMove(-1); break
+            case "search": pagesView.focusSearch(); break
+            // The player (the full map lands with the new player controls).
+            case "playPause": session.togglePause(); root.showControls(); break
+            case "back":
+                if (controlBar.openPanel !== "") controlBar.closePanel()
+                else if (root.controlsVisible && !session.paused) root.controlsVisible = false
+                else root.toggleBrowse()
+                break
+            // Held, the jumps get longer: 10 s, then 30 s a step.
+            case "seekBack": session.seekRelative(repeat > 6 ? -30 : -10); break
+            case "seekForward": session.seekRelative(repeat > 6 ? 30 : 10); break
+            case "jumpBack": session.seekRelative(-60); break
+            case "jumpForward": session.seekRelative(60); break
+            case "prevChapter": session.previousChapter(); root.showControls(); break
+            case "nextChapter": session.nextChapter(); root.showControls(); break
+            case "audioSubtitles": root.showControls(); controlBar.togglePanel("tracks"); break
+            case "playerSettings": root.showControls(); controlBar.togglePanel("settings"); break
+            case "volume": root.showControls(); controlBar.togglePanel("volume"); break
+            case "stats": root.statsVisible = !root.statsVisible; break
+            case "up": case "down": root.showControls(); break
+            }
+        }
     }
 
     // --- Episodes of the series that is playing ---------------------------------
