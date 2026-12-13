@@ -82,6 +82,7 @@ jobs:
             qt6-base:p qt6-declarative:p qt6-tools:p qt6-imageformats:p
             boost:p openssl:p sqlite3:p mesa:p python:p
             dav1d:p libass:p lcms2:p uchardet:p zimg:p libdovi:p libiconv:p
+            shaderc:p spirv-cross:p
 
       # Both builds are saved as soon as they are done, so a failing test
       # later in the job does not make the next run build them again.

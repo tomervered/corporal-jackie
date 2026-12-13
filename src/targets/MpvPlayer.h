@@ -33,8 +33,10 @@ class MpvPlayer : public PlaybackTarget
 
 public:
     enum class Mode {
-        Video,     // renders through the VideoSurface item (vo=libmpv)
-        Headless,  // no video or audio output; for tests
+        Video,         // renders through the VideoSurface item (vo=libmpv)
+        NativeWindow,  // Windows: mpv draws in a window of its own under the
+                       // app window (docs/NATIVE_VIDEO.md)
+        Headless,      // no video or audio output; for tests
     };
 
     explicit MpvPlayer(Mode mode = Mode::Video, QObject* parent = nullptr);
@@ -42,6 +44,16 @@ public:
 
     // The raw handle, only for the render bridge in this layer.
     mpv_handle* handle() const { return m_mpv; }
+
+    // Whether to play in Mode::NativeWindow: the person's setting, unless
+    // CJ_NATIVE_VIDEO=on or off says otherwise. Always false off Windows.
+    static bool nativeWindowWanted(bool preference);
+    // Hands mpv the window to draw in (its HWND). Call before the first load.
+    void setNativeWindow(int64_t wid);
+    bool usesNativeWindow() const { return m_mode == Mode::NativeWindow; }
+    // Stops playback and waits (handling window messages) until mpv has
+    // closed its video output, which lives in a window of this thread.
+    void releaseNativeWindow();
 
     // A load can start once the renderer confirms it has a framebuffer for it.
     uint64_t pendingRenderLoad() const { return m_pendingTarget.isEmpty() ? 0 : m_renderLoadId; }
@@ -123,6 +135,7 @@ signals:
 private:
     // The steps of the constructor, in order.
     void chooseOutput(Mode mode);
+    const char* hwdecOn() const;
     void findUpscalers(Mode mode);
     void setPlayerBehaviour();
     void setSafetyLimits();
@@ -162,6 +175,9 @@ private:
     static std::unique_ptr<QTemporaryFile> writeShader(Upscaler upscaler, int targetHeight);
     // Sends mpv the shader list: the upscaler's, then the colour one.
     void applyShaders();
+    bool vsrPausedOnBattery() const;
+    void followPower();
+    void prepareBatteryShader();
     void applyColorShader();
     static QList<Track> parseTracks(const ::mpv_node* node);
     static QList<Chapter> parseChapters(const ::mpv_node* node);
@@ -203,6 +219,12 @@ private:
     // out when it is picked and removed when it is turned off: mpv loads shaders from files
     // (and caches them by name, so each size gets a new file).
     std::unique_ptr<QTemporaryFile> m_shaderFile;
+    // NVIDIA VSR on a laptop on battery: NVIDIA's driver does plain scaling
+    // then while still saying VSR is on, so the app pauses it and upscales
+    // with AMD FSR (this shader) until the charger is back.
+    bool m_onBattery = false;
+    std::unique_ptr<QTemporaryFile> m_batteryShader;
+    QTimer* m_powerTimer = nullptr;
     // The picture adjustments as the app gave them (-100..100), and the
     // saturation and hue shader written from them.
     VideoEqualizer m_eq;

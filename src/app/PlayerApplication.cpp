@@ -82,12 +82,20 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     importOldSettings();
     m_preferences = std::make_unique<Preferences>(*m_storage, QDir(cacheDir).filePath(QStringLiteral("torrents")));
     m_graphics = std::make_unique<GraphicsCards>();
+    // Kept for the next run, which runs on the card that has it.
+    connect(m_graphics.get(), &GraphicsCards::upscalerPicked, this,
+            [this](const QString& upscaler) { m_storage->setSetting(kUpscaler, upscaler); });
     m_deviceScreen = std::make_unique<DeviceScreen>();
     m_desktop = std::make_unique<DesktopIntegration>(*m_storage, DesktopIntegration::places());
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
 
 PlayerApplication::~PlayerApplication() = default;
+
+bool PlayerApplication::moveToUpscalerCard()
+{
+    return m_graphics->moveToCardFor(m_storage->setting(kUpscaler, QStringLiteral("off")).toString());
+}
 
 BrokerSettings PlayerApplication::brokerSettings() const
 {
@@ -200,6 +208,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
     context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
     context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
+    // The video is drawn in a window under this one (docs/NATIVE_VIDEO.md).
+    context->setContextProperty(QStringLiteral("nativeVideo"), m_nativeVideo);
 }
 
 void PlayerApplication::shutDown()

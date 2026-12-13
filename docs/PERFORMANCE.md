@@ -120,6 +120,19 @@ Intel UHD, 1080p, full screen, upscaler off, 30 s each (a repeated run moves by 
 | The same, with the `fast` profile | 6.3 % | 222 MB |
 | VLC | 6.1 % | 369 MB |
 
+**Correction (same day, later):** the two "own window" rows above came from a test host that was not DPI-aware, so at 175 % scaling mpv drew only 1463 x 823 and Windows stretched it to 2560 x 1440. Drawn at full size, mpv alone with `fast` costs 10.7 % (6.0 % in the same run when not DPI-aware). VLC measured 9.5 % in that later session (6.1 % earlier; runs move by a few points). The native video spike (PR #43, `docs/NATIVE_VIDEO.md`) measured:
+
+| Setup (Intel UHD, 1080p file, 2560 x 1440 full screen, 30 s) | Intel 3D | Video processing | RAM |
+| --- | --- | --- | --- |
+| As built with `fast` | 28 to 31 % | 0 % | 290 MB |
+| Native window under a see-through app window, zero-copy `d3d11va` | 12 to 14.7 % | 4 to 4.6 % | 330 to 456 MB |
+| The same with copy-back decoding | 20 to 21 % | 0 % | 296 MB |
+| The same, app window cut to an empty region while the bar is hidden | 14.0 % | 4.4 % | 313 MB |
+| mpv alone in its own window, full size | 10.7 % | 3.5 % | 305 MB |
+| VLC, same session | 9.5 % | 0 % | 353 MB |
+
+The see-through window on top costs little (cutting it away saved nothing); zero-copy decoding is worth about 6 points.
+
 4K HDR: 74 % as built, 46 % with `fast`. Decode is not the cause. The `fast` profile (simple scaler, no dithering, no peak detection) is now the Windows default. The rest of the gap is the drawing path: mpv's OpenGL render API, converted to Direct3D and composited by Qt, costs about 3.5 times as much as mpv drawing with Direct3D itself.
 
 ### The three worst results

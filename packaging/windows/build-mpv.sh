@@ -18,7 +18,7 @@ FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
 PATCHES="$(cd "$(dirname "$0")" && pwd)/mpv-patches"
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-9"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-10"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -67,8 +67,8 @@ git clone --depth 1 --branch "$LIBPLACEBO_VERSION" --recurse-submodules --shallo
     https://github.com/haasn/libplacebo.git "$SRC/libplacebo"
 cd "$SRC/libplacebo"
 meson setup build --prefix="$PREFIX" --buildtype=release \
-    -Dvulkan=disabled -Dshaderc=disabled -Dglslang=disabled \
-    -Dopengl=enabled -Dd3d11=disabled \
+    -Dvulkan=disabled -Dshaderc=enabled -Dglslang=disabled \
+    -Dopengl=enabled -Dd3d11=enabled \
     -Dlcms=enabled -Dlibdovi=enabled \
     -Ddemos=false -Dtests=false
 meson compile -C build
@@ -76,6 +76,11 @@ meson install -C build
 echo "::endgroup::"
 
 echo "::group::mpv $MPV_VERSION"
+# Direct3D 11 output (shaderc and spirv-cross, both Apache-2.0, turn mpv's
+# shaders into Direct3D's): mpv's own video window (docs/NATIVE_VIDEO.md)
+# presents through a DXGI flip-model swap chain, as VLC does. Its OpenGL
+# output tore on a laptop running NVIDIA VSR on battery, where the NVIDIA
+# card's frames reach a screen wired to the Intel chip (2026-12-07).
 git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git "$SRC/mpv"
 cd "$SRC/mpv"
 # Our patches (see mpv-patches/README.md): a D3D11 hwdec for the OpenGL
@@ -87,12 +92,12 @@ meson setup build --prefix="$PREFIX" --buildtype=release \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dgpl=false \
     -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled \
     -Drubberband=disabled -Dlibbluray=disabled -Ddvdnav=disabled -Dcdda=disabled \
-    -Dvulkan=disabled -Dshaderc=disabled -Dspirv-cross=disabled \
+    -Dvulkan=disabled -Dshaderc=enabled -Dspirv-cross=enabled \
     -Dsdl2-audio=disabled -Dsdl2-video=disabled -Dsdl2-gamepad=disabled -Dopenal=disabled \
     -Dlibavdevice=disabled -Djpeg=disabled -Dvapoursynth=disabled \
     -Dvaapi=disabled -Dcuda-hwaccel=disabled -Dcuda-interop=disabled \
     -Degl-angle=disabled -Degl-angle-lib=disabled -Degl-angle-win32=disabled \
-    -Dgl=enabled -Dgl-win32=enabled -Dd3d11=disabled -Dd3d-hwaccel=enabled \
+    -Dgl=enabled -Dgl-win32=enabled -Dd3d11=enabled -Dd3d-hwaccel=enabled \
     -Dwasapi=enabled -Dlcms2=enabled -Duchardet=enabled -Dzimg=enabled -Diconv=enabled
 meson compile -C build
 meson install -C build

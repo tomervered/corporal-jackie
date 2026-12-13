@@ -130,6 +130,11 @@ public:
     // Disk space the cache folder really uses (sparse files count only the
     // parts written).
     static qint64 diskUsage(const QString& path);
+    // A folder the cache made itself: named by a torrent's info hash (40
+    // or 64 lowercase hex digits). Only these are ever deleted from the
+    // cache folder, which a person may point at a folder holding other
+    // things (2026-12-13: D:\CorporalJackie lost its other folders).
+    static bool isTorrentFolderName(const QString& name);
 
 private:
     std::shared_ptr<broker_detail::Engine> m_engine;

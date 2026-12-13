@@ -18,7 +18,9 @@ target_link_libraries(cj_targets
     PRIVATE cj::mpv)
 
 if(WIN32)
-    target_link_libraries(cj_targets PRIVATE dxgi)  # the graphics cards (GraphicsCards.cpp)
+    # mpv's own video window (docs/NATIVE_VIDEO.md)
+    target_sources(cj_targets PRIVATE NativeVideoWindow.cpp NativeVideoWindow.h)
+    target_link_libraries(cj_targets PRIVATE dxgi dwmapi)  # the graphics cards (GraphicsCards.cpp); window borders (NativeVideoWindow.cpp)
 endif()
 
 if(ANDROID)

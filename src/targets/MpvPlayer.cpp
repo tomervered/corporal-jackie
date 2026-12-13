@@ -10,6 +10,8 @@
 #endif
 
 #include <QFile>
+#include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QRegularExpression>
 #include <QDir>
 #include <QFileInfo>
@@ -202,11 +204,14 @@ QString MpvPlayer::vsrFilter(Upscaler upscaler, int videoHeight, int targetHeigh
     const int target = targetHeight > 0 ? targetHeight : shownHeight;
     if (!isVsr(upscaler) || videoHeight <= 0 || target <= videoHeight)
         return {};  // nothing to make bigger (yet)
-    // In steps of 0.05, so a window resized by a few pixels keeps its filter.
-    const double factor = qBound(1.05, qRound(20.0 * target / videoHeight) / 20.0, 4.0);
+    // Exactly the target height (rounded up to the next 1/10000, so the
+    // filter never ends a pixel short): steps of 0.05 made 1080p → 1458p on
+    // a 1440p screen, and mpv shrank it again, ~5 points of NVIDIA load over
+    // VLC (2026-12-13). A resize applies once it settles (m_vsrTimer).
+    const double factor = qBound(1.05, std::ceil(10000.0 * target / videoHeight) / 10000.0, 4.0);
     QString filter = QStringLiteral("d3d11vpp=scaling-mode=%1:scale=%2")
         .arg(upscaler == Upscaler::NvidiaVsr ? QStringLiteral("nvidia") : QStringLiteral("intel"))
-        .arg(factor, 0, 'f', 2);
+        .arg(factor, 0, 'f', 4);
     // Only Intel VSR has the compatibility mode; NVIDIA keeps its own path.
     if (upscaler == Upscaler::IntelVsr && intelCopyback)
         filter += QStringLiteral(":intel-copyback=yes");
@@ -277,7 +282,7 @@ MpvPlayer::MpvPlayer(Mode mode, QObject* parent)
     // Every file mpv is about to open, playlist entries included, passes
     // through onLoadHook() first.
     mpv_hook_add(m_mpv, kOnLoadHook, "on_load", 0);
-    if (mode == Mode::Video)
+    if (mode != Mode::Headless)
         mpv_hook_add(m_mpv, kOnPreloadedHook, "on_preloaded", 0);
 
     logLibraryVersions();
@@ -300,18 +305,37 @@ void MpvPlayer::chooseOutput(Mode mode)
         // sync with frame blending ("smooth motion") were tried on
         // 2026-11-08 and each made playback stutter in this embedded
         // Qt Quick output, even on an RTX 4060.
-#ifdef Q_OS_WIN
-        // Except mpv's "fast" profile (simple scaler, no dithering, no
-        // peak detection): on Intel graphics it halves the 3D engine load
-        // (53 % -> 25 % at 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and
-        // lowers RAM by ~100 MB. docs/PERFORMANCE.md has the numbers.
-        setOption(m_mpv, "profile", "fast");
-#endif
+    } else if (mode == Mode::NativeWindow) {
+        // mpv draws in its own window (setNativeWindow), which Qt does not
+        // compose: on Intel graphics this halves the 3D engine load again
+        // (docs/PERFORMANCE.md). Frames stay on the graphics card
+        // (zero-copy d3d11va). mpv picks its Direct3D 11 output first
+        // (gpu-context auto), with a DXGI flip-model swap chain that
+        // Windows syncs across a laptop's two graphics chips; OpenGL only
+        // if Direct3D 11 fails. Keys and the mouse stay with the app window
+        // on top.
+        setOption(m_mpv, "vo", "gpu-next");
+        setOption(m_mpv, "input-vo-keyboard", "no");
+        setOption(m_mpv, "input-cursor", "no");
+        setOption(m_mpv, "cursor-autohide", "no");
+        // For the OpenGL fallback: mpv's default is DwmFlush with the swap
+        // interval at 0, which tore on Tomer's 165 Hz laptop screen.
+        // "windowed" gives real vsync (SwapInterval 1) (2026-12-07).
+        setOption(m_mpv, "opengl-dwmflush", "windowed");
+        qCInfo(lcTargets) << "Video output: mpv's own window";
     } else {
         setOption(m_mpv, "vo", "null");
         setOption(m_mpv, "ao", "null");
     }
-    setOption(m_mpv, "hwdec", kHwdecOn);
+#ifdef Q_OS_WIN
+    // mpv's "fast" profile (simple scaler, no dithering, no peak detection):
+    // on Intel graphics it halves the 3D engine load (53 % -> 25 % at
+    // 1080p, 4K HDR 74 % -> 46 %), keeps 30 fps and lowers RAM by ~100 MB.
+    // docs/PERFORMANCE.md has the numbers.
+    if (mode != Mode::Headless)
+        setOption(m_mpv, "profile", "fast");
+#endif
+    setOption(m_mpv, "hwdec", hwdecOn());
 #ifdef Q_OS_ANDROID
     // A phone held upright has a tall window round a short picture: mpv
     // sized the subtitles to the window (giant) and put them in the black
@@ -323,11 +347,60 @@ void MpvPlayer::chooseOutput(Mode mode)
 #endif
 }
 
+// The decoder setting while hardware decoding is on. VSR, and mpv's own
+// window, take Direct3D 11 frames as they are; the app's framebuffer
+// path copies them back.
+const char* MpvPlayer::hwdecOn() const
+{
+    return isVsr(m_upscaler) || m_mode == Mode::NativeWindow ? "d3d11va" : kHwdecOn;
+}
+
+void MpvPlayer::releaseNativeWindow()
+{
+    if (m_mode != Mode::NativeWindow || !m_mpv)
+        return;
+    // mpv's output window is a child of a window of the GUI thread: tearing
+    // it down needs this thread to answer window messages, so mpv must not
+    // be destroyed while this thread waits in mpv_terminate_destroy.
+    mpv_command_string(m_mpv, "stop");
+    QElapsedTimer waited;
+    waited.start();
+    int configured = 1;
+    while (waited.elapsed() < 3000) {
+        if (mpv_get_property(m_mpv, "vo-configured", MPV_FORMAT_FLAG, &configured) < 0 || !configured)
+            break;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    qCInfo(lcTargets) << "Native video window released after" << waited.elapsed() << "ms"
+                      << (configured ? "(mpv output still open)" : "");
+}
+
+bool MpvPlayer::nativeWindowWanted(bool preference)
+{
+#ifdef Q_OS_WIN
+    const QByteArray value = qgetenv("CJ_NATIVE_VIDEO").trimmed().toLower();
+    if (value == "on" || value == "1")
+        return true;
+    if (value == "off" || value == "0")
+        return false;
+    return preference;
+#else
+    Q_UNUSED(preference)
+    return false;
+#endif
+}
+
+void MpvPlayer::setNativeWindow(int64_t wid)
+{
+    if (const int err = mpv_set_property(m_mpv, "wid", MPV_FORMAT_INT64, &wid); err < 0)
+        qCWarning(lcTargets) << "mpv refused the video window:" << mpv_error_string(err);
+}
+
 // Asks which upscalers this computer can run, and sets up the timer that
 // applies the vendor upscaler after a window resize.
 void MpvPlayer::findUpscalers(Mode mode)
 {
-    if (mode == Mode::Video) {
+    if (mode != Mode::Headless) {
         m_vsrCaps = GraphicsCards::activeVsr();
 #ifdef Q_OS_MACOS
         if (MetalFxUpscaler::available())
@@ -339,6 +412,40 @@ void MpvPlayer::findUpscalers(Mode mode)
     m_vsrTimer->setSingleShot(true);
     m_vsrTimer->setInterval(400);  // a window being resized settles first
     connect(m_vsrTimer, &QTimer::timeout, this, &MpvPlayer::applyVsrFilter);
+    // Runs only while NVIDIA VSR is picked; a power-status read is cheap.
+    m_powerTimer = new QTimer(this);
+    m_powerTimer->setInterval(3000);
+    connect(m_powerTimer, &QTimer::timeout, this, &MpvPlayer::followPower);
+}
+
+bool MpvPlayer::vsrPausedOnBattery() const
+{
+    return m_upscaler == Upscaler::NvidiaVsr && m_onBattery;
+}
+
+void MpvPlayer::prepareBatteryShader()
+{
+    if (!vsrPausedOnBattery())
+        m_batteryShader.reset();
+    else if (!m_batteryShader)
+        m_batteryShader = writeShader(Upscaler::Fsr, m_upscaleHeight);
+}
+
+// The charger went in or out while NVIDIA VSR is picked.
+void MpvPlayer::followPower()
+{
+    const bool onBattery = GraphicsCards::onBattery();
+    if (onBattery == m_onBattery)
+        return;
+    m_onBattery = onBattery;
+    qCInfo(lcTargets) << (onBattery ? "On battery: NVIDIA VSR paused (NVIDIA's driver turns it off), AMD FSR instead"
+                                    : "On the charger: NVIDIA VSR back on");
+    std::unique_ptr<QTemporaryFile> old = std::move(m_batteryShader);
+    prepareBatteryShader();
+    applyShaders();
+    old.reset();
+    applyVsrFilter();
+    updateUpscalerStatus();
 }
 
 // How mpv behaves inside the app: the app draws its own bars and buttons,
@@ -940,6 +1047,8 @@ void MpvPlayer::applyShaders()
     command({"change-list", "glsl-shaders", "clr", ""});
     if (m_shaderFile && isShader(m_upscaler))
         command({"change-list", "glsl-shaders", "append", m_shaderFile->fileName().toUtf8().constData()});
+    if (m_batteryShader && vsrPausedOnBattery())
+        command({"change-list", "glsl-shaders", "append", m_batteryShader->fileName().toUtf8().constData()});
     if (m_colorShaderFile)
         command({"change-list", "glsl-shaders", "append", m_colorShaderFile->fileName().toUtf8().constData()});
 }
@@ -947,7 +1056,7 @@ void MpvPlayer::applyShaders()
 void MpvPlayer::setHardwareDecoding(bool enabled)
 {
     m_hwdecEnabled = enabled;
-    setProperty("hwdec", !enabled ? "no" : isVsr(m_upscaler) ? "d3d11va" : kHwdecOn);
+    setProperty("hwdec", !enabled ? "no" : hwdecOn());
     qCInfo(lcTargets) << "Hardware decoding" << (enabled ? "on" : "off");
     emitStats();
 }
@@ -1029,12 +1138,21 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
     }
     if (!isShader(m_upscaler))
         m_shaderFile.reset();
+    std::unique_ptr<QTemporaryFile> oldBatteryShader = std::move(m_batteryShader);
+    if (m_upscaler == Upscaler::NvidiaVsr) {
+        m_onBattery = GraphicsCards::onBattery();
+        m_powerTimer->start();
+    } else {
+        m_powerTimer->stop();
+    }
+    prepareBatteryShader();
     applyShaders();
     oldShader.reset();
+    oldBatteryShader.reset();
 
     // VSR decodes into Direct3D 11 frames, so the filter can work on them.
     if (isVsr(m_upscaler) != wasVsr && m_hwdecEnabled)
-        setProperty("hwdec", isVsr(m_upscaler) ? "d3d11va" : kHwdecOn);
+        setProperty("hwdec", hwdecOn());
     m_vsrTimer->stop();
     applyVsrFilter();
 
@@ -1045,7 +1163,8 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
 
 void MpvPlayer::applyVsrFilter()
 {
-    const QString filter = vsrFilter(m_upscaler, m_videoHeight, m_upscaleHeight, m_shownHeight, m_intelCopyback);
+    const QString filter = vsrFilter(vsrPausedOnBattery() ? Upscaler::Off : m_upscaler, m_videoHeight,
+                                     m_upscaleHeight, m_shownHeight, m_intelCopyback);
     if (filter == m_vsrFilter)
         return;
     m_vsrFilter = filter;
@@ -1074,7 +1193,11 @@ void MpvPlayer::turnUpscalerOff(const QString& why)
 void MpvPlayer::updateUpscalerStatus()
 {
     const int target = m_upscaleHeight > 0 ? m_upscaleHeight : m_shownHeight;
-    const QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
+    QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
+    if (vsrPausedOnBattery() && !status.isEmpty()) {
+        const QString standIn = upscalerStatus(Upscaler::Fsr, m_videoHeight, target, m_outHeight, false);
+        status = QStringLiteral("NVIDIA VSR paused on battery · %1").arg(standIn);
+    }
     if (status == m_upscalerStatus)
         return;
     m_upscalerStatus = status;

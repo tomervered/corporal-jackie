@@ -349,18 +349,19 @@ private slots:
         const auto vf = [](Upscaler u, int videoHeight, int target, int shown, bool intelCopyback = false) {
             return MpvPlayer::vsrFilter(u, videoHeight, target, shown, intelCopyback);
         };
-        QCOMPARE(vf(Upscaler::NvidiaVsr, 720, 1440, 0), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.00"));
-        QCOMPARE(vf(Upscaler::IntelVsr, 1080, 2160, 0), QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.00"));
-        // 0 = the size shown; steps of 0.05, at most 4x.
-        QCOMPARE(vf(Upscaler::NvidiaVsr, 480, 0, 1000), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.10"));
-        QCOMPARE(vf(Upscaler::NvidiaVsr, 240, 2160, 0), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=4.00"));
+        QCOMPARE(vf(Upscaler::NvidiaVsr, 720, 1440, 0), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.0000"));
+        QCOMPARE(vf(Upscaler::IntelVsr, 1080, 2160, 0), QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.0000"));
+        // 0 = the size shown; exactly the target (rounded up), at most 4x.
+        QCOMPARE(vf(Upscaler::NvidiaVsr, 480, 0, 1000), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.0834"));
+        QCOMPARE(vf(Upscaler::NvidiaVsr, 1080, 0, 1440), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=1.3334"));
+        QCOMPARE(vf(Upscaler::NvidiaVsr, 240, 2160, 0), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=4.0000"));
         // The compatibility mode is asked for only by Intel VSR, and only when
         // it is on: the default filter is the same as before.
         QVERIFY(!vf(Upscaler::IntelVsr, 1080, 2160, 0).contains(QLatin1String("intel-copyback")));
-        QCOMPARE(vf(Upscaler::IntelVsr, 1080, 2160, 0, false), QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.00"));
+        QCOMPARE(vf(Upscaler::IntelVsr, 1080, 2160, 0, false), QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.0000"));
         QCOMPARE(vf(Upscaler::IntelVsr, 1080, 2160, 0, true),
-                 QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.00:intel-copyback=yes"));
-        QCOMPARE(vf(Upscaler::NvidiaVsr, 720, 1440, 0, true), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.00"));
+                 QStringLiteral("d3d11vpp=scaling-mode=intel:scale=2.0000:intel-copyback=yes"));
+        QCOMPARE(vf(Upscaler::NvidiaVsr, 720, 1440, 0, true), QStringLiteral("d3d11vpp=scaling-mode=nvidia:scale=2.0000"));
         QCOMPARE(vf(Upscaler::IntelVsr, 2160, 1440, 0, true), QString());
         // Nothing to make bigger, not VSR, or not known yet: no filter.
         QCOMPARE(vf(Upscaler::NvidiaVsr, 2160, 1440, 0), QString());

@@ -5,6 +5,7 @@
 #include "Caches.h"
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
+#include "GraphicsCards.h"
 #include "Logging.h"
 #include "MpvPlayer.h"
 #include "MpvVideoItem.h"
@@ -34,7 +35,7 @@
 #include <QTimeZone>
 #include <QTimer>
 #ifdef Q_OS_WIN
-#  include <QtGui/qpa/qplatformwindow_p.h>
+#  include "NativeVideoWindow.h"
 #endif
 #include <algorithm>
 #include <clocale>
@@ -182,16 +183,19 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
 #endif
 
 #ifdef Q_OS_WIN
-    // A borderless full-screen OpenGL window makes Windows switch it to
-    // exclusive full screen, which makes the video flash and stall. Keeping a
-    // 1-pixel border in full screen is Qt's documented workaround.
+    // No border, ever, also in full screen (Tomer, 2026-12-07: an always-lit
+    // frame is bad for OLED screens). Qt's setHasBorderInFullScreen, its
+    // workaround for exclusive full screen, showed as a frame with the
+    // picture peeking out; and Windows 11 draws its own 1 px border round
+    // framed windows, taken off here.
     if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
-        if (auto* native = window->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
-            native->setHasBorderInFullScreen(true);
+        cj::removeWindowBorder(window);
+        cj::keepOutOfExclusiveFullScreen(window);
     }
 #endif
     return true;
 }
+
 
 // What the command line names, made independent of this copy's working
 // folder: a relative file path becomes absolute, since it may be handed to
@@ -361,6 +365,7 @@ int main(int argc, char* argv[])
     if (smokeTest)
         QStandardPaths::setTestModeEnabled(true);
     const cj::AppPaths paths = cj::AppPaths::resolve();
+    cj::GraphicsCards::waitForEarlierCopy();
     // A copy is running already (a link clicked in the browser, a file
     // opened with the app): it takes the links and comes to the front.
     if (!smokeTest && cj::LinkInbox::handOff(cj::LinkInbox::serverName(paths.data), filesToOpen))
@@ -385,14 +390,26 @@ int main(int argc, char* argv[])
     // The database, preferences and everything that is not the window.
     cj::PlayerApplication core(paths.data, paths.cache);
 
+    // NVIDIA VSR is saved but Windows runs this copy on the other card (a
+    // laptop's own graphics, on battery or by preference): it can only run
+    // on its card, so the app moves there and starts again, once.
+    if (!smokeTest && core.moveToUpscalerCard() && cj::GraphicsCards::relaunch())
+        return 0;
+
     // Torrents reach mpv through this. Its storage settings are the
     // preferences as they were at start; changes in Settings apply the next
     // time the app opens.
     transport = std::make_unique<cj::TorrentTransport>(core.brokerSettings());
 
+    // Windows: mpv draws in its own window under the app window
+    // (docs/NATIVE_VIDEO.md). The Settings switch as it was at start.
+    const bool nativeVideo = cj::MpvPlayer::nativeWindowWanted(core.preferences().nativeVideo());
+    core.setNativeVideo(nativeVideo);
+
     // Rule 3: one mpv instance for the whole app, reused for every item.
     try {
-        player = std::make_unique<cj::MpvPlayer>();
+        player = std::make_unique<cj::MpvPlayer>(nativeVideo ? cj::MpvPlayer::Mode::NativeWindow
+                                                             : cj::MpvPlayer::Mode::Video);
     } catch (const std::exception& e) {
         qCCritical(lcTargets) << "Could not start mpv:" << e.what();
         return 1;
@@ -402,12 +419,34 @@ int main(int argc, char* argv[])
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);
 
-    cj::MpvVideoItem::useOpenGL();
+#ifdef Q_OS_WIN
+    if (nativeVideo)
+        cj::NativeVideoWindow::prepareGraphics();
+    else
+#endif
+        cj::MpvVideoItem::useOpenGL();
     registerQmlTypes();
     QStringList qmlWarnings;  // declared first: the engine writes to it until it is gone
     QQmlApplicationEngine engine;
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
+#ifdef Q_OS_WIN
+    if (nativeVideo) {
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first()))
+            new cj::NativeVideoWindow(window, player.get());  // owned by the window
+    }
+#endif
+    // Settings' "Restart now" (a new graphics card): a new copy starts, then
+    // this one closes its window, the way a person would. Not
+    // QCoreApplication::quit: with mpv's own video window, Qt's quit closes
+    // that window first, it refuses while the app window is open, and the
+    // quit is cancelled (NativeVideoWindow).
+    if (auto* window = qobject_cast<QWindow*>(engine.rootObjects().first())) {
+        QObject::connect(&core.graphics(), &cj::GraphicsCards::restartRequested, window, [window] {
+            if (cj::GraphicsCards::relaunch())
+                window->close();
+        });
+    }
     logFirstFrame(engine, sinceStart);
     logFrameTimes(engine);
 

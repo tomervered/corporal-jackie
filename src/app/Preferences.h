@@ -60,7 +60,12 @@ class Preferences : public QObject
     // Find streams button. Off unless the person turns it on (the button is
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
-    // A phone's player: a short buzz on taps and pinches. Off unless switched on.
+    // Windows: mpv draws the video in a window of its own under the app
+    // window, about half the graphics load (docs/NATIVE_VIDEO.md). On unless
+    // switched off (Tomer, 2026-12-13: lighter than VLC on Intel). Read at
+    // start; `nativeVideoRestartNeeded` until the app opens again.
+    Q_PROPERTY(bool nativeVideo READ nativeVideo WRITE setNativeVideo NOTIFY nativeVideoChanged)
+    Q_PROPERTY(bool nativeVideoRestartNeeded READ nativeVideoRestartNeeded NOTIFY nativeVideoChanged)
     // Settings > Subtitles: put the ticked languages first and turn one on.
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
@@ -124,6 +129,9 @@ public:
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
     bool findStreamsAutomatically() const { return m_findStreams; }
+    bool nativeVideo() const { return m_nativeVideo; }
+    void setNativeVideo(bool on);
+    bool nativeVideoRestartNeeded() const { return m_nativeVideo != m_nativeVideoAtStart; }
     bool subtitleLanguagesFirst() const { return m_subtitleLanguagesFirst; }
     void setSubtitleLanguagesFirst(bool on);
     bool sideBarCollapsed() const { return m_sideBarCollapsed; }
@@ -179,6 +187,7 @@ signals:
     void interfaceSizeChanged();
     void savedPalettesChanged();
     void findStreamsAutomaticallyChanged();
+    void nativeVideoChanged();
     void subtitleLanguagesFirstChanged();
     void sideBarCollapsedChanged();
     void libraryViewChanged();
@@ -196,6 +205,8 @@ private:
     int m_diskCacheGB = 10;
     QString m_cacheFolder;  // empty = default
     bool m_privacyChosen = false;
+    bool m_nativeVideo = true;
+    bool m_nativeVideoAtStart = true;
     bool m_catalogAddon = false;
     bool m_dht = false;
     bool m_publicTrackers = false;
