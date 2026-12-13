@@ -49,7 +49,8 @@ private:
 // The screen a window rectangle fills exactly, if it fills one.
 bool fillsAScreen(const RECT& rect, RECT* screen)
 {
-    MONITORINFO info { sizeof info };
+    MONITORINFO info {};
+    info.cbSize = sizeof info;
     if (!GetMonitorInfoW(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST), &info))
         return false;
     *screen = info.rcMonitor;
@@ -229,7 +230,8 @@ void NativeVideoWindow::follow()
     OffsetRect(&area, origin.x, origin.y);
     // In full screen the app window reaches one row past the screen
     // (keepOutOfExclusiveFullScreen); the video fills the screen exactly.
-    MONITORINFO screen { sizeof screen };
+    MONITORINFO screen {};
+    screen.cbSize = sizeof screen;
     if (GetMonitorInfoW(MonitorFromWindow(appHwnd, MONITOR_DEFAULTTONEAREST), &screen))
         IntersectRect(&area, &area, &screen.rcMonitor);
     RECT now {};
