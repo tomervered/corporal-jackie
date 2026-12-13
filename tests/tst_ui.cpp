@@ -893,6 +893,10 @@ private slots:
             return false;
         };
         call("goTop", "home");
+        // goTop gives the focus to the page a moment later (callLater); on a
+        // loaded CI machine that lands in the middle of the walk. Wait for it.
+        QTRY_VERIFY(focused() && inside(focused(), "pages"));
+        QTest::qWait(50);
         QCOMPARE(input.context(), QStringLiteral("browse"));
         QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         input.setGamepads(1, QStringLiteral("Test pad"));
@@ -914,8 +918,10 @@ private slots:
             tap(R::Left);
         QVERIFY2(inside(focused(), "sideBar"), qPrintable(focused()->objectName()));
         // Down the side bar to Library, and A opens it.
-        for (int i = 0; i < 10 && focused()->property("text").toString() != QLatin1String("Library"); ++i)
+        for (int i = 0; i < 12 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
             tap(R::Down);
+            QTest::qWait(5);
+        }
         QCOMPARE(focused()->property("text").toString(), QStringLiteral("Library"));
         tap(R::A);
         QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("library"));
