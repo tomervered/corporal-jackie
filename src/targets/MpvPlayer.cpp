@@ -197,11 +197,14 @@ QString MpvPlayer::vsrFilter(Upscaler upscaler, int videoHeight, int targetHeigh
     const int target = targetHeight > 0 ? targetHeight : shownHeight;
     if (!isVsr(upscaler) || videoHeight <= 0 || target <= videoHeight)
         return {};  // nothing to make bigger (yet)
-    // In steps of 0.05, so a window resized by a few pixels keeps its filter.
-    const double factor = qBound(1.05, qRound(20.0 * target / videoHeight) / 20.0, 4.0);
+    // Exactly the target height (rounded up to the next 1/10000, so the
+    // filter never ends a pixel short): steps of 0.05 made 1080p → 1458p on
+    // a 1440p screen, and mpv shrank it again, ~5 points of NVIDIA load over
+    // VLC (2026-12-13). A resize applies once it settles (m_vsrTimer).
+    const double factor = qBound(1.05, std::ceil(10000.0 * target / videoHeight) / 10000.0, 4.0);
     QString filter = QStringLiteral("d3d11vpp=scaling-mode=%1:scale=%2")
         .arg(upscaler == Upscaler::NvidiaVsr ? QStringLiteral("nvidia") : QStringLiteral("intel"))
-        .arg(factor, 0, 'f', 2);
+        .arg(factor, 0, 'f', 4);
     // Only Intel VSR has the compatibility mode; NVIDIA keeps its own path.
     if (upscaler == Upscaler::IntelVsr && intelCopyback)
         filter += QStringLiteral(":intel-copyback=yes");
