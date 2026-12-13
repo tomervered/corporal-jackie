@@ -30,12 +30,12 @@ The player:
 
 | Button | Does |
 |---|---|
-| A | Pause or play, and show the bar |
-| B | Close an open panel; else hide the bar; else go to the pages |
+| A | Press the ringed button; with no ring, pause or play and show the bar |
+| B | Close an open panel; else take the ring away; else hide the bar; else go to the pages |
 | X | Audio and subtitles |
 | Left stick left / right | 10 s back / forward; held, every 0.3 s, faster after a while |
-| D-pad left / right | Move through the bar's buttons (PR C; until then 10 s back / forward) |
-| D-pad up / down | Volume up / down |
+| D-pad left / right | Move a ring through the bar's buttons (the first press shows the bar and rings Play); A presses the ringed button. In an open panel: through its rows; on a slider: its steps |
+| D-pad up / down | Volume up / down; in an open panel (not the volume's), up and down its rows |
 | LT / RT | 1 min back / forward; held, keeps going |
 | LB / RB | Previous / next chapter |
 | View | Volume pop-up |

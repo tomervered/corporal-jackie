@@ -1292,6 +1292,42 @@ private slots:
         click("trackList");
         QTRY_VERIFY(!visible("chaptersPanel"));
 
+        // A gamepad on the bar: D-pad left and right walk its buttons (a
+        // ring, no keyboard focus), A presses the one with the ring, a panel
+        // opened that way is walked with the D-pad, B closes it.
+        {
+            InputRouter& input = m_core->input();
+            using R = InputRouter;
+            auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); };
+            QObject* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
+            auto ring = [bar] { auto* item = bar->property("padItem").value<QQuickItem*>(); return item ? item->objectName() : QString(); };
+            QCOMPARE(input.context(), QStringLiteral("player"));
+            m_target.commands.clear();
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("playPause"));
+            QVERIFY(!m_target.sent(QStringLiteral("seek")));
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("trackList"));
+            tap(R::Left);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::Right);
+            tap(R::A);
+            QTRY_VERIFY(visible("chaptersPanel"));
+            QVERIFY(ring().isEmpty());
+            tap(R::Down);
+            QVERIFY(!ring().isEmpty());
+            const double volume = session.volume();
+            QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
+            tap(R::B);
+            QTRY_VERIFY(!visible("chaptersPanel"));
+            tap(R::B);   // the ring goes, then the bar
+            QVERIFY(ring().isEmpty());
+            m_window->setProperty("controlsVisible", true);
+            QTest::qWait(250);
+        }
+
         Track english{Track::Type::Subtitle, 3, QStringLiteral("SDH"), QStringLiteral("en"), QStringLiteral("subrip")};
         Track audio{Track::Type::Audio, 1, QString(), QStringLiteral("en"), QStringLiteral("eac3")};
         audio.selected = true;

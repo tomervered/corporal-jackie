@@ -396,8 +396,8 @@ QString InputRouter::actionFor(const QString& context, Button button)
         case A: return QStringLiteral("playPause");       // and show the bar
         case B: return QStringLiteral("back");            // hide the bar, then leave
         case X: return QStringLiteral("audioSubtitles");
-        case Left: return QStringLiteral("seekBack");     // 10 s, faster held
-        case Right: return QStringLiteral("seekForward");
+        case Left: return QStringLiteral("barLeft");      // walk the bar's buttons
+        case Right: return QStringLiteral("barRight");    // (the stick jumps the time)
         case Up: return QStringLiteral("volumeUp");       // D-pad up and down: volume
         case Down: return QStringLiteral("volumeDown");
         case LT: return QStringLiteral("jumpBack");       // 1 min, on while held

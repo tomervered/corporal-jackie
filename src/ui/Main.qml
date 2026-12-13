@@ -654,9 +654,13 @@ Window {
             case "pageUp": input.pageMove(-1); break
             case "search": pagesView.focusSearch(); break
             // The player (the full map lands with the new player controls).
-            case "playPause": session.togglePause(); root.showControls(); break
+            case "playPause":
+                // A on the bar's ring presses that button; else pause or play.
+                if (root.controlsVisible && controlBar.padPress()) { root.showControls(); break }
+                session.togglePause(); root.showControls(); break
             case "back":
                 if (controlBar.openPanel !== "") controlBar.closePanel()
+                else if (controlBar.padItem) controlBar.padItem = null
                 else if (root.controlsVisible && !session.paused) root.controlsVisible = false
                 else root.toggleBrowse()
                 break
@@ -672,9 +676,24 @@ Window {
             case "volume": root.showControls(); controlBar.togglePanel("volume"); break
             case "stats": root.statsVisible = !root.statsVisible; break
             // D-pad up and down: the volume, a step each press, the bar shown.
-            case "volumeUp": root.showControls(); controlBar.nudgeVolume(1); break
-            case "volumeDown": root.showControls(); controlBar.nudgeVolume(-1); break
-            case "up": case "down": break
+            // With a panel open (not the volume's) they walk its rows.
+            case "volumeUp":
+            case "volumeDown":
+                root.showControls()
+                if (controlBar.padPanel) controlBar.padMove(name === "volumeUp" ? "up" : "down")
+                else controlBar.nudgeVolume(name === "volumeUp" ? 1 : -1)
+                break
+            // D-pad left and right: through the bar's buttons (or a panel's
+            // rows, or a slider's steps). The first press shows the ring.
+            case "barLeft":
+            case "barRight": {
+                const way = name === "barLeft" ? "left" : "right"
+                const wasShown = root.controlsVisible
+                root.showControls()
+                if (!wasShown && !controlBar.padItem) { controlBar.padMove(way); break }
+                if (!controlBar.padSlide(way)) controlBar.padMove(way)
+                break
+            }
             }
         }
     }

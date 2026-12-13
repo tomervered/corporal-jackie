@@ -46,7 +46,7 @@ Item {
         openChoice = ""
     }
     function closePanel() { openPanel = ""; openChoice = "" }
-    onShownChanged: if (!shown) closePanel()
+    onShownChanged: if (!shown) { closePanel(); padItem = null }
 
     // One wheel notch over the speaker or its slider: 5%.
     function nudgeVolume(delta) {
@@ -1032,5 +1032,99 @@ Item {
             value: "‹"
             onClicked: controlBar.togglePanel("settings")
         }
+    }
+
+    // --- A gamepad on the bar (InputRouter, docs/CONTROLLERS.md) -----------------
+    // The player's controls never take the keyboard focus (Space must pause),
+    // so the pad has its own cursor: `padItem`, drawn as a ring. D-pad left
+    // and right walk the bar's buttons; with a panel open, the D-pad walks
+    // the panel's rows and A presses the one with the ring.
+    property Item padItem: null
+    readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
+        .find(p => p.visible) || null
+    onOpenPanelChanged: padItem = null
+
+    function padTargets(root, out) {
+        for (const child of root.children) {
+            if (!child.visible || child.opacity === 0) continue
+            if ((child instanceof AbstractButton || child instanceof Slider) && child.enabled && child.width > 0) out.push(child)
+            else padTargets(child, out)
+        }
+        return out
+    }
+    function padRect(item) {
+        const p = item.mapToItem(controlBar, 0, 0)
+        return { x: p.x, y: p.y, w: item.width, h: item.height }
+    }
+    // The nearest target that way, its sideways offset counted three times.
+    function padMove(direction) {
+        const root = padPanel
+        const targets = root ? padTargets(root, []) : padTargets(leftGroup, []).concat(padTargets(rightGroup, []))
+        if (targets.length === 0) return false
+        if (!padItem || targets.indexOf(padItem) < 0) {
+            padItem = root ? targets[0]
+                    : targets.find(t => t.objectName === "playPause") || targets[0]
+            padReveal()
+            return true
+        }
+        const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
+        let best = null, bestScore = Infinity
+        for (const t of targets) {
+            if (t === padItem) continue
+            const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
+            let along, side
+            if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
+            else if (direction === "right") { along = bx - ax; side = Math.abs(by - ay) }
+            else if (direction === "up") { along = ay - by; side = Math.abs(bx - ax) }
+            else { along = by - ay; side = Math.abs(bx - ax) }
+            if (along <= 1) continue
+            const score = along + side * 3
+            if (score < bestScore) { bestScore = score; best = t }
+        }
+        if (!best) return false
+        padItem = best
+        padReveal()
+        return true
+    }
+    // A row below a panel's fold scrolls up into view.
+    function padReveal() {
+        for (let p = padItem ? padItem.parent : null; p && p !== controlBar; p = p.parent) {
+            if (p instanceof Flickable) {
+                const y = padItem.mapToItem(p.contentItem, 0, 0).y
+                if (y < p.contentY) p.contentY = y
+                else if (y + padItem.height > p.contentY + p.height)
+                    p.contentY = Math.min(y + padItem.height - p.height, Math.max(0, p.contentHeight - p.height))
+                return
+            }
+        }
+    }
+    // A on the ring: press the button, or for a slider nothing (left and
+    // right move it). False when there is no ring.
+    function padPress() {
+        if (!padItem) return false
+        if (padItem instanceof Slider) return true
+        if (padItem.checkable) padItem.toggle()
+        padItem.clicked()
+        return true
+    }
+    // D-pad left and right on a slider move it a step.
+    function padSlide(direction) {
+        if (!(padItem instanceof Slider) || (direction !== "left" && direction !== "right")) return false
+        if (padItem.orientation === Qt.Vertical) return false
+        if (direction === "left") padItem.decrease(); else padItem.increase()
+        padItem.moved()
+        return true
+    }
+    Rectangle {
+        objectName: "padRing"
+        visible: !!controlBar.padItem && controlBar.shown
+        readonly property var r: controlBar.padItem && visible ? controlBar.padRect(controlBar.padItem) : ({ x: 0, y: 0, w: 0, h: 0 })
+        x: r.x - Theme.s(3); y: r.y - Theme.s(3)
+        width: r.w + Theme.s(6); height: r.h + Theme.s(6)
+        radius: Math.min(height / 2, Theme.s(12))
+        color: "transparent"
+        border.width: Theme.s(2)
+        border.color: Theme.accent
+        z: 100
     }
 }
