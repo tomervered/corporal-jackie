@@ -1303,8 +1303,12 @@ private slots:
             auto ring = [bar] { auto* item = bar->property("padItem").value<QQuickItem*>(); return item ? item->objectName() : QString(); };
             QCOMPARE(input.context(), QStringLiteral("player"));
             m_target.commands.clear();
+            // The bar may have hidden itself by now (a slow machine): the
+            // press shows it, and the ring comes once it has faded in.
+            m_window->setProperty("controlsVisible", false);
+            QTRY_VERIFY(!visible("controlBar"));
             tap(R::Right);
-            QCOMPARE(ring(), QStringLiteral("playPause"));
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
             QVERIFY(!m_target.sent(QStringLiteral("seek")));
             tap(R::Right);
             QCOMPARE(ring(), QStringLiteral("nextTrack"));

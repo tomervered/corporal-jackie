@@ -104,6 +104,7 @@ Item {
         height: Theme.s(40)   // also when a phone shows none of its buttons: the right icons line up on it
         spacing: Theme.s(2)
         IconButton {
+            id: phoneEpisodesButton
             onPlayer: true
             objectName: "phoneEpisodes"
             visible: controlBar.phone && browser.playingEpisodes.length > 0
@@ -112,6 +113,7 @@ Item {
             onClicked: { controlBar.closePanel(); controlBar.episodesRequested() }
         }
         IconButton {
+            id: playButton
             onPlayer: true
             objectName: "playPause"
             visible: !controlBar.phone
@@ -122,6 +124,7 @@ Item {
         }
         // The video's next chapter (a song in a concert, a scene in a film).
         IconButton {
+            id: nextChapterButton
             onPlayer: true
             objectName: "nextTrack"
             visible: session.chapters.length > 1
@@ -320,6 +323,7 @@ Item {
         visible: !controlBar.phone
 
         IconButton {
+            id: episodesButton
 
             onPlayer: true
             objectName: "episodesButton"
@@ -375,6 +379,7 @@ Item {
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
         IconButton {
+            id: fullScreenButton
             onPlayer: true
             visible: !controlBar.phone
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
@@ -1060,9 +1065,19 @@ Item {
         return { x: p.x, y: p.y, w: item.width, h: item.height }
     }
     // The nearest target that way, its sideways offset counted three times.
+    // A press while the bar is still fading in (it counts as hidden until
+    // its opacity leaves 0) lands once it shows.
+    property string padPending: ""
+    onVisibleChanged: if (visible && padPending !== "") { const way = padPending; padPending = ""; padMove(way) }
     function padMove(direction) {
         const root = padPanel
-        const targets = root ? padTargets(root, []) : padTargets(leftGroup, []).concat(padTargets(rightGroup, []))
+        if (!visible) { padPending = direction; return true }
+        // The bar's buttons in their order (named, not found: a walk over a
+        // Row's children came back with holes on CI's QML engine).
+        const targets = root ? padTargets(root, [])
+                : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
+                   speaker, tracksButton, gearButton, fullScreenButton]
+                  .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
         if (targets.length === 0) return false
         if (!padItem || targets.indexOf(padItem) < 0) {
             padItem = root ? targets[0]
