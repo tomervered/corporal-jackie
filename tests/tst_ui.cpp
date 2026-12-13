@@ -920,7 +920,14 @@ private slots:
         for (int i = 0; i < 12 && !inside(focused(), "sideBar"); ++i)
             tap(R::Left);
         QVERIFY2(inside(focused(), "sideBar"), qPrintable(focused()->objectName()));
-        // Down the side bar to Library, and A opens it.
+        // Up or down the side bar to Library, and A opens it. Where Left
+        // lands depends on how tall Home's top is: up first (from Downloads
+        // or below), then down.
+        for (int i = 0; i < 4 && inside(focused(), "sideBar")
+                        && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
+            tap(R::Up);
+            QTest::qWait(5);
+        }
         for (int i = 0; i < 12 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
             tap(R::Down);
             QTest::qWait(5);
