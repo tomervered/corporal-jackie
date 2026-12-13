@@ -51,7 +51,6 @@ Column {
         color: Theme.error
         text: "Watch history is disabled in Settings. This list is cleared when you close the app. Downloaded files are kept."
     }
-    Rectangle { width: parent.width; height: 1; color: Theme.divider }
     Muted {
         width: parent.width
         visible: downloadList.count === 0
@@ -80,10 +79,10 @@ Column {
             property bool askDelete: false
             width: ListView.view.width
             height: rowColumn.implicitHeight + Theme.s(24)
-            radius: Theme.s(8)
-            color: Theme.panel
-            border.width: ListView.isCurrentItem && downloadList.activeFocus ? Theme.s(2) : 1
-            border.color: ListView.isCurrentItem && downloadList.activeFocus ? Theme.accent : Theme.divider
+            radius: Theme.cardRadius
+            color: Theme.card
+            border.width: ListView.isCurrentItem && downloadList.activeFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
 
             Icon {
                 id: stateIcon

@@ -6,17 +6,20 @@ import CorporalJackie.Player   // KeyedList
 // Home: the film to go on with, large; the rest of Continue Watching; and a
 // row from each list of every add-on and folder, each with See all. With
 // nothing to go on with, the ways to open something instead.
-Flickable {
+Item {
     id: homePage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     // The keyboard starts on Resume (or the first row), so Enter and the
     // arrows work at once, and B (and the other letters) still reach the pages.
     function takeFocus() {
-        if (hero.visible) (hero.tall ? tallResume : resumeButton).forceActiveFocus()
+        if (hero.visible) (hero.card ? cardResume : resumeButton).forceActiveFocus()
         else if (homeContinue.count > 0) homeContinue.forceActiveFocus()
         else if (homeRows.count > 0) homeRows.itemAt(0).takeFocus()
         else openVideoButton.forceActiveFocus()
     }
+    // Under the page header and the TV's tabs (Pages.qml): the art at the
+    // top runs up behind them and out to the page's sides.
+    z: -1
 
     readonly property var latest: library.continueWatching.length > 0 ? library.continueWatching[0] : null
     function remaining(item) {
@@ -28,10 +31,85 @@ Flickable {
         const s = Math.floor(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
         return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0")
     }
+    function resumeLatest() {
+        if (!homePage.latest) return
+        if (homePage.latest.upNext) { library.openNext(homePage.latest.itemKey, homePage.latest.videoId); return }
+        library.resume(homePage.latest.key)
+        nav.closeRequested()
+    }
     readonly property real columnsWidth: width - Theme.s(14)
     // Posters per row: about 3 across a phone held upright, 8 sideways.
     readonly property real minTileWidth: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(108) : Theme.s(96)
+    // Wide cards of Up Next: about 4 across a desktop, 2 on a phone.
+    // Upright on a phone: one and a half across, so the row shows it scrolls.
+    readonly property real wideTileWidth: nav.tabBarShown ? Math.floor(columnsWidth * 0.6)
+        : Math.floor((columnsWidth - Theme.posterGlowGutter * 2 - Theme.posterGap * (wideColumns - 1)) / wideColumns - Theme.s(30))
+    readonly property int wideColumns: Math.max(2, Math.floor(columnsWidth / Theme.s(nav.phone ? 230 : 300)))
 
+    // --- The art at the top (Gallery look, 2026-12-13) ---------------------------
+    // The episode's still or the title's wide art (the first that loads),
+    // else its poster, blurred, behind the words; it fades into the page at
+    // the left and at the foot, and scrolls away with the page.
+    readonly property var arts: homePage.latest ? [homePage.latest.backdrop, homePage.latest.still].filter(u => !!u) : []
+    property int artIndex: 0
+    onArtsChanged: artIndex = 0
+    Item {
+        id: backdrop
+        objectName: "homeBackdrop"
+        visible: hero.visible && !hero.card
+        x: -nav.bleedSide
+        y: -nav.bleedTop - flick.contentY
+        width: homePage.width + nav.bleedSide * 2
+        height: nav.bleedTop + hero.height + Theme.s(70)
+        clip: true
+        Image {
+            id: heroBlur
+            objectName: "heroBlur"
+            anchors.fill: parent
+            visible: heroArt.status !== Image.Ready
+            source: homePage.latest ? homePage.latest.poster : ""
+            // Decoded tiny and drawn large: the smooth scaling blurs it.
+            sourceSize.width: 24
+            fillMode: Image.PreserveAspectCrop
+            smooth: true
+            asynchronous: true
+            opacity: 0.55
+        }
+        Image {
+            id: heroArt
+            objectName: "heroArt"
+            anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+            width: parent.width * 0.78
+            source: homePage.artIndex < homePage.arts.length ? homePage.arts[homePage.artIndex] : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: 1280
+            asynchronous: true
+            onStatusChanged: if (status === Image.Error) homePage.artIndex++
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.94) }
+                GradientStop { position: 0.3; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.78) }
+                GradientStop { position: 0.6; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.25) }
+                GradientStop { position: 1.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.05) }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
+                GradientStop { position: 0.2; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0) }
+                GradientStop { position: 0.62; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.15) }
+                GradientStop { position: 1.0; color: Theme.canvas }
+            }
+        }
+    }
+
+    Flickable {
+    id: flick
+    anchors.fill: parent
     contentHeight: homeColumn.implicitHeight + Theme.s(24)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -42,111 +120,50 @@ Flickable {
         spacing: nav.phone ? Theme.s(18) : Theme.s(26)
 
         // --- Go on watching ----------------------------------------------------
-        Rectangle {
+        Item {
             id: hero
             objectName: "homeHero"
             // A phone sideways leaves it out: the rows of posters get the
             // screen (Tomer, 2026-12-07: more titles on screen).
             visible: homePage.latest !== null && !(nav.phone && !nav.tabBarShown)
-            // Upright on a phone: a tall card, the poster over all of it and
-            // the words and buttons at its foot, as Netflix does.
-            readonly property bool tall: nav.tabBarShown
+            // Upright on a phone: a card with the art, the name, what is
+            // left and a bar of how far in; a tap goes on (Gallery mock-up).
+            readonly property bool card: nav.tabBarShown
             width: parent.width
-            // Shorter on a short window (a maximized 10 inch laptop), so the
-            // first row of posters starts on screen. 250 from about 600 px
-            // of page height up, as before.
-            height: tall ? Math.min(Math.round(width * 1.2), Math.round(homePage.height * 0.72))
-                         : Math.min(Theme.s(250), Math.max(Theme.s(170), Math.round(homePage.height * 0.42)))
-            radius: Theme.s(12)
-            color: Theme.panel
-            clip: true
-            // Layers, so it always looks full and nothing is cut off: the
-            // episode's still or the title's wide art on the right (the first
-            // that loads), or else the poster blurred over the whole card;
-            // then a fade into the panel behind the words; then the whole
-            // poster as a card on the left.
-            readonly property var arts: homePage.latest ? [homePage.latest.still, homePage.latest.backdrop].filter(u => !!u) : []
-            property int artIndex: 0
-            onArtsChanged: artIndex = 0
-            Image {
-                id: heroBlur
-                objectName: "heroBlur"
-                anchors.fill: parent
-                visible: heroArt.status !== Image.Ready && !hero.tall
-                source: homePage.latest ? homePage.latest.poster : ""
-                // Decoded tiny and drawn large: the smooth scaling blurs it.
-                sourceSize.width: 24
-                fillMode: Image.PreserveAspectCrop
-                smooth: true
-                asynchronous: true
-                opacity: 0.8
-            }
-            Image {
-                id: heroArt
-                objectName: "heroArt"
-                anchors { left: hero.tall ? parent.left : undefined; right: parent.right; top: parent.top; bottom: parent.bottom }
-                width: parent.width * 0.68
-                source: hero.tall ? (homePage.latest ? homePage.latest.poster : "")
-                      : hero.artIndex < hero.arts.length ? hero.arts[hero.artIndex] : ""
-                fillMode: Image.PreserveAspectCrop
-                sourceSize.width: 960
-                asynchronous: true
-                onStatusChanged: if (status === Image.Error && !hero.tall) hero.artIndex++
-            }
-            Rectangle {
-                visible: hero.tall
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.45; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0) }
-                    GradientStop { position: 0.8; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.85) }
-                    GradientStop { position: 1.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.97) }
-                }
-            }
-            Rectangle {
-                visible: !hero.tall
-                anchors.fill: parent
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.96) }
-                    GradientStop { position: 0.42; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.88) }
-                    GradientStop { position: 0.75; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.25) }
-                    GradientStop { position: 1.0; color: Qt.rgba(Theme.panel.r, Theme.panel.g, Theme.panel.b, 0.05) }
-                }
-            }
-            // The whole poster, never cropped, with how far in under it.
+            height: card ? Math.round(width * 0.62)
+                  : Math.min(Theme.s(300), Math.max(Theme.s(200), Math.round(homePage.height * 0.42)))
+
+            // The whole poster, never cropped, when there is no wide art.
             RoundedArtwork {
                 id: heroPoster
                 objectName: "heroPoster"
-                x: Theme.s(24)
-                y: Theme.s(22)
-                height: parent.height - Theme.s(44)
+                anchors { left: parent.left; bottom: parent.bottom; bottomMargin: Theme.s(10) }
+                height: Math.min(parent.height - Theme.s(30), Theme.s(240))
                 width: Math.round(height / 1.5)
-                visible: status === Image.Ready && !hero.tall
+                visible: status === Image.Ready && heroArt.status !== Image.Ready && !hero.card
                 source: homePage.latest ? homePage.latest.poster : ""
                 fillMode: Image.PreserveAspectFit
                 progress: homePage.latest ? homePage.latest.progress : -1
-                Rectangle {
-                    anchors.fill: parent
-                    radius: heroPoster.radius
-                    color: "transparent"
-                    border.color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.18)
-                }
             }
             Column {
-                visible: !hero.tall
-                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : Theme.s(30); verticalCenter: parent.verticalCenter }
-                width: parent.width * 0.55
-                spacing: Theme.s(4)
-                Text { textFormat: Text.PlainText; text: "Continue Watching"; color: Theme.muted; font.pixelSize: Theme.smallSize }
+                id: heroText
+                visible: !hero.card
+                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : 0
+                          bottom: parent.bottom; bottomMargin: Theme.s(10) }
+                width: Math.min(parent.width * 0.62, Theme.s(640))
+                spacing: Theme.s(6)
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
                     text: homePage.latest ? homePage.latest.name : ""
                     color: Theme.text
-                    font.pixelSize: Theme.s(34)
+                    font.pixelSize: nav.tv ? Theme.s(56) : Theme.s(50)
                     font.weight: Font.Bold
-                    font.letterSpacing: -0.8
+                    font.letterSpacing: -1.2
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
                     elide: Text.ElideRight
+                    lineHeight: 0.95
                 }
                 Text {
                     textFormat: Text.PlainText
@@ -156,82 +173,122 @@ Flickable {
                         : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + homePage.clock(homePage.latest.position) + " · ")
                           + homePage.remaining(homePage.latest)
                     color: Theme.muted
-                    font.pixelSize: Theme.smallSize + 1
+                    font.pixelSize: Theme.s(16)
                     elide: Text.ElideRight
-                    bottomPadding: Theme.s(14)
                 }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    visible: text !== ""
+                    text: homePage.latest && homePage.latest.description ? homePage.latest.description : ""
+                    color: Theme.text
+                    opacity: 0.85
+                    font.pixelSize: Theme.s(15)
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+                Item { width: 1; height: Theme.s(8) }
                 Row {
-                    spacing: Theme.s(8)
+                    spacing: Theme.s(10)
                     AppButton {
                         id: resumeButton
                         objectName: "resumeButton"
                         primary: true
                         iconName: "play"
+                        implicitHeight: Theme.s(44)
                         text: homePage.latest && homePage.latest.upNext ? "Next episode" : "Resume"
-                        onClicked: {
-                            if (homePage.latest.upNext) { library.openNext(homePage.latest.itemKey, homePage.latest.videoId); return }
-                            library.resume(homePage.latest.key)
-                            nav.closeRequested()
-                        }
+                        onClicked: homePage.resumeLatest()
                     }
                     AppButton {
                         visible: homePage.latest !== null && homePage.latest.canOpen === true && !homePage.latest.upNext
+                        implicitHeight: Theme.s(44)
                         text: "Details"
                         onClicked: { const k = homePage.latest.itemKey; library.open(k) }
                     }
                 }
             }
-            // The tall card's words and buttons.
-            Column {
-                objectName: "heroTallText"
-                visible: hero.tall
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(16) }
-                spacing: Theme.s(6)
-                Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: homePage.latest ? homePage.latest.name : ""
-                    color: Theme.text
-                    font.pixelSize: Theme.s(28)
-                    font.weight: Font.Bold
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 2
-                    elide: Text.ElideRight
+
+            // A phone held upright: the card.
+            Item {
+                id: heroCard
+                objectName: "heroCard"
+                visible: hero.card
+                anchors.fill: parent
+                RoundedArtwork {
+                    id: cardArt
+                    anchors.fill: parent
+                    radius: Theme.s(20)
+                    color: Theme.raised
+                    backdrop: Theme.canvas
+                    readonly property var arts: homePage.latest ? [homePage.latest.backdrop, homePage.latest.still, homePage.latest.poster].filter(u => !!u) : []
+                    property int artIndex: 0
+                    onArtsChanged: artIndex = 0
+                    source: hero.card && artIndex < arts.length ? arts[artIndex] : ""
+                    onStatusChanged: if (status === Image.Error) artIndex++
                 }
-                Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: !homePage.latest ? ""
-                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + homePage.remaining(homePage.latest)
-                    color: Theme.muted
-                    font.pixelSize: Theme.smallSize
-                    elide: Text.ElideRight
-                    bottomPadding: Theme.s(6)
+                Rectangle {
+                    anchors.fill: parent
+                    radius: cardArt.radius
+                    gradient: Gradient {
+                        GradientStop { position: 0.35; color: "#00000000" }
+                        GradientStop { position: 1.0; color: "#d0000000" }
+                    }
                 }
-                Row {
-                    width: parent.width
-                    spacing: Theme.s(8)
-                    AppButton {
-                        id: tallResume
-                        objectName: "tallResumeButton"
-                        width: homePage.latest !== null && homePage.latest.canOpen === true ? (parent.width - parent.spacing) / 2 : parent.width
-                        primary: true
-                        iconName: "play"
-                        text: "Resume"
-                        onClicked: { library.resume(homePage.latest.key); nav.closeRequested() }
+                TapHandler { onTapped: homePage.resumeLatest() }
+                Column {
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(18) }
+                    spacing: Theme.s(4)
+                    Text {
+                        textFormat: Text.PlainText
+                        width: parent.width - cardResume.width - Theme.s(10)
+                        text: homePage.latest ? homePage.latest.name : ""
+                        color: "white"
+                        font.pixelSize: Theme.s(26)
+                        font.weight: Font.Bold
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        lineHeight: 0.95
                     }
-                    AppButton {
-                        visible: homePage.latest !== null && homePage.latest.canOpen === true
-                        width: (parent.width - parent.spacing) / 2
-                        text: "Details"
-                        onClicked: { const k = homePage.latest.itemKey; library.open(k) }
+                    Text {
+                        textFormat: Text.PlainText
+                        width: parent.width - cardResume.width - Theme.s(10)
+                        text: !homePage.latest ? ""
+                            : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + homePage.remaining(homePage.latest)
+                        color: "#e6ffffff"
+                        font.pixelSize: Theme.s(15)
+                        elide: Text.ElideRight
+                        bottomPadding: Theme.s(8)
                     }
+                    Rectangle {
+                        width: parent.width
+                        height: Theme.s(4)
+                        radius: height / 2
+                        color: Qt.rgba(1, 1, 1, 0.3)
+                        Rectangle {
+                            width: parent.width * Math.min(1, Math.max(0, homePage.latest ? homePage.latest.progress : 0))
+                            height: parent.height
+                            radius: height / 2
+                            color: "white"
+                        }
+                    }
+                }
+                // Go on (also with Enter, and a TV remote's OK).
+                IconButton {
+                    id: cardResume
+                    objectName: "cardResumeButton"
+                    anchors { right: parent.right; bottom: parent.bottom; margins: Theme.s(18); bottomMargin: Theme.s(30) }
+                    width: Theme.s(48); height: Theme.s(48)
+                    iconName: "play"
+                    iconColor: Theme.accentText
+                    takesFocus: true
+                    touch: true
+                    tip: "Resume"
+                    background: Rectangle { radius: width / 2; color: Theme.accent; border.width: cardResume.visualFocus ? Theme.s(2) : 0; border.color: Theme.text }
+                    onClicked: homePage.resumeLatest()
                 }
             }
-            // Rounded corners over the pictures.
-            CornerMask { anchors.fill: parent; radius: hero.radius }
         }
 
         // --- Nothing to go on with: how to open something ---------------------
@@ -267,12 +324,12 @@ Flickable {
             width: parent.width
             visible: homeContinue.count > 0
             spacing: Theme.s(12)
-            Heading { text: "In progress" }
+            Heading { text: "Up Next" }
             ContinueWatching {
                 id: homeContinue
                 skip: hero.visible ? 1 : 0
                 width: parent.width
-                tileWidth: homeRows.count > 0 ? homeRows.itemAt(0).tileWidth - Theme.s(2) : Theme.s(148)
+                tileWidth: homePage.wideTileWidth
                 height: implicitHeight
                 activeFocusOnTab: true
                 onResumed: nav.closeRequested()
@@ -301,12 +358,13 @@ Flickable {
                 minTileWidth: homePage.minTileWidth
                 // Within half a screen of the view. (Every row made its tiles
                 // and kept their posters, about 2.5 MB a row.)
-                near: y + height >= homePage.contentY - homePage.height / 2
-                      && y <= homePage.contentY + homePage.height * 1.5
+                near: y + height >= flick.contentY - homePage.height / 2
+                      && y <= flick.contentY + homePage.height * 1.5
                 onOpened: i => nav.openItem(() => browser.openRowItem(false, index, i))
                 onSeeAll: { browser.openCatalog(entry.catalog); nav.discoverType = ""; nav.go("discover") }
-                onFocusedIn: nav.reveal(homePage, homeRow)
+                onFocusedIn: nav.reveal(flick, homeRow)
             }
         }
     }
+}
 }

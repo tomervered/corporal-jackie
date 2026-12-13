@@ -12,9 +12,15 @@ ItemDelegate {
     property Component trailing: null
     width: ListView.view ? ListView.view.width : implicitWidth
     highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+    // On the pages each row is a card with a gap under it (Gallery look,
+    // 2026-12-13); over the video a plain line.
+    readonly property bool card: !onPlayer
+    readonly property real gap: card ? Theme.s(8) : 0
     // Qt's Basic style gives 12 and 8, unscaled.
-    padding: Theme.s(12)
-    verticalPadding: Theme.s(8)
+    padding: card ? Theme.s(16) : Theme.s(12)
+    topPadding: card ? Theme.s(12) : Theme.s(8)
+    bottomPadding: (card ? Theme.s(12) : Theme.s(8)) + gap
+    bottomInset: gap
     contentItem: Item {
         implicitHeight: Math.max(texts.implicitHeight, trail.height)
         Column {
@@ -27,7 +33,8 @@ ItemDelegate {
                 width: parent.width
                 text: rowItem.primary + (rowItem.progress >= 1 ? "   ✓ Watched" : "")
                 color: rowItem.onPlayer ? Theme.pText : Theme.text
-                font.pixelSize: Theme.s(14)
+                font.pixelSize: rowItem.card ? Theme.s(15) : Theme.s(14)
+                font.weight: rowItem.card ? Font.DemiBold : Font.Normal
                 elide: Text.ElideRight
             }
             Text {
@@ -36,7 +43,7 @@ ItemDelegate {
                 visible: text !== ""
                 text: rowItem.secondary
                 color: rowItem.onPlayer ? Theme.pMuted : Theme.muted
-                font.pixelSize: Theme.s(12)
+                font.pixelSize: rowItem.card ? Theme.s(13) : Theme.s(12)
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
@@ -55,9 +62,10 @@ ItemDelegate {
         }
     }
     background: Rectangle {
-        radius: Theme.s(6)
-        color: rowItem.down ? (rowItem.onPlayer ? Theme.pPressed : Theme.pressed) : rowItem.highlighted ? (rowItem.onPlayer ? Theme.pRaised : Theme.raised)
-             : rowItem.hovered ? (rowItem.onPlayer ? Theme.pHover : Theme.hover) : "transparent"
-        border.color: rowItem.highlighted ? Theme.accent : "transparent"
+        radius: rowItem.card ? Theme.cardRadius : Theme.s(6)
+        color: rowItem.onPlayer ? (rowItem.down ? Theme.pPressed : rowItem.highlighted ? Theme.pRaised : rowItem.hovered ? Theme.pHover : "transparent")
+             : rowItem.down ? Theme.fillPressed : rowItem.hovered ? Theme.fill : Theme.card
+        border.width: rowItem.highlighted ? Theme.s(2) : 0
+        border.color: Theme.accent
     }
 }

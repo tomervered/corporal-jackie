@@ -746,9 +746,12 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(panel, "openGroup", Q_ARG(QVariant, QString::fromLatin1(group))));
             QTest::qWait(300);
             shot(QStringLiteral("settings-") + QString::fromLatin1(group).toLower());
+            // One category shows at a time (Gallery look): check each while it shows.
+            if (QLatin1String(group) == QLatin1String("Picture")) {
+                QQuickItem* badge = m_window->findChild<QQuickItem*>(QStringLiteral("upscalerBadgeToggle"));
+                QVERIFY(badge && badge->isVisible());
+            }
         }
-        QQuickItem* badge = m_window->findChild<QQuickItem*>(QStringLiteral("upscalerBadgeToggle"));
-        QVERIFY(badge && badge->isVisible());
         QQuickItem* sample = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleSample"));
         QVERIFY(sample && sample->isVisible());
         QTest::keyClick(m_window, Qt::Key_Escape);

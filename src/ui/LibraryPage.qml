@@ -2,11 +2,11 @@ import QtQuick
 import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
-// Library: what to go on watching, then what the user saved.
+// Library: what the user saved.
 Flickable {
     id: libraryPage
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
-    function takeFocus() { if (libraryContinue.count > 0) libraryContinue.forceActiveFocus(); else libraryGrid.forceActiveFocus() }
+    function takeFocus() { libraryGrid.forceActiveFocus() }
 
     // The saved row as the type and sort boxes ask (Settings keep both).
     readonly property var typeChoices: [["All types", ""], ["Movies", "movie"], ["Series", "series"]]
@@ -31,7 +31,11 @@ Flickable {
         }
     }
 
-    readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (Theme.s(140) + Theme.posterGap)))
+    // A grid of everything saved, the type as pills and the order in a
+    // drop-down on the right (Gallery mock-up, 2026-12-13). What to go on
+    // with is Home's Up Next row.
+    readonly property real minTile: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
+    readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (minTile + Theme.posterGap)))
     readonly property real cell: Math.floor((width - Theme.s(14)) / columns)
     contentWidth: width
     contentHeight: libraryGrid.y + libraryGrid.height + Theme.s(24)
@@ -43,41 +47,40 @@ Flickable {
         id: libraryTop
         width: parent.width
         spacing: Theme.s(12)
-        Heading { visible: libraryContinue.count > 0; text: "Continue watching" }
-        ContinueWatching {
-            id: libraryContinue
-            visible: count > 0
-            width: parent.width
-            tileWidth: cell - Theme.posterGap
-            height: implicitHeight
-            activeFocusOnTab: true
-            onResumed: nav.closeRequested()
-        }
-        Item { width: 1; height: libraryContinue.count > 0 ? Theme.s(8) : 0 }
-        Heading { text: "Saved" }
         Muted {
             width: parent.width
             visible: library.items.length === 0
             text: "Your library is empty. Select Add to Library on any film or show."
         }
-        // One row at every width, like Discover's filters.
-        Row {
+        // One row at every width.
+        Item {
             id: libraryFilters
             objectName: "libraryFilters"
             visible: library.items.length > 0
-            spacing: Theme.s(8)
-            readonly property real boxWidth: Math.max(Theme.s(90), Math.min(Theme.s(200), (libraryPage.width - spacing) / 2))
-            LibraryBox {
+            width: parent.width
+            height: Math.max(typeRow.height, sortBox.height)
+            Row {
+                id: typeRow
                 objectName: "libraryType"
-                width: libraryFilters.boxWidth
-                Accessible.name: "Type"
-                model: libraryPage.typeChoices.map(c => c[0])
-                currentIndex: Math.max(0, libraryPage.typeChoices.findIndex(c => c[1] === preferences.libraryType))
-                onActivated: index => preferences.libraryType = libraryPage.typeChoices[index][1]
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.s(6)
+                Repeater {
+                    model: libraryPage.typeChoices
+                    Chip {
+                        required property var modelData
+                        focusPolicy: Qt.TabFocus
+                        text: modelData[1] === "" ? "All" : modelData[0]
+                        selected: preferences.libraryType === modelData[1]
+                        onClicked: { preferences.libraryType = modelData[1]; libraryGrid.forceActiveFocus() }
+                    }
+                }
             }
             LibraryBox {
+                id: sortBox
                 objectName: "librarySort"
-                width: libraryFilters.boxWidth
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                width: Math.max(Theme.s(120), Math.min(Theme.s(250), parent.width - typeRow.width - Theme.s(12)))
+                label: width >= Theme.s(200) ? "Sort" : ""
                 Accessible.name: "Sort by"
                 model: libraryPage.sortChoices.map(c => c[0])
                 currentIndex: Math.max(0, libraryPage.sortChoices.findIndex(c => c[1] === preferences.librarySort))
@@ -90,43 +93,28 @@ Flickable {
             text: preferences.libraryType === "series" ? "No series in your library." : "No movies in your library."
         }
     }
-    // One row, like the other shelves: the wheel and the arrow keys move it
-    // sideways.
-    ListView {
+    GridView {
         id: libraryGrid
         objectName: "savedRow"
-        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: Theme.s(12) }
-        height: (cell - Theme.posterGap) * 1.5 + Theme.s(68) + Theme.posterGlowGutter
-        orientation: ListView.Horizontal
-        spacing: Theme.posterGap
-        clip: true
+        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: Theme.s(14) }
+        // The page scrolls, not the grid: it is as tall as its posters.
+        interactive: false
+        height: Math.ceil(count / libraryPage.columns) * cellHeight + Theme.posterGlowGutter
+        cellWidth: libraryPage.cell
+        cellHeight: (libraryPage.cell - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)
         activeFocusOnTab: true
         keyNavigationEnabled: true
-        boundsBehavior: Flickable.StopAtBounds
-        reuseItems: true
         leftMargin: Theme.posterGlowGutter
-        rightMargin: Theme.posterGlowGutter
         model: KeyedList { values: libraryPage.shownItems }
-        ScrollBar.horizontal: ScrollBar { policy: libraryGrid.contentWidth > libraryGrid.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-        // A plain wheel (up and down) scrolls the row sideways.
-        WheelHandler {
-            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-            enabled: libraryGrid.contentWidth > libraryGrid.width
-            onWheel: event => {
-                const delta = event.angleDelta.x !== 0 ? event.angleDelta.x : event.angleDelta.y
-                const most = Math.max(0, libraryGrid.contentWidth - libraryGrid.width + libraryGrid.leftMargin + libraryGrid.rightMargin)
-                libraryGrid.contentX = Math.max(-libraryGrid.leftMargin, Math.min(most - libraryGrid.leftMargin, libraryGrid.contentX - delta))
-                event.accepted = true
-            }
-        }
         delegate: PosterTile {
             required property var entry
             required property int index
             item: entry
-            posterWidth: cell - Theme.posterGap
-            current: ListView.isCurrentItem && libraryGrid.activeFocus
+            posterWidth: libraryPage.cell - Theme.posterGap
+            current: GridView.isCurrentItem && libraryGrid.activeFocus
             onActivated: { libraryGrid.currentIndex = index; library.open(entry.key) }
         }
+        onCurrentItemChanged: if (activeFocus && currentItem) libraryPage.nav.reveal(libraryPage, currentItem)
         function openCurrent() {
             const item = libraryPage.shownItems[currentIndex]
             if (item) library.open(item.key)

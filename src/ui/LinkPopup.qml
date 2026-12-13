@@ -9,7 +9,7 @@ Popup {
     modal: true
     focus: true
     padding: Theme.s(20)
-    background: Rectangle { radius: Theme.s(12); color: Theme.overlay; border.color: Theme.line }
+    background: Rectangle { radius: Theme.s(20); color: Theme.overlay; border.color: Theme.divider }
     onOpened: { linkField.text = ""; linkField.paste(); linkField.selectAll(); linkField.forceActiveFocus() }
     Column {
         width: parent.width

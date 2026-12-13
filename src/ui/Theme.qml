@@ -84,6 +84,12 @@ QtObject {
     readonly property color hover: mix(text, panel, 0.08)
     readonly property color pressed: mix(text, panel, 0.16)
     readonly property color divider: mix(text, panel, 0.16)
+    // Gallery look (2026-12-13): filled pills with no outline, a card a
+    // shade above the page, and the picked pill in the text colour.
+    readonly property color fill: mix(text, canvas, 0.13)
+    readonly property color fillHover: mix(text, canvas, 0.2)
+    readonly property color fillPressed: mix(text, canvas, 0.26)
+    readonly property color card: mix(text, canvas, 0.06)
     readonly property color error: light ? "#a12d22" : "#e09080"
     // Boxes over the video (pop-ups, the episodes list, messages).
     readonly property color overlay: Qt.rgba(panel.r, panel.g, panel.b, 0.94)
@@ -121,16 +127,17 @@ QtObject {
     function s(n) { return Math.round(n * scale) }
 
     // Type
-    readonly property int pageTitleSize: s(30)
+    readonly property int pageTitleSize: s(34)
     readonly property int headingSize: s(19)
     readonly property int bodySize: s(15)
     readonly property int smallSize: s(13)
     // Shapes and spacing (a 4 px grid)
     readonly property int radius: s(6)
-    readonly property int posterRadius: s(10)
+    readonly property int posterRadius: s(12)
     readonly property int posterGlowSpread: s(14)
     readonly property int posterGlowGutter: posterGlowSpread + s(2)
     readonly property int controlHeight: s(38)
+    readonly property int cardRadius: s(14)
     readonly property int sideBarWidth: s(184)
     readonly property int posterWidth: s(150)
     readonly property int posterGap: s(15)

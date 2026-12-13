@@ -18,7 +18,6 @@ Column {
         visible: Qt.platform.os !== "android"   // no drag and drop on phones and TVs
         text: "Drag and drop video files, subtitle files or magnet links anywhere in the window."
     }
-    Rectangle { width: parent.width; height: 1; color: Theme.divider }
     // The download folder: scanned as the Downloaded lists. It follows the
     // setting, so it has no Remove.
     Item {
@@ -82,10 +81,10 @@ Column {
             required property int index
             width: ListView.view.width
             height: Theme.s(52)
-            radius: Theme.s(8)
-            color: Theme.panel
-            border.width: ListView.isCurrentItem && folderList.activeFocus ? Theme.s(2) : 1
-            border.color: ListView.isCurrentItem && folderList.activeFocus ? Theme.accent : Theme.divider
+            radius: Theme.cardRadius
+            color: Theme.card
+            border.width: ListView.isCurrentItem && folderList.activeFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
             Icon { id: folderIcon; anchors { left: parent.left; leftMargin: Theme.s(14); verticalCenter: parent.verticalCenter } name: "local"; color: Theme.muted }
             Text {
                 textFormat: Text.PlainText

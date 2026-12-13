@@ -12,29 +12,55 @@ Item {
     id: panel
 
     signal closeRequested()
-    // The room a control has inside a settings group (its 16 px margins), and
-    // whether the page is phone-narrow: there, wide controls wrap.
-    readonly property real rowSpace: body.width - Theme.s(32)
+    // The room a control has inside a category, and whether the page is
+    // phone-narrow: there, wide controls wrap.
+    readonly property real rowSpace: body.width - Theme.s(36)
     readonly property bool narrow: body.width < Theme.s(560)
 
-    function takeFocus() { appearanceGroup.focusHeader() }
-    // Opens one group (by its title) and scrolls to it.
+    // Gallery look (Tomer, 2026-12-13): on a wide page the categories are a
+    // column on the left and the picked one's rows are big cards on the
+    // right (as the Marquee mock-up). On a narrow page (a phone) the
+    // categories are a list of cards; one opens over the list, with a way
+    // back at its top.
+    readonly property bool wide: width >= Theme.s(720)
+    property var groups: []
+    property int current: 0
+    property bool picking: true          // narrow: the list shows, not a category
+    readonly property bool listShown: !wide && picking
+    Component.onCompleted: {
+        groups = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
+        pick(0)
+    }
+    function pick(index) {
+        current = Math.max(0, Math.min(index, groups.length - 1))
+        for (let k = 0; k < groups.length; ++k) groups[k].expanded = k === current
+        flick.contentY = 0
+    }
+    // Opens one category from the list (a click, Enter, A).
+    function enter(index) {
+        pick(index)
+        picking = false
+        Qt.callLater(() => groups[current].focusHeader())
+    }
+    function takeFocus() {
+        if (wide || picking) categoryList.itemAtIndex(current)?.forceActiveFocus()
+        else groups[current]?.focusHeader()
+    }
+    // Opens one category (by its title).
     function openGroup(title) {
-        for (let index = 0; index < body.children.length; ++index) {
-            const group = body.children[index]
-            if (group.title !== title) continue
-            group.expanded = true
-            Qt.callLater(() => {
-                const bottom = Math.max(0, flick.contentHeight - flick.height)
-                flick.contentY = Math.min(group.y, bottom)
-            })
-            return
-        }
+        const index = groups.findIndex(g => g.title === title)
+        if (index < 0) return
+        pick(index)
+        picking = false
     }
 
     // Clicks and scrolls on the page stay here, away from the video below.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
-    onVisibleChanged: if (visible) { caches.measure(); panel.confirmClear = false; panel.result = ""; panel.importAsks = [] }
+    // Settings opens at its first category (on a phone, at the list).
+    onVisibleChanged: if (visible) {
+        caches.measure(); panel.confirmClear = false; panel.result = ""; panel.importAsks = []
+        if (groups.length > 0) { pick(0); picking = true }
+    }
 
     property bool confirmClear: false
     property string result: ""      // what the last export or import did
@@ -79,9 +105,118 @@ Item {
         preferences.colorEdits = edits
     }
 
+    // --- The categories ------------------------------------------------------
+    component CategoryEntry: ItemDelegate {
+        id: entry
+        required property var modelData
+        required property int index
+        readonly property bool picked: panel.wide && panel.current === index
+        width: ListView.view ? ListView.view.width : Theme.s(240)
+        height: panel.wide ? Theme.s(44) : Theme.s(70)
+        leftPadding: Theme.s(panel.wide ? 14 : 18)
+        rightPadding: Theme.s(14)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: modelData.title
+        Accessible.role: Accessible.Button
+        onPressed: Theme.buzz("press")
+        onClicked: panel.wide ? panel.pick(index) : panel.enter(index)
+        // Arrows walk the list; on a wide page the right arrow goes into
+        // the picked category's rows.
+        Keys.onRightPressed: event => { if (panel.wide) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
+        onActiveFocusChanged: if (activeFocus && panel.wide && panel.current !== index) panel.pick(index)
+        contentItem: Item {
+            Icon {
+                id: entryIcon
+                anchors.verticalCenter: parent.verticalCenter
+                name: entry.modelData.iconName
+                size: Theme.s(panel.wide ? 18 : 22)
+                color: entry.picked ? Theme.text : panel.wide ? Theme.muted : Theme.link
+            }
+            Column {
+                anchors { left: entryIcon.right; leftMargin: Theme.s(panel.wide ? 12 : 18); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
+                spacing: Theme.s(2)
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: entry.modelData.title
+                    color: entry.picked || !panel.wide ? Theme.text : Theme.muted
+                    font.pixelSize: panel.wide ? Theme.bodySize : Theme.s(17)
+                    font.weight: entry.picked || !panel.wide ? Font.DemiBold : Font.Medium
+                    elide: Text.ElideRight
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    visible: !panel.wide && text !== ""
+                    text: entry.modelData.summary
+                    color: Theme.muted
+                    font.pixelSize: Theme.smallSize
+                    elide: Text.ElideRight
+                }
+            }
+            Icon {
+                id: chevron
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                visible: !panel.wide
+                name: "chevronRight"
+                size: Theme.s(18)
+                color: Theme.muted
+            }
+        }
+        background: Rectangle {
+            radius: panel.wide ? Theme.s(10) : Theme.cardRadius
+            color: entry.down ? Theme.fillPressed : entry.picked ? Theme.fill : entry.hovered ? Theme.hover
+                 : panel.wide ? "transparent" : Theme.card
+            border.width: entry.visualFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
+    }
+    ListView {
+        id: categoryList
+        objectName: "settingsCategories"
+        visible: panel.wide || panel.picking
+        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+        width: panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
+        spacing: panel.wide ? Theme.s(2) : Theme.s(10)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: true
+        model: panel.groups
+        delegate: CategoryEntry {}
+        bottomMargin: Theme.s(16)
+    }
+
+    // A narrow page's way back from a category to the list.
+    ItemDelegate {
+        id: backToList
+        objectName: "settingsBackToList"
+        visible: !panel.wide && !panel.picking
+        anchors { left: parent.left; top: parent.top }
+        height: visible ? Theme.s(40) : 0
+        leftPadding: Theme.s(4); rightPadding: Theme.s(12)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: "All settings"
+        onClicked: { panel.picking = true; Qt.callLater(panel.takeFocus) }
+        Keys.onBackPressed: clicked()
+        contentItem: Row {
+            spacing: Theme.s(6)
+            Icon { anchors.verticalCenter: parent.verticalCenter; name: "back"; size: Theme.s(18); color: Theme.link }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "All settings"; color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: backToList.down ? Theme.fillPressed : backToList.hovered ? Theme.hover : "transparent"
+            border.width: backToList.visualFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
+    }
+
     Flickable {
         id: flick
-        anchors.fill: parent
+        visible: !panel.listShown
+        anchors { left: panel.wide ? categoryList.right : parent.left; leftMargin: panel.wide ? Theme.s(28) : 0
+                  right: parent.right; top: panel.wide ? parent.top : backToList.bottom; topMargin: panel.wide ? 0 : Theme.s(8)
+                  bottom: parent.bottom }
         contentHeight: body.implicitHeight + Theme.s(24)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -90,14 +225,15 @@ Item {
         Column {
             id: body
             width: Math.min(Theme.s(920), flick.width - Theme.s(14))
-            spacing: Theme.s(8)
+            spacing: 0
 
             // --- Appearance ----------------------------------------------------------
             SettingsGroup {
                 id: appearanceGroup
                 objectName: "settingsAppearance"
                 title: "Appearance"
-                expanded: true
+                iconName: "palette"
+                summary: "Size, colors, player halo"
                 // How big everything is. Auto follows the window's size
                 // (Main.qml, docs/GUI_SCALING.md).
                 SettingChoice {
@@ -312,22 +448,22 @@ Item {
             }
 
             // --- Picture ------------------------------------------------------------
-            PictureSettings { id: pictureGroup }
+            PictureSettings { id: pictureGroup; iconName: "picture"; summary: "Decoding, upscaling, lighter video drawing" }
 
             // --- Subtitles ------------------------------------------------------------
-            SubtitleSettings { id: subtitlesGroup }
+            SubtitleSettings { id: subtitlesGroup; iconName: "captions"; summary: "Size, color, language" }
 
             // --- Torrents and copyright -----------------------------------------
-            TorrentPermissions { id: torrentsGroup }
+            TorrentPermissions { id: torrentsGroup; iconName: "magnet"; summary: "Play torrents, uploads" }
 
             // --- What may be contacted ------------------------------------------
-            PrivacySettings { id: privacyGroup }
+            PrivacySettings { id: privacyGroup; iconName: "shield"; summary: "Built-in add-ons, DHT, trackers" }
 
             // --- Torrents --------------------------------------------------------
-            TorrentStorageSettings {}
+            TorrentStorageSettings { iconName: "drive"; summary: "Memory or disk" }
 
             // --- Downloads ---------------------------------------------------------
-            DownloadSettings {}
+            DownloadSettings { iconName: "downloads"; summary: "Folder, speed" }
 
             // --- Controller ------------------------------------------------------
             // A short manual: no button pictures on the screens (Tomer,
@@ -335,6 +471,8 @@ Item {
             SettingsGroup {
                 id: controllerGroup
                 title: "Controller and remote"
+                iconName: "gamepad"
+                summary: "Gamepad and remote buttons"
                 SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
                 SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick or Left and Right: jump 10 seconds, held for more. LT and RT: jump 1 minute. D-pad Up and Down: volume. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
                 SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back." }
@@ -344,6 +482,8 @@ Item {
             SettingsGroup {
                 id: imagesGroup
                 title: "Posters and images"
+                iconName: "picture"
+                summary: "Poster disk space"
                 SettingChoice {
                     title: "Disk space for posters"
                     options: [[100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"]]
@@ -361,6 +501,8 @@ Item {
             SettingsGroup {
                 id: historyGroup
                 title: "History and backup"
+                iconName: "history"
+                summary: "Watch history, export, import"
                 SettingSwitch {
                     title: "Save watch history"
                     detail: "When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared."
@@ -414,6 +556,8 @@ Item {
             SettingsGroup {
                 id: miscGroup
                 title: "Misc"
+                iconName: "more"
+                summary: "Screenshots, Start menu, links"
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"

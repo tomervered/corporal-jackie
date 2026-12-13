@@ -436,6 +436,7 @@ Window {
 
     LinkPopup {
         id: linkPopup
+        objectName: "linkPopup"
         anchors.centerIn: parent
         width: Math.min(Theme.s(560), root.width - Theme.s(48))
         onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }

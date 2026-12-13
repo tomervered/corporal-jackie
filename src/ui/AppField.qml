@@ -16,10 +16,10 @@ TextField {
     Accessible.name: placeholderText
     background: Rectangle {
         implicitWidth: Theme.s(200)
-        radius: Theme.s(7)
-        color: Theme.panel
-        border.width: control.activeFocus ? Theme.s(2) : 1
-        border.color: control.activeFocus ? Theme.accent : Theme.line
+        radius: height / 2
+        color: Theme.fill
+        border.width: control.activeFocus ? Theme.s(2) : 0
+        border.color: Theme.accent
         opacity: control.enabled ? 1 : 0.6
         Icon {
             visible: control.search

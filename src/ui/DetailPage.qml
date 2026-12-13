@@ -56,39 +56,47 @@ Item {
     }
 
 
-    // The item's backdrop, with no edges: it fades into the page at the
-    // bottom and at both sides (Tomer picked this look, 2026-12-01; the
-    // others tried were a rounded card like Home's and a rounded box).
+    // The item's backdrop, with no edges: it runs up behind the page header
+    // and out to the window's side, and fades into the page at the left and
+    // at the foot (Gallery look, 2026-12-13; before, Tomer's 2026-12-01 pick
+    // of an edgeless backdrop at 35 %).
+    readonly property bool hasBackdrop: backdrop.status === Image.Ready
     Item {
         id: backdropBox
         objectName: "detailBackdrop"
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: Math.min(detailPage.height * 0.5, width * 9 / 16)
+        x: -nav.bleedSide
+        y: -nav.bleedTop
+        width: parent.width + nav.bleedSide * 2
+        height: nav.bleedTop + Math.max(detailHeader.height + Theme.s(40), Math.min(detailPage.height * 0.62, width * 9 / 16))
+        clip: true
         Image {
             id: backdrop
-            anchors.fill: parent
+            anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+            width: parent.width
             source: browser.detail.background || ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: 0.35
+            opacity: detailPage.narrow ? 0.45 : 0.75
             sourceSize.width: 1280
         }
         Rectangle {
             anchors.fill: parent
-            visible: backdrop.status === Image.Ready
+            visible: detailPage.hasBackdrop && !detailPage.narrow
             gradient: Gradient {
-                GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 1.0; color: Theme.background }
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.background }
+                GradientStop { position: 0.22; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.85) }
+                GradientStop { position: 0.55; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.3) }
+                GradientStop { position: 1.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.1) }
             }
         }
         Rectangle {
             anchors.fill: parent
-            visible: backdrop.status === Image.Ready
+            visible: detailPage.hasBackdrop
             gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Theme.background }
-                GradientStop { position: 0.15; color: "transparent" }
-                GradientStop { position: 0.85; color: "transparent" }
+                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.4) }
+                GradientStop { position: 0.25; color: "transparent" }
+                GradientStop { position: 0.7; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
                 GradientStop { position: 1.0; color: Theme.background }
             }
         }
@@ -108,7 +116,9 @@ Item {
             id: detailPoster
             width: detailPage.narrow ? Math.round(detailHeader.width * 0.36) : Theme.s(170)
             height: Math.round(width * 1.5)
-            visible: status === Image.Ready
+            // With wide art behind the page, the words have the room
+            // (Gallery mock-up); a phone keeps its poster on top.
+            visible: status === Image.Ready && (detailPage.narrow || !detailPage.hasBackdrop)
             source: browser.detail.poster || ""
         }
         Column {
@@ -120,14 +130,17 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
-                font.pixelSize: detailPage.narrow ? Theme.s(24) : Theme.pageTitleSize
+                font.pixelSize: detailPage.narrow ? Theme.s(26) : nav.tv ? Theme.s(52) : Theme.s(46)
+                font.letterSpacing: detailPage.narrow ? -0.4 : -1.1
+                lineHeight: 0.95
             }
             Muted {
                 width: parent.width
                 visible: text !== ""
                 horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
-                       browser.detail.rating ? "IMDb " + browser.detail.rating : ""].filter(s => s).join("  ·  ")
+                       browser.detail.rating ? "★ " + browser.detail.rating + " IMDb" : ""].filter(s => s).join("  ·  ")
+                font.pixelSize: Theme.s(15)
             }
             Muted {
                 objectName: "detailPeople"
@@ -149,12 +162,14 @@ Item {
                 elide: Text.ElideRight
             }
             // Wraps on a narrow page: up to five buttons.
+            Item { width: 1; height: Theme.s(4) }
             Flow {
                 width: parent.width
-                spacing: Theme.s(8)
+                spacing: Theme.s(10)
                 AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
+                    implicitHeight: Theme.s(44)
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
                     centered: detailPage.narrow
@@ -168,6 +183,7 @@ Item {
                 AppButton {
                     id: watchedButton
                     objectName: "movieWatched"
+                    implicitHeight: Theme.s(44)
                     // Reads historyCount so it updates when the history changes.
                     readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
                         && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
@@ -180,6 +196,7 @@ Item {
                 // title pages: CatalogBrowser checks the link).
                 AppButton {
                     objectName: "imdbButton"
+                    implicitHeight: Theme.s(44)
                     visible: (browser.detail.imdbPage || "") !== ""
                     iconName: "link"
                     text: "IMDb"
@@ -188,6 +205,7 @@ Item {
                 AppButton {
                     id: libraryButton
                     objectName: "libraryButton"
+                    implicitHeight: Theme.s(44)
                     // Reads library.items so it updates when the library changes.
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""

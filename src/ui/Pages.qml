@@ -260,6 +260,11 @@ Rectangle {
     readonly property bool narrowSide: pages.width < Theme.s(1100)
     readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed || phone
     readonly property bool sideShown: !tv && !tabBarShown
+    // How far a page's art at the top (Home, a title's details) runs out
+    // past the page: up behind the header and the TV's tabs, and out over
+    // the page's side margins (Gallery look, 2026-12-13).
+    readonly property real bleedTop: content.y + pageArea.y
+    readonly property real bleedSide: content.sideMargin
 
     Rectangle {
         id: sideBar
@@ -451,6 +456,7 @@ Rectangle {
     Item {
         id: tvBar
         objectName: "tvBar"
+        z: 2   // over the pages' art at the top
         visible: pages.tv
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Theme.s(18) }
         height: visible ? Theme.s(40) : 0
@@ -552,6 +558,7 @@ Rectangle {
         anchors { left: pages.sideShown ? sideBar.right : parent.left; right: parent.right
                   top: pages.tv ? tvBar.bottom : parent.top
                   bottom: pages.tabBarShown ? tabBar.top : parent.bottom
+                  bottomMargin: pages.tabBarShown ? Theme.s(6) : 0
                   leftMargin: sideMargin; rightMargin: sideMargin
                   topMargin: pages.phone ? Theme.s(10) : pages.tv ? Theme.s(14) : Theme.s(22) }
 
@@ -674,7 +681,7 @@ Rectangle {
         HomePage { id: homePage; nav: pages; anchors.fill: pageArea; visible: pages.shownPage === "home" }
         PageLoader { id: searchPage; route: "search"; sourceComponent: SearchPage { nav: pages } }
         PageLoader { id: discoverPage; route: "discover"; sourceComponent: DiscoverPage { nav: pages } }
-        PageLoader { id: detailPage; route: "detail"; sourceComponent: DetailPage { nav: pages } }
+        PageLoader { id: detailPage; route: "detail"; z: -1; sourceComponent: DetailPage { nav: pages } }   // its art runs under the header
         PageLoader { id: streamsPage; route: "streams"; sourceComponent: StreamsPage { nav: pages } }
         PageLoader { id: libraryPage; route: "library"; sourceComponent: LibraryPage { nav: pages } }
         PageLoader { id: addonsPage; route: "addons"; sourceComponent: AddonsPage { nav: pages } }
@@ -697,7 +704,7 @@ Rectangle {
         id: tab
         property string iconName
         property bool selected: false
-        width: tabBar.width / 5
+        width: (tabBar.width - Theme.s(12)) / 5
         height: tabBar.height
         padding: 0   // the style's side padding pushed the names off centre
         // A light buzz on touch (Android).
@@ -706,7 +713,7 @@ Rectangle {
         Accessible.name: text
         contentItem: Column {
             spacing: Theme.s(3)
-            topPadding: Theme.s(8)
+            topPadding: Theme.s(9)
             Icon {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: tab.iconName
@@ -725,21 +732,26 @@ Rectangle {
             }
         }
         background: Rectangle {
+            radius: Theme.s(20)
             color: tab.down ? Theme.pressed : "transparent"
             border.width: tab.visualFocus ? Theme.s(2) : 0
             border.color: Theme.accent
         }
     }
+    // A floating pill a little above the foot (Gallery look, 2026-12-13).
     Rectangle {
         id: tabBar
         objectName: "tabBar"
         visible: pages.tabBarShown
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: visible ? Theme.s(64) : 0
-        color: Theme.panel
-        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.divider }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: Theme.s(12); rightMargin: Theme.s(12); bottomMargin: Theme.s(10) }
+        height: visible ? Theme.s(62) : 0
+        radius: height / 2
+        color: Theme.mix(Theme.text, Theme.canvas, 0.09)
+        border.color: Theme.divider
+        clip: true
         Row {
-            anchors.fill: parent
+            anchors { fill: parent; leftMargin: Theme.s(6); rightMargin: Theme.s(6) }
             TabEntry { objectName: "tabHome"; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             TabEntry { objectName: "tabDiscover"; text: "Discover"; iconName: "discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
             TabEntry { objectName: "tabLibrary"; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }

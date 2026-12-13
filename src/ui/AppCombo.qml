@@ -5,18 +5,37 @@ import QtQuick.Controls.Basic
 // names come from add-ons (see README).
 ComboBox {
     id: control
+    // A muted word before the value, as "Add-on  WikiMaze" (Gallery look).
+    property string label: ""
     font.pixelSize: Theme.bodySize
     implicitHeight: Theme.controlHeight
-    leftPadding: Theme.s(12)
-    rightPadding: Theme.s(34)
-    Accessible.name: displayText
-    contentItem: Text {
-        textFormat: Text.PlainText
-        text: control.displayText
-        font: control.font
-        color: Theme.text
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    leftPadding: Theme.s(16)
+    rightPadding: Theme.s(36)
+    Accessible.name: (label !== "" ? label + " " : "") + displayText
+    contentItem: Item {
+        implicitWidth: (labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0) + valueText.implicitWidth
+        implicitHeight: valueText.implicitHeight
+        Text {
+            id: labelText
+            textFormat: Text.PlainText
+            visible: control.label !== ""
+            anchors.verticalCenter: parent.verticalCenter
+            text: control.label
+            font.pixelSize: control.font.pixelSize - Theme.s(2)
+            color: Theme.muted
+        }
+        Text {
+            id: valueText
+            textFormat: Text.PlainText
+            x: labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0
+            width: parent.width - x
+            anchors.verticalCenter: parent.verticalCenter
+            text: control.displayText
+            font.pixelSize: control.font.pixelSize
+            font.weight: Font.DemiBold
+            color: Theme.text
+            elide: Text.ElideRight
+        }
     }
     indicator: Icon {
         x: control.width - width - Theme.s(12)
@@ -27,10 +46,10 @@ ComboBox {
     }
     background: Rectangle {
         implicitWidth: Theme.s(140)
-        radius: Theme.radius
-        color: control.down ? Theme.pressed : control.hovered ? Theme.raised : Theme.panel
-        border.width: control.visualFocus ? Theme.s(2) : 1
-        border.color: control.visualFocus ? Theme.accent : Theme.line
+        radius: height / 2
+        color: control.down ? Theme.fillPressed : control.hovered ? Theme.fillHover : Theme.fill
+        border.width: control.visualFocus ? Theme.s(2) : 0
+        border.color: Theme.accent
         opacity: control.enabled ? 1 : 0.6
     }
     delegate: ItemDelegate {
@@ -61,6 +80,6 @@ ComboBox {
             currentIndex: control.highlightedIndex
             ScrollIndicator.vertical: ScrollIndicator {}
         }
-        background: Rectangle { color: Theme.panel; radius: Theme.radius; border.color: Theme.line }
+        background: Rectangle { color: Theme.panel; radius: Theme.s(12); border.color: Theme.divider }
     }
 }

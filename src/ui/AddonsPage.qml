@@ -103,9 +103,8 @@ Column {
             required property int index
             width: ListView.view.width
             height: addonText.implicitHeight + Theme.s(28)
-            radius: Theme.s(8)
-            color: Theme.panel
-            border.color: Theme.divider
+            radius: Theme.cardRadius
+            color: Theme.card
             // A switched-off add-on stays here, dimmed.
             opacity: modelData.enabled ? 1 : 0.6
             Column {

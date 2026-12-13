@@ -349,6 +349,28 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("library"))));
         shoot(QStringLiteral("library"));
+        // The other pages (Gallery look, PR B).
+        for (const char* page : {"downloads", "addons", "folders"}) {
+            QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QString::fromLatin1(page))));
+            shoot(QString::fromLatin1(page));
+        }
+        // A category of Settings (a phone opens it from the list).
+        QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QStringLiteral("Subtitles"))));
+        shoot(QStringLiteral("settings-subtitles"));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
+        // Open a link.
+        QVERIFY(QMetaObject::invokeMethod(pages, "openLinkRequested"));
+        shoot(QStringLiteral("open-link"));
+        if (QObject* popup = window->findChild<QObject*>(QStringLiteral("linkPopup")))
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        // Upright on a phone: Discover's Filters sheet.
+        QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
+        if (QObject* sheet = window->findChild<QObject*>(QStringLiteral("filterSheet")); sheet && layout == QLatin1String("phone")
+                && window->height() > window->width()) {
+            QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+            shoot(QStringLiteral("discover-filters"));
+            QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+        }
         // A film's details.
         QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));

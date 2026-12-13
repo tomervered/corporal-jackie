@@ -75,27 +75,42 @@ Item {
         if (!fits && typeCatalogs.length > 0) browser.openCatalog(typeCatalogs[0][1])
     }
 
+    // Wide enough for the type chips and the filters on one line (the
+    // Gallery mock-up); else the filters go on a line of their own.
+    readonly property bool oneLine: !sheet && width >= Theme.s(1000)
     Column {
         id: discoverBar
         width: parent.width
         spacing: Theme.s(12)
-        Flow {
+        Item {
             width: parent.width
-            spacing: Theme.s(6)
-            Repeater {
-                model: discoverPage.types
-                Chip {
-                    required property string modelData
-                    focusPolicy: Qt.TabFocus
-                    text: nav.typeWord(modelData)
-                    selected: nav.discoverType === modelData
-                    onClicked: { nav.discoverType = modelData; discoverPage.keepAListOpen(); discoverPage.takeFocus() }
+            height: Math.max(typeChips.height, discoverPage.oneLine ? filterRow.height : 0, filtersButton.visible ? filtersButton.height : 0)
+            Row {
+                id: typeChips
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.s(6)
+                Repeater {
+                    model: discoverPage.types
+                    Chip {
+                        required property string modelData
+                        focusPolicy: Qt.TabFocus
+                        text: nav.typeWord(modelData)
+                        selected: nav.discoverType === modelData
+                        onClicked: { nav.discoverType = modelData; discoverPage.keepAListOpen(); discoverPage.takeFocus() }
+                    }
                 }
             }
+            Item {
+                id: inlineSlot
+                anchors { left: typeChips.right; leftMargin: Theme.s(28); right: parent.right; verticalCenter: parent.verticalCenter }
+                height: discoverPage.oneLine ? filterRow.height : 0
+            }
             AppButton {
+                id: filtersButton
                 objectName: "filtersButton"
                 visible: discoverPage.sheet
-                iconName: "settings"
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                iconName: "filters"
                 text: "Filters"
                 onClicked: filterSheet.open()
             }
@@ -108,8 +123,10 @@ Item {
             maximumLineCount: 1
             elide: Text.ElideRight
         }
-        // Where the filters are, unless they are in the sheet.
-        Item { id: barSlot; width: parent.width; height: discoverPage.sheet ? 0 : filterRow.height; visible: !discoverPage.sheet }
+        // A list that can be searched: its own line under the summary.
+        Item { id: sheetSearchSlot; visible: discoverPage.sheet && listSearch.visible; width: parent.width; height: visible ? listSearch.height : 0 }
+        // Where the filters are, unless they are in the sheet or beside the chips.
+        Item { id: barSlot; width: parent.width; height: discoverPage.sheet || discoverPage.oneLine ? 0 : filterRow.height; visible: !discoverPage.sheet }
         // One row at any width: the boxes keep their usual widths when they
         // fit and all narrow by the same share when they do not, down to
         // 90 x scale each. Was a Flow, which wrapped Filter this list (and
@@ -117,20 +134,21 @@ Item {
         Flow {
             id: filterRow
             objectName: "filterRow"
-            parent: discoverPage.sheet ? sheetSlot : barSlot
+            parent: discoverPage.oneLine ? inlineSlot : barSlot
             width: parent.width
             spacing: Theme.s(8)
-            readonly property real catalogWidth: Math.min(Theme.s(340), Math.max(Theme.s(220), discoverPage.width * 0.32))
+            readonly property real catalogWidth: Math.min(Theme.s(300), Math.max(Theme.s(200), discoverPage.width * 0.24))
             readonly property var wanted: [
-                addonBox.visible ? Theme.s(190) : 0, catalogWidth, genreBox.visible ? Theme.s(180) : 0,
-                yearBox.visible ? Theme.s(150) : 0, listSearch.visible ? Theme.s(240) : 0]
+                addonBox.visible ? Theme.s(210) : 0, catalogWidth, genreBox.visible ? Theme.s(200) : 0,
+                yearBox.visible ? Theme.s(150) : 0, listSearch.visible && !discoverPage.sheet ? Theme.s(240) : 0]
             readonly property int shown: wanted.filter(w => w > 0).length
             readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
                                                       / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
-            function fit(i) { return discoverPage.sheet ? width : Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
+            function fit(i) { return Math.max(Theme.s(90), Math.floor(wanted[i] * share)) }
             FilterBox {
                 id: addonBox
                 objectName: "addonFilter"
+                label: discoverPage.width >= Theme.s(900) ? "Add-on" : ""
                 visible: discoverPage.addons.length > 1
                 width: filterRow.fit(0)
                 Accessible.name: "Add-on"
@@ -144,6 +162,7 @@ Item {
             FilterBox {
                 id: catalogBox
                 objectName: "catalogPicker"
+                label: discoverPage.width >= Theme.s(900) ? "List" : ""
                 width: filterRow.fit(1)
                 Accessible.name: "List"
                 model: discoverPage.typeCatalogs.map(c => c[0])
@@ -154,6 +173,7 @@ Item {
             FilterBox {
                 id: genreBox
                 objectName: "genrePicker"
+                label: discoverPage.width >= Theme.s(900) ? "Genre" : ""
                 visible: browser.genres.length > 0
                 width: filterRow.fit(2)
                 Accessible.name: "Genre"
@@ -165,6 +185,7 @@ Item {
             FilterBox {
                 id: yearBox
                 objectName: "yearPicker"
+                label: discoverPage.width >= Theme.s(900) ? "Year" : ""
                 visible: browser.years.length > 0
                 width: filterRow.fit(3)
                 Accessible.name: "Year"
@@ -177,8 +198,9 @@ Item {
             AppField {
                 id: listSearch
                 objectName: "listFilter"
+                parent: discoverPage.sheet ? sheetSearchSlot : filterRow
                 visible: discoverPage.open !== null && discoverPage.open.searchable
-                width: filterRow.fit(4)
+                width: discoverPage.sheet ? parent.width : filterRow.fit(4)
                 search: true
                 text: browser.search
                 placeholderText: "Search List"
@@ -241,22 +263,99 @@ Item {
         footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }
     }
 
+    // Upright on a phone: the filters as rows of pills in a sheet from the
+    // foot of the screen (Gallery mock-up, 2026-12-13).
+    component SheetChips: Column {
+        id: section
+        property string title
+        property var names: []
+        property int picked: -1
+        signal chosen(int index)
+        width: parent ? parent.width : Theme.s(300)
+        spacing: Theme.s(8)
+        visible: names.length > 0
+        Text { textFormat: Text.PlainText; text: section.title; color: Theme.muted; font.pixelSize: Theme.s(14) }
+        Flow {
+            width: parent.width
+            spacing: Theme.s(8)
+            Repeater {
+                model: section.names
+                Chip {
+                    required property string modelData
+                    required property int index
+                    text: modelData
+                    selected: section.picked === index
+                    onClicked: section.chosen(index)
+                }
+            }
+        }
+    }
     Popup {
         id: filterSheet
         objectName: "filterSheet"
         parent: discoverPage.Window.contentItem   // the whole window (older Qt has no Overlay in Controls.Basic)
         modal: true
         width: parent ? parent.width : Theme.s(400)
+        height: Math.min(implicitHeight, parent ? parent.height * 0.82 : implicitHeight)
         x: 0
         y: parent ? parent.height - height : 0
-        padding: Theme.s(16)
+        padding: Theme.s(18)
+        topPadding: Theme.s(10)
         bottomPadding: Theme.s(24)
-        background: Rectangle { color: Theme.panel; radius: Theme.s(14); border.color: Theme.divider }
+        background: Rectangle {
+            color: Theme.panel
+            radius: Theme.s(24)
+            // Square at the foot: only the top corners are round.
+            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: parent.radius; color: parent.color }
+        }
         contentItem: Column {
-            spacing: Theme.s(12)
-            Heading { text: "Filters" }
-            Item { id: sheetSlot; width: parent.width; height: discoverPage.sheet ? filterRow.height : 0 }
-            AppButton { primary: true; width: parent.width; text: "Done"; onClicked: filterSheet.close() }
+            spacing: Theme.s(16)
+            Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: Theme.s(36); height: Theme.s(4); radius: Theme.s(2); color: Theme.line }
+            PageTitle { text: "Filters"; font.pixelSize: Theme.s(26) }
+            Flickable {
+                id: sheetScroll
+                width: parent.width
+                height: Math.min(sheetBody.implicitHeight, (filterSheet.parent ? filterSheet.parent.height * 0.82 : 600) - Theme.s(150))
+                contentHeight: sheetBody.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: sheetBody
+                    width: sheetScroll.width
+                    spacing: Theme.s(18)
+                    SheetChips {
+                        title: "Add-on"
+                        names: discoverPage.addons.length > 1 ? addonBox.model : []
+                        picked: addonBox.currentIndex
+                        onChosen: index => addonBox.activated(index)
+                    }
+                    SheetChips {
+                        title: "List"
+                        names: catalogBox.model
+                        picked: catalogBox.currentIndex
+                        onChosen: index => catalogBox.activated(index)
+                    }
+                    SheetChips {
+                        title: "Genre"
+                        names: genreBox.visible ? genreBox.model : []
+                        picked: genreBox.currentIndex
+                        onChosen: index => genreBox.activated(index)
+                    }
+                    Column {
+                        visible: yearBox.visible
+                        width: parent.width
+                        spacing: Theme.s(8)
+                        Text { textFormat: Text.PlainText; text: "Year"; color: Theme.muted; font.pixelSize: Theme.s(14) }
+                        AppCombo {
+                            width: parent.width
+                            model: yearBox.model
+                            currentIndex: yearBox.currentIndex
+                            onActivated: index => yearBox.activated(index)
+                        }
+                    }
+                }
+            }
+            AppButton { primary: true; width: parent.width; implicitHeight: Theme.s(48); centered: true; text: "Done"; onClicked: filterSheet.close() }
         }
     }
 }

@@ -124,6 +124,20 @@ Pictures at every size: `tests/gallery/all-sizes.sh <build> <out> [1]` (1 render
 
 To undo PR A's shell alone, revert its commits; the C++ link objects (`session`, `browser`, `preferences`, ...) are untouched, `input` is new.
 
+## The pages in the Gallery look (PR B, 2026-12-13)
+
+Every size still goes through `Theme.s()`; the C++ objects the pages bind to are unchanged.
+
+- Theme: `fill`, `fillHover`, `fillPressed` (filled pills) and `card` (a row a shade above the page), `cardRadius` 14, page titles 34, poster corners 12.
+- Buttons, drop-downs, text fields and chips are filled pills with no outline; the keyboard ring stays. A picked chip is in the text colour. A drop-down can show a muted `label` before its value ("Genre  All genres").
+- Home: the title's wide art (else its poster, blurred) runs up behind the header, the TV tabs and out over the page margins (`Pages.bleedTop`, `Pages.bleedSide`), and scrolls away with the page. Up Next is a row of 16:9 cards with a progress bar. A phone held upright gets a rounded card with a play button instead.
+- Details: the same art behind the header; with wide art the poster is left out on desktop and TV.
+- Discover: type chips and filters on one line from 1000 x scale; below that the filters get their own line, still one row. A phone held upright: a Filters button and a sheet of pills (add-on, list, genre), the year as a drop-down.
+- Library: type chips, Sort on the right, a grid of what is saved.
+- Settings: categories on the left and the picked one's rows as big cards on the right (720 x scale and up); narrower, a list of category cards that open one at a time, with "All settings" to go back. Settings opens at Appearance. A whole switch row is its target.
+- Lists (streams, episodes, add-ons, folders, downloads) are cards with a gap. The phone tab bar floats as a pill.
+- `tests/gallery/ui_gallery` also shoots Downloads, Add-ons, Local, a Settings category, Open a link and (phone upright) the Filters sheet.
+
 ## Files touched
 
 | File | Lines (+/-) | Lines with Theme.s() | Commits |

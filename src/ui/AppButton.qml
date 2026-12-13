@@ -14,9 +14,10 @@ Button {
     // A light buzz on touch (Android).
     onPressed: Theme.buzz("press")
     font.pixelSize: Theme.bodySize
+    font.weight: Font.DemiBold
     implicitHeight: Theme.controlHeight
-    leftPadding: iconName !== "" && text !== "" ? Theme.s(12) : Theme.s(14)
-    rightPadding: Theme.s(14)
+    leftPadding: iconName !== "" && text !== "" ? Theme.s(16) : Theme.s(18)
+    rightPadding: Theme.s(18)
     Accessible.name: text
     // The words get cut short (…) when the button is narrower than they are.
     contentItem: Item {
@@ -49,11 +50,12 @@ Button {
     }
     background: Rectangle {
         implicitWidth: Theme.s(40)
-        radius: Theme.radius
+        // A pill, filled, no outline (Gallery look); the keyboard ring stays.
+        radius: height / 2
         color: control.primary ? (control.down ? Qt.darker(Theme.accent, 1.15) : control.hovered ? Qt.lighter(Theme.accent, 1.08) : Theme.accent)
-             : control.down ? Theme.pressed : control.hovered || control.checked ? Theme.raised : Theme.panel
-        border.width: control.visualFocus ? Theme.s(2) : 1
-        border.color: control.visualFocus ? (control.primary ? Theme.text : Theme.accent) : control.primary ? "transparent" : control.checked ? Theme.accent : Theme.line
+             : control.down ? Theme.fillPressed : control.hovered || control.checked ? Theme.fillHover : Theme.fill
+        border.width: control.visualFocus ? Theme.s(2) : control.checked ? 1 : 0
+        border.color: control.visualFocus ? (control.primary ? Theme.text : Theme.accent) : Theme.accent
         opacity: control.enabled ? 1 : 0.6
     }
 }
