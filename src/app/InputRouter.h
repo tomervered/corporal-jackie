@@ -115,6 +115,9 @@ private:
     void pollGamepads();
 
     QPointer<QQuickWindow> m_window;
+    // The window the filter is on, compared as a plain QObject: while the
+    // window is torn down it is no longer a QQuickWindow (UBSan).
+    QObject* m_watched = nullptr;
     QPointer<QQuickItem> m_focusRoot;
     QString m_context = QStringLiteral("browse");
     QString m_gamepadName;

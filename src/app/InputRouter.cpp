@@ -316,8 +316,11 @@ void InputRouter::attach(QQuickWindow* window)
     if (m_window)
         m_window->removeEventFilter(this);
     m_window = window;
-    if (window)
+    m_watched = window;
+    if (window) {
         window->installEventFilter(this);
+        connect(window, &QObject::destroyed, this, [this] { m_watched = nullptr; });
+    }
 #ifdef CJ_HAVE_SDL3
     // Tests and the picture tool have no use for gamepads.
     if (!m_sdl && window && qEnvironmentVariableIntValue("CJ_NO_GAMEPAD") != 1) {
@@ -680,7 +683,7 @@ void InputRouter::reveal(QQuickItem* item)
 
 bool InputRouter::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched != m_window || m_resending)
+    if (!m_watched || watched != m_watched || m_resending)
         return QObject::eventFilter(watched, event);
     switch (event->type()) {
     case QEvent::KeyPress: {
