@@ -1300,7 +1300,11 @@ private slots:
             using R = InputRouter;
             auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); };
             QObject* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
-            auto ring = [bar] { auto* item = bar->property("padItem").value<QQuickItem*>(); return item ? item->objectName() : QString(); };
+            // The ringed control's name ("row" for a panel row, which has none).
+            auto ring = [bar] {
+                auto* item = bar->property("padItem").value<QQuickItem*>();
+                return !item ? QString() : item->objectName().isEmpty() ? QStringLiteral("row") : item->objectName();
+            };
             QCOMPARE(input.context(), QStringLiteral("player"));
             m_target.commands.clear();
             // The bar may have hidden itself by now (a slow machine): the
@@ -1320,17 +1324,8 @@ private slots:
             tap(R::A);
             QTRY_VERIFY(visible("chaptersPanel"));
             QVERIFY(ring().isEmpty());
-            QSignalSpy padActions(&input, &InputRouter::action);
             tap(R::Down);
-            {
-                auto* panel = bar->property("padPanel").value<QQuickItem*>();
-                const QString why = QStringLiteral("panel %1, rows %2, bar shown %3 visible %4, context %5")
-                    .arg(panel ? panel->objectName() : QStringLiteral("none"))
-                    .arg(panel ? input.pressables(panel).size() : -1)
-                    .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context())
-                    + QStringLiteral(", actions %1").arg(padActions.isEmpty() ? QStringLiteral("none") : padActions.first().first().toString());
-                QTRY_VERIFY2(!ring().isEmpty(), qPrintable(why));
-            }
+            QCOMPARE(ring(), QStringLiteral("row"));
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
