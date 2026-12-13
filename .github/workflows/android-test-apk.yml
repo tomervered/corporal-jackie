@@ -3,11 +3,18 @@ name: Android test APK
 # Builds the Android test APK (packaging/android/build-apk.sh) and puts it on
 # the "android-test" pre-release, so it can be downloaded from GitHub on a
 # phone. Runs on pushes to the Android branch, or by hand from the Actions tab.
+# By hand with release_tag (on main, after ci.yml made that release), the APK
+# goes on that release instead (Tomer, 2026-12-13: Android ships with 0.4.3c).
 on:
   push:
     branches: [claude/project-thread-phyaq1]
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Put the APK on this existing release (such as v0.4.3c) instead of the android-test pre-release"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -75,7 +82,18 @@ jobs:
           path: ${{ env.WORK }}/CorporalJackie-*-android-arm64-test.apk
           if-no-files-found: error
 
+      - name: Put the APK on the release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          APK=$(ls "$WORK"/CorporalJackie-*-android-arm64-test.apk)
+          cp "$APK" "CorporalJackie-${TAG#v}-android-arm64.apk"
+          gh release upload "$TAG" "CorporalJackie-${TAG#v}-android-arm64.apk" --clobber --repo "$GITHUB_REPOSITORY"
+
       - name: Publish on the android-test pre-release
+        if: inputs.release_tag == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
