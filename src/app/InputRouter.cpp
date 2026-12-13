@@ -324,13 +324,20 @@ void InputRouter::attach(QQuickWindow* window)
 #ifdef CJ_HAVE_SDL3
     // Tests and the picture tool have no use for gamepads.
     if (!m_sdl && window && qEnvironmentVariableIntValue("CJ_NO_GAMEPAD") != 1) {
-        // No SDL window: events arrive while the app's own window has the
-        // focus (checked in pollGamepads), and a thread of SDL's own reads
-        // the pads (Windows' raw input needs one without a message loop).
+        // Qt's own message loop serves SDL's Windows input, so SDL needs no
+        // thread or window of its own (a second window showed in the taskbar).
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-        SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
             m_sdl = new Sdl;
+            // A pad that was there before the app started sends no "added"
+            // event: open the ones SDL already knows (Tomer, 2026-12-13).
+            int known = 0;
+            if (SDL_JoystickID* ids = SDL_GetGamepads(&known)) {
+                for (int i = 0; i < known; ++i)
+                    if (SDL_Gamepad* pad = SDL_OpenGamepad(ids[i]))
+                        m_sdl->pads.insert(ids[i], pad);
+                SDL_free(ids);
+            }
             // Four times a second while no pad is there (to see one plugged
             // in), sixty while one is.
             m_poll.start(250);
@@ -391,8 +398,8 @@ QString InputRouter::actionFor(const QString& context, Button button)
         case X: return QStringLiteral("audioSubtitles");
         case Left: return QStringLiteral("seekBack");     // 10 s, faster held
         case Right: return QStringLiteral("seekForward");
-        case Up: return QStringLiteral("up");             // into the bar
-        case Down: return QStringLiteral("down");
+        case Up: return QStringLiteral("volumeUp");       // D-pad up and down: volume
+        case Down: return QStringLiteral("volumeDown");
         case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
         case RT: return QStringLiteral("jumpForward");
         case LB: return QStringLiteral("prevChapter");
@@ -763,9 +770,25 @@ void InputRouter::axis(Axis which, double value)
     };
     switch (which) {
     case LeftX:
-        // The bigger push wins, so a diagonal moves one way.
-        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff)
-            stick(value, Left, Right);
+        // The bigger push wins, so a diagonal moves one way. In the player
+        // the left stick jumps through the video (Tomer, 2026-12-13); the
+        // pages take it as the D-pad.
+        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff) {
+            if (m_context == QLatin1String("player")) {
+                if (value <= -kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekBack"), 0); }
+                else if (value >= kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekForward"), 0); }
+                else if (std::abs(value) < kStickOff) m_stickJump = false;
+                // Held: the jumps go on while the stick stays out (every 300 ms).
+                if (m_stickJump && m_stickTimer.isValid() && m_stickTimer.elapsed() > 300 && std::abs(value) >= kStickOn) {
+                    m_stickTimer.restart();
+                    emit action(value < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward"), 1);
+                }
+                if (m_stickJump && !m_stickTimer.isValid()) m_stickTimer.start();
+                if (std::abs(value) < kStickOff) m_stickTimer.invalidate();
+            } else {
+                stick(value, Left, Right);
+            }
+        }
         break;
     case LeftY:
         if (std::abs(value) >= std::abs(m_axes[LeftX]) || std::abs(value) < kStickOff)

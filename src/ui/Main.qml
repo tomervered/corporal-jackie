@@ -671,7 +671,10 @@ Window {
             case "playerSettings": root.showControls(); controlBar.togglePanel("settings"); break
             case "volume": root.showControls(); controlBar.togglePanel("volume"); break
             case "stats": root.statsVisible = !root.statsVisible; break
-            case "up": case "down": root.showControls(); break
+            // D-pad up and down: the volume, a step each press, the bar shown.
+            case "volumeUp": root.showControls(); controlBar.nudgeVolume(1); break
+            case "volumeDown": root.showControls(); controlBar.nudgeVolume(-1); break
+            case "up": case "down": break
             }
         }
     }

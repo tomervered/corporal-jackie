@@ -329,6 +329,17 @@ Item {
             // --- Downloads ---------------------------------------------------------
             DownloadSettings {}
 
+            // --- Controller ------------------------------------------------------
+            // A short manual: no button pictures on the screens (Tomer,
+            // 2026-12-13: people know a controller by now).
+            SettingsGroup {
+                id: controllerGroup
+                title: "Controller and remote"
+                SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
+                SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick or Left and Right: jump 10 seconds, held for more. LT and RT: jump 1 minute. D-pad Up and Down: volume. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
+                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back." }
+            }
+
             // --- Images ------------------------------------------------------------
             SettingsGroup {
                 id: imagesGroup

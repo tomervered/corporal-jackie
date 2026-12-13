@@ -898,9 +898,9 @@ private slots:
         QTest::qWait(50);
         QTRY_VERIFY(focused() && inside(focused(), "pages"));
         QCOMPARE(input.context(), QStringLiteral("browse"));
-        QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
+        // No button pictures on the screens (a manual in Settings instead).
         input.setGamepads(1, QStringLiteral("Test pad"));
-        QTRY_VERIFY(visibleItem(m_window->contentItem(), "pageHints"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
 
         // The D-pad: focus mode on, and every press lands on a control of
         // the pages that shows.
@@ -985,7 +985,7 @@ private slots:
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "sideBar"));
 
         input.setGamepads(0, QString());
-        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         call("goTop", "home");
         noWarnings();
     }

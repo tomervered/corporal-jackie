@@ -423,6 +423,10 @@ Rectangle {
     component TvTab: ItemDelegate {
         id: tab
         property bool selected: false
+        // Reachable with the arrows and the D-pad (Tomer's TV demo: Discover
+        // could not be reached); a tab is a control like any other.
+        focusPolicy: Qt.StrongFocus
+        activeFocusOnTab: true
         height: Theme.s(34)
         leftPadding: Theme.s(14); rightPadding: Theme.s(14)
         topPadding: 0; bottomPadding: 0
@@ -476,7 +480,7 @@ Rectangle {
                 onClicked: pages.openSearch()
             }
             TvTab { objectName: "tvHome"; text: "Home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
-            TvTab { text: "Discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
+            TvTab { objectName: "tvDiscover"; text: "Discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
             TvTab { text: "Library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
             TvTab {
                 text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
@@ -685,20 +689,6 @@ Rectangle {
                 onCloseRequested: pages.settingsRequested()
             }
         }
-    }
-
-    // What the gamepad's buttons do here, at the foot of the pages, only
-    // while a gamepad is connected (never for a TV remote or a keyboard).
-    ButtonHints {
-        objectName: "pageHints"
-        visible: typeof input !== "undefined" && input.gamepadConnected && !pages.phone
-        anchors { horizontalCenter: content.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.s(14) }
-        hints: [
-            { button: "A", text: "Select" },
-            { button: "Y", text: "Search" },
-            { button: "LB", button2: "RB", text: pages.tv ? "Tabs" : "Pages" },
-            { button: "B", text: "Back" }
-        ]
     }
 
     // --- A phone held upright: the tab bar ------------------------------------------

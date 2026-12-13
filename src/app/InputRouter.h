@@ -134,6 +134,9 @@ private:
     QTimer m_repeat;
     // The sticks' and triggers' own "pressed" state, with hysteresis.
     std::array<double, AxisCount> m_axes{};
+    // The player's stick jump: one step per push, then one every 300 ms held.
+    bool m_stickJump = false;
+    QElapsedTimer m_stickTimer;
 
     // SDL3 (desktop): read on a timer, fast while a gamepad is there.
     struct Sdl;
