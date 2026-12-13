@@ -12,6 +12,10 @@ Item {
     id: panel
 
     signal closeRequested()
+    // The room a control has inside a settings group (its 16 px margins), and
+    // whether the page is phone-narrow: there, wide controls wrap.
+    readonly property real rowSpace: body.width - Theme.s(32)
+    readonly property bool narrow: body.width < Theme.s(560)
 
     function takeFocus() { appearanceGroup.focusHeader() }
     // Opens one group (by its title) and scrolls to it.
@@ -120,7 +124,10 @@ Item {
                         // rounded on its own came out a pixel short at a scale
                         // of 1.65 and the fourth tile fell to the next row (three
                         // to a row, a ragged last row; Tomer, 2026-11-30).
-                        width: 4 * Theme.s(104) + 3 * Theme.s(8)
+                        // On a phone-narrow page, as many as fit (Android, 2026-12-07:
+                        // four ran off the right edge).
+                        readonly property int perRow: Math.max(1, Math.min(4, Math.floor((panel.rowSpace + Theme.s(8)) / (Theme.s(104) + Theme.s(8)))))
+                        width: perRow * Theme.s(104) + (perRow - 1) * Theme.s(8)
                         spacing: Theme.s(8)
                         Repeater {
                             model: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))
@@ -191,7 +198,7 @@ Item {
                     title: "Customize"
                     detail: "Adjust the color palette of the interface and player."
                     Grid {
-                        columns: 2
+                        columns: panel.narrow ? 1 : 2
                         columnSpacing: Theme.s(18)
                         rowSpacing: Theme.s(8)
                         Repeater {
@@ -253,7 +260,9 @@ Item {
                     title: "Save Palette"
                     detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
-                    Row {
+                    Flow {
+                        // Field, Save and Export on one line where they fit.
+                        width: Math.min(Theme.s(170) + Theme.s(260), panel.rowSpace)
                         spacing: Theme.s(6)
                         AppField {
                             id: paletteName

@@ -11,9 +11,17 @@ Rectangle {
     // Extra parts under the scrolling rows (the subtitle timing).
     property alias footer: footerItem.data
     default property alias rows: body.data
+    // A phone: the panel is a sheet at the screen's edge (ControlBar), as
+    // tall as it may be when `fillHeight`, with bigger rows' room.
+    property bool fillHeight: false
+    property bool sheet: false
+    // A back arrow before the title (a phone's More settings goes back to
+    // the short sheet).
+    property bool canGoBack: false
+    signal backRequested()
 
     width: Theme.s(365)
-    height: Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))
+    height: fillHeight ? maxHeight : Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))
     radius: Theme.s(15)
     color: Theme.pPanel
     border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.17)
@@ -22,15 +30,25 @@ Rectangle {
 
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
 
+    IconButton {
+        id: backArrow
+        visible: panel.canGoBack
+        onPlayer: true
+        x: Theme.s(6)
+        anchors.verticalCenter: header.verticalCenter
+        iconName: "arrowLeft"
+        tip: "Back"
+        onClicked: panel.backRequested()
+    }
     Text {
         id: header
         textFormat: Text.PlainText
-        x: Theme.s(17)
+        x: panel.canGoBack ? backArrow.x + backArrow.width + Theme.s(4) : Theme.s(17)
         topPadding: Theme.s(16)
         bottomPadding: Theme.s(10)
         text: panel.title
         color: Theme.pText
-        font.pixelSize: Theme.s(16)
+        font.pixelSize: panel.sheet ? Theme.s(19) : Theme.s(16)
         font.weight: Font.DemiBold
     }
     Flickable {

@@ -55,8 +55,9 @@ on Tomer's laptop; results in `docs/PERFORMANCE.md`.
 
 ## Step 2: built (PR #43)
 
-- Settings > Picture > **Lighter video drawing** (Windows only, off by
-  default until hand-tested; read at start, "Restart the app to switch").
+- Settings > Picture > **Lighter video drawing** (Windows only, on by
+  default since 2026-12-13, after the laptop tests against VLC; read at
+  start, "Restart the app to switch").
   `CJ_NATIVE_VIDEO=on` or `off` overrides the setting for one run.
 - `MpvPlayer::Mode::NativeWindow`: `vo=gpu-next`, `hwdec=d3d11va`
   (zero-copy; also after the hardware-decoding switch or an upscaler

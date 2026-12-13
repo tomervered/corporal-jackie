@@ -158,7 +158,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
-    m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, false).toBool();
+    m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
     {

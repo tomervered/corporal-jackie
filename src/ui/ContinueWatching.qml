@@ -74,7 +74,9 @@ ListView {
         IconButton {
             x: row.tileWidth - width - Theme.s(4)
             y: poster.topInset + Theme.s(4)
-            visible: hover.hovered
+            // A touch screen has no hover: Android shows it always (Tomer,
+            // 2026-12-07: held, it was gone before a finger could reach it).
+            visible: hover.hovered || Qt.platform.os === "android"
             width: Theme.s(32); height: Theme.s(32)
             iconName: "close"
             iconSize: Theme.s(15)
@@ -82,6 +84,7 @@ ListView {
             tip: "Remove"
             background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }
             onClicked: library.forget(tile.entry.itemKey)
+            touch: Theme.device !== null   // Android: shrink and buzz
         }
     }
 }

@@ -15,7 +15,10 @@ Column {
     function takeFocus() { if (downloadList.count > 0) downloadList.forceActiveFocus(); else folderButton.forceActiveFocus() }
 
     spacing: Theme.s(14)
-    Row {
+    // Wraps to a second line where the window is narrow (a phone: Download
+    // settings was cut off at the right, 2026-12-07).
+    Flow {
+        width: parent.width
         spacing: Theme.s(8)
         AppButton { id: folderButton; iconName: "folder"; text: "Open download folder"; onClicked: downloads.openFolder() }
         AppButton { iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
@@ -38,7 +41,9 @@ Column {
     }
     Muted {
         width: parent.width
-        text: "Saving to " + downloads.folder + (downloads.normalTorrents ? ". Torrents download like in a torrent program (rarest pieces first)." : ". Torrents download from the start, so you can play them while they download.")
+        // A phone's full path is long and says little: its last two folders.
+        readonly property string place: nav.phone ? downloads.folder.split("/").filter(p => p !== "").slice(-2).join(" / ") : downloads.folder
+        text: "Saving to " + place + (downloads.normalTorrents ? ". Torrents download like in a torrent program (rarest pieces first)." : ". Torrents download from the start, so you can play them while they download.")
     }
     Muted {
         width: parent.width

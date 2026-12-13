@@ -3,6 +3,7 @@
 #include "AppInfo.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
+#include "DeviceScreen.h"
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
 #include "Downloads.h"
@@ -84,6 +85,7 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     // Kept for the next run, which runs on the card that has it.
     connect(m_graphics.get(), &GraphicsCards::upscalerPicked, this,
             [this](const QString& upscaler) { m_storage->setSetting(kUpscaler, upscaler); });
+    m_deviceScreen = std::make_unique<DeviceScreen>();
     m_desktop = std::make_unique<DesktopIntegration>(*m_storage, DesktopIntegration::places());
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
@@ -203,6 +205,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("caches"), m_caches.get());
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
+    context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
     context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
     context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
     // The video is drawn in a window under this one (docs/NATIVE_VIDEO.md).

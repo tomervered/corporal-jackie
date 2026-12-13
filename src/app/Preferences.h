@@ -61,7 +61,8 @@ class Preferences : public QObject
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
     // Windows: mpv draws the video in a window of its own under the app
-    // window, about half the graphics load (docs/NATIVE_VIDEO.md). Read at
+    // window, about half the graphics load (docs/NATIVE_VIDEO.md). On unless
+    // switched off (Tomer, 2026-12-13: lighter than VLC on Intel). Read at
     // start; `nativeVideoRestartNeeded` until the app opens again.
     Q_PROPERTY(bool nativeVideo READ nativeVideo WRITE setNativeVideo NOTIFY nativeVideoChanged)
     Q_PROPERTY(bool nativeVideoRestartNeeded READ nativeVideoRestartNeeded NOTIFY nativeVideoChanged)
@@ -204,8 +205,8 @@ private:
     int m_diskCacheGB = 10;
     QString m_cacheFolder;  // empty = default
     bool m_privacyChosen = false;
-    bool m_nativeVideo = false;
-    bool m_nativeVideoAtStart = false;
+    bool m_nativeVideo = true;
+    bool m_nativeVideoAtStart = true;
     bool m_catalogAddon = false;
     bool m_dht = false;
     bool m_publicTrackers = false;
