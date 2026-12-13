@@ -6,9 +6,9 @@ Corporal Jackie can be used without a mouse: with a gamepad on a PC, a phone or 
 
 All of it goes through one object, `InputRouter` (`src/app/InputRouter.cpp`), which QML sees as `input`.
 
-- **Gamepads on Windows and macOS**: SDL3, read on the GUI thread on a timer: four times a second while no pad is there (to see one plugged in), 60 times a second while one is. SDL has no window of its own here; `SDL_HINT_JOYSTICK_THREAD` lets Windows' raw input work without one, and a button only counts while the app's window is in front (`QGuiApplication::applicationState()`), so a game in another window does not pause a video here. SDL3 is optional at build time (`find_package(SDL3)` in `cmake/Dependencies.cmake`); the Windows and macOS CI builds require it (`-DCJ_REQUIRE_SDL3=ON`). Linux builds without it today (Ubuntu 24.04 has no SDL3 package). Set `CJ_NO_GAMEPAD=1` to keep SDL off (the tests do).
+- **Gamepads on Windows and macOS**: SDL3, read on the GUI thread on a timer: four times a second while no pad is there (to see one plugged in), 60 times a second while one is. A pad already plugged in when the app starts is opened at start (`SDL_GetGamepads`). A button only counts while the app's window is in front (`QGuiApplication::applicationState()`), so a game in another window does not pause a video here. SDL3 is optional at build time (`find_package(SDL3)` in `cmake/Dependencies.cmake`); the Windows and macOS CI builds require it (`-DCJ_REQUIRE_SDL3=ON`). Linux builds without it today (Ubuntu 24.04 has no SDL3 package). Set `CJ_NO_GAMEPAD=1` to keep SDL off (the tests do).
 - **Gamepads on Android**: `JackieActivity` (`packaging/android/src/...`), the app's activity, which is Qt's with two overrides. Key and motion events from a device that is a gamepad or joystick go to C++ as buttons and axes (`nativeButton`, `nativeAxis`) and not to Qt, which would turn A, B, X, Y into unknown keys and drop the sticks, triggers and hat D-pads. It also counts the gamepads (`InputManager.InputDeviceListener`).
-- **TV remotes**: Qt already turns the D-pad into arrow keys, OK into Enter or Select, and Back into Back. They reach the pages as keys. A remote shows no button hints.
+- **TV remotes**: Qt already turns the D-pad into arrow keys, OK into Enter or Select, and Back into Back. They reach the pages as keys.
 - **Keyboard and mouse**: as before. A mouse on an Android TV works as on a PC.
 
 `input.tvDevice` is true on an Android TV (`UiModeManager` says television, or the device has the leanback feature), or with `CJ_TV_LAYOUT=1`. The pages then get their TV layout (docs/GUI_SCALING.md).
@@ -33,17 +33,22 @@ The player:
 | A | Pause or play, and show the bar |
 | B | Close an open panel; else hide the bar; else go to the pages |
 | X | Audio and subtitles |
-| Left / Right | 10 s back / forward; held, faster |
-| Up / Down | Into the bar (PR C) |
+| Left stick left / right | 10 s back / forward; held, every 0.3 s, faster after a while |
+| D-pad left / right | Move through the bar's buttons (PR C; until then 10 s back / forward) |
+| D-pad up / down | Volume up / down |
 | LT / RT | 1 min back / forward; held, keeps going |
 | LB / RB | Previous / next chapter |
-| View | Volume |
+| View | Volume pop-up |
 | Menu | Player settings |
 | Right stick click | Stats for nerds |
 
 `InputRouter::actionFor()` holds both maps; `tst_app gamepadMaps` checks them. In the pages, the D-pad, A and B are sent as the keys they stand for, so every control that works with the keyboard works with a gamepad too. The other buttons arrive in `Main.qml` as `input.onAction(name, repeat)`.
 
 Held buttons repeat after 400 ms, then every 110 ms. A stick counts as pushed past 0.55 and as let go under 0.35, so it does not flicker near the line; the bigger of its two directions wins. A trigger counts past 0.5.
+
+## No button hints
+
+The app shows no controller button pictures anywhere (Tomer, 2026-12-13: people know a controller by now). Settings has a short manual instead: the "Controller and remote" group in `SettingsPanel.qml`.
 
 ## Focus mode and moving the focus
 

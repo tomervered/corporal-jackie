@@ -117,10 +117,10 @@ The first of four pull requests for the Gallery look Tomer picked on 2026-12-13 
 - **Page header**: Back and the page's name on the left (Home has no name: its hero comes up to the top in PR B), the gear on the right. The search field, the link button and the file button are in the header only on the search page (they were on every page).
 - **Phone** (`phoneLayout`): a big page name, then search, link (Home and Search) and the gear at the top right. More no longer has Settings.
 - **Android TV** (`InputRouter.tvDevice`, `Main.tvLayout`): no side bar. One row of tabs at the top (`tvBar`): search, Home, Discover, Library, Downloads, Add-ons, Local, the gear; the clock at the right; a play button at the left while something plays. The page margin is 48 x scale for the TV's edges. Auto on an Android TV uses the TV size, and its floor is 0.5, not 0.85: an Android TV reports a 1080p screen as 960 x 540 (density 2), so the 1280 x 720 page is shrunk to 0.75 to fit instead of being cut off at 0.85. A PC on a TV keeps its side bar (Tomer: the desktop side bar never turns into tabs).
-- **Button hints** (`ButtonHints.qml`, `pageHints`): A Select, Y Search, LB RB Pages (Tabs on a TV), B Back, in a pill at the foot of the pages, only while a gamepad is connected. A TV remote or a keyboard shows none.
+- **No button hints**: no controller button pictures on any page; Settings has a "Controller and remote" manual (docs/CONTROLLERS.md).
 - **Focus rings**: a primary button's ring is the text colour (it was the accent, the same as its fill, so it could not be seen). A list that gets the focus from the D-pad lights its first entry.
 
-Pictures at every size: `tests/gallery/all-sizes.sh <build> <out> [1]` (1 shows the gamepad hints) runs `ui_gallery` at the 11 sizes of `interfaceFollowsTheWindow`, an Android TV (960 x 540 at 2x) and a phone both ways. `CJ_GALLERY_LAYOUT=phone|tv` and `CJ_GALLERY_PAD=1` pick the layout and the hints for one run.
+Pictures at every size: `tests/gallery/all-sizes.sh <build> <out> [1]` (1 renders as if a gamepad were connected) runs `ui_gallery` at the 11 sizes of `interfaceFollowsTheWindow`, an Android TV (960 x 540 at 2x) and a phone both ways. `CJ_GALLERY_LAYOUT=phone|tv` and `CJ_GALLERY_PAD=1` pick the layout and a connected pad for one run.
 
 To undo PR A's shell alone, revert its commits; the C++ link objects (`session`, `browser`, `preferences`, ...) are untouched, `input` is new.
 
