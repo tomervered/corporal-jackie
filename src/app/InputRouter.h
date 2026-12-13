@@ -89,6 +89,9 @@ public:
     // Gives the focus to the first control of focusRoot when nothing there
     // has it (a gamepad picked up after the mouse).
     Q_INVOKABLE bool focusFirst();
+    // The buttons and sliders that show under `root`, in tree order: what
+    // the player's gamepad ring walks (those controls take no focus).
+    Q_INVOKABLE QVariantList pressables(QQuickItem* root) const;
     // LT / RT in the pages: scrolls the page a screen up (-1) or down (1)
     // and puts the focus on the control nearest where it was on screen.
     Q_INVOKABLE bool pageMove(int step);

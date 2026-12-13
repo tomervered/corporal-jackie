@@ -1049,16 +1049,10 @@ Item {
         .find(p => p.visible) || null
     onOpenPanelChanged: padItem = null
 
-    function padTargets(root, out) {
-        const children = root.children
-        for (let i = 0; i < children.length; ++i) {
-            const child = children[i]
-            if (!child) continue
-            if (!child.visible || child.opacity === 0) continue
-            if ((child instanceof AbstractButton || child instanceof Slider) && child.enabled && child.width > 0) out.push(child)
-            else padTargets(child, out)
-        }
-        return out
+    // In C++ (InputRouter::pressables): a walk over `children` here came
+    // back with holes on CI's QML engine.
+    function padTargets(root) {
+        return typeof input !== "undefined" ? input.pressables(root) : []
     }
     function padRect(item) {
         const p = item.mapToItem(controlBar, 0, 0)
@@ -1074,7 +1068,7 @@ Item {
         if (!visible) { padPending = direction; return true }
         // The bar's buttons in their order (named, not found: a walk over a
         // Row's children came back with holes on CI's QML engine).
-        const targets = root ? padTargets(root, [])
+        const targets = root ? padTargets(root)
                 : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
                    speaker, tracksButton, gearButton, fullScreenButton]
                   .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
