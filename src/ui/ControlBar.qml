@@ -1045,7 +1045,10 @@ Item {
     onOpenPanelChanged: padItem = null
 
     function padTargets(root, out) {
-        for (const child of root.children) {
+        const children = root.children
+        for (let i = 0; i < children.length; ++i) {
+            const child = children[i]
+            if (!child) continue
             if (!child.visible || child.opacity === 0) continue
             if ((child instanceof AbstractButton || child instanceof Slider) && child.enabled && child.width > 0) out.push(child)
             else padTargets(child, out)
@@ -1069,7 +1072,8 @@ Item {
         }
         const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
         let best = null, bestScore = Infinity
-        for (const t of targets) {
+        for (let i = 0; i < targets.length; ++i) {
+            const t = targets[i]
             if (t === padItem) continue
             const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
             let along, side
