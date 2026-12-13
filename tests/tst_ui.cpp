@@ -895,8 +895,8 @@ private slots:
         call("goTop", "home");
         // goTop gives the focus to the page a moment later (callLater); on a
         // loaded CI machine that lands in the middle of the walk. Wait for it.
-        QTRY_VERIFY(focused() && inside(focused(), "pages"));
         QTest::qWait(50);
+        QTRY_VERIFY(focused() && inside(focused(), "pages"));
         QCOMPARE(input.context(), QStringLiteral("browse"));
         QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         input.setGamepads(1, QStringLiteral("Test pad"));
