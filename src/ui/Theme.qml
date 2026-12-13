@@ -11,6 +11,13 @@ QtObject {
     id: theme
 
     property var selection: ({ mode: "dark", edits: {} })
+
+    // Touch feedback, Android only: Main.qml hands over the device helper.
+    // A short buzz, "press" or "tick"; Android plays it only when the
+    // phone's own touch vibration is on (no setting of ours, Tomer
+    // 2026-12-07). Elsewhere `device` stays null and nothing happens.
+    property var device: null
+    function buzz(kind) { if (device) device.haptic(kind) }
     readonly property string mode: selection.mode
 
     readonly property var presets: ({

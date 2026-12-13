@@ -94,23 +94,38 @@ Item {
         }
     }
 
-    Row {
+    // A phone held upright stacks the page: the poster centred over the
+    // name, then full-width buttons, as in phone film apps.
+    readonly property bool narrow: nav.phone === true && nav.tabBarShown === true
+    Grid {
         id: detailHeader
         width: parent.width
-        spacing: Theme.s(24)
+        columns: detailPage.narrow ? 1 : 2
+        columnSpacing: Theme.s(24)
+        rowSpacing: Theme.s(14)
+        horizontalItemAlignment: Grid.AlignHCenter
         RoundedArtwork {
             id: detailPoster
-            width: Theme.s(170); height: Theme.s(255)
+            width: detailPage.narrow ? Math.round(detailHeader.width * 0.36) : Theme.s(170)
+            height: Math.round(width * 1.5)
             visible: status === Image.Ready
             source: browser.detail.poster || ""
         }
         Column {
-            width: parent.width - (detailPoster.visible ? detailPoster.width + Theme.s(24) : 0)
+            width: detailPage.narrow || !detailPoster.visible ? parent.width : parent.width - detailPoster.width - Theme.s(24)
             spacing: Theme.s(8)
-            PageTitle { width: parent.width; text: browser.detail.name || ""; wrapMode: Text.Wrap; maximumLineCount: 2 }
+            PageTitle {
+                width: parent.width
+                text: browser.detail.name || ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
+                font.pixelSize: detailPage.narrow ? Theme.s(24) : Theme.pageTitleSize
+            }
             Muted {
                 width: parent.width
                 visible: text !== ""
+                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
                        browser.detail.rating ? "IMDb " + browser.detail.rating : ""].filter(s => s).join("  ·  ")
             }
@@ -118,6 +133,7 @@ Item {
                 objectName: "detailPeople"
                 width: parent.width
                 visible: text !== ""
+                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.directors ? "Director: " + browser.detail.directors : "",
                        browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
                 wrapMode: Text.Wrap
@@ -126,7 +142,7 @@ Item {
             }
             Muted {
                 width: parent.width
-                visible: text !== ""
+                visible: !detailPage.narrow && text !== ""
                 text: browser.detail.description || ""
                 color: Theme.text
                 maximumLineCount: 6
@@ -141,6 +157,8 @@ Item {
                     objectName: "findStreams"
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
+                    centered: detailPage.narrow
+                    width: detailPage.narrow ? parent.width : implicitWidth
                     iconName: "play"
                     text: "Find Streams"
                     onClicked: detailPage.askForStreams()
@@ -169,13 +187,24 @@ Item {
                 }
                 AppButton {
                     id: libraryButton
+                    objectName: "libraryButton"
                     // Reads library.items so it updates when the library changes.
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""
+                    centered: detailPage.narrow
+                    width: detailPage.narrow ? parent.width : implicitWidth
                     iconName: saved ? "check" : "plus"
                     text: saved ? "In your library" : "Add to library"
                     onClicked: saved ? library.remove(browser.detail.key) : library.add(browser.detail)
                 }
+            }
+            Muted {   // on a phone: under the buttons
+                width: parent.width
+                visible: detailPage.narrow && text !== ""
+                text: browser.detail.description || ""
+                color: Theme.text
+                maximumLineCount: 4
+                elide: Text.ElideRight
             }
             Muted {
                 width: parent.width

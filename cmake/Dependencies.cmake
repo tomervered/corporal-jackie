@@ -30,6 +30,18 @@ else()
     add_library(cj::mpv ALIAS cj_mpv)
 endif()
 
+# Android: FFmpeg's JNI hooks are called directly (src/targets/AndroidSupport.cpp).
+if(ANDROID)
+    pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
+    add_library(cj::avcodec ALIAS PkgConfig::AVCODEC)
+    # The NDK toolchain only searches its own sysroot, so pkg-config's
+    # libraries come back as bare -l flags; tell the linker where they are.
+    foreach(_cj_pc MPV AVCODEC)
+        set_property(TARGET PkgConfig::${_cj_pc} APPEND PROPERTY
+                     INTERFACE_LINK_DIRECTORIES ${${_cj_pc}_LIBRARY_DIRS})
+    endforeach()
+endif()
+
 # --- libtorrent-rasterbar ---------------------------------------------------
 # The app wants third_party/libtorrent/build.sh's build: libtorrent with one
 # patch that stops playback stalling when a seeder leaves (docs/ENGINE.md).

@@ -872,6 +872,151 @@ private slots:
         call("goTop", "home");
     }
 
+    // Android phones, portrait and landscape (logical px of a typical
+    // 6.7 inch phone). The window is narrower than the desktop's 640 minimum
+    // there; on 2026-12-07 the page header, Settings' palettes and its rows
+    // ran off the right edge of a phone.
+    void phoneSizesFitTheScreen()
+    {
+        Preferences& p = m_core->preferences();
+        p.setInterfaceSize(QStringLiteral("auto"));
+        m_window->setMinimumSize(QSize(0, 0));   // Main.qml drops the minimum on Android
+        m_window->setProperty("phoneLayout", true);   // as on an Android phone
+        struct Size { const char* name; int w, h; bool upright; };
+        for (const Size& size : {Size{"phone-portrait-412x915", 412, 915, true}, Size{"phone-landscape-915x412", 915, 412, false}}) {
+            m_window->resize(size.w, size.h);
+            QTRY_COMPARE(m_window->width(), size.w);
+            // The scale and the pages' size settle 200 ms after the last
+            // step of a resize; on macOS a resize can come in several steps,
+            // so settle now (0.4.3 made the pages wait too).
+            QVERIFY(QMetaObject::invokeMethod(m_window, "settleScale"));
+            QTest::qWait(50);
+            // Upright: the tab bar at the foot, no side bar. Sideways: the
+            // side bar's icons only.
+            QCOMPARE(visibleItem(m_window->contentItem(), "tabBar") != nullptr, size.upright);
+            QQuickItem* side = visibleItem(m_window->contentItem(), "sideBar");
+            QCOMPARE(side != nullptr, !size.upright);
+            if (side)
+                QVERIFY(side->width() <= 64);
+            for (const char* top : {"home", "discover", "library", "addons", "downloads", "more"}) {
+                call("goTop", top);
+                shot(QString::fromLatin1(size.name) + QLatin1Char('-') + QString::fromLatin1(top));
+                QQuickItem* header = visibleItem(m_window->contentItem(), "pageHeader");
+                QVERIFY(header);
+                QVERIFY2(rightEdge(header) <= size.w + 1, qPrintable(QStringLiteral("header to %1 on %2").arg(rightEdge(header)).arg(size.name)));
+                QQuickItem* search = visibleItem(m_window->contentItem(), "globalSearch");
+                QVERIFY(search);
+                QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
+            }
+            // A film's details: both buttons inside the screen; upright, each
+            // as wide as the page.
+            call("goTop", "home");
+            QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+            call("go", "detail");
+            QTRY_VERIFY(!m_core->browser().detailLoading());
+            QTest::qWait(100);
+            shot(QString::fromLatin1(size.name) + QStringLiteral("-detail"));
+            QQuickItem* find = visibleItem(m_window->contentItem(), "findStreams");
+            QQuickItem* save = visibleItem(m_window->contentItem(), "libraryButton");
+            QVERIFY(find && save);
+            QVERIFY2(rightEdge(find) <= size.w + 1 && rightEdge(save) <= size.w + 1, qPrintable(QStringLiteral("detail buttons to %1 on %2").arg(rightEdge(save)).arg(size.name)));
+            if (size.upright)
+                QCOMPARE(find->width(), save->width());
+            // Upright, Discover's filters wait behind a Filters button.
+            call("goTop", "discover");
+            QCOMPARE(visibleItem(m_window->contentItem(), "filtersButton") != nullptr, size.upright);
+            QCOMPARE(visibleItem(m_window->contentItem(), "filterRow") != nullptr, !size.upright);
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            shot(QString::fromLatin1(size.name) + QStringLiteral("-settings"));
+            QVERIFY2(paletteRightEdge() <= size.w + 1, qPrintable(QStringLiteral("palettes to %1 on %2").arg(paletteRightEdge()).arg(size.name)));
+            QVERIFY(QMetaObject::invokeMethod(m_window, "toggleSettings"));
+            noWarnings();
+        }
+
+        // The phone player: no speaker or full screen button, Rotate
+        // instead, and big buttons in the middle.
+        m_window->resize(915, 412);   // a phone held sideways, as videos usually are
+        QTRY_COMPARE(m_window->width(), 915);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "settleScale"));
+        PlaybackSession& session = m_core->session();
+        session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
+        m_target.startPlaying(600);
+        QTRY_VERIFY(session.hasMedia());
+        QTRY_VERIFY(!m_pages->isVisible());
+        m_window->setProperty("controlsVisible", true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneCenterControls"));
+        QVERIFY(visibleItem(m_window->contentItem(), "rotateButton"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "volumeButton"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "playPause"));
+        shot(QStringLiteral("phone-player"));
+        // It turns with the phone until locked; the lock holds the way it is.
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(),
+                 m_window->width() > m_window->height() ? QStringLiteral("landscape") : QStringLiteral("portrait"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        // The top row's gear opens the settings as a sheet inside the
+        // screen; More settings swaps it for the full list, and back.
+        QVERIFY(visibleItem(m_window->contentItem(), "phoneTopBar"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "phoneSettingsButton"), "clicked"));
+        QQuickItem* sheet = nullptr;
+        QTRY_VERIFY((sheet = visibleItem(m_window->contentItem(), "phoneSettings")));
+        QVERIFY(!visibleItem(m_window->contentItem(), "phoneCenterControls"));
+        const QRectF onScreen = sheet->mapRectToScene(QRectF(0, 0, sheet->width(), sheet->height()));
+        QVERIFY2(onScreen.left() >= -1 && onScreen.right() <= m_window->width() + 1 && onScreen.top() >= -1
+                 && onScreen.bottom() <= m_window->height() + 1, "settings sheet off the screen");
+        shot(QStringLiteral("phone-player-settings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "allSettings"), "clicked"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "settingsPopup"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "shortcutsItem"));
+        shot(QStringLiteral("phone-player-more-settings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "settingsPopup"), "backRequested"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneSettings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "controlBar"), "closePanel"));
+        // A double tap's cue counts the seconds.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
+        QCOMPARE(m_window->property("tapTotal").toInt(), 20);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "tapTotal"));
+        // Netflix style: while the taps seek only the mark shows; the rest
+        // of the controls step aside and come back as they were.
+        m_window->setProperty("controlsVisible", true);
+        // The mark is the Forward button itself: it stays, Play goes.
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "phoneTopBar"));
+        QTRY_COMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("phonePlayPause"))->opacity(), 0.0);
+        QCOMPARE(visibleItem(m_window->contentItem(), "tapTotal")->property("text").toString(), QStringLiteral("20"));
+        shot(QStringLiteral("phone-player-double-tap"));
+        QTRY_VERIFY_WITH_TIMEOUT(visibleItem(m_window->contentItem(), "phoneTopBar"), 3000);
+        // Back to the pages sideways: no logo and no play button in the
+        // side bar (it ran into Downloads); the way back is in the header.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "toggleBrowse"));
+        QTRY_VERIFY(m_pages->isVisible());
+        QVERIFY(!visibleItem(m_window->contentItem(), "sideLogo"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "backToVideoCompact"));
+        QVERIFY(visibleItem(m_window->contentItem(), "tabBackToVideo"));
+        shot(QStringLiteral("phone-pages-while-playing"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "toggleBrowse"));
+        QTRY_VERIFY(!m_pages->isVisible());
+        // The X beside Back closes the video.
+        m_window->setProperty("controlsVisible", true);
+        QQuickItem* closeButton = nullptr;
+        QTRY_VERIFY((closeButton = visibleItem(m_window->contentItem(), "phoneClose")));
+        QVERIFY(QMetaObject::invokeMethod(closeButton, "clicked"));
+        m_target.setState(PlaybackState::Idle);   // as the player answers a stop
+        QTRY_VERIFY(!session.hasMedia());
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
+        session.setFullScreen(false);
+        noWarnings();
+
+        m_window->setProperty("phoneLayout", false);
+        m_window->setMinimumSize(QSize(640, 360));
+        m_window->resize(1280, 720);
+        QTRY_COMPARE(m_window->width(), 1280);
+        call("goTop", "home");
+    }
+
     // While the window is dragged bigger, the interface scale and the poster
     // sizes change many times a second. A poster keeps showing its picture
     // through that, and gets a sharper decode once the size settles (it used
@@ -931,6 +1076,16 @@ private slots:
         QTRY_VERIFY(close->isVisible() && close->isEnabled());
         QVERIFY(back->isVisible() && back->isEnabled());
         shot("looking-for-peers");
+        // A phone: Back and X in the player's top row, under the status
+        // bar, not the desktop's corner pill.
+        m_window->setProperty("phoneLayout", true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneClose"));
+        QVERIFY(visibleItem(m_window->contentItem(), "phoneBack"));
+        QVERIFY(!close->isVisible());
+        QVERIFY(!visibleItem(m_window->contentItem(), "phoneSettingsButton"));
+        shot("phone-looking-for-peers");
+        m_window->setProperty("phoneLayout", false);
+        QTRY_VERIFY(close->isVisible());
         m_target.commands.clear();
         QVERIFY(QMetaObject::invokeMethod(close, "clicked"));
         QVERIFY(m_target.sent(QStringLiteral("stop")));
@@ -1286,6 +1441,19 @@ private:
         return nullptr;
     }
     // How many columns the palette tiles in Settings > Appearance sit in.
+    static double rightEdge(QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x(); }
+    double paletteRightEdge() const
+    {
+        double right = 0;
+        QList<QQuickItem*> todo{m_window->contentItem()};
+        while (!todo.isEmpty()) {
+            QQuickItem* item = todo.takeLast();
+            if (item->objectName().startsWith(QLatin1String("palette-")) && item->isVisible())
+                right = qMax(right, rightEdge(item));
+            todo += item->childItems();
+        }
+        return right;
+    }
     int paletteColumns() const
     {
         QSet<int> columns;

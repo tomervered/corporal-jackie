@@ -3,7 +3,7 @@
 namespace cj {
 
 // Keeps the display and system awake while active, e.g. while a video plays.
-// Windows and macOS for now; on other systems it only logs.
+// Windows, macOS and Android; on other systems it only logs.
 class SleepBlocker
 {
 public:

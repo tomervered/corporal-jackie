@@ -15,6 +15,11 @@ ToolButton {
     property bool tipOnRight: false    // the tip beside the button, not above it
     property bool plain: false         // only the icon: no round highlight (the keyboard ring stays)
     property color iconColor: onPlayer ? Theme.pText : Theme.text
+    // A phone's player buttons: shrink a little while pressed and buzz.
+    property bool touch: false
+    scale: touch && down ? 0.9 : 1
+    Behavior on scale { enabled: control.touch; NumberAnimation { duration: 90 } }
+    onPressed: if (touch) Theme.buzz("press")
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
     implicitWidth: Theme.s(40)
     implicitHeight: Theme.s(40)

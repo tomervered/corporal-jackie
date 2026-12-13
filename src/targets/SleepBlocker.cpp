@@ -6,6 +6,8 @@
 #  include <windows.h>
 #elif defined(__APPLE__)
 #  include <IOKit/pwr_mgt/IOPMLib.h>
+#elif defined(__ANDROID__)
+#  include "AndroidSupport.h"
 #endif
 
 namespace cj {
@@ -27,6 +29,8 @@ void SleepBlocker::setActive(bool active)
         IOPMAssertionRelease(m_assertion);
         m_assertion = 0;
     }
+#elif defined(__ANDROID__)
+    keepAndroidScreenOn(active);
 #endif
     qCDebug(lcTargets) << "Sleep blocking" << (active ? "on" : "off");
 }

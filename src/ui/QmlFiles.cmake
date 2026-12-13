@@ -9,11 +9,11 @@ set(CJ_QML_FILES
     SubtitlePreview.qml SubtitleSettings.qml
     TorrentStorageSettings.qml DownloadSettings.qml
     # player
-    ControlBar.qml PlayerPanel.qml PanelRow.qml
+    ControlBar.qml PlayerPanel.qml PanelRow.qml PhonePlayer.qml
     CornerMask.qml PanelChoices.qml BarButton.qml EpisodesPanel.qml LinkPopup.qml Toast.qml StatsOverlay.qml ShortcutsOverlay.qml Format.js Notices.js
     # pages
     HomePage.qml SearchPage.qml DiscoverPage.qml DetailPage.qml StreamsPage.qml StreamList.qml
-    LibraryPage.qml AddonsPage.qml FoldersPage.qml DownloadsPage.qml
+    LibraryPage.qml AddonsPage.qml FoldersPage.qml DownloadsPage.qml MorePage.qml
     # pieces
     Theme.qml Muted.qml Heading.qml PageTitle.qml SectionLabel.qml RowItem.qml
     RoundedArtwork.qml PosterTile.qml PosterRow.qml NavButton.qml Chip.qml
