@@ -875,6 +875,7 @@ Window {
     ControlBar {
         id: controlBar
         objectName: "controlBar"
+        router: typeof input !== "undefined" ? input : null
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
         bleedLeft: root.safeLeft
