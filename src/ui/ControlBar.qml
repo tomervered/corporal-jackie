@@ -46,7 +46,7 @@ Item {
         openChoice = ""
     }
     function closePanel() { openPanel = ""; openChoice = "" }
-    onShownChanged: if (!shown) { closePanel(); padItem = null }
+    onShownChanged: if (!shown) { closePanel(); padClear() }
 
     // One wheel notch over the speaker or its slider: 5%.
     function nudgeVolume(delta) {
@@ -1047,7 +1047,22 @@ Item {
     property Item padItem: null
     readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
         .find(p => p.visible) || null
-    onOpenPanelChanged: padItem = null
+    onOpenPanelChanged: padClear()
+    // Where the ring is among a panel's rows. A panel's rows can be made
+    // again under it (its list changed): the ring then comes back to the
+    // same place instead of going away.
+    property int padSlot: -1
+    function padClear() { padSlot = -1; padItem = null }
+    function padSet(item) {
+        padItem = item
+        padSlot = item && padPanel ? padTargets(padPanel).indexOf(item) : -1
+    }
+    onPadItemChanged: if (!padItem && padSlot >= 0) Qt.callLater(padRestore)
+    function padRestore() {
+        if (padItem || padSlot < 0 || !padPanel) return
+        const rows = padTargets(padPanel)
+        if (rows.length > 0) padItem = rows[Math.min(padSlot, rows.length - 1)]
+    }
 
     // In C++ (InputRouter::pressables): a walk over `children` here came
     // back with holes on CI's QML engine.
@@ -1074,8 +1089,8 @@ Item {
                   .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
         if (targets.length === 0) return false
         if (!padItem || targets.indexOf(padItem) < 0) {
-            padItem = root ? targets[0]
-                    : targets.find(t => t.objectName === "playPause") || targets[0]
+            padSet(root ? targets[0]
+                    : targets.find(t => t.objectName === "playPause") || targets[0])
             padReveal()
             return true
         }
@@ -1095,7 +1110,7 @@ Item {
             if (score < bestScore) { bestScore = score; best = t }
         }
         if (!best) return false
-        padItem = best
+        padSet(best)
         padReveal()
         return true
     }

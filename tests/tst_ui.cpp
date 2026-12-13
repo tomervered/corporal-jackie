@@ -1327,7 +1327,7 @@ private slots:
                     .arg(panel ? panel->objectName() : QStringLiteral("none"))
                     .arg(panel ? input.pressables(panel).size() : -1)
                     .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context());
-                QVERIFY2(!ring().isEmpty(), qPrintable(why));
+                QTRY_VERIFY2(!ring().isEmpty(), qPrintable(why));
             }
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it

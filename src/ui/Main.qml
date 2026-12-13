@@ -660,7 +660,7 @@ Window {
                 session.togglePause(); root.showControls(); break
             case "back":
                 if (controlBar.openPanel !== "") controlBar.closePanel()
-                else if (controlBar.padItem) controlBar.padItem = null
+                else if (controlBar.padItem) controlBar.padClear()
                 else if (root.controlsVisible && !session.paused) root.controlsVisible = false
                 else root.toggleBrowse()
                 break
