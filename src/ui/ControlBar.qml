@@ -46,7 +46,7 @@ Item {
         openChoice = ""
     }
     function closePanel() { openPanel = ""; openChoice = "" }
-    onShownChanged: if (!shown) { closePanel(); padItem = null }
+    onShownChanged: if (!shown) { closePanel(); padClear() }
 
     // One wheel notch over the speaker or its slider: 5%.
     function nudgeVolume(delta) {
@@ -104,6 +104,7 @@ Item {
         height: Theme.s(40)   // also when a phone shows none of its buttons: the right icons line up on it
         spacing: Theme.s(2)
         IconButton {
+            id: phoneEpisodesButton
             onPlayer: true
             objectName: "phoneEpisodes"
             visible: controlBar.phone && browser.playingEpisodes.length > 0
@@ -112,6 +113,7 @@ Item {
             onClicked: { controlBar.closePanel(); controlBar.episodesRequested() }
         }
         IconButton {
+            id: playButton
             onPlayer: true
             objectName: "playPause"
             visible: !controlBar.phone
@@ -122,6 +124,7 @@ Item {
         }
         // The video's next chapter (a song in a concert, a scene in a film).
         IconButton {
+            id: nextChapterButton
             onPlayer: true
             objectName: "nextTrack"
             visible: session.chapters.length > 1
@@ -320,6 +323,7 @@ Item {
         visible: !controlBar.phone
 
         IconButton {
+            id: episodesButton
 
             onPlayer: true
             objectName: "episodesButton"
@@ -375,6 +379,7 @@ Item {
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
         IconButton {
+            id: fullScreenButton
             onPlayer: true
             visible: !controlBar.phone
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
@@ -1042,34 +1047,57 @@ Item {
     property Item padItem: null
     readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
         .find(p => p.visible) || null
-    onOpenPanelChanged: padItem = null
+    onOpenPanelChanged: padClear()
+    // Where the ring is among a panel's rows. A panel's rows can be made
+    // again under it (its list changed): the ring then comes back to the
+    // same place instead of going away.
+    property int padSlot: -1
+    function padClear() { padSlot = -1; padItem = null }
+    function padSet(item) {
+        padItem = item
+        padSlot = item && padPanel ? padTargets(padPanel).indexOf(item) : -1
+    }
+    onPadItemChanged: if (!padItem && padSlot >= 0) Qt.callLater(padRestore)
+    function padRestore() {
+        if (padItem || padSlot < 0 || !padPanel) return
+        const rows = padTargets(padPanel)
+        if (rows.length > 0) padItem = rows[Math.min(padSlot, rows.length - 1)]
+    }
 
-    function padTargets(root, out) {
-        for (const child of root.children) {
-            if (!child.visible || child.opacity === 0) continue
-            if ((child instanceof AbstractButton || child instanceof Slider) && child.enabled && child.width > 0) out.push(child)
-            else padTargets(child, out)
-        }
-        return out
+    // In C++ (InputRouter::pressables): a walk over `children` here came
+    // back with holes on CI's QML engine.
+    function padTargets(root) {
+        return typeof input !== "undefined" ? input.pressables(root) : []
     }
     function padRect(item) {
         const p = item.mapToItem(controlBar, 0, 0)
         return { x: p.x, y: p.y, w: item.width, h: item.height }
     }
     // The nearest target that way, its sideways offset counted three times.
+    // A press while the bar is still fading in (it counts as hidden until
+    // its opacity leaves 0) lands once it shows.
+    property string padPending: ""
+    onVisibleChanged: if (visible && padPending !== "") { const way = padPending; padPending = ""; padMove(way) }
     function padMove(direction) {
         const root = padPanel
-        const targets = root ? padTargets(root, []) : padTargets(leftGroup, []).concat(padTargets(rightGroup, []))
+        if (!visible) { padPending = direction; return true }
+        // The bar's buttons in their order (named, not found: a walk over a
+        // Row's children came back with holes on CI's QML engine).
+        const targets = root ? padTargets(root)
+                : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
+                   speaker, tracksButton, gearButton, fullScreenButton]
+                  .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
         if (targets.length === 0) return false
         if (!padItem || targets.indexOf(padItem) < 0) {
-            padItem = root ? targets[0]
-                    : targets.find(t => t.objectName === "playPause") || targets[0]
+            padSet(root ? targets[0]
+                    : targets.find(t => t.objectName === "playPause") || targets[0])
             padReveal()
             return true
         }
         const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
         let best = null, bestScore = Infinity
-        for (const t of targets) {
+        for (let i = 0; i < targets.length; ++i) {
+            const t = targets[i]
             if (t === padItem) continue
             const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
             let along, side
@@ -1082,7 +1110,7 @@ Item {
             if (score < bestScore) { bestScore = score; best = t }
         }
         if (!best) return false
-        padItem = best
+        padSet(best)
         padReveal()
         return true
     }

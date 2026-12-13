@@ -1306,8 +1306,12 @@ private slots:
             auto ring = [bar] { auto* item = bar->property("padItem").value<QQuickItem*>(); return item ? item->objectName() : QString(); };
             QCOMPARE(input.context(), QStringLiteral("player"));
             m_target.commands.clear();
+            // The bar may have hidden itself by now (a slow machine): the
+            // press shows it, and the ring comes once it has faded in.
+            m_window->setProperty("controlsVisible", false);
+            QTRY_VERIFY(!visible("controlBar"));
             tap(R::Right);
-            QCOMPARE(ring(), QStringLiteral("playPause"));
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
             QVERIFY(!m_target.sent(QStringLiteral("seek")));
             tap(R::Right);
             QCOMPARE(ring(), QStringLiteral("nextTrack"));
@@ -1320,7 +1324,14 @@ private slots:
             QTRY_VERIFY(visible("chaptersPanel"));
             QVERIFY(ring().isEmpty());
             tap(R::Down);
-            QVERIFY(!ring().isEmpty());
+            {
+                auto* panel = bar->property("padPanel").value<QQuickItem*>();
+                const QString why = QStringLiteral("panel %1, rows %2, bar shown %3 visible %4, context %5")
+                    .arg(panel ? panel->objectName() : QStringLiteral("none"))
+                    .arg(panel ? input.pressables(panel).size() : -1)
+                    .arg(bar->property("shown").toBool()).arg(bar->property("visible").toBool()).arg(input.context());
+                QTRY_VERIFY2(!ring().isEmpty(), qPrintable(why));
+            }
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
