@@ -156,6 +156,16 @@ QString StreamBroker::infoHashOfFile(const QString& torrentFile, QString* name)
     }
 }
 
+bool StreamBroker::isTorrentFolderName(const QString& name)
+{
+    if (name.size() != 40 && name.size() != 64)
+        return false;
+    for (const QChar c : name)
+        if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('a') && c <= QLatin1Char('f'))))
+            return false;
+    return true;
+}
+
 qint64 StreamBroker::diskUsage(const QString& path)
 {
     qint64 total = 0;

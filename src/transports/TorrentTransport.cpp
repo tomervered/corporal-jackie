@@ -181,7 +181,8 @@ void TorrentTransport::clearCache()
     if (m_settings.cacheDir.isEmpty())
         return;
     for (const QFileInfo& d : QDir(m_settings.cacheDir).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
-        QDir(d.absoluteFilePath()).removeRecursively();
+        if (StreamBroker::isTorrentFolderName(d.fileName()))  // only the cache's own folders
+            QDir(d.absoluteFilePath()).removeRecursively();
     qCInfo(lcTransports).noquote() << "Torrent cache cleared:" << m_settings.cacheDir;
 }
 

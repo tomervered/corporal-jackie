@@ -645,9 +645,13 @@ private slots:
             QVERIFY(used.open(QIODevice::WriteOnly));
             used.write(QByteArray::number(lastUsed));
         };
-        leave("a1", 6 * MiB, 1000);
-        leave("a2", 6 * MiB, 2000);
-        leave("a3", 6 * MiB, 3000);
+        // Info-hash names: only the cache's own folders count.
+        const QString a1(40, QLatin1Char('1')), a2(40, QLatin1Char('2')), a3(40, QLatin1Char('3'));
+        leave(a1, 6 * MiB, 1000);
+        leave(a2, 6 * MiB, 2000);
+        leave(a3, 6 * MiB, 3000);
+        // Not the cache's: a person's folder in the same place stays.
+        leave("My videos", 6 * MiB, 1);
 
         const TestTorrent one = harness::makeTorrent(dir.filePath("seed1"), "one.mkv", {4 * MiB}, kPiece, 21);
         const TestTorrent two = harness::makeTorrent(dir.filePath("seed2"), "two.mkv", {4 * MiB}, kPiece, 22);
@@ -662,18 +666,32 @@ private slots:
         QVERIFY(readRange(*h1, 0, h1->size()) == one.data[0]);
         h1->close();
         // 18 MiB left behind + 4 MiB: the oldest goes, the others stay.
-        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a1")), 5000);
-        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a2")));
-        QVERIFY(QFileInfo::exists(QDir(cache).filePath("a3")));
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath(a1)), 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath(a2)));
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath(a3)));
 
         auto h2 = broker.open({harness::magnet(two, {s2.port()})});
         QVERIFY(h2);
         QVERIFY(readRange(*h2, 0, h2->size()) == two.data[0]);
         h2->close();
         // 12 + 4 + 4 MiB plus resume files: a2, the next oldest, goes.
-        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath("a2")), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(StreamBroker::diskUsage(cache) <= settings.cacheCapBytes, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath(a2)), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(StreamBroker::diskUsage(cache) - 6 * MiB <= settings.cacheCapBytes, 5000);
         QVERIFY(QFileInfo::exists(QDir(cache).filePath(harness::infoHash(two))));
+        // Clearing the cache takes every torrent folder and nothing else.
+        broker.clearCache();
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(QDir(cache).filePath(a3)), 5000);
+        QVERIFY(QFileInfo::exists(QDir(cache).filePath("My videos/data.bin")));
+    }
+
+    void onlyInfoHashFoldersAreTheCaches()
+    {
+        QVERIFY(StreamBroker::isTorrentFolderName(QString(40, QLatin1Char('a'))));
+        QVERIFY(StreamBroker::isTorrentFolderName(QString(64, QLatin1Char('0'))));
+        QVERIFY(!StreamBroker::isTorrentFolderName(QStringLiteral("CorporalJackie2")));
+        QVERIFY(!StreamBroker::isTorrentFolderName(QString(40, QLatin1Char('A'))));
+        QVERIFY(!StreamBroker::isTorrentFolderName(QString(41, QLatin1Char('a'))));
+        QVERIFY(!StreamBroker::isTorrentFolderName(QString()));
     }
 
     // A torrent watched before opens without peers: the file list and the

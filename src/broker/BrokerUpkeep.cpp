@@ -204,6 +204,8 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
     }
     QHash<QString, FolderSize> stillThere;
     for (const QFileInfo& d : dirs) {
+        if (!StreamBroker::isTorrentFolderName(d.fileName()))
+            continue;  // not the cache's: never counted, never deleted
         const QString dir = d.absoluteFilePath();
         const std::string id = d.fileName().toStdString();
         const bool isLoaded = loaded.count(id) > 0;
