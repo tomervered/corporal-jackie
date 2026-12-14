@@ -263,6 +263,7 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
         e.season = vo.value("season").toInt();
         e.episode = vo.value("episode").toInt(vo.value("number").toInt());
         e.released = vo.value("released").toString().left(10);
+        e.thumbnail = links::imageLinkOrEmpty(vo.value("thumbnail").toString());
         if (!e.id.isEmpty())
             d.videos << e;
     }

@@ -1623,6 +1623,7 @@ QList<Track> MpvPlayer::parseTracks(const mpv_node* node)
         track.selected = nodeFlag(t, "selected");
         track.external = nodeFlag(t, "external");
         track.isDefault = nodeFlag(t, "default");
+        track.channels = int(nodeInt(t, "demux-channel-count"));
         tracks.append(track);
     }
     return tracks;

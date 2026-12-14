@@ -12,6 +12,7 @@
 //   CJ_GALLERY_LAYOUT desktop (default), phone (an Android phone) or tv (an
 //                     Android TV, tabs at the top)
 //   CJ_GALLERY_PAD    1: a gamepad is connected (its button hints show)
+//   CJ_GALLERY_ONLY   player: only the player's pictures (mock-ups 13 to 17)
 //
 // The interface size is set through a property, so the same file also builds
 // against a version of the app from before the setting existed.
@@ -38,6 +39,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
+#include <QQuickPaintedItem>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -53,11 +55,24 @@ using test::FakeHttpServer;
 
 namespace {
 
-class FakeVideoSurface : public QQuickItem
+// The video: a still (a figure on a horizon, as in the mock-ups), drawn
+// 16:9 in the middle of the item with black bars, as mpv would.
+class FakeVideoSurface : public QQuickPaintedItem
 {
     Q_OBJECT
     Q_PROPERTY(cj::PlaybackSession* playbackSession MEMBER m_session NOTIFY sessionChanged)
     Q_PROPERTY(bool covered MEMBER m_covered)
+public:
+    static QImage& still() { static QImage image; return image; }
+    void paint(QPainter* p) override
+    {
+        p->fillRect(boundingRect(), Qt::black);
+        if (still().isNull() || width() < 2 || height() < 2)
+            return;
+        QSizeF fit = QSizeF(16, 9).scaled(size(), Qt::KeepAspectRatio);
+        p->setRenderHint(QPainter::SmoothPixmapTransform);
+        p->drawImage(QRectF(QPointF((width() - fit.width()) / 2, (height() - fit.height()) / 2), fit), still());
+    }
 signals:
     void sessionChanged();
 
@@ -175,6 +190,116 @@ class UiGallery : public QObject
 {
     Q_OBJECT
 
+    // The player (mock-ups 13 to 17): a film with chapters and tracks, its
+    // cards one by one, then an episode of Tidewater and its Episodes card.
+    template<typename Shoot>
+    void playerPictures(QQuickWindow* window, PlayerApplication& core, FakeTarget& target, const QString&,
+                        const Shoot& shoot, const QString& layout)
+    {
+        FakeVideoSurface::still() = poster(QString(), 9, 1280, 720, false);
+        PlaybackSession& session = core.session();
+        QQuickItem* bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
+        QVERIFY(bar);
+        auto controls = [&] { QVERIFY(QMetaObject::invokeMethod(window, "showControls")); };
+        auto panel = [&](const char* name) {
+            QVERIFY(QMetaObject::invokeMethod(bar, "closePanel"));
+            if (*name)
+                QVERIFY(QMetaObject::invokeMethod(bar, "togglePanel", Q_ARG(QVariant, QString::fromLatin1(name))));
+            controls();
+        };
+        auto start = [&](const QString& url, const QString& title, double duration, double position) {
+            session.openPath(url);
+            emit target.titleChanged(title);
+            target.startPlaying(duration);
+            target.movePosition(position);
+            QTRY_VERIFY(session.hasMedia());
+            emit target.chaptersChanged({{0, QStringLiteral("Arrival")}, {1120, QStringLiteral("The Harbor Office")},
+                                         {2830, QStringLiteral("The Pier")}, {4265, QStringLiteral("Storm Warning")},
+                                         {5960, QStringLiteral("Low Water")}});
+            auto track = [](Track::Type type, int id, const char* title, const char* lang, const char* codec, int channels, bool on) {
+                Track t;
+                t.type = type; t.id = id; t.title = QString::fromUtf8(title); t.language = QString::fromLatin1(lang);
+                t.codec = QString::fromLatin1(codec); t.channels = channels; t.selected = on;
+                return t;
+            };
+            emit target.tracksChanged({
+                track(Track::Type::Video, 1, "", "", "hevc", 0, true),
+                track(Track::Type::Subtitle, 1, "", "en", "subrip", 0, true),
+                track(Track::Type::Subtitle, 2, "SDH", "en", "subrip", 0, false),
+                track(Track::Type::Subtitle, 3, "", "he", "ass", 0, false),
+                track(Track::Type::Audio, 1, "", "en", "eac3", 6, true),
+                track(Track::Type::Audio, 2, "", "fr", "aac", 2, false),
+                track(Track::Type::Audio, 3, "Commentary", "en", "aac", 2, false),
+            });
+            emit target.volumeChanged(110, false);
+            emit target.statsChanged({{QStringLiteral("Codec"), QStringLiteral("hevc")}, {QStringLiteral("Resolution"), QStringLiteral("1920×1080")},
+                                      {QStringLiteral("FPS"), QStringLiteral("23.976")}, {QStringLiteral("Decoder"), QStringLiteral("d3d11va (hardware)")},
+                                      {QStringLiteral("HW decoding"), QStringLiteral("allowed")},
+                                      {QStringLiteral("Upscaler"), QStringLiteral("NVIDIA VSR to window size")},
+                                      {QStringLiteral("Upscaler now"), QStringLiteral("NVIDIA VSR → 2560×1440")},
+                                      {QStringLiteral("Dropped frames"), QStringLiteral("0 drawing, 0 decoding")},
+                                      {QStringLiteral("Late frames"), QStringLiteral("0 delayed, 0 mistimed")}});
+            session.setSubtitleDelay(0.3);
+            QTRY_VERIFY(!window->findChild<QQuickItem*>(QStringLiteral("pages"))->isVisible());
+        };
+        if (layout == QLatin1String("phone"))
+            QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
+        start(QStringLiteral("http://127.0.0.1:1/glass-harbor.mkv"), QStringLiteral("Glass Harbor"), 7440, 3032);
+        panel("");
+        shoot(QStringLiteral("player"));
+        if (layout == QLatin1String("desktop")) {
+            panel("volume");
+            shoot(QStringLiteral("player-volume"));
+        }
+        panel("tracks");
+        bar->setProperty("tracksTab", QStringLiteral("subtitles"));
+        shoot(QStringLiteral("player-audio-subtitles"));
+        bar->setProperty("tracksTab", QStringLiteral("audio"));
+        shoot(QStringLiteral("player-audio-tab"));
+        bar->setProperty("tracksTab", QStringLiteral("subtitles"));
+        session.setProperty("upscaler", QStringLiteral("nvidia"));
+        panel("settings");
+        shoot(QStringLiteral("player-settings"));
+        panel("picture");
+        shoot(QStringLiteral("player-picture"));
+        if (layout != QLatin1String("phone")) {
+            panel("chapters");
+            shoot(QStringLiteral("player-chapters"));
+        }
+        panel("");
+        window->setProperty("statsVisible", true);
+        shoot(QStringLiteral("player-stats"));
+        window->setProperty("statsVisible", false);
+
+        // An episode: Tidewater, season 2, episode 4.
+        CatalogBrowser& browser = core.browser();
+        browser.openPreview(MetaPreview{QStringLiteral("stremio"), QStringLiteral("Example Films"), QStringLiteral("ex15"),
+                                        QStringLiteral("series"), QStringLiteral("Tidewater"), {}, {}, {}, {}});
+        QTRY_VERIFY(!browser.detailLoading());
+        const QVariantList videos = browser.videos();
+        int episode = -1;
+        for (int i = 0; i < videos.size(); ++i)
+            if (videos.at(i).toMap().value(QStringLiteral("id")).toString() == QLatin1String("ex15:2:4"))
+                episode = i;
+        QVERIFY(episode >= 0);
+        browser.openVideo(episode);
+        QTRY_VERIFY(!browser.streamsLoading() && !browser.streams().isEmpty());
+        browser.play(0);
+        target.startPlaying(3120);
+        target.movePosition(1260);
+        emit target.chaptersChanged({});
+        emit target.volumeChanged(100, false);
+        QTRY_VERIFY(browser.playingEpisodes().size() == 12);
+        panel("");
+        shoot(QStringLiteral("player-series"));
+        panel("episodes");
+        shoot(QStringLiteral("player-episodes"));
+        panel("");
+        session.stop();
+        target.setState(PlaybackState::Idle);
+        QTRY_VERIFY(!session.hasMedia());
+    }
+
 private slots:
     void pictures()
     {
@@ -235,11 +360,36 @@ private slots:
                 wide.contentType = "image/png";
                 wide.filePath = wideFile;
                 server.set(QStringLiteral("/img/%1-wide.png").arg(itemId), wide);
-                const QJsonObject meta{{"id", itemId}, {"type", type}, {"name", titles[i].name},
-                                       {"releaseInfo", titles[i].year}, {"genres", QJsonArray{titles[i].genre}},
-                                       {"poster", url},
-                                       {"background", server.base() + QStringLiteral("/img/%1-wide.png").arg(itemId)},
-                                       {"description", "An invented film for these pictures. A short story of a town, a road and the people on it."}};
+                QJsonObject meta{{"id", itemId}, {"type", type}, {"name", titles[i].name},
+                                 {"releaseInfo", titles[i].year}, {"genres", QJsonArray{titles[i].genre}},
+                                 {"poster", url},
+                                 {"background", server.base() + QStringLiteral("/img/%1-wide.png").arg(itemId)},
+                                 {"description", "An invented film for these pictures. A short story of a town, a road and the people on it."}};
+                // Tidewater: two seasons of invented episodes with stills
+                // (the player's Episodes card).
+                if (QString::fromUtf8(titles[i].name) == QLatin1String("Tidewater")) {
+                    static const char* names[] = {"Fog Bank", "Keeper's Lamp", "Salt Ledger", "The Logbook", "Undertow", "North by Wind"};
+                    QJsonArray videos;
+                    for (int season = 1; season <= 2; ++season)
+                        for (int e = 1; e <= 6; ++e) {
+                            const QString still = QStringLiteral("%1-s%2e%3").arg(itemId).arg(season).arg(e);
+                            const QString stillFile = root.filePath(still + QStringLiteral(".png"));
+                            QVERIFY(poster(QString(), e * 5 + season, 480, 270, false).save(stillFile));
+                            FakeHttpServer::Answer a;
+                            a.contentType = "image/png";
+                            a.filePath = stillFile;
+                            server.set(QStringLiteral("/img/%1.png").arg(still), a);
+                            const QString videoId = QStringLiteral("%1:%2:%3").arg(itemId).arg(season).arg(e);
+                            videos.append(QJsonObject{{"id", videoId}, {"season", season}, {"episode", e},
+                                                      {"title", season == 2 ? names[e - 1] : QStringLiteral("Chapter %1").arg(e)},
+                                                      {"thumbnail", server.base() + QStringLiteral("/img/%1.png").arg(still)}});
+                            server.setJson(QStringLiteral("/g/stream/series/%1.json").arg(videoId),
+                                           R"({"streams":[{"name":"Example\n1080p","title":"Direct link\n💾 1.4 GB","url":"http:\/\/127.0.0.1:1\/tidewater.mkv"},
+                                               {"name":"Example\n720p","title":"Direct link\n💾 0.7 GB","url":"http:\/\/127.0.0.1:1\/tidewater-720p.mkv"}]})");
+                        }
+                    meta.insert("videos", videos);
+                    meta.insert("runtime", "52 min");
+                }
                 metas.append(meta);
                 server.setJson(QStringLiteral("/g/meta/%1/%2.json").arg(QString::fromLatin1(type), itemId),
                                QJsonDocument(QJsonObject{{"meta", meta}}).toJson(QJsonDocument::Compact));
@@ -356,6 +506,10 @@ private slots:
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
         QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
+        if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("player")) {
+            playerPictures(window, core, target, server.base(), shoot, layout);
+            return;
+        }
         shoot(QStringLiteral("home"));
         // The side bar folded to its icons.
         if (layout == QLatin1String("desktop")) {
@@ -431,6 +585,7 @@ private slots:
             QTRY_VERIFY(!core.browser().streamsLoading());
             shoot(QStringLiteral("detail-streams"));
         }
+        playerPictures(window, core, target, server.base(), shoot, layout);
         if (qEnvironmentVariableIsSet("CJ_GALLERY_PATHS"))
             qInfo().noquote() << server.paths().join(QLatin1Char('\n'));
     }

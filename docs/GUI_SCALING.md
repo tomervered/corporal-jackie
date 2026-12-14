@@ -138,6 +138,20 @@ Every size still goes through `Theme.s()`; the C++ objects the pages bind to are
 - Lists (streams, episodes, add-ons, folders, downloads) are cards with a gap. The phone tab bar floats as a pill.
 - `tests/gallery/ui_gallery` also shoots Downloads, Add-ons, Local, a Settings category, Open a link and (phone upright) the Filters sheet.
 
+## The player in the Gallery look (PR C, 2026-12-14)
+
+Mock-ups 13 to 17 (`all-windows/{pc,phone,tv}`), built on the same `session` and `browser` objects; every size goes through `Theme.s()`, the bigger phone and TV sizes through `Theme.big`. All cards are `PlayerPanel`s placed by `ControlBar.Card`: on a computer they float over their own button (`cardX`), on a TV they sit at the right above the button row, on a phone they are sheets (sideways: full height at the side; upright: from the picture's foot, `ControlBar.sheetTop`, to the bottom).
+
+- **Computer** (`desktop`): the bar Tomer has (play, next, chapters, time, seek, then episodes just left of the speaker, subtitles, gear, full screen). Next is the next chapter, or with no chapters the next episode's streams. The speaker opens a narrow card with the level in % and an accent knob, 0 to 150 % (no mute button; M and the wheel still work).
+- **Phone** (`phone`): a top row of dark discs (Back, X, the title and "S2 · E4 · Title", then subtitles, settings, rotate); big back 10 / play / forward 10 in the middle; times beside the seek bar; Episodes and Next for a show, and one volume button that steps muted, 100 % and 150 % (150 % fills it with the accent). Rotate steps turn with the phone, fixed sideways, fixed upright (`playWay` auto, landscape, portrait; Material `screen_rotation` icon, Apache 2.0, in THIRD_PARTY_NOTICES). Upright, the picture is a 16:9 strip under the top row on the app's dark colour and the controls sit under it (mock-up 13d); the top row and middle buttons stay while a sheet is open.
+- **TV** (`tv`): the title and "Chapter 3 · The Pier" over a white seek line with the time in a bubble and the time left under its right end; a centred row of discs and labelled pills (back 10, play, forward 10, Audio & subtitles, Chapters or Episodes, settings, the same volume button as a phone). The ringed control turns white (PR B's TV focus); no pad hints.
+- **Audio & subtitles**: Subtitles, Style and Audio tabs as pills; each track shows its format on the right (`SRT`, `5.1 · E-AC-3`, from mpv's codec and `demux-channel-count`); under the list a Timing row, Earlier / value / Later / Reset in 0.1 s steps, for the subtitle delay on Subtitles and the audio delay on Audio (the audio delay lives only here).
+- **Playback settings** (phone and TV: Player settings): Speed (0.5 to 2×) and Picture (Original, Crop to screen, Fit to screen) each one line of equal pills at every size (`PlayerPill.fitText` shrinks the words before they would wrap), then More picture settings (aspect, crop, upscale to and the five sliders), Upscaler and Stats for nerds. A computer adds Take Screenshot, Keyboard Shortcuts and All Settings.
+- **Episodes** (`EpisodesPanel.qml`, now a card of the bar): the season as a drop-down, each episode with its still (`VideoEntry.thumbnail`), runtime, and "Playing · N min left" on the one playing; picking one lists its streams in the same card.
+- **Chapters**: "N. Title" with the start time, the one playing filled. **Stats** (`StatsOverlay.qml`): two columns, names left and values right, in a monospace font.
+- **Icons**: the full-volume speaker's outer wave stayed past the 24 grid and was cut; it is `M19.5 4q6 8 0 16` now. `tst_ui::iconsStayInsideTheirSquare` draws every icon ten times its size and fails if anything lights up outside its square.
+- `CJ_GALLERY_ONLY=player ui_gallery` shoots only the player: the bar, volume, both track tabs, settings, picture, chapters, stats, and a show with its episodes.
+
 ## Files touched
 
 | File | Lines (+/-) | Lines with Theme.s() | Commits |

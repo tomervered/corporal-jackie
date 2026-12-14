@@ -11,6 +11,8 @@ Column {
     property var options: []     // [[value, label], ...]
     property var current
     property bool open: false
+    // The arrow that says the row opens (the Upscaler row has none: mock-up 15).
+    property bool chevron: true
     signal picked(var value)
     signal toggled()
     width: parent ? parent.width : Theme.s(300)
@@ -18,7 +20,7 @@ Column {
         objectName: "choice-" + choices.key
         label: choices.label
         value: (choices.options.find(o => o[0] === choices.current) || [null, ""])[1]
-        expandable: true
+        expandable: choices.chevron
         expanded: choices.open
         enabled: choices.enabled
         onClicked: choices.toggled()

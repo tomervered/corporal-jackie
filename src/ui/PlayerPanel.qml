@@ -19,10 +19,12 @@ Rectangle {
     // the short sheet).
     property bool canGoBack: false
     signal backRequested()
+    // Parts at the right of the title (the Episodes card's season).
+    property alias headerRight: headerRightItem.data
 
     width: Theme.s(365)
     height: fillHeight ? maxHeight : Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))
-    radius: Theme.s(15)
+    radius: Theme.s(16)
     color: Theme.pPanel
     border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.17)
     Accessible.role: Accessible.Pane
@@ -48,8 +50,17 @@ Rectangle {
         bottomPadding: Theme.s(10)
         text: panel.title
         color: Theme.pText
-        font.pixelSize: panel.sheet ? Theme.s(19) : Theme.s(16)
+        width: Math.min(implicitWidth, headerRightItem.x - x - Theme.s(8))
+        font.pixelSize: panel.sheet ? Theme.s(19) : Theme.big ? Theme.s(18) : Theme.s(15)
         font.weight: Font.DemiBold
+        elide: Text.ElideRight
+    }
+    Item {
+        id: headerRightItem
+        anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: header.verticalCenter
+                  verticalCenterOffset: (header.topPadding - header.bottomPadding) / 2 }
+        width: childrenRect.width
+        height: childrenRect.height
     }
     Flickable {
         id: flick

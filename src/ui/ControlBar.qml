@@ -3,12 +3,21 @@ import QtQuick.Controls.Basic
 import CorporalJackie.Player   // VideoSurface, Session and the Playback enums, from C++
 import "Format.js" as Format
 
-// The bar under the video, one row on a fade: play, next chapter, the time,
-// seek (with chapter breaks and the A-B range), then chapters, the speaker,
-// audio and subtitles, episodes (for a series), playback settings and full
-// screen. Back and Close sit at the top right (Main.qml).
+// The player's controls under the video, and the cards that open over it
+// (Gallery mock-ups 13 to 17, 2026-12-13). Three layouts of the same parts:
 //
-// Chapters, the speaker, CC and the gear each open a panel above the bar.
+// - A computer: Tomer's bar, one row on a fade: play, next chapter,
+//   chapters, the time, seek (with chapter breaks and the A-B range), then
+//   episodes (for a series), the speaker, audio and subtitles, playback
+//   settings and full screen. Back and Close sit at the top right (Main.qml).
+// - A phone (`phone`): the times at either end of the seek bar; under it
+//   Episodes and Next for a series on the left and the volume button on the
+//   right. The top row and the big buttons are in PhonePlayer.qml.
+// - A TV (`tv`): the title over the seek bar, the time in a bubble on it,
+//   and one centred row of big buttons: 10 s back, play, 10 s on, Audio &
+//   subtitles, Chapters and Episodes, settings, the volume button.
+//
+// Each button opens its card above the bar (a phone: a sheet at the side).
 // One is open at a time: a click on the same button closes it, a click on
 // another switches. Every icon has a tooltip and a screen-reader name.
 Item {
@@ -18,17 +27,20 @@ Item {
     property string jumpCue: ""
     property bool fullScreen: false
     property bool statsShown: false
-    // A phone (Main.phoneLayout): the seek bar on a line of its own above
-    // the icons, no text, no speaker (phones have volume keys) and no full
-    // screen (the player is always full screen); Rotate instead. Play and
-    // the 10 s jumps are big in the middle of the picture (Main.qml).
     property bool phone: false
-    // "", "chapters", "volume", "tracks", "settings", "picture" or "shortcuts".
+    property bool tv: false
+    // A phone held upright: room between the seek bar and the volume
+    // button for the big buttons (PhonePlayer.qml, mock-up 13d).
+    property real middleRoom: 0
+    readonly property real middleTop: phonePlayed.y + phonePlayed.height + Theme.s(12)
+    readonly property bool desktop: !phone && !tv
+    // "", "chapters", "volume", "tracks", "settings", "picture",
+    // "episodes" or "shortcuts".
     property string openPanel: ""
     // The playback setting showing its choices, or "".
     property string openChoice: ""
     property string tracksTab: "subtitles"
-    // The pointer is on the bar or a panel is open: keep it showing.
+    // The pointer is on the bar or a card is open: keep it showing.
     readonly property bool inUse: barHover.hovered || seek.pressed || openPanel !== ""
     signal subtitleFileRequested()
     signal audioFileRequested()
@@ -38,15 +50,46 @@ Item {
     // the window shows the bar for a moment so the cue can be seen.
     signal cueShown()
     signal fullScreenRequested()
-    signal episodesRequested()
-    signal rotateRequested()
 
     function togglePanel(name) {
+        if (name === "episodes" && !isSeries) return
         openPanel = openPanel === name ? "" : name
         openChoice = ""
+        if (openPanel === "episodes") episodes.reset()
     }
     function closePanel() { openPanel = ""; openChoice = "" }
     onShownChanged: if (!shown) { closePanel(); padClear() }
+
+    // --- What is playing ----------------------------------------------------
+
+    // Read once per change: session.chapters builds the whole list on each read.
+    readonly property var chapterList: session.chapters
+    readonly property bool hasChapters: chapterList.length > 1
+    readonly property var episodeList: browser.playingEpisodes
+    readonly property bool isSeries: episodeList.length > 0
+    readonly property int episodeIndex: isSeries ? browser.playingEpisodeIndex : -1
+    readonly property var playingEpisode: episodeIndex >= 0 ? episodeList[episodeIndex] : null
+    readonly property bool hasNextEpisode: episodeIndex >= 0 && episodeIndex < episodeList.length - 1
+    // The title over the video (a phone's top row, a TV's bar) and the line
+    // under it: "S2 · E4 · The Logbook" for an episode, "Chapter 3 · The
+    // Pier" for a film with chapters.
+    readonly property string heading: playingEpisode ? browser.playingShowName : session.title
+    readonly property string subheading: {
+        if (playingEpisode) {
+            const e = playingEpisode
+            const parts = []
+            if (e.seasonNumber > 0) parts.push("S" + e.seasonNumber)
+            if (e.episode > 0) parts.push("E" + e.episode)
+            if (e.title) parts.push(e.title)
+            return parts.join(" · ")
+        }
+        const c = session.currentChapter
+        if (!hasChapters || c < 0 || c >= chapterList.length) return ""
+        return "Chapter " + (c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
+    }
+    readonly property string remainingText: "−" + Format.time(Math.max(0, session.duration - (seek.pressed ? seek.value : session.position)))
+
+    // --- Volume ---------------------------------------------------------------
 
     // One wheel notch over the speaker or its slider: 5%.
     function nudgeVolume(delta) {
@@ -54,14 +97,26 @@ Item {
         session.volume = Math.max(0, Math.min(session.maxVolume, Math.round(session.volume + (delta > 0 ? 5 : -5))))
         if (session.muted) session.muted = false
     }
+    // A phone's and a TV's volume button: off, 100%, 150% and round again
+    // (Tomer, 2026-12-13: no slider there). A level in between goes up to
+    // the next stop.
+    readonly property real shownVolume: session.muted ? 0 : Math.round(session.volume)
+    function cycleVolume() {
+        const v = shownVolume
+        if (v >= session.maxVolume) { session.muted = true; return }
+        session.volume = v < 100 ? 100 : session.maxVolume
+        session.muted = false
+    }
+    readonly property string volumeIcon: shownVolume <= 0 ? "muted" : "volume"
+    readonly property bool volumeBoosted: shownVolume > 100
 
     // The volume above the speaker, for a second after it changes while the
-    // slider is closed (the Up and Down keys, the wheel).
+    // slider is closed (the Up and Down keys, the wheel, the buttons).
     property real lastVolume: -1
     Connections {
         target: session
         function onVolumeChanged() {
-            const v = Math.round(session.muted ? 0 : session.volume)
+            const v = controlBar.shownVolume
             if (controlBar.lastVolume >= 0 && v !== controlBar.lastVolume && controlBar.openPanel !== "volume") {
                 volumeCueTimer.restart()
                 controlBar.cueShown()
@@ -71,7 +126,7 @@ Item {
     }
     Timer { id: volumeCueTimer; interval: 1200 }
 
-    height: phone ? Theme.s(112) : Theme.s(84)
+    height: phone ? Theme.s(112) + middleRoom : tv ? Theme.s(212) : Theme.s(84)
     opacity: shown ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
@@ -81,6 +136,8 @@ Item {
     property real bleedLeft: 0
     property real bleedRight: 0
     property real bleedBottom: 0
+    // A phone held upright: the highest a sheet goes, in the window (the foot of the picture).
+    property real sheetTop: 0
     // The fade that keeps the icons readable over a bright picture. It runs
     // 1 px past the bottom: at 175 % a 1440 px screen is 822.86 logical px,
     // the window's 822 leave the last pixel row undrawn, and with the video
@@ -88,57 +145,53 @@ Item {
     // plain picture under the bar.
     Rectangle {
         visible: !controlBar.phone   // a phone dims the whole picture instead (Main.qml)
-        anchors { fill: parent; leftMargin: -controlBar.bleedLeft; rightMargin: -controlBar.bleedRight; bottomMargin: -1 }
+        anchors { fill: parent; leftMargin: -controlBar.bleedLeft; rightMargin: -controlBar.bleedRight; bottomMargin: -1
+                  topMargin: controlBar.tv ? -Theme.s(40) : 0 }
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0) }
-            GradientStop { position: 0.7; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, Theme.haloStrength) }
-            GradientStop { position: 1; color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, Theme.haloStrength) }
+            GradientStop { position: 0; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, 0) }
+            GradientStop { position: 0.7; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, Theme.haloStrength * 0.92) }
+            GradientStop { position: 1; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, Theme.haloStrength) }
         }
     }
     // Clicks on the bar stay here (they would pause the video below).
     MouseArea { anchors.fill: parent; enabled: controlBar.shown; acceptedButtons: Qt.AllButtons }
 
+    // --- A computer's bar, left -------------------------------------------------
+
     Row {
         id: leftGroup
+        visible: controlBar.desktop
         anchors { left: parent.left; leftMargin: Theme.s(14); bottom: parent.bottom; bottomMargin: Theme.s(10) }
-        height: Theme.s(40)   // also when a phone shows none of its buttons: the right icons line up on it
+        height: Theme.s(40)
         spacing: Theme.s(2)
-        IconButton {
-            id: phoneEpisodesButton
-            onPlayer: true
-            objectName: "phoneEpisodes"
-            visible: controlBar.phone && browser.playingEpisodes.length > 0
-            iconName: "episodes"
-            tip: "Episodes"
-            onClicked: { controlBar.closePanel(); controlBar.episodesRequested() }
-        }
         IconButton {
             id: playButton
             onPlayer: true
             objectName: "playPause"
-            visible: !controlBar.phone
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
             tip: session.paused || session.state === Playback.Ended ? "Play (Space)" : "Pause (Space)"
             Accessible.name: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
             onClicked: session.togglePause()
         }
-        // The video's next chapter (a song in a concert, a scene in a film).
+        // The video's next chapter (a song in a concert, a scene in a film);
+        // an episode with no chapters: the next episode's streams.
         IconButton {
             id: nextChapterButton
             onPlayer: true
             objectName: "nextTrack"
-            visible: session.chapters.length > 1
-            enabled: session.currentChapter < session.chapters.length - 1
+            readonly property bool episodeNext: !controlBar.hasChapters && controlBar.hasNextEpisode
+            visible: controlBar.hasChapters || episodeNext
+            enabled: episodeNext || session.currentChapter < controlBar.chapterList.length - 1
             iconName: "next"
             iconSize: Theme.s(18)
-            tip: "Next Chapter"
-            onClicked: session.nextChapter()
+            tip: episodeNext ? "Next Episode" : "Next Chapter"
+            onClicked: episodeNext ? controlBar.openNextEpisode() : session.nextChapter()
         }
         IconButton {
             onPlayer: true
             id: chaptersButton
             objectName: "trackList"
-            visible: session.chapters.length > 1
+            visible: controlBar.hasChapters
             iconName: "chapters"
             tip: controlBar.openPanel === "chapters" ? "" : "Chapters"
             Accessible.name: "Chapters"
@@ -148,7 +201,6 @@ Item {
         // Where it is, bright; how long it is, muted. A jump shows its size
         // above it ("+0:05"), the way a key press on the volume shows above the speaker.
         Item {
-            visible: !controlBar.phone
             anchors.verticalCenter: parent.verticalCenter
             width: timeRow.width
             height: timeRow.height
@@ -174,7 +226,7 @@ Item {
             }
             Toast {
                 objectName: "jumpCue"
-                visible: controlBar.jumpCue !== ""
+                visible: controlBar.jumpCue !== "" && controlBar.desktop
                 // Centered over the time played.
                 x: timeRow.leftPadding + playedText.width / 2 - width / 2
                 anchors { bottom: parent.top; bottomMargin: Theme.s(2) }
@@ -185,18 +237,48 @@ Item {
         }
     }
 
+    // --- A TV's title, over the seek bar ------------------------------------------
+
+    Column {
+        id: tvTitle
+        visible: controlBar.tv
+        anchors { left: seek.left; right: seek.right; bottom: seek.top; bottomMargin: Theme.s(30) }
+        spacing: Theme.s(2)
+        Text {
+            objectName: "tvPlayerTitle"
+            width: parent.width
+            textFormat: Text.PlainText
+            text: controlBar.heading
+            color: Theme.pText
+            font.pixelSize: Theme.s(30)
+            font.weight: Font.Bold
+            elide: Text.ElideRight
+        }
+        Text {
+            width: parent.width
+            visible: text !== ""
+            textFormat: Text.PlainText
+            text: controlBar.subheading
+            color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
+            font.pixelSize: Theme.s(15)
+            elide: Text.ElideRight
+        }
+    }
+
     // --- Seek ------------------------------------------------------------------------
 
     Slider {
         id: seek
         objectName: "seekBar"
         anchors {
-            left: controlBar.phone ? phonePlayed.right : leftGroup.right
-            right: controlBar.phone ? phoneTotal.left : rightGroup.left
-            leftMargin: controlBar.phone ? Theme.s(10) : Theme.s(14)
-            rightMargin: controlBar.phone ? Theme.s(10) : Theme.s(8)
-            verticalCenter: controlBar.phone ? phonePlayed.verticalCenter : leftGroup.verticalCenter
+            left: controlBar.phone ? phonePlayed.right : controlBar.tv ? parent.left : leftGroup.right
+            right: controlBar.phone ? phoneRemaining.left : controlBar.tv ? parent.right : rightGroup.left
+            leftMargin: controlBar.phone ? Theme.s(12) : controlBar.tv ? Theme.s(73) : Theme.s(14)
+            rightMargin: controlBar.phone ? Theme.s(12) : controlBar.tv ? Theme.s(73) : Theme.s(8)
         }
+        y: controlBar.phone ? phonePlayed.y + phonePlayed.height / 2 - height / 2
+         : controlBar.tv ? tvRemaining.y - height + Theme.s(2)
+         : leftGroup.y + leftGroup.height / 2 - height / 2
         height: Theme.s(30)
         from: 0
         to: Math.max(1, session.duration)
@@ -209,8 +291,7 @@ Item {
 
         // The chapter a time falls in, or -1.
         function chapterAt(t) {
-            // session.chapters builds the whole list on every read, so read it once.
-            const list = session.chapters
+            const list = controlBar.chapterList
             let found = -1
             for (let i = 0; i < list.length; ++i)
                 if (list[i].start <= t) found = i
@@ -218,19 +299,35 @@ Item {
         }
         readonly property real hoverTime: seekHover.hovered
             ? Math.max(0, Math.min(1, (seekHover.point.position.x - leftPadding) / availableWidth)) * to : 0
+        // A TV: how far the torrent has fetched ahead, lighter than the
+        // played part (mock-up 13).
+        readonly property real bufferedTo: session.duration > 0 && session.streamBufferedSeconds > 0
+            ? Math.min(1, (session.position + session.streamBufferedSeconds) / session.duration) : 0
 
         background: Item {
             x: seek.leftPadding
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
             width: seek.availableWidth
-            height: seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
+            height: controlBar.tv ? Theme.s(6) : controlBar.phone ? Theme.s(5)
+                  : seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
             Behavior on height { NumberAnimation { duration: 100 } }
-            Rectangle { anchors.fill: parent; radius: height / 2; color: Theme.pLine }
+            Rectangle {
+                anchors.fill: parent
+                radius: height / 2
+                color: controlBar.tv ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.22) : Theme.pLine
+            }
+            Rectangle {
+                visible: controlBar.tv && seek.bufferedTo > seek.visualPosition
+                width: seek.bufferedTo * parent.width
+                height: parent.height
+                radius: height / 2
+                color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.45)
+            }
             Rectangle {
                 width: seek.visualPosition * parent.width
                 height: parent.height
                 radius: height / 2
-                color: Theme.accent
+                color: controlBar.tv ? Theme.pText : Theme.accent
             }
             // A-B repeat range
             Rectangle {
@@ -242,24 +339,26 @@ Item {
                 color: Theme.pText
                 opacity: 0.8
             }
-            // Chapter starts: small breaks in the track.
+            // Chapter starts: small marks across the track (mock-up 13).
             Repeater {
-                model: session.duration > 0 ? session.chapters : []
+                model: session.duration > 0 && !controlBar.phone && !controlBar.tv ? controlBar.chapterList : []
                 Rectangle {
                     required property var modelData
                     visible: modelData.start > 0
-                    x: (modelData.start / session.duration) * parent.width - 1
-                    y: -1
-                    width: Theme.s(2)
-                    height: parent.height + Theme.s(2)
-                    color: Theme.pCanvas
+                    x: (modelData.start / session.duration) * parent.width - width / 2
+                    y: parent.height / 2 - height / 2
+                    width: Math.max(1, Theme.s(2))
+                    height: parent.height + Theme.s(8)
+                    radius: width / 2
+                    color: Theme.pText
                 }
             }
         }
         handle: Rectangle {
+            visible: !controlBar.tv   // a TV shows the time in a bubble instead
             x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
-            width: seekHover.hovered || seek.pressed ? Theme.s(14) : Theme.s(11)
+            width: controlBar.phone ? Theme.s(18) : seekHover.hovered || seek.pressed ? Theme.s(15) : Theme.s(13)
             height: width
             radius: width / 2
             color: Theme.accent
@@ -267,9 +366,29 @@ Item {
             border.width: 1
             Behavior on width { NumberAnimation { duration: 100 } }
         }
+        // A TV: the time played, in a white bubble over where it is.
+        Rectangle {
+            objectName: "tvTimeBubble"
+            visible: controlBar.tv && session.duration > 0
+            x: Math.max(0, Math.min(seek.width - width, seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2))
+            y: seek.background.y - height - Theme.s(12)
+            width: bubbleText.implicitWidth + Theme.s(28)
+            height: bubbleText.implicitHeight + Theme.s(8)
+            radius: Theme.s(6)
+            color: Theme.pText
+            Text {
+                id: bubbleText
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: Format.time(seek.pressed ? seek.value : session.position)
+                color: Theme.pCanvas
+                font.pixelSize: Theme.s(16)
+                font.weight: Font.Bold
+            }
+        }
         // The time (and chapter) under the pointer.
         Rectangle {
-            visible: seekHover.hovered && session.duration > 0
+            visible: seekHover.hovered && session.duration > 0 && !controlBar.tv
             x: Math.max(0, Math.min(seek.width - width, seekHover.point.position.x - width / 2))
             y: -height - Theme.s(4)
             width: hoverText.implicitWidth + Theme.s(14)
@@ -283,7 +402,7 @@ Item {
                 anchors.centerIn: parent
                 text: {
                     const i = seek.chapterAt(seek.hoverTime)
-                    const c = i >= 0 ? session.chapters[i] : null
+                    const c = i >= 0 ? controlBar.chapterList[i] : null
                     return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || "Chapter " + (i + 1)) : "")
                 }
                 color: Theme.pText
@@ -292,45 +411,282 @@ Item {
         }
     }
 
-    // A phone's times, at either end of the seek bar.
+    // A TV: the time left, under the right end of the seek bar.
+    Text {
+        id: tvRemaining
+        visible: controlBar.tv
+        anchors { right: seek.right; bottom: tvButtons.top; bottomMargin: Theme.s(14) }
+        textFormat: Text.PlainText
+        text: controlBar.remainingText
+        color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
+        font.pixelSize: Theme.s(15)
+    }
+
+    // --- A phone's times, at either end of the seek bar ----------------------------
+
     Text {
         id: phonePlayed
         objectName: "phonePlayed"
         visible: controlBar.phone
-        anchors { left: parent.left; leftMargin: Theme.s(18); bottom: leftGroup.top; bottomMargin: Theme.s(10) }
+        anchors { left: parent.left; leftMargin: Theme.s(34); bottom: phoneButtons.top; bottomMargin: Theme.s(16) + controlBar.middleRoom }
         textFormat: Text.PlainText
         text: Format.time(seek.pressed ? seek.value : session.position)
         color: Theme.pText
-        font.pixelSize: Theme.smallSize + 1
+        font.pixelSize: Theme.s(15)
+        Toast {
+            objectName: "phoneJumpCue"
+            visible: controlBar.jumpCue !== "" && controlBar.phone
+            anchors { bottom: parent.top; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
+            text: controlBar.jumpCue
+            fontSize: Theme.s(15)
+            bold: true
+        }
     }
     Text {
-        id: phoneTotal
+        id: phoneRemaining
+        objectName: "phoneRemaining"
         visible: controlBar.phone
-        anchors { right: parent.right; rightMargin: Theme.s(18); verticalCenter: phonePlayed.verticalCenter }
+        anchors { right: parent.right; rightMargin: Theme.s(34); verticalCenter: phonePlayed.verticalCenter }
         textFormat: Text.PlainText
-        text: Format.time(session.duration)
-        color: Theme.pMuted
-        font.pixelSize: Theme.smallSize + 1
+        text: controlBar.remainingText
+        color: Theme.pText
+        font.pixelSize: Theme.s(15)
     }
 
-    // --- Right-hand icons ----------------------------------------------------------
+    // --- Round buttons of a phone and a TV ------------------------------------------
+
+    // A disc with an icon. A TV's ring is the button itself: it turns white
+    // with a dark icon and grows a little (mock-up 13, as PR B's pages).
+    component DiscButton: IconButton {
+        id: disc
+        onPlayer: true
+        touch: controlBar.phone
+        readonly property bool tvButton: true
+        readonly property bool ringed: controlBar.padItem === disc && controlBar.shown
+        // The play button: white with a dark icon even without the ring.
+        property bool bright: false
+        // The volume at 150%: the accent, with a dark icon.
+        property bool lit: false
+        width: controlBar.tv ? Theme.s(50) : Theme.s(42)
+        height: width
+        iconSize: controlBar.tv ? Theme.s(22) : Theme.s(22)
+        iconColor: ringed || bright ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
+        scale: ringed ? 1.08 : touch && down ? 0.9 : 1
+        Behavior on scale { NumberAnimation { duration: 110 } }
+        background: Rectangle {
+            radius: width / 2
+            color: disc.ringed || disc.bright ? Theme.pText
+                 : disc.lit ? Theme.accent
+                 : disc.down ? Theme.mix(Theme.pText, Theme.pCanvas, 0.3)
+                 : disc.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22)
+                 : Qt.rgba(Theme.mix(Theme.pText, Theme.pCanvas, 0.14).r, Theme.mix(Theme.pText, Theme.pCanvas, 0.14).g,
+                           Theme.mix(Theme.pText, Theme.pCanvas, 0.14).b, 0.92)
+        }
+    }
+    // A TV's labelled button: an icon and its words in a pill.
+    component LabelButton: AbstractButton {
+        id: labelled
+        property string iconName
+        readonly property bool tvButton: true
+        readonly property bool ringed: controlBar.padItem === labelled && controlBar.shown
+        property bool active: false
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: Theme.tips
+        height: Theme.s(50)
+        leftPadding: Theme.s(18)
+        rightPadding: Theme.s(18)
+        scale: ringed ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: 110 } }
+        Accessible.name: text
+        contentItem: Row {
+            spacing: Theme.s(10)
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: labelled.iconName
+                size: Theme.s(19)
+                color: labelled.ringed ? Theme.pCanvas : labelled.active ? Theme.accent : Theme.pText
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: labelled.text
+                color: labelled.ringed ? Theme.pCanvas : Theme.pText
+                font.pixelSize: Theme.s(15)
+                font.weight: Font.DemiBold
+            }
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: labelled.ringed ? Theme.pText
+                 : labelled.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22)
+                 : Qt.rgba(Theme.mix(Theme.pText, Theme.pCanvas, 0.14).r, Theme.mix(Theme.pText, Theme.pCanvas, 0.14).g,
+                           Theme.mix(Theme.pText, Theme.pCanvas, 0.14).b, 0.92)
+        }
+    }
+
+    // A phone: Episodes and Next (a series) on the left, the volume on the right.
+    Item {
+        id: phoneButtons
+        visible: controlBar.phone
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: Theme.s(26); rightMargin: Theme.s(26); bottomMargin: Theme.s(8) }
+        height: Theme.s(42)
+        Row {
+            spacing: Theme.s(8)
+            DiscButton {
+                id: phoneEpisodesButton
+                objectName: "phoneEpisodes"
+                visible: controlBar.isSeries
+                iconName: "episodes"
+                tip: "Episodes"
+                active: controlBar.openPanel === "episodes"
+                onClicked: controlBar.togglePanel("episodes")
+            }
+            DiscButton {
+                id: phoneNextButton
+                objectName: "phoneNextEpisode"
+                visible: controlBar.isSeries
+                enabled: controlBar.hasNextEpisode
+                iconName: "next"
+                iconSize: Theme.s(20)
+                tip: "Next episode"
+                onClicked: controlBar.openNextEpisode()
+            }
+        }
+        DiscButton {
+            id: phoneVolumeButton
+            objectName: "phoneVolume"
+            anchors.right: parent.right
+            iconName: controlBar.volumeIcon
+            lit: controlBar.volumeBoosted
+            tip: "Volume " + controlBar.shownVolume + "%"
+            onClicked: controlBar.cycleVolume()
+            Toast {
+                visible: volumeCueTimer.running
+                anchors { bottom: parent.top; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
+                text: controlBar.shownVolume + "%"
+                fontSize: Theme.s(14)
+                bold: true
+            }
+        }
+    }
+    // The Next button: the next episode's ways to play, in the Episodes sheet.
+    function openNextEpisode() {
+        if (!hasNextEpisode) return
+        openPanel = "episodes"
+        openChoice = ""
+        episodes.reset()
+        episodes.pick(episodeIndex + 1)
+    }
+
+    // A TV's row of buttons, centred at the foot.
+    Row {
+        id: tvButtons
+        visible: controlBar.tv
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Theme.s(26) }
+        spacing: Theme.s(16)
+        DiscButton {
+            id: tvBack
+            objectName: "tvBack10"
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "back10"
+            tip: "Back 10 seconds"
+            onClicked: session.seekRelative(-10)
+        }
+        DiscButton {
+            id: tvPlay
+            objectName: "tvPlayPause"
+            anchors.verticalCenter: parent.verticalCenter
+            width: Theme.s(56)
+            iconSize: Theme.s(24)
+            bright: true
+            iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
+            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            onClicked: session.togglePause()
+        }
+        DiscButton {
+            id: tvForward
+            objectName: "tvForward10"
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "forward10"
+            tip: "Forward 10 seconds"
+            onClicked: session.seekRelative(10)
+        }
+        LabelButton {
+            id: tvTracks
+            objectName: "tvTracksButton"
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "captions"
+            text: "Audio & subtitles"
+            active: controlBar.openPanel === "tracks"
+            onClicked: controlBar.togglePanel("tracks")
+        }
+        LabelButton {
+            id: tvChapters
+            objectName: "tvChaptersButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: controlBar.hasChapters
+            iconName: "chapters"
+            text: "Chapters"
+            active: controlBar.openPanel === "chapters"
+            onClicked: controlBar.togglePanel("chapters")
+        }
+        LabelButton {
+            id: tvEpisodes
+            objectName: "tvEpisodesButton"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: controlBar.isSeries
+            iconName: "episodes"
+            text: "Episodes"
+            active: controlBar.openPanel === "episodes"
+            onClicked: controlBar.togglePanel("episodes")
+        }
+        DiscButton {
+            id: tvGear
+            objectName: "tvSettingsButton"
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: "gear"
+            tip: "Player settings"
+            active: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
+            onClicked: active ? controlBar.closePanel() : controlBar.togglePanel("settings")
+        }
+        DiscButton {
+            id: tvVolume
+            objectName: "tvVolume"
+            anchors.verticalCenter: parent.verticalCenter
+            iconName: controlBar.volumeIcon
+            lit: controlBar.volumeBoosted
+            tip: "Volume " + controlBar.shownVolume + "%"
+            onClicked: controlBar.cycleVolume()
+            Toast {
+                visible: volumeCueTimer.running
+                anchors { bottom: parent.top; bottomMargin: Theme.s(10); horizontalCenter: parent.horizontalCenter }
+                text: controlBar.shownVolume + "%"
+                fontSize: Theme.s(15)
+                bold: true
+            }
+        }
+    }
+
+    // --- A computer's bar, right -------------------------------------------------------
 
     Row {
         id: rightGroup
+        visible: controlBar.desktop
         anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: leftGroup.verticalCenter }
-        spacing: 0
-        // A phone has subtitles, settings and Rotate in its top row (Main.qml).
-        visible: !controlBar.phone
+        spacing: Theme.s(4)
 
+        // Episodes, just left of the speaker (Tomer, 2026-12-13).
         IconButton {
             id: episodesButton
-
             onPlayer: true
             objectName: "episodesButton"
-            visible: browser.playingEpisodes.length > 0
+            visible: controlBar.isSeries
             iconName: "episodes"
-            tip: "Episodes"
-            onClicked: { controlBar.closePanel(); controlBar.episodesRequested() }
+            tip: controlBar.openPanel === "episodes" ? "" : "Episodes"
+            Accessible.name: "Episodes"
+            active: controlBar.openPanel === "episodes"
+            onClicked: controlBar.togglePanel("episodes")
         }
         // The speaker: 0 to 3 waves for the level, the accent colour above
         // 100%. A click opens the volume slider above it, the next closes it.
@@ -338,18 +694,18 @@ Item {
             onPlayer: true
             id: speaker
             objectName: "volumeButton"
-            visible: !controlBar.phone
             readonly property real level: session.muted ? 0 : session.volume
             iconName: session.muted ? "muted"
                     : level <= 0 ? "volume0" : level <= 33 ? "volume1" : level <= 66 ? "volume2" : "volume3"
             iconColor: level > 100 ? Theme.accent : Theme.pText
             tip: ""
+            active: controlBar.openPanel === "volume"
             Accessible.name: "Volume " + Math.round(session.volume) + "%" + (session.muted ? ", muted" : "")
             onClicked: controlBar.togglePanel("volume")
             WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
             Toast {
                 objectName: "volumeCue"
-                visible: volumeCueTimer.running && controlBar.openPanel !== "volume"
+                visible: volumeCueTimer.running && controlBar.openPanel !== "volume" && controlBar.desktop
                 anchors { bottom: parent.top; bottomMargin: -Theme.s(4); horizontalCenter: parent.horizontalCenter }
                 text: (session.muted ? 0 : Math.round(session.volume)) + "%"
                 fontSize: Theme.s(15)
@@ -371,7 +727,7 @@ Item {
             id: gearButton
             objectName: "optionsButton"
             iconName: "gear"
-            // The picture panel opens from the playback settings, in their place.
+            // More picture settings opens from the playback settings, in their place.
             readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
             tip: open ? "" : "Playback settings"
             Accessible.name: "Playback Settings"
@@ -381,95 +737,111 @@ Item {
         IconButton {
             id: fullScreenButton
             onPlayer: true
-            visible: !controlBar.phone
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
             tip: controlBar.fullScreen ? "Exit full screen (F)" : "Full screen (F)"
             onClicked: controlBar.fullScreenRequested()
         }
     }
 
-    // --- Panels, above the bar -------------------------------------------------------
+    // --- Cards, above the bar -----------------------------------------------------------
 
-    // A phone's panels are sheets: down the right side, the full height,
+    // A phone's cards are sheets: down the right side, the full height,
     // when held sideways; up from the bottom, the full width, when upright.
+    // The episodes come in from the left (mock-up 16).
     readonly property bool sheetUpright: phone && !!parent && parent.height > parent.width
     readonly property real sheetWidth: !parent ? Theme.s(365)
-                                     : sheetUpright ? parent.width : Math.min(Theme.s(400), parent.width * 0.55)
-    readonly property real sheetMaxHeight: !parent ? Theme.s(535) : sheetUpright ? parent.height * 0.75 : parent.height
-    function sheetX(w) { return sheetUpright ? -bleedLeft : width + bleedRight - w }
+                                     : sheetUpright ? parent.width : Math.min(Theme.s(400), parent.width * 0.4)
+    readonly property real sheetMaxHeight: !parent ? Theme.s(535)
+                                         : sheetUpright ? parent.height - Math.max(sheetTop, parent.height * 0.25) : parent.height
+    function sheetX(w, fromLeft) { return sheetUpright || fromLeft ? -bleedLeft : width + bleedRight - w }
     function sheetY(h) { return sheetUpright ? height + bleedBottom - h : -y }
-    readonly property real panelBottom: (phone ? seek.y : rightGroup.y) - Theme.s(8)
-    // A phone: from the top of the screen down to the seek bar (the corner
-    // buttons and the big middle buttons hide while a panel is open).
+    readonly property real panelBottom: (phone ? seek.y : tv ? tvButtons.y - Theme.s(10) : rightGroup.y) - Theme.s(8)
     readonly property real panelMaxHeight: phone ? Math.max(Theme.s(160), y + panelBottom - Theme.s(12))
-                                                 : Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70))
+                                                 : Math.max(Theme.s(160), (parent ? parent.height : 700) - height - Theme.s(70)
+                                                            + (tv ? Theme.s(110) : 0))
+    // The width of a computer's or a TV's card, and where it goes: over its
+    // button on a computer (kept inside the window), at the right on a TV.
+    readonly property real cardWidth: tv ? Theme.s(372) : Theme.s(342)
+    function cardX(button, w) {
+        if (tv) return width - w - Theme.s(28)
+        const centre = button.mapToItem(controlBar, button.width / 2, 0).x
+        return Math.max(Theme.s(12), Math.min(width - w - Theme.s(12), centre - w / 2))
+    }
+    // Every card but the volume's: a sheet on a phone, a card elsewhere.
+    component Card: PlayerPanel {
+        property Item button: null
+        property bool fromLeft: false
+        sheet: controlBar.phone
+        width: controlBar.phone ? controlBar.sheetWidth : Math.min(controlBar.cardWidth, controlBar.width - Theme.s(24))
+        maxHeight: controlBar.phone ? controlBar.sheetMaxHeight : controlBar.panelMaxHeight
+        fillHeight: controlBar.phone && !controlBar.sheetUpright
+        // (The button's place and the bar's width are read here so the card
+        // follows them: cardX maps the button, which a binding cannot see.)
+        x: controlBar.phone ? controlBar.sheetX(width, fromLeft)
+         : button ? (button.x, button.parent ? button.parent.x : 0, controlBar.width, controlBar.cardX(button, width)) : Theme.s(12)
+        y: controlBar.phone ? controlBar.sheetY(height) : controlBar.panelBottom - height
+    }
 
-    // Chapters: the file's names (or "Chapter N"), where each starts, and
+    // Chapters: the file's names (or "Chapter N") with where each starts,
     // the one playing filled. A click goes there.
-    PlayerPanel {
+    Card {
         id: chaptersPanel
         objectName: "chaptersPanel"
         visible: controlBar.openPanel === "chapters"
         title: "Chapters"
-        width: Math.min(Theme.s(340), controlBar.width - Theme.s(24))
-        maxHeight: controlBar.panelMaxHeight
-        x: Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), leftGroup.x + chaptersButton.x + chaptersButton.width / 2 - width / 2))
-        y: controlBar.panelBottom - height
+        button: controlBar.tv ? tvChapters : chaptersButton
         Repeater {
-            model: chaptersPanel.visible ? session.chapters : []
+            model: chaptersPanel.visible ? controlBar.chapterList : []
             PanelRow {
                 required property var modelData
                 required property int index
-                label: modelData.title || "Chapter " + (index + 1)
+                label: (index + 1) + ". " + (modelData.title || "Chapter " + (index + 1))
                 value: Format.time(modelData.start)
                 selected: index === session.currentChapter
-                tickSpace: true
                 onClicked: { session.goToChapter(index); controlBar.closePanel() }
             }
         }
     }
 
-    // Volume: a vertical slider to 150%, with a mark and a small catch at 100%.
+    // Volume (a computer): a narrow card with the level and a slider to
+    // 150%, the knob a dot in the accent; it catches at 100% (mock-up 13).
     Rectangle {
         id: volumePanel
         objectName: "volumePanel"
-        visible: controlBar.openPanel === "volume"
-        width: Theme.s(64)
-        height: Theme.s(232)
+        visible: controlBar.openPanel === "volume" && controlBar.desktop
+        width: Theme.s(54)
+        height: Theme.s(186)
         x: Math.min(controlBar.width - width - Theme.s(4), rightGroup.x + speaker.x + speaker.width / 2 - width / 2)
         y: controlBar.panelBottom - height
-        radius: Theme.s(12)
+        radius: Theme.s(14)
         color: Theme.pPanel
-        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.17)
+        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.12)
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
         WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
 
         Text {
             id: volumeValue
             textFormat: Text.PlainText
-            anchors { top: parent.top; topMargin: Theme.s(12); horizontalCenter: parent.horizontalCenter }
-            text: Math.round(volumeSlider.pressed ? volumeSlider.value : session.volume) + "%"
-            color: session.volume > 100 ? Theme.accent : Theme.pText
-            font.pixelSize: Theme.bodySize
+            anchors { top: parent.top; topMargin: Theme.s(11); horizontalCenter: parent.horizontalCenter }
+            text: Math.round(volumeSlider.pressed ? volumeSlider.value : controlBar.shownVolume) + "%"
+            color: Theme.pText
+            font.pixelSize: Theme.s(12)
             font.weight: Font.DemiBold
         }
         Slider {
             id: volumeSlider
             objectName: "volumeSlider"
             orientation: Qt.Vertical
-            anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: muteToggle.top; bottomMargin: Theme.s(4); horizontalCenter: parent.horizontalCenter }
+            anchors { top: volumeValue.bottom; topMargin: Theme.s(8); bottom: parent.bottom; bottomMargin: Theme.s(10); horizontalCenter: parent.horizontalCenter }
             width: Theme.s(30)
-            // No padding of its own: the slider fills the room between the
-            // number and the speaker, and the knob can go to either end of
-            // it (the knob sat about 10 px below the number at 150%).
+            // No padding of its own: the knob can go to either end, and the
+            // line runs from the knob's middle at the top to its middle at
+            // the bottom, so the knob is on the line's end at 0 and at 150%.
             padding: 0
-            // The line runs from the middle of the knob at the top to its
-            // middle at the bottom, so the knob is on the line's end at 0
-            // and at 150%, and the 100 mark is at 100.
-            readonly property real knobSize: Theme.s(14)
+            readonly property real knobSize: Theme.s(15)
             from: 0; to: session.maxVolume
             stepSize: 1
-            value: session.volume
+            value: session.muted ? 0 : session.volume
             focusPolicy: Qt.NoFocus
             onMoved: {
                 session.volume = Math.abs(value - 100) < 3 ? 100 : value
@@ -488,23 +860,7 @@ Item {
                     width: parent.width
                     height: (1 - volumeSlider.visualPosition) * parent.height
                     radius: Theme.s(2)
-                    color: session.muted ? Theme.pMuted : Theme.accent
-                }
-                Rectangle {
-                    y: (1 - 100 / volumeSlider.to) * parent.height - height / 2
-                    x: -Theme.s(4)
-                    width: Theme.s(12)
-                    height: Theme.s(2)
-                    color: Theme.pText
-                    opacity: 0.7
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    x: Theme.s(12)
-                    y: (1 - 100 / volumeSlider.to) * parent.height - height / 2
-                    text: "100"
-                    color: Theme.pMuted
-                    font.pixelSize: Theme.s(10)
+                    color: Theme.accent
                 }
             }
             handle: Rectangle {
@@ -513,90 +869,53 @@ Item {
                 width: volumeSlider.knobSize
                 height: width
                 radius: width / 2
-                color: Theme.pText
+                color: Theme.accent
                 border.color: "#80000000"
                 scale: volumeSlider.pressed ? 1.15 : 1
             }
         }
-        IconButton {
-            onPlayer: true
-            id: muteToggle
-            objectName: "muteButton"
-            anchors { bottom: parent.bottom; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
-            width: Theme.s(36); height: Theme.s(36)
-            iconSize: Theme.s(18)
-            iconName: session.muted ? "muted" : "volume0"
-            active: session.muted
-            tip: session.muted ? "Unmute (M)" : "Mute (M)"
-            onClicked: session.muted = !session.muted
-        }
     }
 
-    // Audio and subtitles: two tabs of tracks, each with its language and
-    // where it comes from, a way to add a file, and the subtitle timing.
-    component SmallButton: AbstractButton {
-        id: small
-        focusPolicy: Qt.NoFocus
-        implicitHeight: Theme.s(30)
-        leftPadding: Theme.s(10)
-        rightPadding: Theme.s(10)
-        hoverEnabled: true
-        Accessible.name: text
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: small.text
-            color: Theme.pText
-            font.pixelSize: Theme.s(13)
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            opacity: small.enabled ? 1 : 0.45
-        }
-        background: Rectangle {
-            radius: Theme.s(7)
-            color: small.checked ? Theme.pRaised : small.down ? Theme.pPressed : small.hovered ? Theme.pHover : "transparent"
-            border.color: small.checked ? Theme.accent : Theme.pLine
-        }
-    }
-    PlayerPanel {
+    // Audio & subtitles: three tabs (Subtitles, Style, Audio). A track's
+    // format is on its right ("SRT", "5.1 · E-AC-3"); the Timing row under
+    // the list moves the subtitles, or on the Audio tab the sound, a tenth
+    // of a second a click (Tomer, 2026-12-13: audio delay lives only here).
+    Card {
         id: tracksPanel
         objectName: "tracksPanel"
         visible: controlBar.openPanel === "tracks"
         readonly property bool subtitles: controlBar.tracksTab === "subtitles"
         readonly property bool style: controlBar.tracksTab === "style"
+        readonly property bool audio: controlBar.tracksTab === "audio"
         function setStyle(key, value) {
             const st = session.subtitleStyle
             st[key] = value
             session.subtitleStyle = st
         }
         title: "Audio & subtitles"
-        width: controlBar.phone ? controlBar.sheetWidth : Math.min(Theme.s(365), controlBar.width - Theme.s(24))
-        maxHeight: controlBar.phone ? controlBar.sheetMaxHeight : controlBar.panelMaxHeight
-        fillHeight: controlBar.phone && !controlBar.sheetUpright
-        sheet: controlBar.phone
-        x: controlBar.phone ? controlBar.sheetX(width) : Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + tracksButton.x + tracksButton.width / 2 - width / 2))
-        y: controlBar.phone ? controlBar.sheetY(height) : controlBar.panelBottom - height
+        button: controlBar.tv ? tvTracks : tracksButton
 
         Row {
             spacing: Theme.s(7)
             bottomPadding: Theme.s(8)
-            leftPadding: Theme.s(7)
-            SmallButton {
+            leftPadding: Theme.s(4)
+            PlayerPill {
                 objectName: "subtitlesTab"
                 text: "Subtitles"
-                checked: tracksPanel.subtitles
+                selected: tracksPanel.subtitles
                 onClicked: controlBar.tracksTab = "subtitles"
             }
             // How subtitles look, between the subtitle and audio tracks.
-            SmallButton {
+            PlayerPill {
                 objectName: "styleTab"
                 text: "Style"
-                checked: tracksPanel.style
+                selected: tracksPanel.style
                 onClicked: controlBar.tracksTab = "style"
             }
-            SmallButton {
+            PlayerPill {
                 objectName: "audioTab"
                 text: "Audio"
-                checked: controlBar.tracksTab === "audio"
+                selected: tracksPanel.audio
                 onClicked: controlBar.tracksTab = "audio"
             }
         }
@@ -670,7 +989,6 @@ Item {
         PanelRow {
             visible: tracksPanel.subtitles
             label: "Off"
-            detail: "Hide Subtitles"
             selected: session.subtitleTrack < 0
             onClicked: session.setSubtitleTrack(-1)
         }
@@ -679,13 +997,13 @@ Item {
             PanelRow {
                 required property var modelData
                 label: modelData.name || modelData.label
-                detail: modelData.detail || ""
+                value: modelData.format || ""
                 selected: modelData.selected
                 onClicked: tracksPanel.subtitles ? session.setSubtitleTrack(modelData.id) : session.setAudioTrack(modelData.id)
             }
         }
         Muted {
-            visible: controlBar.tracksTab === "audio" && session.audioTracks.length === 0
+            visible: tracksPanel.audio && session.audioTracks.length === 0
             leftPadding: Theme.s(10)
             text: "No audio tracks."
         }
@@ -700,221 +1018,141 @@ Item {
             }
         }
 
-        footer: Column {
-            visible: tracksPanel.subtitles && session.supports("SubtitleDelay")
-            height: visible ? implicitHeight : 0
+        footer: Item {
+            id: timing
+            readonly property bool forAudio: tracksPanel.audio
+            visible: (tracksPanel.subtitles && session.supports("SubtitleDelay"))
+                     || (tracksPanel.audio && session.supports("AudioDelay"))
             width: tracksPanel.width
-            spacing: Theme.s(6)
-            leftPadding: Theme.s(14)
-            Rectangle { width: parent.width - Theme.s(28); height: 1; color: Theme.pDivider }
+            height: visible ? timingColumn.y + timingColumn.height : 0
+            Rectangle { x: Theme.s(12); width: parent.width - Theme.s(24); height: 1; color: Theme.pDivider }
+            Column {
+            id: timingColumn
+            x: Theme.s(16)
+            y: Theme.s(9)
+            spacing: Theme.s(8)
             Text {
                 textFormat: Text.PlainText
-                topPadding: Theme.s(4)
-                text: "Subtitle Timing"
+                text: timing.forAudio ? "Audio Timing" : "Subtitle Timing"
                 color: Theme.pText
-                font.pixelSize: Theme.s(13)
+                font.pixelSize: Theme.big ? Theme.s(15) : Theme.s(13)
                 font.weight: Font.DemiBold
             }
             Row {
-                spacing: Theme.s(7)
-                SmallButton { text: "Earlier"; onClicked: session.subtitleDelay = Math.round((session.subtitleDelay - 0.1) * 10) / 10 }
+                id: timingRow
+                spacing: Theme.s(8)
+                readonly property real delay: timing.forAudio ? session.audioDelay : session.subtitleDelay
+                function shift(by) {
+                    const v = by === 0 ? 0 : Math.round((delay + by) * 10) / 10
+                    if (timing.forAudio) session.audioDelay = v
+                    else session.subtitleDelay = v
+                }
+                PlayerPill { objectName: "timingEarlier"; text: "Earlier"; onClicked: timingRow.shift(-0.1) }
                 Text {
                     textFormat: Text.PlainText
-                    objectName: "subtitleDelayValue"
+                    objectName: timing.forAudio ? "audioDelayValue" : "subtitleDelayValue"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.s(56)
+                    width: Theme.s(58)
                     horizontalAlignment: Text.AlignHCenter
-                    text: (session.subtitleDelay > 0 ? "+" : session.subtitleDelay < 0 ? "−" : "")
-                          + Math.abs(session.subtitleDelay).toFixed(1) + " s"
+                    text: (timingRow.delay > 0 ? "+" : timingRow.delay < 0 ? "−" : "")
+                          + Math.abs(timingRow.delay).toFixed(1) + " s"
                     color: Theme.pText
-                    font.pixelSize: Theme.s(13)
+                    font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
+                    font.weight: Font.Bold
                 }
-                SmallButton { text: "Later"; onClicked: session.subtitleDelay = Math.round((session.subtitleDelay + 0.1) * 10) / 10 }
-                SmallButton { text: "Reset"; enabled: session.subtitleDelay !== 0; onClicked: session.subtitleDelay = 0 }
+                PlayerPill { objectName: "timingLater"; text: "Later"; onClicked: timingRow.shift(0.1) }
+                PlayerPill { objectName: "timingReset"; text: "Reset"; enabled: timingRow.delay !== 0; onClicked: timingRow.shift(0) }
+            }
             }
         }
     }
 
-    // A phone's playback settings: the common choices as big chips, the
-    // rest one tap away (More settings is the desktop's list).
-    component SheetLabel: Text {
+    // Playback settings (a phone and a TV: Player settings): Speed and
+    // Picture each on one line at every size, then More picture settings,
+    // the upscaler and the stats (mock-up 15). A computer adds a few rows
+    // under them: the screenshot, the keyboard shortcuts and all settings.
+    component CardLabel: Text {
         textFormat: Text.PlainText
-        leftPadding: Theme.s(10)
-        topPadding: Theme.s(10)
-        bottomPadding: Theme.s(6)
-        color: Theme.pMuted
-        font.pixelSize: Theme.s(12)
-        font.letterSpacing: 0.6
-        font.capitalization: Font.AllUppercase
+        leftPadding: Theme.s(4)
+        topPadding: Theme.s(4)
+        bottomPadding: Theme.s(7)
+        color: Theme.mix(Theme.pText, Theme.pPanel, 0.62)
+        font.pixelSize: Theme.big ? Theme.s(14) : Theme.s(12)
     }
-
-    PlayerPanel {
-        id: phoneSettings
-        objectName: "phoneSettings"
-        visible: controlBar.phone && controlBar.openPanel === "settings"
-        title: "Playback settings"
-        sheet: true
-        width: controlBar.sheetWidth
-        maxHeight: controlBar.sheetMaxHeight
-        fillHeight: !controlBar.sheetUpright
-        x: controlBar.sheetX(width)
-        y: controlBar.sheetY(height)
-
-        SheetLabel { text: "Speed" }
-        Flow {
-            width: parent.width
-            leftPadding: Theme.s(10)
-            spacing: Theme.s(6)
-            Repeater {
-                model: [0.5, 0.75, 1, 1.25, 1.5, 2]
-                Chip {
-                    onPlayer: true
-                    required property real modelData
-                    objectName: "speedChip"
-                    text: modelData + "×"
-                    selected: Math.abs(session.speed - modelData) < 0.001
-                    onClicked: session.speed = modelData
-                }
+    // Choices side by side in equal shares of the card's width.
+    component ChoiceLine: Row {
+        id: line
+        property var options: []    // [[value, label], ...]
+        property var current
+        property string itemName
+        signal picked(var value)
+        width: parent ? parent.width : Theme.s(300)
+        spacing: Theme.s(6)
+        Repeater {
+            model: line.options
+            PlayerPill {
+                required property var modelData
+                objectName: line.itemName
+                width: (line.width - line.spacing * (line.options.length - 1)) / line.options.length
+                leftPadding: Theme.s(4)
+                rightPadding: Theme.s(4)
+                fitText: true
+                text: modelData[1]
+                selected: line.current === modelData[0]
+                onClicked: line.picked(modelData[0])
             }
         }
-        SheetLabel { text: "Picture" }
-        Flow {
-            width: parent.width
-            leftPadding: Theme.s(10)
-            spacing: Theme.s(6)
-            Repeater {
-                model: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
-                Chip {
-                    onPlayer: true
-                    required property var modelData
-                    objectName: "fitChip"
-                    text: modelData[1]
-                    selected: session.screenFit === modelData[0]
-                    onClicked: session.setScreenFit(modelData[0])
-                }
-            }
-        }
-        Item { width: 1; height: Theme.s(10) }
-        Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
-        PanelRow {
-            label: "Picture adjustments"
-            value: "›"
-            fontSize: Theme.s(15)
-            implicitHeight: Theme.s(46)
-            onClicked: controlBar.togglePanel("picture")
-        }
-        PanelRow {
-            objectName: "allSettings"
-            label: "More settings"
-            detail: "Upscaling, every shape, screenshot"
-            value: "›"
-            fontSize: Theme.s(15)
-            onClicked: controlBar.togglePanel("allSettings")
-        }
-        PanelRow {
-            label: "Playback diagnostics"
-            value: "›"
-            fontSize: Theme.s(15)
-            implicitHeight: Theme.s(46)
-            onClicked: { controlBar.closePanel(); controlBar.statsRequested() }
-        }
     }
-
-    // Playback settings: each choice shows its value and opens its list in
-    // place; a second click on it closes the list.
-    PlayerPanel {
+    Card {
         id: settingsPanel
         objectName: "settingsPopup"
-        visible: controlBar.openPanel === (controlBar.phone ? "allSettings" : "settings")
-        title: controlBar.phone ? "More settings" : "Playback Settings"
-        canGoBack: controlBar.phone
-        onBackRequested: controlBar.togglePanel("settings")
-        width: controlBar.phone ? controlBar.sheetWidth : Math.min(Theme.s(365), controlBar.width - Theme.s(24))
-        maxHeight: controlBar.phone ? controlBar.sheetMaxHeight : controlBar.panelMaxHeight
-        fillHeight: controlBar.phone && !controlBar.sheetUpright
-        sheet: controlBar.phone
-        x: controlBar.phone ? controlBar.sheetX(width) : Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
-        y: controlBar.phone ? controlBar.sheetY(height) : controlBar.panelBottom - height
+        visible: controlBar.openPanel === "settings"
+        title: controlBar.desktop ? "Playback Settings" : "Player settings"
+        button: controlBar.tv ? tvGear : gearButton
 
-        PanelChoices {
-            key: "speed"
-            open: controlBar.openChoice === "speed"
-            onToggled: controlBar.openChoice = open ? "" : key
-            label: "Speed"
+        CardLabel { text: "Speed" }
+        ChoiceLine {
+            itemName: "speedChip"
             options: [0.5, 0.75, 1, 1.25, 1.5, 2].map(v => [v, v + "×"])
-                     .concat([0.5, 0.75, 1, 1.25, 1.5, 2].indexOf(session.speed) < 0
-                             ? [[session.speed, Math.round(session.speed * 100) / 100 + "×"]] : [])
-            current: session.speed
+            current: Math.round(session.speed * 100) / 100
             onPicked: v => session.speed = v
         }
-        PanelChoices {
-            key: "aspect"
-            open: controlBar.openChoice === "aspect"
-            onToggled: controlBar.openChoice = open ? "" : key
-            label: "Aspect Ratio"
-            enabled: session.supports("AspectRatio")
-            options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
-                     .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
-            current: session.aspectRatio
-            onPicked: v => session.setAspectRatio(v)
-        }
-        PanelChoices {
-            key: "crop"
-            open: controlBar.openChoice === "crop"
-            onToggled: controlBar.openChoice = open ? "" : key
-            label: "Crop"
+        CardLabel { text: "Picture"; topPadding: Theme.s(10) }
+        ChoiceLine {
+            itemName: "fitChip"
+            options: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
+            current: session.screenFit
             enabled: session.supports("Crop")
-            options: session.crops.map(r => [r, r === "" ? "None" : r])
-            current: session.crop
-            onPicked: v => session.setCrop(v)
+            onPicked: v => session.setScreenFit(v)
+        }
+        Item { width: 1; height: Theme.s(8) }
+        PanelRow {
+            objectName: "pictureItem"
+            label: "More picture settings"
+            value: controlBar.pictureChanged ? "Changed  ›" : "›"
+            onClicked: controlBar.togglePanel("picture")
         }
         PanelChoices {
             key: "upscaler"
             open: controlBar.openChoice === "upscaler"
             onToggled: controlBar.openChoice = open ? "" : key
-            label: "Upscaling"
+            label: "Upscaler"
+            chevron: false
             visible: session.upscalers.length > 1
             options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
             current: session.upscaler
             onPicked: v => session.upscaler = v
         }
-        PanelChoices {
-            key: "upscaleTo"
-            open: controlBar.openChoice === "upscaleTo"
-            onToggled: controlBar.openChoice = open ? "" : key
-            label: "Upscale Resolution"
-            visible: session.upscalers.length > 1
-            enabled: session.upscaler !== "off"
-            options: Format.upscaleTargets
-            current: session.upscaleHeight
-            onPicked: v => session.upscaleHeight = v
-        }
-        PanelRow {
-            objectName: "pictureItem"
-            label: "Picture Adjustments"
-            value: controlBar.pictureChanged ? "Changed  ›" : "›"
-            enabled: session.supports("VideoEqualizer")
-            onClicked: controlBar.togglePanel("picture")
-        }
-        Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
-        PanelRow {
-            label: "Reset Picture"
-            enabled: session.supports("AspectRatio") || session.supports("VideoEqualizer")
-            onClicked: {
-                if (session.supports("AspectRatio")) session.setAspectRatio("")
-                if (session.supports("Crop")) session.setCrop("")
-                if (session.supports("VideoEqualizer")) session.resetEqualizer()
-            }
-        }
         PanelRow {
             objectName: "diagnosticsItem"
-            label: "Playback Diagnostics"
-            value: "I"
+            label: "Stats for nerds"
+            value: controlBar.desktop ? "I" : ""   // no pad hints anywhere (Tomer, 2026-12-13)
             selected: controlBar.statsShown
             onClicked: controlBar.statsRequested()
         }
+        Rectangle { visible: controlBar.desktop; x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
         PanelRow {
-            visible: preferences.screenshots
+            visible: preferences.screenshots && controlBar.desktop
             label: "Take Screenshot"
             value: "S"
             enabled: session.supports("Screenshot")
@@ -922,44 +1160,46 @@ Item {
         }
         PanelRow {
             objectName: "shortcutsItem"
-            visible: !controlBar.phone
+            visible: controlBar.desktop
             label: "Keyboard Shortcuts"
             onClicked: controlBar.togglePanel("shortcuts")
         }
         PanelRow {
-            label: controlBar.phone ? "App settings" : "All Settings"
+            visible: controlBar.desktop
+            label: "All Settings"
             value: "↗"
             onClicked: { controlBar.closePanel(); controlBar.settingsRequested() }
         }
     }
 
-    // Picture adjustments: brightness, contrast, saturation, gamma and hue,
-    // each -100 to 100 with 0 as the video's own (mpv gets 40% of it: its
-    // 40 is the app's 100, see MpvPlayer::kEqualizerScale). Keys 1 to 8 move the same
-    // values (the sliders follow them). A double click on a slider puts it
-    // back to 0.
+    // More picture settings: the shape (aspect ratio, crop), the upscaler's
+    // aim, and brightness, contrast, saturation, gamma and hue, each -100 to
+    // 100 with 0 as the video's own (mpv gets 40% of it: its 40 is the app's
+    // 100, see MpvPlayer::kEqualizerScale). Keys 1 to 8 move the same values
+    // (the sliders follow them). A double click on a slider puts it back to 0.
     readonly property bool pictureChanged: session.brightness !== 0 || session.contrast !== 0
                                            || session.saturation !== 0 || session.gamma !== 0 || session.hue !== 0
+                                           || session.aspectRatio !== "" || session.crop !== ""
     component PictureSlider: Item {
         id: pictureRow
         required property string name
         required property string label
         required property int amount
         width: parent ? parent.width : Theme.s(300)
-        height: Theme.s(56)
+        height: Theme.big ? Theme.s(62) : Theme.s(56)
         Text {
             textFormat: Text.PlainText
             anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: pictureRow.label
             color: Theme.pText
-            font.pixelSize: Theme.s(14)
+            font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
         Text {
             textFormat: Text.PlainText
             anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
             color: pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
-            font.pixelSize: Theme.s(14)
+            font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
         Slider {
             id: pictureSlider
@@ -972,8 +1212,7 @@ Item {
             Accessible.name: pictureRow.label
             onMoved: session.setEqualizer(pictureRow.name, Math.round(value))
             // No padding, and the line runs from the knob's centre at -100
-            // to its centre at +100: the line and the knob end together (the
-            // line went on past the knob at the ends, as the volume's did).
+            // to its centre at +100: the line and the knob end together.
             padding: 0
             readonly property real knobSize: Theme.s(14)
             background: Item {
@@ -999,7 +1238,7 @@ Item {
                 height: width
                 radius: width / 2
                 scale: pictureSlider.pressed ? 1.15 : 1
-                color: Theme.pText
+                color: Theme.accent
                 border.color: "#80000000"
             }
             TapHandler {
@@ -1008,52 +1247,109 @@ Item {
             }
         }
     }
-    PlayerPanel {
+    Card {
         id: picturePanel
         objectName: "picturePanel"
         visible: controlBar.openPanel === "picture"
-        title: "Picture Adjustments"
-        width: controlBar.phone ? controlBar.sheetWidth : Math.min(Theme.s(365), controlBar.width - Theme.s(24))
-        maxHeight: controlBar.phone ? controlBar.sheetMaxHeight : controlBar.panelMaxHeight
-        fillHeight: controlBar.phone && !controlBar.sheetUpright
-        sheet: controlBar.phone
-        x: controlBar.phone ? controlBar.sheetX(width) : Math.max(Theme.s(12), Math.min(controlBar.width - width - Theme.s(12), rightGroup.x + gearButton.x + gearButton.width / 2 - width / 2))
-        y: controlBar.phone ? controlBar.sheetY(height) : controlBar.panelBottom - height
+        title: "More picture settings"
+        canGoBack: true
+        onBackRequested: controlBar.togglePanel("settings")
+        button: controlBar.tv ? tvGear : gearButton
 
-        PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
-        PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
-        PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
-        PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
-        PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
-        Rectangle { width: parent.width; height: 1; color: Theme.pDivider }
+        PanelChoices {
+            key: "aspect"
+            open: controlBar.openChoice === "aspect"
+            onToggled: controlBar.openChoice = open ? "" : key
+            label: "Aspect Ratio"
+            enabled: session.supports("AspectRatio")
+            options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
+                     .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
+            current: session.aspectRatio
+            onPicked: v => session.setAspectRatio(v)
+        }
+        PanelChoices {
+            key: "crop"
+            open: controlBar.openChoice === "crop"
+            onToggled: controlBar.openChoice = open ? "" : key
+            label: "Crop"
+            enabled: session.supports("Crop")
+            options: session.crops.map(r => [r, r === "" ? "None" : r])
+            current: session.crop
+            onPicked: v => session.setCrop(v)
+        }
+        PanelChoices {
+            key: "upscaleTo"
+            open: controlBar.openChoice === "upscaleTo"
+            onToggled: controlBar.openChoice = open ? "" : key
+            label: "Upscale Resolution"
+            visible: session.upscalers.length > 1
+            enabled: session.upscaler !== "off"
+            options: Format.upscaleTargets
+            current: session.upscaleHeight
+            onPicked: v => session.upscaleHeight = v
+        }
+        Rectangle { x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
+        Column {
+            width: parent.width
+            enabled: session.supports("VideoEqualizer")
+            opacity: enabled ? 1 : 0.45
+            PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
+            PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
+            PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
+            PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
+            PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
+        }
+        Rectangle { x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
         PanelRow {
             objectName: "resetPictureAdjustments"
-            label: "Reset all to 0"
+            label: "Reset Picture"
             enabled: controlBar.pictureChanged
-            onClicked: session.resetEqualizer()
+            onClicked: {
+                if (session.supports("AspectRatio")) session.setAspectRatio("")
+                if (session.supports("Crop")) session.setCrop("")
+                if (session.supports("VideoEqualizer")) session.resetEqualizer()
+            }
         }
-        PanelRow {
-            label: "Back to Playback Settings"
-            value: "‹"
-            onClicked: controlBar.togglePanel("settings")
-        }
+    }
+
+    // The series' episodes (mock-up 16): a card over the Episodes button on
+    // a computer, a sheet from the left on a phone and a TV.
+    EpisodesPanel {
+        id: episodes
+        objectName: "episodesPanel"
+        bar: controlBar
+        visible: controlBar.openPanel === "episodes"
+        sheet: !controlBar.desktop
+        width: controlBar.desktop ? Math.min(controlBar.cardWidth + Theme.s(20), controlBar.width - Theme.s(24))
+             : controlBar.phone ? controlBar.sheetWidth
+             : Math.min(Theme.s(427), (controlBar.parent ? controlBar.parent.width : 1280) * 0.4)
+        maxHeight: controlBar.desktop ? controlBar.panelMaxHeight
+                 : controlBar.phone ? controlBar.sheetMaxHeight : (controlBar.parent ? controlBar.parent.height : 720)
+        fillHeight: !controlBar.desktop && !controlBar.sheetUpright
+        x: controlBar.desktop ? (episodesButton.x, rightGroup.x, controlBar.cardX(episodesButton, width))
+         : controlBar.phone ? controlBar.sheetX(width, true) : -controlBar.bleedLeft
+        y: controlBar.desktop ? controlBar.panelBottom - height
+         : controlBar.phone ? controlBar.sheetY(height) : -controlBar.y
+        onStreamPicked: controlBar.closePanel()
     }
 
     // --- A gamepad on the bar (InputRouter, docs/CONTROLLERS.md) -----------------
     // The player's controls never take the keyboard focus (Space must pause),
-    // so the pad has its own cursor: `padItem`, drawn as a ring. D-pad left
-    // and right walk the bar's buttons; with a panel open, the D-pad walks
-    // the panel's rows and A presses the one with the ring.
+    // so the pad has its own cursor: `padItem`, drawn as a ring (a TV's
+    // buttons turn white instead). D-pad left and right walk the bar's
+    // buttons; with a card open, the D-pad walks the card's rows and A
+    // presses the one with the ring.
     property Item padItem: null
     property QtObject router: null   // InputRouter (Main.qml sets it)
     // Buttons outside the bar the ring also reaches: the desktop's Back and
-    // Close in the top corner (Main.qml; Tomer, 2026-12-14: the pad could
-    // not get to them). They come after the bar's last button.
+    // Close in the top corner and a phone's top row (Main.qml; Tomer,
+    // 2026-12-14: the pad could not get to them). They come after the bar's
+    // last button.
     property var cornerButtons: []
-    readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
+    readonly property Item padPanel: [chaptersPanel, tracksPanel, settingsPanel, picturePanel, episodes]
         .find(p => p.visible) || null
-    // A panel the ring opened gives the ring back to its button when it
-    // closes, so B goes: panel, ring, bar, video (as on a TV).
+    // A card the ring opened gives the ring back to its button when it
+    // closes, so B goes: card, ring, bar, video (as on a TV).
     property Item padReturn: null
     onOpenPanelChanged: {
         const back = openPanel === "" && padReturn && padReturn.visible ? padReturn : null
@@ -1061,7 +1357,7 @@ Item {
         padReturn = null
         if (back) padItem = back
     }
-    // Where the ring is among a panel's rows. A panel's rows can be made
+    // Where the ring is among a card's rows. A card's rows can be made
     // again under it (its list changed): the ring then comes back to the
     // same place instead of going away.
     property int padSlot: -1
@@ -1086,6 +1382,11 @@ Item {
         const p = item.mapToItem(controlBar, 0, 0)
         return { x: p.x, y: p.y, w: item.width, h: item.height }
     }
+    // The bar's buttons in their order (named, not found: a walk over a
+    // Row's children came back with holes on CI's QML engine).
+    readonly property var barButtons: tv ? [tvBack, tvPlay, tvForward, tvTracks, tvChapters, tvEpisodes, tvGear, tvVolume]
+        : phone ? [phoneEpisodesButton, phoneNextButton, phoneVolumeButton]
+        : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
     // The nearest target that way, its sideways offset counted three times.
     // A press while the bar is still fading in (it counts as hidden until
     // its opacity leaves 0) lands once it shows.
@@ -1094,17 +1395,13 @@ Item {
     function padMove(direction) {
         const root = padPanel
         if (!visible) { padPending = direction; return true }
-        // The bar's buttons in their order (named, not found: a walk over a
-        // Row's children came back with holes on CI's QML engine).
         const targets = root ? padTargets(root)
-                : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
-                   speaker, tracksButton, gearButton, fullScreenButton]
-                  .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
+                : barButtons.filter(b => b.visible && b.enabled && b.width > 0)
                   .concat(cornerButtons.filter(b => b && b.visible && b.enabled && b.width > 0))
         if (targets.length === 0) return false
         if (!padItem || targets.indexOf(padItem) < 0) {
             padSet(root ? targets[0]
-                    : targets.find(t => t.objectName === "playPause") || targets[0])
+                    : targets.find(t => t.objectName === "playPause" || t.objectName === "tvPlayPause") || targets[0])
             padReveal()
             return true
         }
@@ -1141,7 +1438,7 @@ Item {
         padReveal()
         return true
     }
-    // A row below a panel's fold scrolls up into view.
+    // A row below a card's fold scrolls up into view.
     function padReveal() {
         for (let p = padItem ? padItem.parent : null; p && p !== controlBar; p = p.parent) {
             if (p instanceof Flickable) {
@@ -1175,7 +1472,7 @@ Item {
     }
     Rectangle {
         objectName: "padRing"
-        visible: !!controlBar.padItem && controlBar.shown
+        visible: !!controlBar.padItem && controlBar.shown && controlBar.padItem.tvButton !== true
         readonly property var r: controlBar.padItem && visible ? controlBar.padRect(controlBar.padItem) : ({ x: 0, y: 0, w: 0, h: 0 })
         x: r.x - Theme.s(3); y: r.y - Theme.s(3)
         width: r.w + Theme.s(6); height: r.h + Theme.s(6)
