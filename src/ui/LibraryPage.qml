@@ -137,7 +137,8 @@ Flickable {
         interactive: false
         height: Math.ceil(count / libraryPage.columns) * cellHeight + Theme.posterGlowGutter
         cellWidth: libraryPage.cell
-        cellHeight: (libraryPage.cell - libraryPage.gap) * 1.5 + (nav.tv ? Theme.s(59) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
+        // A TV: room for the focused poster to grow above its top (as Discover).
+        cellHeight: (libraryPage.cell - libraryPage.gap) * 1.5 + (nav.tv ? Theme.s(69) + Math.ceil((libraryPage.cell - libraryPage.gap) * 1.5 * 0.04) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
         activeFocusOnTab: true
         keyNavigationEnabled: true
         leftMargin: Theme.posterGlowGutter

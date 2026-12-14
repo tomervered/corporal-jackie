@@ -707,6 +707,9 @@ private slots:
     void subtitleLanguagePicker()
     {
         call("openSettingsAt", "Subtitles");
+        // Settings gives the focus to its category a moment later
+        // (callLater); a list opened before that lost it to the category.
+        QTest::qWait(50);
         QQuickItem* button = nullptr;
         QTRY_VERIFY((button = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguagesButton"))) && button->isVisible());
         QCOMPARE(button->property("text").toString(), QStringLiteral("English, Arabic and 9 more"));
@@ -975,12 +978,15 @@ private slots:
             QVERIFY(focused() && focused()->isVisible() && inside(focused(), "pages"));
         }
         shot("gamepad-home");
-        // Left, again and again: on into the side bar.
+        // Left, again and again: on into the side bar. (On a short window
+        // the walk above can have gone up into it already.)
+        const bool fromThePage = !inside(focused(), "sideBar");
         for (int i = 0; i < 12 && !inside(focused(), "sideBar"); ++i)
             tap(R::Left);
         QVERIFY2(inside(focused(), "sideBar"), qPrintable(focused()->objectName()));
         // It comes in at the page shown, not at the button nearest.
-        QCOMPARE(focused()->property("text").toString(), QStringLiteral("Home"));
+        if (fromThePage)
+            QCOMPARE(focused()->property("text").toString(), QStringLiteral("Home"));
         // Down the side bar to Library, and A opens it.
         for (int i = 0; i < 6 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
             tap(R::Down);

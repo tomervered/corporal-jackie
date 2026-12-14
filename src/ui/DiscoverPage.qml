@@ -239,7 +239,10 @@ Item {
         readonly property real pageWidth: edge ? width - Theme.posterGlowGutter * 2 - gap : width - Theme.s(14)
         readonly property int columns: Math.max(2, Math.floor((pageWidth + gap) / (minTileWidth + gap)))
         cellWidth: edge ? Math.floor((pageWidth + gap) / columns) : Math.floor((width - Theme.s(26)) / columns)
-        cellHeight: (cellWidth - gap) * 1.5 + (nav.tv ? Theme.s(59) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
+        // A TV: room for the focused poster to grow (PosterTile, 1.08) above
+        // its top without covering the year of the one over it (Tomer,
+        // 2026-12-14).
+        cellHeight: (cellWidth - gap) * 1.5 + (nav.tv ? Theme.s(69) + Math.ceil((cellWidth - gap) * 1.5 * 0.04) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
         clip: true
         activeFocusOnTab: true
         keyNavigationEnabled: true
