@@ -13,8 +13,8 @@ Button {
     // A click flips `checked` and drops the binding; put it back so the
     // chip always shows `selected`.
     onToggled: checked = Qt.binding(() => chip.selected)
-    // A light buzz on touch (Android).
-    onPressed: Theme.buzz("press")
+    // A light buzz on a real tap (Android), not on finger-down (scrolling).
+    onClicked: Theme.buzz("press")
     focusPolicy: onPlayer ? Qt.NoFocus : Qt.StrongFocus
     // A TV: focused, it turns white and grows a little (TV mock-up).
     readonly property bool tvFocus: Theme.tenFoot && chip.activeFocus && !onPlayer

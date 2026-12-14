@@ -271,6 +271,8 @@ private slots:
             p.setShowUpscalerBadge(false);
             QVERIFY(p.screenshots());   // on until switched off in Settings > Misc
             p.setScreenshots(false);
+            QVERIFY(p.vibration());   // on until switched off in Settings > Misc (Android)
+            p.setVibration(false);
         }
         Run run(m_root->path());
         const Preferences& p = run.core.preferences();
@@ -279,6 +281,7 @@ private slots:
         QCOMPARE(p.colorEdits(), expected);
         QVERIFY(!p.showUpscalerBadge());
         QVERIFY(!p.screenshots());
+        QVERIFY(!p.vibration());
     }
 
     // Subtitle languages: WikiMaze's 11 at first; a choice is kept, none

@@ -60,6 +60,9 @@ class Preferences : public QObject
     // Find streams button. Off unless the person turns it on (the button is
     // the deliberate step; see docs/PRIVACY.md).
     Q_PROPERTY(bool findStreamsAutomatically READ findStreamsAutomatically WRITE setFindStreamsAutomatically NOTIFY findStreamsAutomaticallyChanged)
+    // Touch vibration on Android (on by default; Android still plays it only
+    // when the phone's own touch vibration is on). Tomer, 2026-12-14.
+    Q_PROPERTY(bool vibration READ vibration WRITE setVibration NOTIFY vibrationChanged)
     // Windows: mpv draws the video in a window of its own under the app
     // window, about half the graphics load (docs/NATIVE_VIDEO.md). On unless
     // switched off (Tomer, 2026-12-13: lighter than VLC on Intel). Read at
@@ -129,6 +132,7 @@ public:
     QString interfaceSize() const { return m_interfaceSize; }
     void setInterfaceSize(const QString& size);
     bool findStreamsAutomatically() const { return m_findStreams; }
+    bool vibration() const { return m_vibration; }
     bool nativeVideo() const { return m_nativeVideo; }
     void setNativeVideo(bool on);
     bool nativeVideoRestartNeeded() const { return m_nativeVideo != m_nativeVideoAtStart; }
@@ -142,6 +146,7 @@ public:
     // Every language to pick from: [{code, name}], English first.
     Q_INVOKABLE QVariantList subtitleLanguageChoices() const;
     void setFindStreamsAutomatically(bool on);
+    void setVibration(bool on);
     QString librarySort() const { return m_librarySort; }
     void setLibrarySort(const QString& sort);
     QString libraryType() const { return m_libraryType; }
@@ -187,6 +192,7 @@ signals:
     void interfaceSizeChanged();
     void savedPalettesChanged();
     void findStreamsAutomaticallyChanged();
+    void vibrationChanged();
     void nativeVideoChanged();
     void subtitleLanguagesFirstChanged();
     void sideBarCollapsedChanged();
@@ -222,6 +228,7 @@ private:
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
     bool m_findStreams = false;
+    bool m_vibration = true;
     bool m_subtitleLanguagesFirst = true;
     bool m_sideBarCollapsed = false;
     QString m_librarySort = QStringLiteral("added");

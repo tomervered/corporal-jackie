@@ -60,6 +60,7 @@ const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"
                                      QStringLiteral("250")};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
+const QString kVibration = QStringLiteral("interface/vibration");
 const QString kNativeVideo = QStringLiteral("video/nativeWindow");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
@@ -158,6 +159,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
+    m_vibration = value(kVibration, true).toBool();
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
@@ -408,6 +410,15 @@ void Preferences::setFindStreamsAutomatically(bool on)
     m_findStreams = on;
     m_storage.setSetting(kFindStreams, on);
     emit findStreamsAutomaticallyChanged();
+}
+
+void Preferences::setVibration(bool on)
+{
+    if (on == m_vibration)
+        return;
+    m_vibration = on;
+    m_storage.setSetting(kVibration, on);
+    emit vibrationChanged();
 }
 
 void Preferences::setNativeVideo(bool on)

@@ -13,10 +13,12 @@ QtObject {
     property var selection: ({ mode: "dark", edits: {} })
 
     // Touch feedback, Android only: Main.qml hands over the device helper.
-    // A short buzz, "press" or "tick"; Android plays it only when the
-    // phone's own touch vibration is on (no setting of ours, Tomer
-    // 2026-12-07). Elsewhere `device` stays null and nothing happens.
+    // A short buzz, "press" or "tick", only on a real tap. Android plays it
+    // only when the phone's own touch vibration is on, and our Settings ›
+    // Misc › Vibration switch (`vibrate`, Tomer 2026-12-14) can turn it off.
+    // Elsewhere `device` stays null and nothing happens.
     property var device: null
+    property bool vibrate: true
     // The Android TV layout (Main.tvLayout): Settings rows show their value
     // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
     property bool tenFoot: false
@@ -31,7 +33,7 @@ QtObject {
     // touch screen has no keyboard focus to show (phone mock-ups).
     property bool focusMode: true
     readonly property bool quietFocus: phone && !focusMode
-    function buzz(kind) { if (device) device.haptic(kind) }
+    function buzz(kind) { if (device && vibrate) device.haptic(kind) }
     // Hover tooltips only where there is a mouse to hover: on Android a tap
     // leaves "hovered" on, and the tip stayed over the next page (Tomer,
     // 2026-12-14).

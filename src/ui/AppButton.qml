@@ -11,8 +11,9 @@ Button {
     // Centre the icon and words, for a button stretched wider than its words
     // (the full-width buttons of a phone's details page).
     property bool centered: false
-    // A light buzz on touch (Android).
-    onPressed: Theme.buzz("press")
+    // A light buzz on a real tap (Android), not on finger-down: a scroll
+    // that starts on it stays quiet (Tomer, 2026-12-14).
+    onClicked: Theme.buzz("press")
     // A TV (mock-up 2026-12-13): bigger pills, and the focused one turns
     // white and grows a little, as the TV's tabs and rows.
     readonly property bool tvFocus: Theme.tenFoot && control.activeFocus

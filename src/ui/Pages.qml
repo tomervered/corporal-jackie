@@ -754,8 +754,9 @@ Rectangle {
         width: (tabBar.width - Theme.s(12)) / 5
         height: tabBar.height
         padding: 0   // the style's side padding pushed the names off centre
-        // A light buzz on touch (Android).
-        onPressed: Theme.buzz("press")
+        // A light buzz on a real tap (Android): not on finger-down, so a
+        // scroll that starts on it stays quiet (Tomer, 2026-12-14).
+        onClicked: Theme.buzz("press")
         focusPolicy: Qt.TabFocus
         Accessible.name: text
         contentItem: Column {

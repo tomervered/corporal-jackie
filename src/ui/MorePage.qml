@@ -19,7 +19,7 @@ Column {
         leftPadding: Theme.s(19); rightPadding: Theme.s(17)
         focusPolicy: Qt.StrongFocus
         Accessible.name: text
-        onPressed: Theme.buzz("press")
+        onClicked: Theme.buzz("press")   // on a real tap, not when a scroll starts here
         contentItem: Item {
             Icon { id: entryIcon; anchors.verticalCenter: parent.verticalCenter; name: entry.iconName; size: Theme.s(30); color: Theme.accent }
             Text {

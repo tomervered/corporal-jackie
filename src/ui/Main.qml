@@ -89,6 +89,7 @@ Window {
         value: ({ mode: preferences.colorMode, edits: preferences.colorEdits })
     }
     Binding { target: Theme; property: "playerHalo"; value: preferences.playerHalo }
+    Binding { target: Theme; property: "vibrate"; value: preferences.vibration }
     // Interface size (docs/GUI_SCALING.md). Auto: 1 in a 1280 x 720 window,
     // the size everything was drawn for; smaller in smaller windows (down to
     // 0.85, below which body text gets under 13 px) and larger in larger ones

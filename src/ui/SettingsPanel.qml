@@ -144,8 +144,7 @@ Item {
         focusPolicy: Qt.StrongFocus
         Accessible.name: modelData.title
         Accessible.role: Accessible.Button
-        onPressed: Theme.buzz("press")
-        onClicked: panel.wide ? panel.pick(index) : panel.enter(index)
+        onClicked: { Theme.buzz("press"); panel.wide ? panel.pick(index) : panel.enter(index) }
         // Arrows walk the list; on a wide page the right arrow goes into
         // the picked category's rows.
         Keys.onRightPressed: event => { if (panel.wide && !panel.tv) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
@@ -641,13 +640,21 @@ Item {
                 id: miscGroup
                 title: "Misc"
                 iconName: "more"
-                summary: "Screenshots, Start menu, links"
+                summary: desktop.available ? "Screenshots, Start menu, links" : Theme.device ? "Screenshots, vibration" : "Screenshots"
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
                     detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
                     checked: preferences.screenshots
                     onToggled: on => preferences.screenshots = on
+                }
+                SettingSwitch {
+                    objectName: "vibrationToggle"
+                    visible: Theme.device !== null
+                    title: "Vibration"
+                    detail: "A short buzz when you tap a button or a switch. It also follows your phone's touch vibration setting: when that is off, nothing buzzes."
+                    checked: preferences.vibration
+                    onToggled: on => preferences.vibration = on
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"

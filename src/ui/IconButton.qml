@@ -19,7 +19,7 @@ ToolButton {
     property bool touch: false
     scale: touch && down ? 0.9 : 1
     Behavior on scale { enabled: control.touch; NumberAnimation { duration: 90 } }
-    onPressed: if (touch) Theme.buzz("press")
+    onClicked: if (touch) Theme.buzz("press")   // a real tap, not finger-down (scrolling)
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
     implicitWidth: Theme.s(40)
     implicitHeight: Theme.s(40)
