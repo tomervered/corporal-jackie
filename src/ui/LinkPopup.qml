@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Templates as T   // Overlay: not in Controls.Basic on older Qt (Linux CI)
 
 // "Open a link": a magnet link, an info hash or a web address. Starts with
 // what is on the clipboard.
@@ -11,7 +12,7 @@ Popup {
     // Gallery mock-ups 12: a panel-coloured card over a dark page.
     padding: Theme.s(27)
     background: Rectangle { radius: Theme.s(23); color: Theme.panel; border.width: Theme.big ? 0 : 1; border.color: Theme.divider }
-    Overlay.modal: Rectangle { color: "#aa000000" }
+    T.Overlay.modal: Rectangle { color: "#aa000000" }
     onOpened: { linkField.text = ""; linkField.paste(); linkField.selectAll(); linkField.forceActiveFocus() }
     Column {
         width: parent.width
