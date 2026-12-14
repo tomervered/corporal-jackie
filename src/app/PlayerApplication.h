@@ -30,6 +30,7 @@ class DesktopIntegration;
 class LinkInbox;
 class Downloads;
 class DeviceScreen;
+class InputRouter;
 class GraphicsCards;
 class Library;
 class LocalLibrary;
@@ -92,6 +93,7 @@ public:
     Downloads& downloads() const { return *m_downloads; }
     DesktopIntegration& desktop() const { return *m_desktop; }
     LinkInbox& inbox() const { return *m_inbox; }
+    InputRouter& input() const { return *m_input; }
 
     // The database key that records the one-time copy of older settings.
     static constexpr auto kImportedOldSettings = "app/importedOldSettings";
@@ -123,6 +125,7 @@ private:
     std::unique_ptr<DeviceScreen> m_deviceScreen;
     std::unique_ptr<DesktopIntegration> m_desktop;
     std::unique_ptr<LinkInbox> m_inbox;
+    std::unique_ptr<InputRouter> m_input;
     // First to go: its torrent readers must let go before anything else.
     std::unique_ptr<Downloads> m_downloads;
 };

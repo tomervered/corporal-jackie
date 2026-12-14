@@ -11,6 +11,7 @@
 #include "Downloads.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+#include "InputRouter.h"
 #include "KeyedListModel.h"
 #include "Library.h"
 #include "Preferences.h"
@@ -76,6 +77,8 @@ class TestUi : public QObject
 private slots:
     void initTestCase()
     {
+        // No real gamepads here: the tests press the buttons themselves.
+        qputenv("CJ_NO_GAMEPAD", "1");
         // As on a Windows set to Hebrew: the app must still read left to right.
         QLocale::setDefault(QLocale(QLocale::Hebrew, QLocale::Israel));
         QGuiApplication::setLayoutDirection(Qt::RightToLeft);
@@ -872,6 +875,121 @@ private slots:
         call("goTop", "home");
     }
 
+    // A gamepad and a TV remote walk the pages without a mouse
+    // (docs/CONTROLLERS.md): the D-pad moves between controls and on into
+    // the side bar, A opens, B goes back, LB/RB step through the pages, Y
+    // searches. Button hints show only with a gamepad connected. The side
+    // bar is the same on Settings, and an Android TV gets tabs instead.
+    void gamepadWalksThePages()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); };
+        auto focused = [&]() { return m_window->activeFocusItem(); };
+        auto inside = [](QQuickItem* item, const char* name) {
+            for (QQuickItem* p = item; p; p = p->parentItem())
+                if (p->objectName() == QLatin1String(name))
+                    return true;
+            return false;
+        };
+        call("goTop", "home");
+        // goTop gives the focus to the page a moment later (callLater); on a
+        // loaded CI machine that lands in the middle of the walk. Wait for it.
+        QTest::qWait(50);
+        QTRY_VERIFY(focused() && inside(focused(), "pages"));
+        QCOMPARE(input.context(), QStringLiteral("browse"));
+        // No button pictures on the screens (a manual in Settings instead).
+        input.setGamepads(1, QStringLiteral("Test pad"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
+
+        // The D-pad: focus mode on, and every press lands on a control of
+        // the pages that shows.
+        input.setFocusMode(false);
+        tap(R::Down);
+        QVERIFY(input.focusMode());
+        QVERIFY(focused() && inside(focused(), "pages"));
+        for (R::Button b : {R::Down, R::Down, R::Right, R::Right, R::Up, R::Down}) {
+            tap(b);
+            QVERIFY(focused() && focused()->isVisible() && inside(focused(), "pages"));
+        }
+        shot("gamepad-home");
+        // Left, again and again: on into the side bar.
+        for (int i = 0; i < 12 && !inside(focused(), "sideBar"); ++i)
+            tap(R::Left);
+        QVERIFY2(inside(focused(), "sideBar"), qPrintable(focused()->objectName()));
+        // Down the side bar to Library, and A opens it.
+        for (int i = 0; i < 12 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
+            tap(R::Down);
+            QTest::qWait(5);
+        }
+        QCOMPARE(focused()->property("text").toString(), QStringLiteral("Library"));
+        tap(R::A);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("library"));
+        // B goes back.
+        tap(R::B);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
+        // RB / LB: the next and the previous page, in the side bar's order.
+        tap(R::RB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("discover"));
+        tap(R::RB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("library"));
+        tap(R::LB);
+        tap(R::LB);
+        tap(R::LB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("folders"));
+        tap(R::RB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
+        // Y: the side bar's search field.
+        tap(R::Y);
+        QTRY_COMPARE(focused()->objectName(), QStringLiteral("sideSearch"));
+        // The mouse ends focus mode.
+        QTest::mouseMove(m_window, QPoint(600, 400));
+        QTest::mouseMove(m_window, QPoint(640, 420));
+        QTRY_VERIFY(!input.focusMode());
+
+        // The gear opens Settings; the side bar stays as it was.
+        QQuickItem* side = visibleItem(m_window->contentItem(), "sideBar");
+        QVERIFY(side);
+        const double sideWidth = side->width();
+        QQuickItem* gear = visibleItem(m_window->contentItem(), "settingsButton");
+        QVERIFY(gear);
+        QVERIFY(QMetaObject::invokeMethod(gear, "clicked"));
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("settings"));
+        QVERIFY(visibleItem(m_window->contentItem(), "sideBar"));
+        QCOMPARE(side->width(), sideWidth);
+        shot("gamepad-settings");
+        QVERIFY(QMetaObject::invokeMethod(gear, "clicked"));
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
+
+        // An Android TV: tabs at the top, no side bar, the gear among the
+        // tabs; RB steps on to Settings after Local.
+        input.setTvDevice(true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "tvBar"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "sideBar"));
+        QVERIFY(visibleItem(m_window->contentItem(), "tvSettings"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "settingsButton"));
+        shot("tv-tabs-home");
+        call("goTop", "folders");
+        tap(R::RB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("settings"));
+        tap(R::RB);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
+        // The D-pad reaches the tabs from the page.
+        input.setFocusMode(false);
+        tap(R::Down);
+        for (int i = 0; i < 12 && !inside(focused(), "tvBar"); ++i)
+            tap(R::Up);
+        QVERIFY(inside(focused(), "tvBar"));
+        shot("tv-tabs-focus");
+        input.setTvDevice(false);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "sideBar"));
+
+        input.setGamepads(0, QString());
+        QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
+        call("goTop", "home");
+        noWarnings();
+    }
+
     // Android phones, portrait and landscape (logical px of a typical
     // 6.7 inch phone). The window is narrower than the desktop's 640 minimum
     // there; on 2026-12-07 the page header, Settings' palettes and its rows
@@ -904,10 +1022,20 @@ private slots:
                 QQuickItem* header = visibleItem(m_window->contentItem(), "pageHeader");
                 QVERIFY(header);
                 QVERIFY2(rightEdge(header) <= size.w + 1, qPrintable(QStringLiteral("header to %1 on %2").arg(rightEdge(header)).arg(size.name)));
-                QQuickItem* search = visibleItem(m_window->contentItem(), "globalSearch");
-                QVERIFY(search);
-                QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
+                // The search button and the gear at the top right of every
+                // page (Gallery look, 2026-12-13), inside the screen.
+                for (const char* name : {"headerSearch", "settingsButton"}) {
+                    QQuickItem* button = visibleItem(m_window->contentItem(), name);
+                    QVERIFY2(button, name);
+                    QVERIFY2(rightEdge(button) <= size.w + 1, qPrintable(QStringLiteral("%1 to %2 on %3").arg(QString::fromLatin1(name)).arg(rightEdge(button)).arg(size.name)));
+                }
             }
+            // The search page: its field inside the screen.
+            QVERIFY(QMetaObject::invokeMethod(m_pages, "openSearch"));
+            QQuickItem* search = nullptr;
+            QTRY_VERIFY((search = visibleItem(m_window->contentItem(), "globalSearch")));
+            QVERIFY2(rightEdge(search) <= size.w + 1, qPrintable(QStringLiteral("search to %1 on %2").arg(rightEdge(search)).arg(size.name)));
+            shot(QString::fromLatin1(size.name) + QStringLiteral("-search"));
             // A film's details: both buttons inside the screen; upright, each
             // as wide as the page.
             call("goTop", "home");
@@ -1163,6 +1291,65 @@ private slots:
         shot("player-chapters");
         click("trackList");
         QTRY_VERIFY(!visible("chaptersPanel"));
+
+        // A gamepad on the bar: D-pad left and right walk its buttons (a
+        // ring, no keyboard focus), A presses the one with the ring, a panel
+        // opened that way is walked with the D-pad, B closes it.
+        {
+            InputRouter& input = m_core->input();
+            using R = InputRouter;
+            auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); };
+            QObject* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
+            // The ringed control's name ("row" for a panel row, which has none).
+            auto ring = [bar] {
+                auto* item = bar->property("padItem").value<QQuickItem*>();
+                return !item ? QString() : item->objectName().isEmpty() ? QStringLiteral("row") : item->objectName();
+            };
+            QCOMPARE(input.context(), QStringLiteral("player"));
+            m_target.commands.clear();
+            // The bar may have hidden itself by now (a slow machine): the
+            // press shows it, and the ring comes once it has faded in.
+            // (The macOS runner's pointer can sit over the bar and keep it up.)
+            m_window->setProperty("controlsVisible", false);
+            QTest::qWait(300);
+            tap(R::Right);
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
+            QVERIFY(!m_target.sent(QStringLiteral("seek")));
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("trackList"));
+            tap(R::Left);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::Right);
+            tap(R::A);
+            QTRY_VERIFY(visible("chaptersPanel"));
+            QVERIFY(ring().isEmpty());
+            tap(R::Down);
+            QCOMPARE(ring(), QStringLiteral("row"));
+            const double volume = session.volume();
+            QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
+            tap(R::B);
+            QTRY_VERIFY(!visible("chaptersPanel"));
+            QCOMPARE(ring(), QStringLiteral("trackList"));   // back on the button that opened it
+            tap(R::B);   // the ring goes, then the bar
+            QVERIFY(ring().isEmpty());
+            // An Android TV's remote does the same with its arrows and OK.
+            input.setTvDevice(true);
+            m_window->setProperty("controlsVisible", true);
+            QTest::qWait(250);
+            m_target.commands.clear();
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
+            QVERIFY(!m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_Right))));
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::B);
+            QVERIFY(ring().isEmpty());
+            input.setTvDevice(false);
+            m_window->setProperty("controlsVisible", true);
+            QTest::qWait(250);
+        }
 
         Track english{Track::Type::Subtitle, 3, QStringLiteral("SDH"), QStringLiteral("en"), QStringLiteral("subrip")};
         Track audio{Track::Type::Audio, 1, QString(), QStringLiteral("en"), QStringLiteral("eac3")};

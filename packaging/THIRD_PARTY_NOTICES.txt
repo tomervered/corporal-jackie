@@ -39,6 +39,7 @@ libpng                       libpng License
 libjpeg-turbo                IJG and BSD-3-Clause
 zlib                         zlib License
 zstd                         BSD-3-Clause
+SDL 3 (Windows, macOS)       zlib License (gamepads)
 GCC runtime (Windows)        GPL-3.0 with the GCC Runtime Library Exception
 
 The program itself also contains code ported from AMD FidelityFX Super

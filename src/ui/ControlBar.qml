@@ -46,7 +46,7 @@ Item {
         openChoice = ""
     }
     function closePanel() { openPanel = ""; openChoice = "" }
-    onShownChanged: if (!shown) closePanel()
+    onShownChanged: if (!shown) { closePanel(); padClear() }
 
     // One wheel notch over the speaker or its slider: 5%.
     function nudgeVolume(delta) {
@@ -104,6 +104,7 @@ Item {
         height: Theme.s(40)   // also when a phone shows none of its buttons: the right icons line up on it
         spacing: Theme.s(2)
         IconButton {
+            id: phoneEpisodesButton
             onPlayer: true
             objectName: "phoneEpisodes"
             visible: controlBar.phone && browser.playingEpisodes.length > 0
@@ -112,6 +113,7 @@ Item {
             onClicked: { controlBar.closePanel(); controlBar.episodesRequested() }
         }
         IconButton {
+            id: playButton
             onPlayer: true
             objectName: "playPause"
             visible: !controlBar.phone
@@ -122,6 +124,7 @@ Item {
         }
         // The video's next chapter (a song in a concert, a scene in a film).
         IconButton {
+            id: nextChapterButton
             onPlayer: true
             objectName: "nextTrack"
             visible: session.chapters.length > 1
@@ -320,6 +323,7 @@ Item {
         visible: !controlBar.phone
 
         IconButton {
+            id: episodesButton
 
             onPlayer: true
             objectName: "episodesButton"
@@ -375,6 +379,7 @@ Item {
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
         IconButton {
+            id: fullScreenButton
             onPlayer: true
             visible: !controlBar.phone
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
@@ -1032,5 +1037,134 @@ Item {
             value: "‹"
             onClicked: controlBar.togglePanel("settings")
         }
+    }
+
+    // --- A gamepad on the bar (InputRouter, docs/CONTROLLERS.md) -----------------
+    // The player's controls never take the keyboard focus (Space must pause),
+    // so the pad has its own cursor: `padItem`, drawn as a ring. D-pad left
+    // and right walk the bar's buttons; with a panel open, the D-pad walks
+    // the panel's rows and A presses the one with the ring.
+    property Item padItem: null
+    property QtObject router: null   // InputRouter (Main.qml sets it)
+    readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
+        .find(p => p.visible) || null
+    // A panel the ring opened gives the ring back to its button when it
+    // closes, so B goes: panel, ring, bar, video (as on a TV).
+    property Item padReturn: null
+    onOpenPanelChanged: {
+        const back = openPanel === "" && padReturn && padReturn.visible ? padReturn : null
+        padClear()
+        padReturn = null
+        if (back) padItem = back
+    }
+    // Where the ring is among a panel's rows. A panel's rows can be made
+    // again under it (its list changed): the ring then comes back to the
+    // same place instead of going away.
+    property int padSlot: -1
+    function padClear() { padSlot = -1; padItem = null }
+    function padSet(item) {
+        padItem = item
+        padSlot = item && padPanel ? padTargets(padPanel).indexOf(item) : -1
+    }
+    onPadItemChanged: if (!padItem && padSlot >= 0) Qt.callLater(padRestore)
+    function padRestore() {
+        if (padItem || padSlot < 0 || !padPanel) return
+        const rows = padTargets(padPanel)
+        if (rows.length > 0) padItem = rows[Math.min(padSlot, rows.length - 1)]
+    }
+
+    // In C++ (InputRouter::pressables): a walk over `children` here came
+    // back with holes on CI's QML engine.
+    function padTargets(root) {
+        return router ? router.pressables(root) : []
+    }
+    function padRect(item) {
+        const p = item.mapToItem(controlBar, 0, 0)
+        return { x: p.x, y: p.y, w: item.width, h: item.height }
+    }
+    // The nearest target that way, its sideways offset counted three times.
+    // A press while the bar is still fading in (it counts as hidden until
+    // its opacity leaves 0) lands once it shows.
+    property string padPending: ""
+    onVisibleChanged: if (visible && padPending !== "") { const way = padPending; padPending = ""; padMove(way) }
+    function padMove(direction) {
+        const root = padPanel
+        if (!visible) { padPending = direction; return true }
+        // The bar's buttons in their order (named, not found: a walk over a
+        // Row's children came back with holes on CI's QML engine).
+        const targets = root ? padTargets(root)
+                : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
+                   speaker, tracksButton, gearButton, fullScreenButton]
+                  .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
+        if (targets.length === 0) return false
+        if (!padItem || targets.indexOf(padItem) < 0) {
+            padSet(root ? targets[0]
+                    : targets.find(t => t.objectName === "playPause") || targets[0])
+            padReveal()
+            return true
+        }
+        const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
+        let best = null, bestScore = Infinity
+        for (let i = 0; i < targets.length; ++i) {
+            const t = targets[i]
+            if (t === padItem) continue
+            const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
+            let along, side
+            if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
+            else if (direction === "right") { along = bx - ax; side = Math.abs(by - ay) }
+            else if (direction === "up") { along = ay - by; side = Math.abs(bx - ax) }
+            else { along = by - ay; side = Math.abs(bx - ax) }
+            if (along <= 1) continue
+            const score = along + side * 3
+            if (score < bestScore) { bestScore = score; best = t }
+        }
+        if (!best) return false
+        padSet(best)
+        padReveal()
+        return true
+    }
+    // A row below a panel's fold scrolls up into view.
+    function padReveal() {
+        for (let p = padItem ? padItem.parent : null; p && p !== controlBar; p = p.parent) {
+            if (p instanceof Flickable) {
+                const y = padItem.mapToItem(p.contentItem, 0, 0).y
+                if (y < p.contentY) p.contentY = y
+                else if (y + padItem.height > p.contentY + p.height)
+                    p.contentY = Math.min(y + padItem.height - p.height, Math.max(0, p.contentHeight - p.height))
+                return
+            }
+        }
+    }
+    // A on the ring: press the button, or for a slider nothing (left and
+    // right move it). False when there is no ring.
+    function padPress() {
+        if (!padItem) return false
+        if (padItem instanceof Slider) return true
+        const pressed = padItem
+        const before = openPanel
+        if (pressed.checkable) pressed.toggle()
+        pressed.clicked()
+        if (openPanel !== "" && openPanel !== before) padReturn = pressed
+        return true
+    }
+    // D-pad left and right on a slider move it a step.
+    function padSlide(direction) {
+        if (!(padItem instanceof Slider) || (direction !== "left" && direction !== "right")) return false
+        if (padItem.orientation === Qt.Vertical) return false
+        if (direction === "left") padItem.decrease(); else padItem.increase()
+        padItem.moved()
+        return true
+    }
+    Rectangle {
+        objectName: "padRing"
+        visible: !!controlBar.padItem && controlBar.shown
+        readonly property var r: controlBar.padItem && visible ? controlBar.padRect(controlBar.padItem) : ({ x: 0, y: 0, w: 0, h: 0 })
+        x: r.x - Theme.s(3); y: r.y - Theme.s(3)
+        width: r.w + Theme.s(6); height: r.h + Theme.s(6)
+        radius: Math.min(height / 2, Theme.s(12))
+        color: "transparent"
+        border.width: Theme.s(2)
+        border.color: Theme.accent
+        z: 100
     }
 }
