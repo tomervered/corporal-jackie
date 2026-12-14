@@ -1061,7 +1061,6 @@ private slots:
             QVERIFY2(rightEdge(find) <= size.w + 1 && rightEdge(save) <= size.w + 1, qPrintable(QStringLiteral("detail buttons to %1 on %2").arg(rightEdge(save)).arg(size.name)));
             if (size.upright) {
                 QCOMPARE(save->width(), save->height());
-                QCOMPARE(save->mapToScene(QPointF()).y(), find->mapToScene(QPointF()).y());
             }
             // Upright, Discover's filters wait behind a Filters button.
             call("goTop", "discover");

@@ -333,7 +333,7 @@ Item {
             width: parent.width
             visible: homeContinue.count > 0
             spacing: Theme.s(12)
-            Heading { text: "Up Next" }
+            Heading { text: "Continue Watching" }   // Tomer, 2026-12-14: not "Up Next"
             ContinueWatching {
                 id: homeContinue
                 skip: hero.visible && !nav.tv ? 1 : 0

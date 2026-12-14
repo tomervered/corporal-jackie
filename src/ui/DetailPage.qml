@@ -13,7 +13,7 @@ Item {
     function takeFocus() {
         if (browser.detail.isSeries) episodes.forceActiveFocus()
         else if (isMovie && streamsAsked) movieStreams.takeFocus()
-        else if (isMovie) findStreamsButton.forceActiveFocus()
+        else if (isMovie) playBestButton.forceActiveFocus()
         else libraryButton.forceActiveFocus()
     }
 
@@ -34,9 +34,26 @@ Item {
                  && preferences.findStreamsAutomatically && visible)
             askForStreams()
     }
+    // Play (Tomer, 2026-12-14): asks the add-ons, as Find Streams does, and
+    // once they have all answered plays the first stream in the list's
+    // order (the sort and add-on filter picked under the list).
+    property string playBestFor: ""
+    function playBest() {
+        if (!browser.detail.key || !isMovie) return
+        playBestFor = browser.detail.key
+        if (!streamsAsked) askForStreams()
+        Qt.callLater(playBestIfReady)
+    }
+    function playBestIfReady() {
+        if (playBestFor === "" || playBestFor !== browser.detail.key || !streamsAsked || browser.streamsLoading) return
+        playBestFor = ""
+        const list = movieStreams.shown
+        if (list.length > 0) browser.play(list[0].index)
+        else nav.message("None of your add-ons listed a way to play this.", true)
+    }
     Connections {
         target: browser
-        function onStreamsChanged() { detailPage.askAgain() }
+        function onStreamsChanged() { detailPage.askAgain(); detailPage.playBestIfReady() }
         function onDetailChanged() { detailPage.askAgain() }
     }
     function askForStreams() {
@@ -52,7 +69,7 @@ Item {
     // hides the pages without changing the page, so a return keeps the list.
     Connections {
         target: detailPage.nav
-        function onPageChanged() { if (detailPage.nav.page !== "detail") detailPage.streamsAskedFor = "" }
+        function onPageChanged() { if (detailPage.nav.page !== "detail") { detailPage.streamsAskedFor = ""; detailPage.playBestFor = "" } }
     }
 
 
@@ -175,12 +192,23 @@ Item {
                 width: parent.width
                 spacing: Theme.s(10)
                 AppButton {
+                    id: playBestButton
+                    objectName: "playBest"
+                    implicitHeight: Theme.s(44)
+                    visible: detailPage.isMovie
+                    primary: true
+                    iconName: "play"
+                    text: detailPage.playBestFor !== "" ? "Finding the best…" : "Play"
+                    onClicked: detailPage.playBest()
+                    Keys.onReturnPressed: detailPage.playBest()
+                    Keys.onEnterPressed: detailPage.playBest()
+                }
+                AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
                     implicitHeight: Theme.s(44)
                     visible: detailPage.isMovie && !detailPage.streamsAsked
-                    primary: true
-                    iconName: "play"
+                    iconName: "search"
                     text: "Find Streams"
                     onClicked: detailPage.askForStreams()
                     Keys.onReturnPressed: detailPage.askForStreams()
@@ -231,7 +259,7 @@ Item {
             Muted {
                 width: parent.width
                 visible: findStreamsButton.visible
-                text: "Find Streams asks the add-ons you installed. Play only what you have the right to watch."
+                text: "Play and Find Streams ask the add-ons you installed. Play only what you have the right to watch."
             }
             Muted {
                 width: parent.width

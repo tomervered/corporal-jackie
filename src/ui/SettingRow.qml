@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 
 // A row of Settings: a card with the setting's name (and a line on what it
 // does) on the left and its control on the right. A wide control (the
@@ -18,8 +19,14 @@ Item {
     property string tvValue: ""
     property color tvValueColor: Theme.muted
     property bool tvChevron: true      // a switch has none: OK flips it
+    // Little colour dots before the value (the palette row).
+    property var tvDots: []
+    // A row whose control is big (the palettes): on a TV it shows its value
+    // until OK opens it in place; OK on the title closes it again.
+    property bool tvExpands: false
+    property bool tvOpen: false
     default property alias control: controlSlot.data
-    readonly property bool tvRow: Theme.tenFoot && tvValue !== ""
+    readonly property bool tvRow: Theme.tenFoot && tvValue !== "" && !tvOpen
     readonly property real pad: Theme.s(tvRow ? 22 : 18)
     readonly property bool stacked: !tvRow && controlSlot.width > (width - 2 * pad) * 0.5
     // Focus somewhere in this row (its control, or the row's own handler).
@@ -63,12 +70,42 @@ Item {
         width: childrenRect.width
         height: childrenRect.height
         opacity: row.tvRow ? 0 : 1
+        visible: !(row.tvExpands && row.tvRow)
+    }
+    // The TV's way into an expanding row: focus and OK land here.
+    AbstractButton {
+        id: opener
+        visible: row.tvExpands && Theme.tenFoot
+        x: 0; y: 0
+        width: row.width
+        height: row.tvRow ? row.height : texts.y + texts.implicitHeight
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: row.title
+        onClicked: row.tvOpen = !row.tvOpen
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
+        background: null
     }
     Row {
         id: tvValueRow
         visible: row.tvRow
         anchors { right: parent.right; rightMargin: row.pad; verticalCenter: parent.verticalCenter }
         spacing: Theme.s(10)
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: -Theme.s(5)
+            visible: row.tvDots.length > 0
+            Repeater {
+                model: row.tvDots
+                Rectangle {
+                    required property var modelData
+                    width: Theme.s(18); height: width; radius: width / 2
+                    color: modelData
+                    border.width: Theme.s(2)
+                    border.color: row.lit ? Theme.text : Theme.card
+                }
+            }
+        }
         Text {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter

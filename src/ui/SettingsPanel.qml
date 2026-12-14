@@ -103,6 +103,16 @@ Item {
         }
         preferences.setTheme(entry[2], edits)
     }
+    // The name of the palette in use, for the TV's palette row.
+    function paletteName() {
+        const live = paletteKey(currentColors())
+        for (const p of Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom"]))) {
+            if (p[2] === "custom" ? (Theme.mode === "custom" && paletteKey(p[1]) === live)
+                                  : (Theme.mode === p[2] && !(preferences.colorEdits || {})[p[2]]))
+                return p[0]
+        }
+        return "Custom"
+    }
     function resetColors() {
         const edits = JSON.parse(JSON.stringify(preferences.colorEdits || {}))
         delete edits[Theme.mode]
@@ -300,7 +310,12 @@ Item {
                 // are modes of their own; the rest set the Custom mode.
                 SettingRow {
                     objectName: "colorPalettes"
-                    title: "Color Palettes"
+                    // A TV: "Color palette  ●●●  Olive  ›", OK opens the tiles
+                    // (TV mock-up 11).
+                    tvExpands: true
+                    tvValue: panel.paletteName()
+                    tvDots: [Theme.accent, Theme.canvas, Theme.text]
+                    title: Theme.tenFoot ? "Color palette" : "Color Palettes"
                     detail: "Saved and imported palettes appear here."
                     Flow {
                         id: palettePicker
@@ -381,6 +396,7 @@ Item {
                     }
                 }
                 SettingRow {
+                    visible: !Theme.tenFoot   // colour pickers want a mouse
                     title: "Customize"
                     detail: "Adjust the color palette of the interface and player."
                     Grid {
@@ -434,6 +450,7 @@ Item {
                     }
                 }
                 SettingActions {
+                    visible: !Theme.tenFoot
                     title: "Restore palette's colors"
                     AppButton {
                         text: "Restore defaults"
@@ -443,6 +460,7 @@ Item {
                 }
                 SettingRow {
                     id: saveRow
+                    visible: !Theme.tenFoot
                     title: "Save Palette"
                     detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
@@ -478,6 +496,7 @@ Item {
                 }
                 SettingActions {
                     id: importRow
+                    visible: !Theme.tenFoot
                     title: "Import a Palette"
                     detail: importRow.result !== "" ? importRow.result : "Load a palette file someone shared. It is added to Color Palettes and used."
                     property string result: ""

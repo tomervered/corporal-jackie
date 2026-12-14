@@ -56,34 +56,41 @@ Column {
         nav.hiddenProviders = hidden.indexOf(name) < 0 ? hidden.concat([name]) : hidden.filter(p => p !== name)
     }
 
+    // "Streams · 4 found" and the sort, on one line (Gallery mock-ups 05).
+    Item {
+        width: parent.width
+        height: Math.max(countHeading.implicitHeight, sortBox.visible ? sortBox.height : 0)
+        Heading {
+            id: countHeading
+            anchors { left: parent.left; right: sortBox.visible ? sortBox.left : parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
+            elide: Text.ElideRight
+            text: browser.streamsLoading ? "Asking your add-ons… " + browser.streams.length + " found so far"
+                : browser.streams.length === 0 ? "No streams"
+                : "Streams · " + browser.streams.length + " found"
+        }
+        AppCombo {
+            id: sortBox
+            objectName: "streamSort"
+            visible: browser.streams.length > 1
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            width: Theme.s(210)
+            label: "Sort"
+            model: streamPane.sorts.map(s => s.label)
+            currentIndex: Math.max(0, streamPane.sorts.findIndex(s => s.key === nav.streamSort))
+            onActivated: index => nav.streamSort = streamPane.sorts[index].key
+        }
+    }
     Muted {
         width: parent.width
-        text: (browser.streamsLoading ? "Asking your add-ons… (" + browser.streams.length + " found so far)"
-               : browser.streams.length === 0 ? "None of your add-ons listed a way to play this."
-               : browser.streams.length === 1 ? "1 way to play."
-               : browser.streams.length + " ways to play.")
-            + (streamPane.hiddenCount > 0 ? "  " + streamPane.hiddenCount + " hidden by the add-on filter." : "")
+        visible: text !== ""
+        text: (!browser.streamsLoading && browser.streams.length === 0 ? "None of your add-ons listed a way to play this." : "")
+            + (streamPane.hiddenCount > 0 ? streamPane.hiddenCount + " hidden by the add-on filter." : "")
     }
     Muted {
         width: parent.width
         visible: browser.streamProblems.length > 0
         color: Theme.error
         text: "Didn't answer: " + browser.streamProblems.join("; ")
-    }
-    Flow {
-        width: parent.width
-        spacing: Theme.s(6)
-        visible: browser.streams.length > 1
-        Muted { text: "Sort"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
-        Repeater {
-            model: streamPane.sorts
-            Chip {
-                required property var modelData
-                text: modelData.label
-                selected: nav.streamSort === modelData.key
-                onClicked: nav.streamSort = modelData.key
-            }
-        }
     }
     Flow {
         width: parent.width

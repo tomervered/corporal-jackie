@@ -31,6 +31,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -257,6 +258,20 @@ private slots:
         core.preferences().choosePrivacy(false, false, false, false);
         core.browser().installAddon(server.base() + QStringLiteral("/g/manifest.json"));
         QTRY_COMPARE(core.browser().addons().size(), 1);
+
+        // Local: a folder of the person's own with a few videos.
+        {
+            const QString movies = root.filePath(QStringLiteral("Movies"));
+            QVERIFY(QDir().mkpath(movies));
+            for (const char* name : {"Paper Moons (2019).mkv", "orchard_street_1080p.mp4", "Static Hearts.mkv",
+                                     "after-the-rain.webm", "Little Engines.mp4"}) {
+                QFile file(QDir(movies).filePath(QString::fromLatin1(name)));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write(QByteArray(4096, '\0'));
+            }
+            QVERIFY(core.browser().addFolder(QUrl::fromLocalFile(movies)));
+            QTRY_VERIFY_WITH_TIMEOUT(core.browser().localVideoCount() >= 5, 10000);
+        }
 
         // Continue Watching: three titles part-way through.
         const struct { const char* name; int seedOf; double position, duration; } watching[] = {
