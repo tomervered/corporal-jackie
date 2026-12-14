@@ -718,6 +718,27 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
 {
     if (!m_watched || watched != m_watched || m_resending)
         return QObject::eventFilter(watched, event);
+    // A TV remote in the player works like a gamepad's D-pad and A (Tomer,
+    // 2026-12-13): left and right walk the bar's buttons, up and down are
+    // the volume, OK presses. The router repeats a held key itself.
+    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_tvDevice
+        && m_context == QLatin1String("player")) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        Button button = ButtonCount;
+        switch (key->key()) {
+        case Qt::Key_Up: button = Up; break;
+        case Qt::Key_Down: button = Down; break;
+        case Qt::Key_Left: button = Left; break;
+        case Qt::Key_Right: button = Right; break;
+        case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
+        default: break;
+        }
+        if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
+            if (!key->isAutoRepeat())
+                press(button, event->type() == QEvent::KeyPress);
+            return true;
+        }
+    }
     switch (event->type()) {
     case QEvent::KeyPress: {
         auto* key = static_cast<QKeyEvent*>(event);

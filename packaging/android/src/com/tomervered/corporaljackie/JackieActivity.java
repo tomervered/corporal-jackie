@@ -74,6 +74,18 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
             || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
     }
 
+    // A key from a gamepad: its device is one, or the event says it came
+    // from one, or it is a gamepad-only button (A, B, X, Y, the shoulders...).
+    // The last two also catch a virtual pad (adb's "input gamepad").
+    private static boolean fromGamepad(KeyEvent event)
+    {
+        if (isGamepad(event.getDevice()))
+            return true;
+        if ((event.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD)
+            return true;
+        return KeyEvent.isGamepadButton(event.getKeyCode());
+    }
+
     private void countGamepads()
     {
         if (!s_ready)
@@ -121,7 +133,7 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
     @Override
     public boolean dispatchKeyEvent(KeyEvent event)
     {
-        if (s_ready && isGamepad(event.getDevice())) {
+        if (s_ready && fromGamepad(event)) {
             final int button = buttonOf(event.getKeyCode());
             if (button >= 0) {
                 final int action = event.getAction();
