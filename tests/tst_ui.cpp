@@ -21,6 +21,7 @@
 #include "TorrentTransport.h"
 
 #include <algorithm>
+#include <QScopeGuard>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -997,6 +998,45 @@ private slots:
         input.setGamepads(0, QString());
         QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         call("goTop", "home");
+        noWarnings();
+    }
+
+    // An Android TV (Tomer, 2026-12-14): the Continue Watching cards have
+    // no X; OK held opens their options (Remove, Cancel).
+    void tvHoldOkOpensCardOptions()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        call("goTop", "home");
+        QTest::qWait(50);
+        const qsizetype before = m_core->library().continueWatching().size();
+        if (before == 0)
+            QSKIP("nothing to go on with here");
+        QQuickItem* card = nullptr;
+        QTRY_VERIFY((card = visibleItem(m_window->contentItem(), "continueCard")));
+        // The row of cards has the focus (a TV's Home starts there).
+        QQuickItem* row = card->parentItem();
+        while (row && !row->inherits("QQuickListView"))
+            row = row->parentItem();
+        QVERIFY(row);
+        row->forceActiveFocus();
+        QObject* options = m_window->findChild<QObject*>(QStringLiteral("continueOptions"));
+        QVERIFY(options);
+        input.press(R::A, true);
+        QTRY_VERIFY(options->property("visible").toBool());
+        input.press(R::A, false);
+        QVERIFY(options->property("visible").toBool());
+        // Remove has the focus; the arrows reach Cancel, and A on it closes
+        // the options with the card kept (later tests use it).
+        QTRY_COMPARE(m_window->activeFocusItem()->objectName(), QStringLiteral("continueRemove"));
+        input.press(R::Down, true);
+        input.press(R::Down, false);
+        input.press(R::A, true);
+        input.press(R::A, false);
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QCOMPARE(m_core->library().continueWatching().size(), before);
         noWarnings();
     }
 

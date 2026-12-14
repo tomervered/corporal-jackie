@@ -135,6 +135,12 @@ private:
     Button m_held = ButtonCount;
     int m_heldRepeats = 0;
     QTimer m_repeat;
+    // OK / A held on the pages (Tomer, 2026-12-14): Menu instead of
+    // Return, for a card's options (Remove from Continue Watching).
+    QTimer m_selectHold;
+    bool m_selectHeld = false;
+    void selectDown();
+    void selectUp();
     // The sticks' and triggers' own "pressed" state, with hysteresis.
     std::array<double, AxisCount> m_axes{};
     // The player's stick jump: one step per push, then one every 300 ms held.

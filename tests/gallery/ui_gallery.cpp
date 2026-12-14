@@ -207,6 +207,7 @@ private slots:
         const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};
         int seed = 0;
         QHash<QString, QString> posterOf;
+        QList<QVariantMap> allItems;   // for the Library pictures
         auto addCatalog = [&](const char* type, const char* id, const char* name, const Title* titles, int count) {
             catalogs.append(QJsonObject{{"type", type}, {"id", id}, {"name", name},
                                         {"extra", QJsonArray{QJsonObject{{"name", "search"}}, QJsonObject{{"name", "skip"}},
@@ -222,6 +223,9 @@ private slots:
                 server.set(QStringLiteral("/img/%1.png").arg(itemId), a);
                 const QString url = server.base() + QStringLiteral("/img/%1.png").arg(itemId);
                 posterOf.insert(QString::fromUtf8(titles[i].name), url);
+                allItems.append(QVariantMap{{"adapter", "stremio"}, {"provider", "Example Films"}, {"id", itemId},
+                                            {"type", QString::fromLatin1(type)}, {"name", QString::fromUtf8(titles[i].name)},
+                                            {"poster", url}, {"releaseInfo", QString::fromUtf8(titles[i].year)}});
                 // Wide art for the details page: the poster's scene, no title.
                 const QString wideFile = root.filePath(itemId + QStringLiteral("-wide.png"));
                 // Another title's scene, so it is not the poster again.
@@ -294,6 +298,9 @@ private slots:
             core.storage().record(e);
         }
         QTRY_COMPARE(core.library().continueWatching().size(), 3);
+        // The Library: a mix of saved movies and series.
+        for (int k = 0; k < allItems.size() && k < 30; k += 2)
+            core.library().add(allItems.at(k));
 
         QQmlApplicationEngine engine;
         core.exposeTo(engine.rootContext());

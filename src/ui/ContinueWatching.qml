@@ -26,6 +26,52 @@ ListView {
     Keys.onReturnPressed: resumeAt(currentIndex)
     Keys.onEnterPressed: resumeAt(currentIndex)
     Keys.onDeletePressed: { const item = entries[currentIndex]; if (item) library.forget(item.itemKey) }
+    // A TV has no X on the cards (Tomer, 2026-12-14: the focus got stuck
+    // on it): OK held (Menu) opens the card's options.
+    Keys.onMenuPressed: openOptions(currentIndex)
+    function openOptions(index) {
+        const tile = itemAtIndex(index)
+        if (!tile || !entries[index]) return
+        options.entry = entries[index]
+        options.parent = tile
+        options.x = Theme.s(12)
+        options.y = Theme.posterGlowGutter + Theme.s(12)
+        options.open()
+    }
+    component OptionItem: MenuItem {
+        id: optionItem
+        implicitHeight: Theme.s(44)
+        leftPadding: Theme.s(16); rightPadding: Theme.s(16)
+        font.pixelSize: Theme.bodySize
+        Keys.onReturnPressed: triggered()
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: optionItem.text
+            font: optionItem.font
+            color: optionItem.highlighted || optionItem.activeFocus ? Theme.canvas : Theme.text
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: Theme.s(8)
+            color: optionItem.highlighted || optionItem.activeFocus ? Theme.text : "transparent"
+        }
+    }
+    Menu {
+        id: options
+        padding: Theme.s(6)
+        background: Rectangle { implicitWidth: Theme.s(280); radius: Theme.s(14); color: Theme.panel; border.color: Theme.line }
+        objectName: "continueOptions"
+        property var entry: null
+        onOpened: removeEntry.forceActiveFocus()
+        onClosed: row.forceActiveFocus()
+        OptionItem {
+            id: removeEntry
+            objectName: "continueRemove"
+            text: "Remove from Continue Watching"
+            onTriggered: if (options.entry) library.forget(options.entry.itemKey)
+        }
+        OptionItem { text: "Cancel" }
+    }
     keyNavigationEnabled: true
 
     function remaining(item) {
@@ -65,7 +111,10 @@ ListView {
         Accessible.role: Accessible.Button
         Accessible.name: entry.name || ""
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: { row.currentIndex = tile.index; row.resumeAt(tile.index) } }
+        TapHandler {
+            onTapped: { row.currentIndex = tile.index; row.resumeAt(tile.index) }
+            onLongPressed: if (Theme.tenFoot) { row.currentIndex = tile.index; row.openOptions(tile.index) }
+        }
         RoundedArtwork {
             id: art
             y: Theme.posterGlowGutter
@@ -150,7 +199,7 @@ ListView {
             y: art.y + Theme.s(6)
             // A touch screen has no hover: Android shows it always (Tomer,
             // 2026-12-07: held, it was gone before a finger could reach it).
-            visible: hover.hovered || Qt.platform.os === "android"
+            visible: !Theme.tenFoot && (hover.hovered || Qt.platform.os === "android")
             width: Theme.s(32); height: Theme.s(32)
             iconName: "close"
             iconSize: Theme.s(15)

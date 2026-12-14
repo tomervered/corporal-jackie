@@ -25,6 +25,8 @@ namespace cj {
 
 namespace {
 
+// OK held this long on the pages opens a card's options (Key_Menu).
+constexpr int kSelectHoldMs = 600;
 // Held buttons repeat after this long, then this often.
 constexpr int kRepeatDelayMs = 400;
 constexpr int kRepeatEveryMs = 110;
@@ -294,6 +296,12 @@ InputRouter::InputRouter(QObject* parent) : QObject(parent)
         fire(m_held, ++m_heldRepeats);
     });
     connect(&m_poll, &QTimer::timeout, this, &InputRouter::pollGamepads);
+    m_selectHold.setSingleShot(true);
+    m_selectHold.setInterval(kSelectHoldMs);
+    connect(&m_selectHold, &QTimer::timeout, this, [this] {
+        m_selectHeld = true;
+        sendKey(Qt::Key_Menu);
+    });
     if (qEnvironmentVariableIntValue("CJ_TV_LAYOUT") == 1)
         m_tvDevice = true;
 #ifdef Q_OS_ANDROID
@@ -385,6 +393,7 @@ void InputRouter::setContext(const QString& context)
         return;
     m_context = context;
     // A button held across the change does nothing more.
+    m_selectHold.stop();
     m_repeat.stop();
     m_held = ButtonCount;
     emit contextChanged();
@@ -440,6 +449,23 @@ QString InputRouter::actionFor(const QString& context, Button button)
     }
 }
 
+// OK goes on its release, so a hold can be told from a press: a press is
+// Return, a hold Menu.
+void InputRouter::selectDown()
+{
+    m_selectHeld = false;
+    m_selectHold.start();
+}
+
+void InputRouter::selectUp()
+{
+    if (!m_selectHold.isActive())
+        return;   // held: Menu went already
+    m_selectHold.stop();
+    if (!m_selectHeld)
+        sendKey(Qt::Key_Return);
+}
+
 bool InputRouter::repeats(Button button)
 {
     return button == Up || button == Down || button == Left || button == Right || button == LT || button == RT;
@@ -450,6 +476,10 @@ void InputRouter::press(Button button, bool down)
     if (button < 0 || button >= ButtonCount || m_down[button] == down)
         return;
     m_down[button] = down;
+    if (!down && button == A && m_context != QLatin1String("player")) {
+        selectUp();
+        return;
+    }
     if (!down) {
         if (m_held == button) {
             m_repeat.stop();
@@ -459,6 +489,10 @@ void InputRouter::press(Button button, bool down)
     }
     if (m_context != QLatin1String("player"))
         setFocusMode(true);
+    if (button == A && m_context != QLatin1String("player")) {
+        selectDown();
+        return;
+    }
     if (repeats(button)) {
         m_held = button;
         m_heldRepeats = 0;
@@ -778,7 +812,8 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
             // A TV remote's middle button: Enter, as on the keyboard.
             setFocusMode(true);
             if (key->key() == Qt::Key_Select) {
-                sendKey(Qt::Key_Return);
+                if (!key->isAutoRepeat())
+                    selectDown();
                 return true;
             }
             break;
@@ -787,6 +822,12 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
         }
         break;
     }
+    case QEvent::KeyRelease:
+        if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Select && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
+            selectUp();
+            return true;
+        }
+        break;
     case QEvent::MouseMove: {
         const QPointF pos = static_cast<QMouseEvent*>(event)->scenePosition();
         // A window opening, or a page moving under a still pointer, sends
