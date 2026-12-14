@@ -51,6 +51,14 @@ Column {
         nav.message(error !== "" ? error : "Downloading. Open Downloads in the side bar to see it.", error !== "")
     }
 
+    // "WikiMaze" -> "WM", "Public Domain Movies" -> "PD", "Torrentio" -> "TO".
+    function initials(name) {
+        const words = (name || "").split(/[\s\-_.]+/).filter(w => w !== "")
+        if (words.length === 0) return ""
+        if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
+        const caps = words[0].replace(/[^A-Z]/g, "")
+        return caps.length >= 2 ? caps.slice(0, 2) : words[0].slice(0, 2).toUpperCase()
+    }
     function toggleProvider(name) {
         const hidden = nav.hiddenProviders
         nav.hiddenProviders = hidden.indexOf(name) < 0 ? hidden.concat([name]) : hidden.filter(p => p !== name)
@@ -131,7 +139,25 @@ Column {
             readonly property bool canSave: downloads.canDownloadStream(modelData.index)
             primary: modelData.provider + " · " + modelData.name
             secondary: (modelData.description ? modelData.description.replace(/\n/g, "  ") + "\n" : "") + modelData.facts
-            rightPadding: canSave ? Theme.s(64) : Theme.s(12)
+            // The add-on's two letters at the left, and "Play" at the right
+            // (Gallery mock-ups 05).
+            badge: streamPane.initials(modelData.provider)
+            badgeStrength: streamPane.providers.length > 0 && modelData.provider === streamPane.providers[0].name ? 0.3 : 0.14
+            readonly property bool playWord: streamList.width >= Theme.s(560)
+            rightPadding: (canSave ? Theme.s(64) : Theme.s(12)) + (playWord ? Theme.s(74) : 0)
+            Row {
+                visible: streamRow.playWord
+                anchors { right: parent.right; rightMargin: (streamRow.canSave ? Theme.s(64) : Theme.s(12)) + Theme.s(8); verticalCenter: parent.verticalCenter }
+                spacing: Theme.s(8)
+                Icon { anchors.verticalCenter: parent.verticalCenter; name: "play"; size: Theme.s(Theme.tenFoot ? 20 : 18); color: streamRow.ink }
+                Text {
+                    textFormat: Text.PlainText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Play"
+                    color: streamRow.inkMuted
+                    font.pixelSize: Theme.s(Theme.tenFoot ? 15 : 14)
+                }
+            }
             onClicked: browser.play(modelData.index)
             // Save it to the download folder instead of playing it.
             IconButton {
@@ -140,6 +166,7 @@ Column {
                 anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                 iconName: "download"
                 iconSize: Theme.s(26)
+                iconColor: streamRow.ink
                 implicitWidth: Theme.s(44)
                 implicitHeight: Theme.s(44)
                 tip: "Download"

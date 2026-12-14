@@ -48,6 +48,8 @@ Window {
     readonly property bool tvDevice: typeof input !== "undefined" && input.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
     Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
+    Binding { target: Theme; property: "phone"; value: root.phoneLayout }
+    Binding { target: Theme; property: "focusMode"; value: typeof input !== "undefined" ? input.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
     // picture turns with the phone ("auto"), unless the lock button holds it
     // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
@@ -439,7 +441,7 @@ Window {
         id: linkPopup
         objectName: "linkPopup"
         anchors.centerIn: parent
-        width: Math.min(Theme.s(560), root.width - Theme.s(48))
+        width: Math.min(Theme.s(600), root.width - Theme.s(48))
         onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
         onClosed: inputLayer.forceActiveFocus()
     }

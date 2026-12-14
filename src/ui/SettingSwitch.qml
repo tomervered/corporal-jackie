@@ -8,6 +8,7 @@ SettingRow {
     signal toggled(bool on)
     tvValue: checked ? "On" : "Off"
     tvValueColor: checked ? Theme.link : Theme.muted
+    tvValueStrong: checked
     tvChevron: false
     TapHandler {
         enabled: toggle.enabledHere

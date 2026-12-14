@@ -1072,10 +1072,17 @@ private slots:
                 QQuickItem* header = visibleItem(m_window->contentItem(), "pageHeader");
                 QVERIFY(header);
                 QVERIFY2(rightEdge(header) <= size.w + 1, qPrintable(QStringLiteral("header to %1 on %2").arg(rightEdge(header)).arg(size.name)));
-                // The search button and the gear at the top right of every
-                // page (Gallery look, 2026-12-13), inside the screen.
+                // The gear at the top right of every page, the search button
+                // beside it on Home, Discover and Library (upright, as the
+                // phone mock-ups) or on every page (sideways), inside the
+                // screen.
+                const bool searchHere = !size.upright || QByteArray(top) == "home" || QByteArray(top) == "discover" || QByteArray(top) == "library";
                 for (const char* name : {"headerSearch", "settingsButton"}) {
                     QQuickItem* button = visibleItem(m_window->contentItem(), name);
+                    if (!searchHere && QByteArray(name) == "headerSearch") {
+                        QVERIFY2(!button, name);
+                        continue;
+                    }
                     QVERIFY2(button, name);
                     QVERIFY2(rightEdge(button) <= size.w + 1, qPrintable(QStringLiteral("%1 to %2 on %3").arg(QString::fromLatin1(name)).arg(rightEdge(button)).arg(size.name)));
                 }

@@ -16,12 +16,14 @@ Button {
     // A light buzz on touch (Android).
     onPressed: Theme.buzz("press")
     focusPolicy: onPlayer ? Qt.NoFocus : Qt.StrongFocus
-    font.pixelSize: onPlayer ? Theme.s(14) : Theme.bodySize - 1
-    font.weight: selected ? Font.DemiBold : Font.Medium
-    implicitHeight: onPlayer ? Theme.s(36) : Theme.s(36)
+    // A TV: focused, it turns white and grows a little (TV mock-up).
+    readonly property bool tvFocus: Theme.tenFoot && chip.activeFocus && !onPlayer
+    scale: onPlayer && down ? 0.94 : tvFocus ? 1.06 : 1
+    font.pixelSize: onPlayer ? Theme.s(14) : Theme.big ? Theme.s(15) : Theme.bodySize - 1
+    font.weight: onPlayer ? (selected ? Font.DemiBold : Font.Medium) : Font.DemiBold
+    implicitHeight: Theme.big && !onPlayer ? Theme.s(39) : Theme.s(36)
     leftPadding: onPlayer ? Theme.s(13) : Theme.s(17)
     rightPadding: leftPadding
-    scale: onPlayer && down ? 0.94 : 1
     Behavior on scale { NumberAnimation { duration: 90 } }
     Accessible.name: text
     Accessible.checkable: true
@@ -31,7 +33,9 @@ Button {
         textFormat: Text.PlainText
         text: chip.text
         font: chip.font
-        color: chip.onPlayer ? (chip.selected ? Theme.accentText : Theme.pText) : chip.selected ? Theme.canvas : Theme.text
+        // Not picked: muted words (Gallery mock-ups).
+        color: chip.onPlayer ? (chip.selected ? Theme.accentText : Theme.pText)
+             : chip.selected || chip.tvFocus ? Theme.canvas : chip.hovered ? Theme.text : Theme.muted
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -39,8 +43,8 @@ Button {
     background: Rectangle {
         radius: height / 2
         color: chip.onPlayer ? (chip.selected ? Theme.accent : chip.down ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
-             : chip.selected ? Theme.text : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
-        border.width: chip.onPlayer ? (chip.selected ? 0 : 1) : chip.visualFocus ? Theme.s(2) : 0
+             : chip.selected || chip.tvFocus ? Theme.text : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
+        border.width: chip.onPlayer ? (chip.selected ? 0 : 1) : chip.visualFocus && !chip.tvFocus ? Theme.s(2) : 0
         border.color: chip.onPlayer ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3) : Theme.accent
     }
 }

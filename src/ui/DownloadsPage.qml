@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
+import "Format.js" as Format
 
 // Downloads: what is being saved and what was saved, with progress, pause,
 // resume and restart, sharing with peers, play and delete, and the folder.
@@ -15,14 +16,22 @@ Column {
     function takeFocus() { if (downloadList.count > 0) downloadList.forceActiveFocus(); else folderButton.forceActiveFocus() }
 
     spacing: Theme.s(14)
+    // A TV: one column, 800 wide, in the middle (TV mock-up 08).
+    readonly property real inner: nav.tv ? Math.min(width, Theme.s(800)) : width
+    leftPadding: (width - inner) / 2
+    // A TV and a phone: no folder to open, the settings are behind the gear
+    // (mock-ups 08).
+    readonly property bool roomy: !nav.tv && !nav.phone
     // Wraps to a second line where the window is narrow (a phone: Download
     // settings was cut off at the right, 2026-12-07).
     Flow {
-        width: parent.width
+        width: downloadsPage.inner
+        visible: downloadsPage.roomy || playingButton.visible || clearButton.visible
         spacing: Theme.s(8)
-        AppButton { id: folderButton; iconName: "folder"; text: "Open download folder"; onClicked: downloads.openFolder() }
-        AppButton { iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
+        AppButton { id: folderButton; visible: downloadsPage.roomy; iconName: "folder"; text: "Open download folder"; onClicked: downloads.openFolder() }
+        AppButton { visible: downloadsPage.roomy; iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
         AppButton {
+            id: playingButton
             objectName: "downloadPlaying"
             visible: session.hasMedia && downloads.canDownloadPlaying()
             iconName: "download"
@@ -33,33 +42,62 @@ Column {
             }
         }
         AppButton {
+            id: clearButton
             visible: downloads.items.some(d => d.state === "done" || d.state === "failed" || d.state === "cancelled")
             iconName: "trash"
             text: "Clear finished"
             onClicked: downloads.clearFinished()
         }
     }
-    Muted {
-        width: parent.width
+    // The disk: what the downloads hold, what is free, and where (Gallery
+    // mock-ups 08), with a bar of the downloads' share.
+    Column {
+        id: diskLine
+        objectName: "downloadDisk"
+        width: downloadsPage.inner
+        spacing: Theme.s(8)
         // A phone's full path is long and says little: its last two folders.
         readonly property string place: nav.phone ? downloads.folder.split("/").filter(p => p !== "").slice(-2).join(" / ") : downloads.folder
-        text: "Saving to " + place + (downloads.normalTorrents ? ". Torrents download like in a torrent program (rarest pieces first)." : ". Torrents download from the start, so you can play them while they download.")
+        readonly property var disk: downloads.items.length >= 0 ? downloads.disk() : ({ used: 0, free: 0 })
+        Muted {
+            width: parent.width
+            font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1
+            text: "Disk: " + Format.size(diskLine.disk.used) + " used by downloads"
+                + (diskLine.disk.free > 0 ? " · " + Format.size(diskLine.disk.free) + " free" : "") + " · " + diskLine.place
+        }
+        Rectangle {
+            width: parent.width
+            height: Theme.s(6)
+            radius: height / 2
+            color: Theme.fill
+            Rectangle {
+                width: parent.width * Math.min(1, diskLine.disk.used / Math.max(1, diskLine.disk.used + diskLine.disk.free))
+                height: parent.height
+                radius: height / 2
+                color: Theme.accent
+            }
+        }
+        Muted {
+            width: parent.width
+            visible: downloadsPage.roomy
+            text: downloads.normalTorrents ? "Torrents download like in a torrent program (rarest pieces first)." : "Torrents download from the start, so you can play them while they download."
+        }
     }
     Muted {
-        width: parent.width
+        width: downloadsPage.inner
         visible: !library.keepHistory
         color: Theme.error
         text: "Watch history is disabled in Settings. This list is cleared when you close the app. Downloaded files are kept."
     }
     Muted {
-        width: parent.width
+        width: downloadsPage.inner
         visible: downloadList.count === 0
         text: "No active downloads. Select the download button next to a stream to start downloading."
     }
     ListView {
         id: downloadList
         objectName: "downloadList"
-        width: parent.width
+        width: downloadsPage.inner
         height: parent.height - y
         clip: true
         spacing: Theme.s(8)
@@ -78,10 +116,16 @@ Column {
             // Delete asks first, in the row.
             property bool askDelete: false
             width: ListView.view.width
-            height: rowColumn.implicitHeight + Theme.s(24)
-            radius: Theme.cardRadius
-            color: Theme.card
-            border.width: ListView.isCurrentItem && downloadList.activeFocus ? Theme.s(2) : 0
+            height: Math.max(Theme.big ? Theme.s(74) : 0, rowColumn.implicitHeight + Theme.s(24))
+            radius: Theme.big ? Theme.s(15) : Theme.cardRadius
+            // A TV (mock-up 08): the focused row turns white and grows.
+            readonly property bool focusedRow: ListView.isCurrentItem && downloadList.activeFocus
+            readonly property bool lit: nav.tv && focusedRow
+            readonly property color ink: lit ? Theme.canvas : Theme.text
+            scale: lit ? 1.02 : 1
+            z: lit ? 1 : 0
+            color: lit ? Theme.text : Theme.card
+            border.width: focusedRow && !lit && !Theme.quietFocus ? Theme.s(2) : 0
             border.color: Theme.accent
 
             Icon {
@@ -100,9 +144,21 @@ Column {
                     textFormat: Text.PlainText
                     width: parent.width
                     text: row.entry.name
-                    color: Theme.text
-                    font.pixelSize: Theme.bodySize
+                    color: row.ink
+                    font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
+                    font.weight: nav.tv || nav.phone ? Font.Bold : Font.Normal
                     elide: Text.ElideMiddle
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
+                        : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
+                    color: row.entry.state === "failed" ? Theme.error : row.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted
+                    font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideMiddle
+                    maximumLineCount: 2
                 }
                 // Progress: the bar fills as the file arrives.
                 Rectangle {
@@ -118,17 +174,6 @@ Column {
                         color: row.paused ? Theme.muted : Theme.accent
                         Behavior on width { NumberAnimation { duration: 300 } }
                     }
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
-                        : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
-                    color: row.entry.state === "failed" ? Theme.error : Theme.muted
-                    font.pixelSize: Theme.smallSize
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideMiddle
-                    maximumLineCount: 2
                 }
             }
             Row {
@@ -176,6 +221,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "play"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Play"
                     onClicked: downloadsPage.playDownload(row.entry)
                 }
@@ -185,6 +231,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "pause"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Pause"
                     onClicked: downloads.pause(row.entry.id)
                 }
@@ -194,6 +241,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "download"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Resume"
                     onClicked: downloadsPage.report(downloads.resume(row.entry.id))
                 }
@@ -203,6 +251,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "refresh"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Restart from the beginning"
                     onClicked: downloadsPage.report(downloads.restart(row.entry.id))
                 }
@@ -211,6 +260,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "folder"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Open the download folder"
                     onClicked: downloads.openFolder()
                 }
@@ -220,6 +270,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "trash"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Delete the file"
                     onClicked: row.askDelete = true
                 }
@@ -229,6 +280,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "close"
                     iconSize: Theme.s(18)
+                    iconColor: row.ink
                     tip: "Cancel this download"
                     onClicked: downloads.cancel(row.entry.id)
                 }

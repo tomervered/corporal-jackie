@@ -43,9 +43,15 @@ Flickable {
     // A grid of everything saved, the type as pills and the order in a
     // drop-down on the right (Gallery mock-up, 2026-12-13). What to go on
     // with is Home's Continue Watching row.
-    readonly property real minTile: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
-    readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (minTile + Theme.posterGap)))
-    readonly property real cell: Math.floor((width - Theme.s(14)) / columns)
+    // A TV: eight across, lined up with the pills above (TV mock-up).
+    readonly property real minTile: nav.tv ? Theme.s(118) : !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
+    // A TV and a phone held upright: the posters lined up with the page's
+    // sides (mock-ups 07).
+    readonly property bool edge: nav.tv || nav.tabBarShown
+    readonly property real gap: nav.tv ? Theme.s(18) : nav.tabBarShown ? Theme.s(17) : Theme.posterGap
+    readonly property real pageWidth: edge ? width : width - Theme.s(14)
+    readonly property int columns: Math.max(2, Math.floor((pageWidth + gap) / (minTile + gap)))
+    readonly property real cell: edge ? Math.floor((pageWidth + gap) / columns) : Math.floor((width - Theme.s(14)) / columns)
     contentWidth: width
     contentHeight: libraryGrid.y + libraryGrid.height + Theme.s(24)
     clip: true
@@ -67,12 +73,16 @@ Flickable {
             objectName: "libraryFilters"
             visible: library.items.length > 0
             width: parent.width
-            height: Math.max(typeRow.height, sortBox.height)
-            Row {
+            // A phone held upright: the pills wrap, the sort box on a line
+            // of its own under them (phone mock-up 07).
+            readonly property bool stacked: libraryPage.nav.tabBarShown
+            height: stacked ? typeRow.height + Theme.s(10) + sortBox.height : Math.max(typeRow.height, sortBox.height)
+            Flow {
                 id: typeRow
                 objectName: "libraryType"
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.s(6)
+                anchors.verticalCenter: libraryFilters.stacked ? undefined : parent.verticalCenter
+                width: libraryFilters.stacked ? parent.width : undefined   // one line, as wide as its pills
+                spacing: Theme.s(libraryFilters.stacked ? 10 : 6)
                 Repeater {
                     model: libraryPage.typeChoices
                     Chip {
@@ -91,7 +101,7 @@ Flickable {
                         focusPolicy: Qt.TabFocus
                         // Narrow: Movies and Series first; these go on the
                         // next line rather than squeeze the sort box.
-                        visible: libraryFilters.width >= Theme.s(620)
+                        visible: libraryFilters.stacked || libraryFilters.width >= Theme.s(620)
                         text: modelData[0]
                         selected: libraryPage.watchFilter === modelData[1]
                         onClicked: { libraryPage.watchFilter = selected ? "" : modelData[1]; libraryGrid.forceActiveFocus() }
@@ -101,9 +111,10 @@ Flickable {
             LibraryBox {
                 id: sortBox
                 objectName: "librarySort"
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: Math.max(Theme.s(120), Math.min(Theme.s(250), parent.width - typeRow.width - Theme.s(12)))
-                label: width >= Theme.s(200) ? "Sort" : ""
+                anchors { right: libraryFilters.stacked ? undefined : parent.right; verticalCenter: libraryFilters.stacked ? undefined : parent.verticalCenter }
+                y: libraryFilters.stacked ? typeRow.height + Theme.s(10) : 0
+                width: nav.tv || libraryFilters.stacked ? implicitWidth : Math.max(Theme.s(120), Math.min(Theme.s(250), parent.width - typeRow.width - Theme.s(12)))
+                label: libraryFilters.stacked || width >= Theme.s(200) ? "Sort" : ""
                 Accessible.name: "Sort by"
                 model: libraryPage.sortChoices.map(c => c[0])
                 currentIndex: Math.max(0, libraryPage.sortChoices.findIndex(c => c[1] === preferences.librarySort))
@@ -120,12 +131,13 @@ Flickable {
     GridView {
         id: libraryGrid
         objectName: "savedRow"
-        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: Theme.s(14) }
+        anchors { left: parent.left; right: parent.right; top: libraryTop.bottom; topMargin: libraryPage.edge ? Theme.s(4) : Theme.s(14)
+                  leftMargin: libraryPage.edge ? -Theme.posterGlowGutter : 0; rightMargin: libraryPage.edge ? -Theme.posterGlowGutter - libraryPage.gap : 0 }
         // The page scrolls, not the grid: it is as tall as its posters.
         interactive: false
         height: Math.ceil(count / libraryPage.columns) * cellHeight + Theme.posterGlowGutter
         cellWidth: libraryPage.cell
-        cellHeight: (libraryPage.cell - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)
+        cellHeight: (libraryPage.cell - libraryPage.gap) * 1.5 + (nav.tv ? Theme.s(59) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
         activeFocusOnTab: true
         keyNavigationEnabled: true
         leftMargin: Theme.posterGlowGutter
@@ -134,7 +146,7 @@ Flickable {
             required property var entry
             required property int index
             item: entry
-            posterWidth: libraryPage.cell - Theme.posterGap
+            posterWidth: libraryPage.cell - libraryPage.gap
             current: GridView.isCurrentItem && libraryGrid.activeFocus
             onActivated: { libraryGrid.currentIndex = index; library.open(entry.key) }
         }

@@ -18,6 +18,7 @@ Item {
     // The value in words, for the TV row ("On", "500 MB", "TV").
     property string tvValue: ""
     property color tvValueColor: Theme.muted
+    property bool tvValueStrong: false   // bold (a switch that is on)
     property bool tvChevron: true      // a switch has none: OK flips it
     // Little colour dots before the value (the palette row).
     property var tvDots: []
@@ -27,7 +28,7 @@ Item {
     property bool tvOpen: false
     default property alias control: controlSlot.data
     readonly property bool tvRow: Theme.tenFoot && tvValue !== "" && !tvOpen
-    readonly property real pad: Theme.s(tvRow ? 22 : 18)
+    readonly property real pad: Theme.s(tvRow ? 24 : 18)
     readonly property bool stacked: !tvRow && controlSlot.width > (width - 2 * pad) * 0.5
     // Focus somewhere in this row (its control, or the row's own handler).
     readonly property bool lit: {
@@ -37,16 +38,16 @@ Item {
         return false
     }
     width: parent ? parent.width : Theme.s(400)
-    height: tvRow ? Theme.s(60)
+    height: tvRow ? Theme.s(61)
           : stacked ? pad + texts.implicitHeight + Theme.s(12) + controlSlot.height + pad
           : Math.max(controlSlot.childrenRect.height, texts.implicitHeight) + 2 * Theme.s(16)
     opacity: enabledHere ? 1 : 0.5
     z: lit ? 1 : 0
     Rectangle {
         anchors.fill: parent
-        radius: Theme.cardRadius
+        radius: Theme.tenFoot ? Theme.s(13) : Theme.cardRadius
         color: row.lit ? Theme.text : Theme.card
-        scale: row.lit ? 1.025 : 1
+        scale: row.lit ? 1.04 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
     }
     Column {
@@ -58,7 +59,7 @@ Item {
         Text {
             textFormat: Text.PlainText; width: parent.width; text: row.title
             color: row.lit ? Theme.canvas : Theme.text
-            font.pixelSize: row.tvRow ? Theme.s(19) : Theme.bodySize; font.weight: Font.DemiBold
+            font.pixelSize: row.tvRow ? Theme.s(18) : Theme.bodySize; font.weight: Font.DemiBold
             wrapMode: row.tvRow ? Text.NoWrap : Text.WordWrap; elide: Text.ElideRight
         }
         Text { textFormat: Text.PlainText; width: parent.width; text: row.detail; color: row.lit ? Theme.mix(Theme.canvas, Theme.text, 0.3) : Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap; lineHeight: 1.1; visible: text !== "" && !row.tvRow && !Theme.tenFoot }
@@ -90,19 +91,20 @@ Item {
         id: tvValueRow
         visible: row.tvRow
         anchors { right: parent.right; rightMargin: row.pad; verticalCenter: parent.verticalCenter }
-        spacing: Theme.s(10)
+        spacing: Theme.s(7)
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: -Theme.s(5)
+            rightPadding: Theme.s(4)
+            spacing: -Theme.s(4)
             visible: row.tvDots.length > 0
             Repeater {
                 model: row.tvDots
                 Rectangle {
                     required property var modelData
-                    width: Theme.s(18); height: width; radius: width / 2
+                    width: Theme.s(17); height: width; radius: width / 2
                     color: modelData
-                    border.width: Theme.s(2)
-                    border.color: row.lit ? Theme.text : Theme.card
+                    border.width: Math.max(1, Theme.s(1.5))
+                    border.color: row.lit ? Theme.text : Theme.canvas
                 }
             }
         }
@@ -110,15 +112,17 @@ Item {
             textFormat: Text.PlainText
             anchors.verticalCenter: parent.verticalCenter
             text: row.tvValue
-            color: row.lit ? Theme.canvas : row.tvValueColor
-            font.pixelSize: Theme.s(17)
-            font.weight: Font.DemiBold
+            // On in the accent, bold; other values muted (TV mock-up 11).
+            readonly property bool strong: row.tvValueStrong
+            color: row.lit ? (strong ? Theme.canvas : Theme.mix(Theme.canvas, Theme.text, 0.7)) : row.tvValueColor
+            font.pixelSize: Theme.s(16)
+            font.weight: strong ? Font.Bold : Font.Medium
         }
         Icon {
             visible: row.tvChevron
             anchors.verticalCenter: parent.verticalCenter
             name: "chevronRight"
-            size: Theme.s(16)
+            size: Theme.s(15)
             color: row.lit ? Theme.canvas : Theme.muted
         }
     }

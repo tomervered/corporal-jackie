@@ -7,8 +7,12 @@ ComboBox {
     id: control
     // A muted word before the value, as "Add-on  WikiMaze" (Gallery look).
     property string label: ""
-    font.pixelSize: Theme.bodySize
-    implicitHeight: Theme.controlHeight
+    // A TV: focused, it turns white and grows a little (TV mock-up).
+    readonly property bool tvFocus: Theme.tenFoot && control.activeFocus
+    scale: tvFocus ? 1.06 : 1
+    Behavior on scale { NumberAnimation { duration: 120 } }
+    font.pixelSize: Theme.big ? Theme.s(15) : Theme.bodySize
+    implicitHeight: Theme.big ? Theme.s(39) : Theme.controlHeight
     leftPadding: Theme.s(16)
     rightPadding: Theme.s(36)
     Accessible.name: (label !== "" ? label + " " : "") + displayText
@@ -27,7 +31,8 @@ ComboBox {
             anchors.verticalCenter: parent.verticalCenter
             text: control.label
             font.pixelSize: control.font.pixelSize - Theme.s(2)
-            color: Theme.muted
+            color: control.tvFocus ? Theme.canvas : Theme.muted
+            opacity: control.tvFocus ? 0.7 : 1
         }
         Text {
             id: valueText
@@ -38,7 +43,7 @@ ComboBox {
             text: control.displayText
             font.pixelSize: control.font.pixelSize
             font.weight: Font.DemiBold
-            color: Theme.text
+            color: control.tvFocus ? Theme.canvas : Theme.text
             elide: Text.ElideRight
         }
     }
@@ -47,13 +52,13 @@ ComboBox {
         y: (control.height - height) / 2
         name: "chevronDown"
         size: Theme.s(15)
-        color: Theme.muted
+        color: control.tvFocus ? Theme.canvas : Theme.muted
     }
     background: Rectangle {
         implicitWidth: Theme.s(140)
         radius: height / 2
-        color: control.down ? Theme.fillPressed : control.hovered ? Theme.fillHover : Theme.fill
-        border.width: control.visualFocus ? Theme.s(2) : 0
+        color: control.tvFocus ? Theme.text : control.down ? Theme.fillPressed : control.hovered ? Theme.fillHover : Theme.fill
+        border.width: control.visualFocus && !control.tvFocus ? Theme.s(2) : 0
         border.color: Theme.accent
         opacity: control.enabled ? 1 : 0.6
     }

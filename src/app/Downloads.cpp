@@ -870,6 +870,22 @@ int Downloads::activeCount() const
     return n;
 }
 
+QVariantMap Downloads::disk() const
+{
+    qint64 used = 0;
+    for (const auto& job : m_jobs)
+        if (job->state != State::Cancelled && job->state != State::Failed)
+            used += job->done;
+    // The folder may not exist yet: its nearest existing parent's disk.
+    QString path = m_folder.isEmpty() ? m_defaultFolder : m_folder;
+    for (QString up = QFileInfo(path).absolutePath(); !QFileInfo::exists(path) && up != path; up = QFileInfo(path).absolutePath())
+        path = up;
+    const QStorageInfo place(path);
+    return QVariantMap{{QStringLiteral("used"), used},
+                       {QStringLiteral("free"), place.isValid() ? place.bytesAvailable() : qint64(0)},
+                       {QStringLiteral("total"), place.isValid() ? place.bytesTotal() : qint64(0)}};
+}
+
 QVariantList Downloads::items() const
 {
     QVariantList out;

@@ -40,7 +40,10 @@ Item {
         library.resume(homePage.latest.key)
         nav.closeRequested()
     }
-    readonly property real columnsWidth: width - Theme.s(14)
+    // A TV and a phone held upright: the rows run on to the screen's sides
+    // (Gallery mock-ups).
+    readonly property bool bleed: nav.tv || nav.tabBarShown
+    readonly property real columnsWidth: width - (nav.tabBarShown ? 0 : Theme.s(14))
     // Posters per row: about 3 across a phone held upright, 8 sideways.
     readonly property real minTileWidth: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(108) : Theme.s(96)
     // Wide cards of Up Next: about 4 across a desktop, 2 on a phone.
@@ -63,7 +66,8 @@ Item {
         x: -nav.bleedSide
         y: -nav.bleedTop - flick.contentY
         width: homePage.width + nav.bleedSide * 2
-        height: nav.bleedTop + hero.height + Theme.s(70)
+        // A TV: the art fills the screen behind the rows (TV mock-up).
+        height: nav.tv ? nav.bleedTop + homePage.height : nav.bleedTop + hero.height + Theme.s(70)
         clip: true
         Image {
             id: heroBlur
@@ -91,6 +95,7 @@ Item {
         }
         Rectangle {
             anchors.fill: parent
+            visible: !nav.tv
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.94) }
@@ -99,8 +104,21 @@ Item {
                 GradientStop { position: 1.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.05) }
             }
         }
+        // A TV: the page's colour from the foot up to a third of the way
+        // down, the art clearer near the top (TV mock-up).
         Rectangle {
             anchors.fill: parent
+            visible: nav.tv
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.55) }
+                GradientStop { position: 0.35; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
+                GradientStop { position: 0.7; color: Theme.canvas }
+                GradientStop { position: 1.0; color: Theme.canvas }
+            }
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !nav.tv
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
                 GradientStop { position: 0.2; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0) }
@@ -112,15 +130,18 @@ Item {
 
     Flickable {
     id: flick
-    anchors.fill: parent
+    // A TV: the rows run on to the screen's right side (TV mock-up).
+    // and the focused card's growth and shadow are not cut at the left.
+    anchors { fill: parent; rightMargin: homePage.bleed ? -nav.bleedSide : 0; leftMargin: homePage.bleed ? -nav.bleedSide : 0 }
     contentHeight: homeColumn.implicitHeight + Theme.s(24)
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: homeColumn
+        x: homePage.bleed ? nav.bleedSide : 0
         width: homePage.columnsWidth
-        spacing: nav.phone ? Theme.s(18) : Theme.s(26)
+        spacing: nav.phone ? Theme.s(14) : Theme.s(26)
 
         // --- Go on watching ----------------------------------------------------
         Item {
@@ -133,7 +154,9 @@ Item {
             // left and a bar of how far in; a tap goes on (Gallery mock-up).
             readonly property bool card: nav.tabBarShown
             width: parent.width
-            height: card ? Math.round(width * 0.62)
+            // A TV: the words at the top, Continue Watching right under
+            // them (TV mock-up: the row starts 200 below the tabs).
+            height: card ? Math.round(width * 0.62) : nav.tv ? Theme.s(174)
                   : Math.min(Theme.s(300), Math.max(Theme.s(200), Math.round(homePage.height * 0.42)))
 
             // The whole poster, never cropped, when there is no wide art.
@@ -151,22 +174,22 @@ Item {
             Column {
                 id: heroText
                 visible: !hero.card
-                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : 0
-                          bottom: parent.bottom; bottomMargin: Theme.s(10) }
-                width: Math.min(parent.width * 0.62, Theme.s(640))
-                spacing: Theme.s(6)
+                anchors { left: heroPoster.visible ? heroPoster.right : parent.left; leftMargin: heroPoster.visible ? Theme.s(28) : 0 }
+                y: nav.tv ? Theme.s(33) : parent.height - height - Theme.s(10)
+                width: nav.tv ? Theme.s(547) : Math.min(parent.width * 0.62, Theme.s(640))
+                spacing: nav.tv ? Theme.s(10) : Theme.s(6)
                 Text {
                     textFormat: Text.PlainText
                     width: parent.width
                     text: homePage.latest ? homePage.latest.name : ""
                     color: Theme.text
                     font.pixelSize: nav.tv ? Theme.s(56) : Theme.s(50)
-                    font.weight: Font.Bold
-                    font.letterSpacing: -1.2
+                    font.weight: nav.tv ? Font.ExtraBold : Font.Bold
+                    font.letterSpacing: nav.tv ? -Theme.s(1.3) : -1.2
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 2
+                    maximumLineCount: nav.tv ? 1 : 2
                     elide: Text.ElideRight
-                    lineHeight: 0.95
+                    lineHeight: nav.tv ? 1 : 0.95
                 }
                 Text {
                     textFormat: Text.PlainText
@@ -176,7 +199,7 @@ Item {
                         : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + homePage.clock(homePage.latest.position) + " · ")
                           + homePage.remaining(homePage.latest)
                     color: Theme.muted
-                    font.pixelSize: Theme.s(16)
+                    font.pixelSize: nav.tv ? Theme.s(15) : Theme.s(16)
                     elide: Text.ElideRight
                 }
                 Text {
@@ -186,7 +209,8 @@ Item {
                     text: homePage.latest && homePage.latest.description ? homePage.latest.description : ""
                     color: Theme.text
                     opacity: 0.85
-                    font.pixelSize: Theme.s(15)
+                    font.pixelSize: nav.tv ? Theme.s(16) : Theme.s(15)
+                    lineHeight: nav.tv ? 1.3 : 1
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -243,14 +267,14 @@ Item {
                 }
                 TapHandler { onTapped: homePage.resumeLatest() }
                 Column {
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(18) }
-                    spacing: Theme.s(4)
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(21); bottomMargin: Theme.s(19) }
+                    spacing: Theme.s(3)
                     Text {
                         textFormat: Text.PlainText
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: homePage.latest ? homePage.latest.name : ""
                         color: "white"
-                        font.pixelSize: Theme.s(26)
+                        font.pixelSize: Theme.s(28)
                         font.weight: Font.Bold
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
@@ -263,9 +287,9 @@ Item {
                         text: !homePage.latest ? ""
                             : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + homePage.remaining(homePage.latest)
                         color: "#e6ffffff"
-                        font.pixelSize: Theme.s(15)
+                        font.pixelSize: Theme.s(16)
                         elide: Text.ElideRight
-                        bottomPadding: Theme.s(8)
+                        bottomPadding: Theme.s(10)
                     }
                     Rectangle {
                         width: parent.width
@@ -332,13 +356,20 @@ Item {
         Column {
             width: parent.width
             visible: homeContinue.count > 0
-            spacing: Theme.s(12)
-            Heading { text: "Continue Watching" }   // Tomer, 2026-12-14: not "Up Next"
+            // A TV: the cards close under the heading (their glow's room
+            // is above them).
+            spacing: nav.tv ? Theme.s(8) - Theme.posterGlowGutter : nav.tabBarShown ? Theme.s(12) - Theme.posterGlowGutter : Theme.s(12)
+            Heading { text: "Continue Watching"; font.pixelSize: nav.tv ? Theme.s(17) : nav.tabBarShown ? Theme.s(23) : Theme.headingSize }   // Tomer, 2026-12-14: not "Up Next"
             ContinueWatching {
                 id: homeContinue
                 skip: hero.visible && !nav.tv ? 1 : 0
-                width: parent.width
-                tileWidth: homePage.wideTileWidth
+                // A TV: cards lined up with the words, the row running on
+                // to the screen's side, 293 wide (TV mock-up).
+                x: homePage.bleed ? -nav.bleedSide : 0
+                width: homePage.bleed ? parent.width + nav.bleedSide * 2 + Theme.s(14) : parent.width
+                leftMargin: homePage.bleed ? nav.bleedSide : Theme.posterGlowGutter
+                spacing: nav.tv ? Theme.s(27) : nav.tabBarShown ? Theme.s(14) : Theme.posterGap
+                tileWidth: nav.tv ? Theme.s(293) : nav.tabBarShown ? Theme.s(235) : homePage.wideTileWidth
                 height: implicitHeight
                 activeFocusOnTab: true
                 onResumed: nav.closeRequested()
@@ -365,6 +396,12 @@ Item {
                 error: entry.error
                 canSeeAll: true
                 minTileWidth: homePage.minTileWidth
+                fixedTileWidth: nav.tv ? Theme.s(140) : nav.tabBarShown ? Theme.s(141) : 0
+                gap: nav.tv ? Theme.s(27) : nav.tabBarShown ? Theme.s(14) : Theme.posterGap
+                bleed: homePage.bleed
+                bleedSide: nav.bleedSide
+                artOnly: homePage.bleed
+                titleSize: nav.tv ? Theme.s(17) : nav.tabBarShown ? Theme.s(23) : Theme.headingSize
                 // Within half a screen of the view. (Every row made its tiles
                 // and kept their posters, about 2.5 MB a row.)
                 near: y + height >= flick.contentY - homePage.height / 2

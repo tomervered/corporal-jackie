@@ -9,33 +9,34 @@ Column {
     id: morePage
     required property Item nav   // the Pages: go(), openLinkRequested(), openFileRequested()
     function takeFocus() { addonsEntry.forceActiveFocus() }
-    spacing: Theme.s(10)
+    spacing: Theme.s(9)
     component MoreEntry: ItemDelegate {
         id: entry
         property string iconName
         width: morePage.width
-        height: Theme.s(62)
-        leftPadding: Theme.s(18); rightPadding: Theme.s(16)
+        // Big rows (phone mock-up 11b, 2026-12-13).
+        height: Theme.s(73)
+        leftPadding: Theme.s(19); rightPadding: Theme.s(17)
         focusPolicy: Qt.StrongFocus
         Accessible.name: text
         onPressed: Theme.buzz("press")
         contentItem: Item {
-            Icon { id: entryIcon; anchors.verticalCenter: parent.verticalCenter; name: entry.iconName; size: Theme.s(24); color: Theme.link }
+            Icon { id: entryIcon; anchors.verticalCenter: parent.verticalCenter; name: entry.iconName; size: Theme.s(30); color: Theme.accent }
             Text {
                 textFormat: Text.PlainText
-                anchors { left: entryIcon.right; leftMargin: Theme.s(16); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
+                anchors { left: entryIcon.right; leftMargin: Theme.s(17); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
                 text: entry.text
                 color: Theme.text
                 font.pixelSize: Theme.s(17)
-                font.weight: Font.DemiBold
+                font.weight: Font.Bold
                 elide: Text.ElideRight
             }
-            Icon { id: chevron; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevronRight"; size: Theme.s(18); color: Theme.muted }
+            Icon { id: chevron; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "chevronRight"; size: Theme.s(22); color: Theme.muted }
         }
         background: Rectangle {
-            radius: Theme.cardRadius
+            radius: Theme.s(15)
             color: entry.down ? Theme.fillPressed : entry.hovered ? Theme.fill : Theme.card
-            border.width: entry.visualFocus ? Theme.s(2) : 0
+            border.width: entry.visualFocus && !Theme.quietFocus ? Theme.s(2) : 0
             border.color: Theme.accent
         }
     }

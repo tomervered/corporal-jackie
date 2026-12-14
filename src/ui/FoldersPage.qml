@@ -34,10 +34,13 @@ Column {
     readonly property bool ownFolder: place !== "" && place !== "downloads"
 
     spacing: Theme.s(14)
+    // A TV: one column, 800 wide, in the middle (TV mock-up 10).
+    readonly property real inner: nav.tv ? Math.min(width, Theme.s(800)) : width
+    leftPadding: (width - inner) / 2
 
     // The places and the buttons, on one line where they fit.
     Item {
-        width: parent.width
+        width: localPage.inner
         height: Math.max(placeRow.height, buttons.height)
         Flickable {
             id: placeFlick
@@ -85,14 +88,14 @@ Column {
                 id: addFolderButton
                 objectName: "addFolder"
                 iconName: "plus"
-                text: localPage.width < Theme.s(420) ? "" : "Add folder"
+                text: localPage.width < Theme.s(420) || nav.phone ? "" : "Add folder"   // a phone: "+" only (mock-up 10)
                 Accessible.name: "Add a folder with videos"
                 onClicked: folderDialog.open()
             }
         }
     }
     Muted {
-        width: parent.width
+        width: localPage.inner
         visible: text !== ""
         text: browser.scanning ? "Scanning…"
             : localPage.shown.length > 0 ? ""
@@ -104,7 +107,7 @@ Column {
     ListView {
         id: videoList
         objectName: "localVideos"
-        width: parent.width
+        width: localPage.inner
         height: Math.min(contentHeight, Math.max(0, parent.height - y - (dropHint.visible ? dropHint.height + parent.spacing : 0)))
         visible: count > 0
         clip: true
@@ -119,31 +122,37 @@ Column {
             required property int index
             objectName: "localVideo"
             width: ListView.view.width
-            height: Theme.s(70)
-            leftPadding: Theme.s(12); rightPadding: Theme.s(14)
+            height: Theme.big ? Theme.s(76) : Theme.s(70)
+            leftPadding: Theme.big ? Theme.s(17) : Theme.s(12); rightPadding: Theme.big ? Theme.s(20) : Theme.s(14)
+            // A TV (mock-up 10): the focused row turns white and grows.
+            readonly property bool focusedRow: video.ListView.isCurrentItem && videoList.activeFocus
+            readonly property bool lit: nav.tv && focusedRow
+            readonly property color ink: lit ? Theme.canvas : Theme.text
+            scale: lit ? 1.02 : 1
+            z: lit ? 1 : 0
             onClicked: { videoList.currentIndex = index; browser.playLocal(modelData.path) }
             Accessible.name: modelData.title
             contentItem: Item {
                 Rectangle {
                     id: thumb
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                    width: Theme.s(86); height: Theme.s(48)
-                    radius: Theme.s(8)
-                    color: Theme.fill
-                    Icon { anchors.centerIn: parent; name: video.modelData.downloaded ? "download" : "local"; size: Theme.s(20); color: Theme.muted }
+                    width: Theme.big ? Theme.s(93) : Theme.s(86); height: Theme.big ? Theme.s(52) : Theme.s(48)
+                    radius: Theme.big ? Theme.s(10) : Theme.s(8)
+                    color: video.lit ? Theme.mix(Theme.canvas, Theme.text, 0.15) : Theme.fill
+                    Icon { anchors.centerIn: parent; name: video.modelData.downloaded ? "download" : "local"; size: Theme.s(20); color: video.lit ? Theme.canvas : Theme.muted }
                 }
                 Column {
                     anchors { left: thumb.right; leftMargin: Theme.s(14); right: playIcon.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.s(2)
-                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: Theme.text; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                    Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1 }
+                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: video.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
+                    Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1; color: video.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
                 }
-                Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(18); color: Theme.text }
+                Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(Theme.big ? 21 : 18); color: video.ink }
             }
             background: Rectangle {
-                radius: Theme.cardRadius
-                color: video.down ? Theme.fillPressed : video.hovered ? Theme.fill : Theme.card
-                border.width: video.ListView.isCurrentItem && videoList.activeFocus ? Theme.s(2) : 0
+                radius: Theme.big ? Theme.s(15) : Theme.cardRadius
+                color: video.lit ? Theme.text : video.down ? Theme.fillPressed : video.hovered ? Theme.fill : Theme.card
+                border.width: video.focusedRow && !video.lit && !Theme.quietFocus ? Theme.s(2) : 0
                 border.color: Theme.accent
             }
         }
@@ -152,7 +161,7 @@ Column {
     }
     Muted {
         id: dropHint
-        width: parent.width
+        width: localPage.inner
         visible: Qt.platform.os !== "android"   // no drag and drop on phones and TVs
         text: "Or drop video files, subtitle files or magnet links on this window."
     }

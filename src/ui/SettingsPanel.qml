@@ -31,10 +31,22 @@ Item {
     property int current: 0
     property bool picking: true          // narrow: the list shows, not a category
     readonly property bool listShown: !wide && picking
+    // A TV and a phone list the categories in the mock-ups' order
+    // (11-settings); the ones they do not show come after.
+    readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Controllers", "Downloads", "Torrents", "Privacy", "Backup"]
+    function listGroups() {
+        const all = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
+        if (!tv && !Theme.phone) return all
+        const rank = g => { const i = tvOrder.indexOf(g.shortTitle); return i < 0 ? tvOrder.length : i }
+        return all.map((g, i) => [g, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0])
+    }
     Component.onCompleted: {
-        groups = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
+        groups = listGroups()
         pick(0)
     }
+    onTvChanged: { groups = listGroups(); pick(0) }
+    readonly property bool phoneOrder: Theme.phone
+    onPhoneOrderChanged: { groups = listGroups(); pick(0) }
     function pick(index) {
         current = Math.max(0, Math.min(index, groups.length - 1))
         for (let k = 0; k < groups.length; ++k) groups[k].expanded = k === current
@@ -126,9 +138,9 @@ Item {
         required property int index
         readonly property bool picked: panel.wide && panel.current === index
         width: ListView.view ? ListView.view.width : Theme.s(240)
-        height: panel.wide ? Theme.s(44) : Theme.s(70)
-        leftPadding: Theme.s(panel.wide ? 14 : 18)
-        rightPadding: Theme.s(14)
+        height: panel.wide ? Theme.s(44) : Theme.s(73)
+        leftPadding: Theme.s(panel.wide ? 14 : 19)
+        rightPadding: Theme.s(panel.wide ? 14 : 17)
         focusPolicy: Qt.StrongFocus
         Accessible.name: modelData.title
         Accessible.role: Accessible.Button
@@ -143,8 +155,8 @@ Item {
                 id: entryIcon
                 anchors.verticalCenter: parent.verticalCenter
                 name: entry.modelData.iconName
-                size: Theme.s(panel.wide ? 18 : 22)
-                color: entry.picked ? Theme.text : panel.wide ? Theme.muted : Theme.link
+                size: Theme.s(panel.wide ? 18 : 26)
+                color: entry.picked ? Theme.text : panel.wide ? Theme.muted : Theme.accent
             }
             Column {
                 anchors { left: entryIcon.right; leftMargin: Theme.s(panel.wide ? 12 : 18); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
@@ -155,7 +167,7 @@ Item {
                     text: entry.modelData.title
                     color: entry.picked || !panel.wide ? Theme.text : Theme.muted
                     font.pixelSize: panel.wide ? Theme.bodySize : Theme.s(17)
-                    font.weight: entry.picked || !panel.wide ? Font.DemiBold : Font.Medium
+                    font.weight: !panel.wide ? Font.Bold : entry.picked ? Font.DemiBold : Font.Medium
                     elide: Text.ElideRight
                 }
                 Text {
@@ -164,7 +176,7 @@ Item {
                     visible: !panel.wide && text !== ""
                     text: entry.modelData.summary
                     color: Theme.muted
-                    font.pixelSize: Theme.smallSize
+                    font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
                     elide: Text.ElideRight
                 }
             }
@@ -173,15 +185,15 @@ Item {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 visible: !panel.wide
                 name: "chevronRight"
-                size: Theme.s(18)
+                size: Theme.s(panel.wide ? 18 : 22)
                 color: Theme.muted
             }
         }
         background: Rectangle {
-            radius: panel.wide ? Theme.s(10) : Theme.cardRadius
+            radius: panel.wide ? Theme.s(10) : Theme.s(15)
             color: entry.down ? Theme.fillPressed : entry.picked ? Theme.fill : entry.hovered ? Theme.hover
                  : panel.wide ? "transparent" : Theme.card
-            border.width: entry.visualFocus ? Theme.s(2) : 0
+            border.width: entry.visualFocus && !Theme.quietFocus ? Theme.s(2) : 0
             border.color: Theme.accent
         }
     }
@@ -191,8 +203,8 @@ Item {
         required property var modelData
         required property int index
         readonly property bool picked: panel.current === index
-        height: Theme.s(36)
-        leftPadding: Theme.s(16); rightPadding: Theme.s(16)
+        height: Theme.s(31)
+        leftPadding: Theme.s(15); rightPadding: Theme.s(15)
         focusPolicy: Qt.StrongFocus
         Accessible.name: modelData.title
         Accessible.role: Accessible.PageTab
@@ -203,8 +215,8 @@ Item {
         contentItem: Text {
             textFormat: Text.PlainText
             text: tab.modelData.shortTitle
-            font.pixelSize: Theme.s(15)
-            font.weight: tab.picked ? Font.DemiBold : Font.Medium
+            font.pixelSize: Theme.s(14)
+            font.weight: Font.Medium
             color: tab.activeFocus ? Theme.canvas : tab.picked ? Theme.text : Theme.muted
             verticalAlignment: Text.AlignVCenter
         }
@@ -222,8 +234,8 @@ Item {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
         text: "Settings"
         color: Theme.text
-        font.pixelSize: Theme.s(30)
-        font.weight: Font.Bold
+        font.pixelSize: Theme.s(29)
+        font.weight: Font.ExtraBold
     }
     ListView {
         id: categoryList
@@ -231,10 +243,10 @@ Item {
         visible: panel.wide || panel.picking
         orientation: panel.tv ? ListView.Horizontal : ListView.Vertical
         x: panel.tv ? Math.round((panel.width - width) / 2) : 0
-        y: panel.tv ? tvTitle.height + Theme.s(14) : 0
-        height: panel.tv ? Theme.s(36) : panel.height
+        y: panel.tv ? tvTitle.height + Theme.s(15) : 0
+        height: panel.tv ? Theme.s(31) : panel.height
         width: panel.tv ? Math.min(contentWidth, panel.width) : panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
-        spacing: panel.tv ? Theme.s(4) : panel.wide ? Theme.s(2) : Theme.s(10)
+        spacing: panel.tv ? Theme.s(7) : panel.wide ? Theme.s(2) : Theme.s(9)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         keyNavigationEnabled: true
@@ -273,7 +285,7 @@ Item {
         visible: !panel.listShown
         anchors { left: panel.wide && !panel.tv ? categoryList.right : parent.left; leftMargin: panel.wide && !panel.tv ? Theme.s(28) : 0
                   right: parent.right; top: panel.tv ? categoryList.bottom : panel.wide ? parent.top : backToList.bottom
-                  topMargin: panel.tv ? Theme.s(22) : panel.wide ? 0 : Theme.s(8)
+                  topMargin: panel.tv ? Theme.s(33) : panel.wide ? 0 : Theme.s(8)
                   bottom: parent.bottom }
         contentHeight: body.implicitHeight + Theme.s(24)
         clip: true
@@ -282,7 +294,7 @@ Item {
 
         Column {
             id: body
-            width: panel.tv ? Math.min(Theme.s(680), flick.width - Theme.s(40)) : Math.min(Theme.s(920), flick.width - Theme.s(14))
+            width: panel.tv ? Math.min(Theme.s(667), flick.width - Theme.s(40)) : Math.min(Theme.s(920), flick.width - Theme.s(14))
             x: panel.tv ? (flick.width - width) / 2 : 0
             topPadding: panel.tv ? Theme.s(6) : 0
             spacing: 0
@@ -298,7 +310,7 @@ Item {
                 // (Main.qml, docs/GUI_SCALING.md).
                 SettingChoice {
                     objectName: "interfaceSize"
-                    title: "Interface Scaling"
+                    title: Theme.tenFoot ? "Interface size" : "Interface Scaling"
                     detail: "Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling."
                     options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
                               ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
@@ -508,7 +520,7 @@ Item {
                 }
                 SettingChoice {
                     objectName: "playerHalo"
-                    title: "Player Control Halo"
+                    title: Theme.tenFoot ? "Player control halo" : "Player Control Halo"
                     detail: "Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast."
                     options: [["full", "Full"], ["half", "Half"], ["little", "Just a little"], ["off", "Off"]]
                     value: preferences.playerHalo

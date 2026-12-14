@@ -33,6 +33,6 @@ Column {
     Column {
         id: groupBody
         width: parent.width
-        spacing: Theme.s(8)
+        spacing: Theme.tenFoot ? Theme.s(7) : Theme.s(8)
     }
 }

@@ -207,6 +207,7 @@ private slots:
         const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};
         int seed = 0;
         QHash<QString, QString> posterOf;
+        QHash<QString, QJsonArray> metasOf;
         QList<QVariantMap> allItems;   // for the Library pictures
         auto addCatalog = [&](const char* type, const char* id, const char* name, const Title* titles, int count) {
             catalogs.append(QJsonObject{{"type", type}, {"id", id}, {"name", name},
@@ -245,10 +246,32 @@ private slots:
             }
             server.setJson(QStringLiteral("/g/catalog/%1/%2.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
                            QJsonDocument(QJsonObject{{"metas", metas}}).toJson(QJsonDocument::Compact));
+            metasOf.insert(QString::fromLatin1(id), metas);
+            // The next page of the list: nothing more (classics fill
+            // Popular's, below).
+            server.setJson(QStringLiteral("/g/catalog/%1/%2/skip=12.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
+                           QByteArrayLiteral("{\"metas\":[]}"));
+            // What a search for "harbor" finds in this list (the search page).
+            QJsonArray found;
+            for (const QJsonValue& m : metas)
+                if (m.toObject().value("name").toString().contains(QLatin1String("Harbor"), Qt::CaseInsensitive)
+                    || m.toObject().value("name").toString().contains(QLatin1String("Tide"), Qt::CaseInsensitive))
+                    found.append(m);
+            server.setJson(QStringLiteral("/g/catalog/%1/%2/search=harbor.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
+                           QJsonDocument(QJsonObject{{"metas", found}}).toJson(QJsonDocument::Compact));
         };
         addCatalog("movie", "popular", "Popular", kFilms, 12);
         addCatalog("series", "new", "New series", kSeries, 12);
         addCatalog("movie", "classics", "Classics", kClassics, 12);
+        server.setJson(QStringLiteral("/g/catalog/movie/popular/skip=12.json"),
+                       QJsonDocument(QJsonObject{{"metas", metasOf.value(QStringLiteral("classics"))}}).toJson(QJsonDocument::Compact));
+        // The first film's streams (the details page with its list).
+        server.setJson(QStringLiteral("/g/stream/movie/ex0.json"),
+                       R"({"streams":[
+                           {"name":"Example\n2160p","title":"The.Salt.Road.2160p.HDR.mkv\n💾 14.2 GB 👤 120","infoHash":"0123456789abcdef0123456789abcdef01234567"},
+                           {"name":"Example\n1080p","title":"The.Salt.Road.1080p.mkv\n💾 4.1 GB 👤 64","infoHash":"1123456789abcdef0123456789abcdef01234567"},
+                           {"name":"Example\n1080p","title":"Direct link\n💾 2.3 GB","url":"http:\/\/127.0.0.1:1\/salt-road-1080p.mp4"},
+                           {"name":"Example\n720p","title":"Direct link\n💾 1.1 GB","url":"http:\/\/127.0.0.1:1\/salt-road-720p.mp4"}]})");
         manifest.insert("catalogs", catalogs);
         server.setJson(QStringLiteral("/g/manifest.json"), QJsonDocument(manifest).toJson(QJsonDocument::Compact));
 
@@ -402,6 +425,14 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
         QTRY_VERIFY(!core.browser().detailLoading());
         shoot(QStringLiteral("detail"));
+        // Its streams, as Find Streams lists them.
+        if (QQuickItem* find = window->findChild<QQuickItem*>(QStringLiteral("findStreams"))) {
+            QVERIFY(QMetaObject::invokeMethod(find, "clicked"));
+            QTRY_VERIFY(!core.browser().streamsLoading());
+            shoot(QStringLiteral("detail-streams"));
+        }
+        if (qEnvironmentVariableIsSet("CJ_GALLERY_PATHS"))
+            qInfo().noquote() << server.paths().join(QLatin1Char('\n'));
     }
 };
 

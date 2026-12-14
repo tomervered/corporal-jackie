@@ -136,11 +136,15 @@ Item {
             objectName: "filterRow"
             parent: discoverPage.oneLine ? inlineSlot : barSlot
             width: parent.width
-            spacing: Theme.s(8)
-            readonly property real catalogWidth: Math.min(Theme.s(300), Math.max(Theme.s(200), discoverPage.width * 0.24))
+            spacing: nav.tv ? Theme.s(12) : Theme.s(8)
+            readonly property real catalogWidth: nav.tv ? Theme.s(230) : Math.min(Theme.s(300), Math.max(Theme.s(200), discoverPage.width * 0.24))
             readonly property var wanted: [
-                addonBox.visible ? Theme.s(210) : 0, catalogWidth, genreBox.visible ? Theme.s(200) : 0,
-                yearBox.visible ? Theme.s(150) : 0, listSearch.visible && !discoverPage.sheet ? Theme.s(240) : 0]
+                addonBox.visible ? Theme.s(nav.tv ? 180 : 210) : 0, catalogWidth, genreBox.visible ? Theme.s(nav.tv ? 170 : 200) : 0,
+                yearBox.visible ? Theme.s(nav.tv ? 140 : 150) : 0, listSearch.visible && !discoverPage.sheet ? Theme.s(nav.tv ? 227 : 240) : 0]
+            // A TV: the boxes on the right, the type pills on the left
+            // (TV mock-up 04).
+            readonly property real used: wanted.reduce((a, w, i) => a + (w > 0 ? fit(i) : 0), 0) + spacing * Math.max(0, shown - 1)
+            leftPadding: nav.tv && discoverPage.oneLine ? Math.max(0, width - used) : 0
             readonly property int shown: wanted.filter(w => w > 0).length
             readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
                                                       / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
@@ -222,11 +226,20 @@ Item {
     KeyedList { id: gridModel; values: browser.items }
     GridView {
         id: grid
-        anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
+        // A TV: the posters line up with the filters above them, the
+        // glow's room goes out past the page's sides (TV mock-up).
+        anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom
+                  topMargin: nav.tv ? Theme.s(9) : nav.tabBarShown ? Theme.s(4) : Theme.s(18)
+                  leftMargin: grid.edge ? -Theme.posterGlowGutter : 0; rightMargin: grid.edge ? -Theme.posterGlowGutter - grid.gap : 0 }
+        // A TV and a phone held upright: the posters lined up with the page's
+        // sides (mock-ups 04).
+        readonly property bool edge: nav.tv || nav.tabBarShown
         readonly property real minTileWidth: nav.tv ? Theme.s(118) : !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
-        readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (minTileWidth + Theme.posterGap)))
-        cellWidth: Math.floor((width - Theme.s(26)) / columns)
-        cellHeight: (cellWidth - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)
+        readonly property real gap: nav.tv ? Theme.s(18) : nav.tabBarShown ? Theme.s(17) : Theme.posterGap
+        readonly property real pageWidth: edge ? width - Theme.posterGlowGutter * 2 - gap : width - Theme.s(14)
+        readonly property int columns: Math.max(2, Math.floor((pageWidth + gap) / (minTileWidth + gap)))
+        cellWidth: edge ? Math.floor((pageWidth + gap) / columns) : Math.floor((width - Theme.s(26)) / columns)
+        cellHeight: (cellWidth - gap) * 1.5 + (nav.tv ? Theme.s(59) : nav.tabBarShown ? Theme.s(64) : Theme.s(58) + Theme.s(20))
         clip: true
         activeFocusOnTab: true
         keyNavigationEnabled: true
@@ -239,7 +252,7 @@ Item {
             required property var entry
             required property int index
             item: entry
-            posterWidth: grid.cellWidth - Theme.posterGap
+            posterWidth: grid.cellWidth - grid.gap
             current: GridView.isCurrentItem && grid.activeFocus
             onActivated: { grid.currentIndex = index; nav.openItem(() => browser.openItem(index)) }
         }

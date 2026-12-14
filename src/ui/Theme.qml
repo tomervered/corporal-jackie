@@ -20,6 +20,17 @@ QtObject {
     // The Android TV layout (Main.tvLayout): Settings rows show their value
     // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
     property bool tenFoot: false
+    // A phone's layout (Main.phoneLayout).
+    property bool phone: false
+    // The TV's and the phone's controls and rows are the mock-ups' size
+    // (Gallery mock-ups 2026-12-13: their pills, fields and rows measure
+    // the same in s() units on both).
+    readonly property bool big: tenFoot || phone
+    // The last input was a gamepad, a remote or arrow keys (input.focusMode,
+    // Main.qml). A phone shows no focus marks on its lists otherwise: a
+    // touch screen has no keyboard focus to show (phone mock-ups).
+    property bool focusMode: true
+    readonly property bool quietFocus: phone && !focusMode
     function buzz(kind) { if (device) device.haptic(kind) }
     readonly property string mode: selection.mode
 

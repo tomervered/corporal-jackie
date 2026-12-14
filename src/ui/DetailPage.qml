@@ -147,15 +147,15 @@ Item {
         }
         Column {
             width: detailPage.narrow || !detailPoster.visible ? parent.width : parent.width - detailPoster.width - Theme.s(24)
-            spacing: Theme.s(8)
+            spacing: nav.tv ? Theme.s(10) : Theme.s(8)
             PageTitle {
                 width: parent.width
                 text: browser.detail.name || ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
-                font.pixelSize: detailPage.narrow ? Theme.s(32) : nav.tv ? Theme.s(52) : Theme.s(46)
-                font.weight: Font.Bold
+                font.pixelSize: detailPage.narrow ? Theme.s(50) : nav.tv ? Theme.s(52) : Theme.s(46)
+                font.weight: nav.tv ? Font.ExtraBold : Font.Bold
                 font.letterSpacing: detailPage.narrow ? -0.6 : -1.1
                 lineHeight: 0.95
             }
@@ -164,26 +164,32 @@ Item {
                 visible: text !== ""
                 horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
-                       browser.detail.rating ? "★ " + browser.detail.rating + " IMDb" : ""].filter(s => s).join("  ·  ")
-                font.pixelSize: Theme.s(15)
-            }
-            Muted {
-                objectName: "detailPeople"
-                width: parent.width
-                visible: text !== ""
-                horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
-                text: [browser.detail.directors ? "Director: " + browser.detail.directors : "",
-                       browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
+                       browser.detail.rating ? "★ " + browser.detail.rating + " IMDb" : ""].filter(s => s).join(detailPage.roundButtons ? " · " : "  ·  ")
+                font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(15)
             }
             Muted {
                 width: parent.width
                 visible: text !== ""
                 text: browser.detail.description || ""
                 color: Theme.text
+                font.pixelSize: Theme.big ? Theme.s(17) : Theme.smallSize + 1
+                lineHeight: nav.tv ? 1.35 : 1.1
                 maximumLineCount: detailPage.narrow ? 4 : 6
+                elide: Text.ElideRight
+            }
+            Muted {
+                objectName: "detailPeople"
+                width: parent.width
+                visible: text !== ""
+                horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
+                // A TV and a phone: one line, cast first (mock-ups 05).
+                text: detailPage.roundButtons
+                      ? [browser.detail.cast || "", browser.detail.directors ? "Directed by " + browser.detail.directors : ""].filter(s => s).join(" · ")
+                      : [browser.detail.directors ? "Director: " + browser.detail.directors : "",
+                         browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
+                font.pixelSize: Theme.big ? Theme.s(16) : Theme.smallSize + 1
+                wrapMode: Text.Wrap
+                maximumLineCount: detailPage.roundButtons ? 2 : 3
                 elide: Text.ElideRight
             }
             // Wraps on a narrow page: up to five buttons.
@@ -194,7 +200,7 @@ Item {
                 AppButton {
                     id: playBestButton
                     objectName: "playBest"
-                    implicitHeight: Theme.s(44)
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     visible: detailPage.isMovie
                     primary: true
                     iconName: "play"
@@ -206,7 +212,7 @@ Item {
                 AppButton {
                     id: findStreamsButton
                     objectName: "findStreams"
-                    implicitHeight: Theme.s(44)
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     iconName: "search"
                     text: "Find Streams"
@@ -217,7 +223,7 @@ Item {
                 AppButton {
                     id: watchedButton
                     objectName: "movieWatched"
-                    implicitHeight: Theme.s(44)
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     // Reads historyCount so it updates when the history changes.
                     readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
                         && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
@@ -226,7 +232,7 @@ Item {
                     text: detailPage.roundButtons ? "" : watched ? "Watched" : "Mark watched"
                     checked: detailPage.roundButtons && watched
                     width: detailPage.roundButtons ? implicitHeight : implicitWidth
-                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(16)) / 2 : Theme.s(16)
+                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(Theme.big ? 19 : 16)) / 2 : Theme.s(16)
                     Accessible.name: watched ? "Watched" : "Mark watched"
                     onClicked: library.setWatched("", !watched)
                 }
@@ -234,7 +240,7 @@ Item {
                 // title pages: CatalogBrowser checks the link).
                 AppButton {
                     objectName: "imdbButton"
-                    implicitHeight: Theme.s(44)
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     visible: (browser.detail.imdbPage || "") !== ""
                     iconName: "link"
                     text: "IMDb"
@@ -243,7 +249,7 @@ Item {
                 AppButton {
                     id: libraryButton
                     objectName: "libraryButton"
-                    implicitHeight: Theme.s(44)
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     // Reads library.items so it updates when the library changes.
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""
@@ -251,7 +257,7 @@ Item {
                     text: detailPage.roundButtons ? "" : saved ? "In your library" : "Add to library"
                     checked: detailPage.roundButtons && saved
                     width: detailPage.roundButtons ? implicitHeight : implicitWidth
-                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(16)) / 2 : Theme.s(16)
+                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(Theme.big ? 19 : 16)) / 2 : Theme.s(16)
                     Accessible.name: saved ? "In your library" : "Add to library"
                     onClicked: saved ? library.remove(browser.detail.key) : library.add(browser.detail)
                 }
@@ -277,7 +283,9 @@ Item {
         id: movieStreams
         objectName: "movieStreams"
         nav: detailPage.nav
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
+        // A TV: the rows 867 wide under the words (TV mock-up 05).
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: nav.tv ? Theme.s(22) : Theme.s(16)
+                  rightMargin: nav.tv ? Math.max(0, parent.width - Theme.s(867)) : 0 }
         visible: detailPage.isMovie && detailPage.streamsAsked
     }
     ListView {

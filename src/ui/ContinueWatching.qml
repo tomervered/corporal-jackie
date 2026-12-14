@@ -101,7 +101,7 @@ ListView {
         objectName: "continueCard"
         required property var entry
         required property int index
-        readonly property bool lit: (tile.ListView.isCurrentItem && row.activeFocus) || hover.hovered
+        readonly property bool lit: (tile.ListView.isCurrentItem && row.activeFocus && !Theme.quietFocus) || hover.hovered
         readonly property var arts: [entry.still, entry.backdrop, entry.poster].filter(u => !!u)
         property int artIndex: 0
         onArtsChanged: artIndex = 0
@@ -111,6 +111,24 @@ ListView {
         Accessible.role: Accessible.Button
         Accessible.name: entry.name || ""
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+        // A TV: the focused card grows and lifts on a dark shadow, with its
+        // name under it; the others show only their art (TV mock-up).
+        readonly property bool lift: Theme.tenFoot && tile.ListView.isCurrentItem && row.activeFocus
+        Loader {
+            readonly property real spread: Theme.s(40)
+            anchors { fill: art; margins: -spread; topMargin: -spread + Theme.s(16); bottomMargin: -spread - Theme.s(16) }
+            scale: art.scale
+            opacity: tile.lift ? 1 : 0
+            active: Theme.tenFoot && GraphicsInfo.api !== GraphicsInfo.Software && (tile.lift || opacity > 0)
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+            sourceComponent: ShaderEffect {
+                property size artSize: Qt.size(art.width, art.height)
+                property real cornerRadius: art.radius
+                property real spread: parent ? parent.spread : 0
+                property color accent: "#ff000000"
+                fragmentShader: "shaders/poster-glow.frag.qsb"
+            }
+        }
         TapHandler {
             onTapped: { row.currentIndex = tile.index; row.resumeAt(tile.index) }
             onLongPressed: if (Theme.tenFoot) { row.currentIndex = tile.index; row.openOptions(tile.index) }
@@ -126,7 +144,8 @@ ListView {
             source: tile.artIndex < tile.arts.length ? tile.arts[tile.artIndex] : ""
             highlight: hover.hovered ? 0.08 : 0
             // A TV: the focused card grows (TV mock-up, 2026-12-13).
-            scale: tile.lit && Theme.tenFoot ? 1.07 : 1
+            scale: tile.lift ? 1.12 : 1
+            transform: Translate { y: tile.lift ? -Theme.s(5) : 0; Behavior on y { NumberAnimation { duration: 140 } } }
             Behavior on scale { NumberAnimation { duration: 140 } }
             onStatusChanged: if (status === Image.Error) tile.artIndex++
             Text {
@@ -162,13 +181,25 @@ ListView {
                 color: "transparent"
                 border.width: Theme.s(2)
                 border.color: Theme.accent
-                opacity: tile.lit ? 1 : 0
+                opacity: tile.lit && !Theme.tenFoot ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 140 } }
+            }
+            // A TV: light on the lifted card from the top left, a thin edge.
+            Rectangle {
+                anchors.fill: parent
+                radius: art.radius
+                visible: tile.lift
+                border.width: 1
+                border.color: "#33ffffff"
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "#38ffffff" }
+                    GradientStop { position: 0.45; color: "#00ffffff" }
+                }
             }
             // Play, over the card, while the pointer is on it.
             Rectangle {
                 anchors.centerIn: parent
-                visible: hover.hovered
+                visible: hover.hovered && !Theme.tenFoot
                 width: Theme.s(48); height: Theme.s(48); radius: Theme.s(24)
                 color: "#c0000000"
                 Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: Theme.s(2); name: "play"; size: Theme.s(20); color: "white" }
@@ -177,21 +208,25 @@ ListView {
         Text {
             id: cardName
             textFormat: Text.PlainText
-            anchors { top: art.bottom; topMargin: Theme.s(8) }
+            anchors { top: art.bottom; topMargin: Theme.tenFoot ? Theme.s(17) : Theme.s(8) }
+            x: Theme.tenFoot ? -art.width * 0.06 : 0
+            visible: !Theme.tenFoot || tile.lift
             width: parent.width
             text: tile.entry.name || ""
             color: Theme.text
-            font.pixelSize: Theme.bodySize - 1
-            font.weight: Font.DemiBold
+            font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize - 1
+            font.weight: Theme.big ? Font.Normal : Font.DemiBold
             elide: Text.ElideRight
         }
         Text {
             textFormat: Text.PlainText
-            anchors { top: cardName.bottom; topMargin: Theme.s(2) }
+            anchors { top: cardName.bottom; topMargin: Theme.s(Theme.tenFoot ? 4 : 2) }
+            x: cardName.x
+            visible: cardName.visible
             width: parent.width
             text: tile.entry.subtitle !== "" ? tile.entry.subtitle + (tile.entry.upNext ? "" : " · " + row.remaining(tile.entry)) : row.remaining(tile.entry)
             color: Theme.muted
-            font.pixelSize: Theme.smallSize
+            font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
             elide: Text.ElideRight
         }
         IconButton {
