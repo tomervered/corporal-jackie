@@ -107,7 +107,10 @@ Column {
     ListView {
         id: videoList
         objectName: "localVideos"
-        width: localPage.inner
+        // A TV: room at the sides for the focused row's growth, so the
+        // clip does not cut its round corners (Theme.rowLiftRoom).
+        width: localPage.inner + Theme.rowLiftRoom * 2
+        transform: Translate { x: -Theme.rowLiftRoom }
         height: Math.min(contentHeight, Math.max(0, parent.height - y - (dropHint.visible ? dropHint.height + parent.spacing : 0)))
         visible: count > 0
         clip: true
@@ -123,7 +126,8 @@ Column {
             objectName: "localVideo"
             width: ListView.view.width
             height: Theme.big ? Theme.s(76) : Theme.s(70)
-            leftPadding: Theme.big ? Theme.s(17) : Theme.s(12); rightPadding: Theme.big ? Theme.s(20) : Theme.s(14)
+            leftInset: Theme.rowLiftRoom; rightInset: Theme.rowLiftRoom
+            leftPadding: (Theme.big ? Theme.s(17) : Theme.s(12)) + Theme.rowLiftRoom; rightPadding: (Theme.big ? Theme.s(20) : Theme.s(14)) + Theme.rowLiftRoom
             // A TV (mock-up 10): the focused row turns white and grows.
             readonly property bool focusedRow: video.ListView.isCurrentItem && videoList.activeFocus
             readonly property bool lit: nav.tv && focusedRow

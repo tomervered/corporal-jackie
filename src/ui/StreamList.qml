@@ -123,7 +123,8 @@ Column {
     }
     ListView {
         id: streamList
-        width: parent.width
+        x: -Theme.rowLiftRoom
+        width: parent.width + Theme.rowLiftRoom * 2
         height: Math.max(0, parent.height - y)
         clip: true
         activeFocusOnTab: true
@@ -132,7 +133,7 @@ Column {
         ScrollBar.vertical: ScrollBar {}
         // Quality groups only make sense in the best-first order.
         section.property: nav.streamSort === "best" ? "group" : ""
-        section.delegate: SectionLabel {}
+        section.delegate: SectionLabel { leftPadding: Theme.rowLiftRoom }
         delegate: RowItem {
             id: streamRow
             required property var modelData

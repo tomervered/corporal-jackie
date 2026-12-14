@@ -150,6 +150,9 @@ QtObject {
     readonly property int posterRadius: s(12)
     readonly property int posterGlowSpread: s(14)
     readonly property int posterGlowGutter: posterGlowSpread + s(2)
+    // A TV's focused list row grows 2 %: room at its sides so the list's
+    // clip does not cut its round corners square (Tomer, 2026-12-14).
+    readonly property int rowLiftRoom: tenFoot ? s(10) : 0
     readonly property int controlHeight: s(38)
     readonly property int cardRadius: s(14)
     readonly property int sideBarWidth: s(184)

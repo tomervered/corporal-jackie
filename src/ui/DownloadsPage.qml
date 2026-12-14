@@ -97,7 +97,10 @@ Column {
     ListView {
         id: downloadList
         objectName: "downloadList"
-        width: downloadsPage.inner
+        // A TV: room at the sides for the focused row's growth, so the
+        // clip does not cut its round corners (Theme.rowLiftRoom).
+        width: downloadsPage.inner + Theme.rowLiftRoom * 2
+        transform: Translate { x: -Theme.rowLiftRoom }
         height: parent.height - y
         clip: true
         spacing: Theme.s(8)
@@ -115,7 +118,8 @@ Column {
             readonly property bool paused: entry.state === "paused"
             // Delete asks first, in the row.
             property bool askDelete: false
-            width: ListView.view.width
+            transform: Translate { x: Theme.rowLiftRoom }   // the list sets x
+            width: ListView.view.width - Theme.rowLiftRoom * 2
             height: Math.max(Theme.big ? Theme.s(74) : 0, rowColumn.implicitHeight + Theme.s(24))
             radius: Theme.big ? Theme.s(15) : Theme.cardRadius
             // A TV (mock-up 08): the focused row turns white and grows.

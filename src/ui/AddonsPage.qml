@@ -121,7 +121,10 @@ Column {
     }
     Heading { text: addonsPage.brief ? "Installed · " + browser.addons.length : "Installed Add-Ons"; topPadding: Theme.s(6) }
     ListView {
-        width: addonsPage.inner
+        // A TV: room at the sides for the focused card's growth, so the
+        // clip does not cut its round corners (Theme.rowLiftRoom).
+        width: addonsPage.inner + Theme.rowLiftRoom * 2
+        transform: Translate { x: -Theme.rowLiftRoom }
         height: parent.height - y
         clip: true
         model: browser.addons
@@ -131,7 +134,8 @@ Column {
             id: addonCard
             required property var modelData
             required property int index
-            width: ListView.view.width
+            transform: Translate { x: Theme.rowLiftRoom }   // the list sets x
+            width: ListView.view.width - Theme.rowLiftRoom * 2
             property bool open: false
             height: Math.max(addonsPage.brief ? Theme.s(76) : 0, addonText.implicitHeight + Theme.s(28))
             TapHandler { enabled: addonsPage.narrow; onTapped: addonCard.open = !addonCard.open }

@@ -291,7 +291,8 @@ Item {
     ListView {
         id: episodes
         objectName: "episodeList"
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16) }
+        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16)
+                  leftMargin: -Theme.rowLiftRoom; rightMargin: -Theme.rowLiftRoom }   // room for a TV's grown row
         visible: browser.detail.isSeries === true
         clip: true
         activeFocusOnTab: true
@@ -325,12 +326,12 @@ Item {
             readonly property bool allWatched: library.historyCount >= 0 && library.seasonWatched(section)
             width: ListView.view ? ListView.view.width : 0
             height: Math.max(seasonLabel.height, seasonButton.visible ? seasonButton.height + Theme.s(10) : 0)
-            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; section: seasonHeading.section }
+            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; leftPadding: Theme.rowLiftRoom; section: seasonHeading.section }
             AppButton {
                 id: seasonButton
                 objectName: "seasonWatched"
                 visible: library.keepHistory
-                anchors { right: parent.right; rightMargin: Theme.s(8); bottom: parent.bottom; bottomMargin: Theme.s(2) }
+                anchors { right: parent.right; rightMargin: Theme.s(8) + Theme.rowLiftRoom; bottom: parent.bottom; bottomMargin: Theme.s(2) }
                 iconName: seasonHeading.allWatched ? "check" : "eye"
                 text: seasonHeading.allWatched ? "Season watched" : "Mark season watched"
                 onClicked: library.setSeasonWatched(seasonHeading.section, !seasonHeading.allWatched)

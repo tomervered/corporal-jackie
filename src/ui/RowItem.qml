@@ -28,8 +28,15 @@ ItemDelegate {
     z: lit ? 1 : 0
     Behavior on scale { NumberAnimation { duration: 120 } }
     readonly property real gap: tv ? Theme.s(10) : card ? Theme.s(8) : 0
+    // A TV: the card drawn inside room for its growth (Theme.rowLiftRoom);
+    // the list runs that much past the page's sides.
+    readonly property real room: card ? Theme.rowLiftRoom : 0
+    leftInset: room
+    rightInset: room
     // Qt's Basic style gives 12 and 8, unscaled.
     padding: tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)
+    leftPadding: (tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)) + room
+    rightPadding: (tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)) + room
     topPadding: card ? Theme.s(12) : Theme.s(8)
     bottomPadding: (card ? Theme.s(12) : Theme.s(8)) + gap
     implicitHeight: Math.max(tv ? Theme.s(74) + gap : 0, implicitContentHeight + topPadding + bottomPadding)
