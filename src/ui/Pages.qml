@@ -553,6 +553,7 @@ Rectangle {
         width: pages.phone ? Theme.s(46) : Theme.s(36)
         height: width
         iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
+        touch: pages.phone   // a buzz and a small shrink on touch (Tomer, 2026-12-14)
         background: Rectangle {
             radius: Theme.s(8)
             color: pages.phone ? (parent.down ? Theme.pressed : "transparent")
@@ -607,6 +608,7 @@ Rectangle {
                 IconButton {
                     id: backButton
                     objectName: "backButton"
+                    touch: pages.phone
                     visible: pages.history.length > 0 && !pages.settingsOpen && !pages.tv
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "back"
@@ -663,6 +665,7 @@ Rectangle {
                 // sideways, not in the side bar.
                 IconButton {
                     objectName: "tabBackToVideo"
+                    touch: pages.phone
                     visible: pages.phone && (session.hasMedia || session.loading)
                     anchors.verticalCenter: parent.verticalCenter
                     width: pages.phone ? Theme.s(46) : implicitWidth; height: width
@@ -675,6 +678,7 @@ Rectangle {
                 }
                 IconButton {
                     objectName: "headerSearch"
+                    touch: pages.phone
                     // Upright, where the phone mock-ups have it: Home,
                     // Discover, Library. Sideways, on every page.
                     visible: pages.phone && !header.searchShown
@@ -689,6 +693,7 @@ Rectangle {
                 }
                 IconButton {
                     objectName: "headerLink"
+                    touch: pages.phone
                     visible: header.searchShown || (pages.phone && pages.shownPage === "home")
                     anchors.verticalCenter: parent.verticalCenter
                     width: pages.phone ? Theme.s(46) : implicitWidth; height: width

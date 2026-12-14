@@ -77,7 +77,14 @@ Item {
     // and out to the window's side, and fades into the page at the left and
     // at the foot (Gallery look, 2026-12-13; before, Tomer's 2026-12-01 pick
     // of an edgeless backdrop at 35 %).
-    readonly property bool hasBackdrop: backdrop.status === Image.Ready
+    // The wide-art layout is chosen up front, not when the art arrives: the
+    // page opened with the poster on top and then jumped to the art (Tomer,
+    // 2026-12-14: "looks cheap"). While the details load, the art's room is
+    // kept; the art fades in once it is here. A phone with no wide art uses
+    // the poster as the art (after loading, never swapped).
+    readonly property string artSource: browser.detail.background ? browser.detail.background
+        : narrow && !browser.detailLoading && browser.detail.poster ? browser.detail.poster : ""
+    readonly property bool hasBackdrop: (browser.detailLoading || artSource !== "") && backdrop.status !== Image.Error
     Item {
         id: backdropBox
         objectName: "detailBackdrop"
@@ -90,10 +97,11 @@ Item {
             id: backdrop
             anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
             width: parent.width
-            source: browser.detail.background || ""
+            source: detailPage.artSource
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: 0.75
+            opacity: status === Image.Ready ? 0.75 : 0
+            Behavior on opacity { NumberAnimation { duration: 220 } }
             sourceSize.width: 1280
         }
         Rectangle {

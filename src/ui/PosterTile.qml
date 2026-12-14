@@ -137,7 +137,7 @@ Item {
         font.pixelSize: Theme.big ? Theme.s(12) : Theme.smallSize
         elide: Text.ElideRight
     }
-    ToolTip.visible: tileHover.hovered && (tile.artOnly || tileName.truncated)
+    ToolTip.visible: Theme.tips && tileHover.hovered && (tile.artOnly || tileName.truncated)
     ToolTip.delay: 600
     ToolTip.text: tile.item.name || ""
 }

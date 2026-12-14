@@ -7,6 +7,8 @@ Switch {
     implicitWidth: Theme.s(50)
     implicitHeight: Theme.s(30)
     padding: 0
+    // A light buzz on touch (Android; Tomer, 2026-12-14).
+    onPressed: Theme.buzz("press")
     indicator: Rectangle {
         implicitWidth: Theme.s(50)
         implicitHeight: Theme.s(28)

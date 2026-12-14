@@ -429,7 +429,7 @@ Item {
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: swatchRow.modelData[1] + " color"
-                                    ToolTip.visible: hovered
+                                    ToolTip.visible: Theme.tips && hovered
                                     ToolTip.text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color"
                                     background: Rectangle {
                                         radius: Theme.s(5)
@@ -697,7 +697,7 @@ Item {
                         width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
                         Accessible.name: modelData[1]
-                        ToolTip.visible: hovered
+                        ToolTip.visible: Theme.tips && hovered
                         ToolTip.text: modelData[1]
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {

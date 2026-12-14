@@ -253,7 +253,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     checked: modelData.enabled
                     Accessible.name: (modelData.enabled ? "Switch off " : "Switch on ") + modelData.name
-                    ToolTip.visible: hovered
+                    ToolTip.visible: Theme.tips && hovered
                     ToolTip.delay: 500
                     ToolTip.text: modelData.enabled ? "On: switch off without removing" : "Off: switch on"
                     onToggled: browser.setAddonEnabled(modelData.id, checked)

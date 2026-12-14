@@ -29,7 +29,7 @@ ToolButton {
     // system's, which can come out brown on Windows).
     ToolTip {
         id: tipBox
-        visible: control.hovered && control.tip !== ""
+        visible: Theme.tips && control.hovered && control.tip !== ""
         delay: 500
         text: control.tip
         // Otherwise where the Basic style puts it: centred above.

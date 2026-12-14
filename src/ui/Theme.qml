@@ -32,6 +32,10 @@ QtObject {
     property bool focusMode: true
     readonly property bool quietFocus: phone && !focusMode
     function buzz(kind) { if (device) device.haptic(kind) }
+    // Hover tooltips only where there is a mouse to hover: on Android a tap
+    // leaves "hovered" on, and the tip stayed over the next page (Tomer,
+    // 2026-12-14).
+    readonly property bool tips: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
     readonly property string mode: selection.mode
 
     readonly property var presets: ({
