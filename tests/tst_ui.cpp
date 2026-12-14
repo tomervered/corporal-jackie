@@ -653,6 +653,9 @@ private slots:
     void subtitleLanguagePicker()
     {
         call("openSettingsAt", "Subtitles");
+        // Settings gives the focus to its category a moment later
+        // (callLater); a list opened before that lost it to the category.
+        QTest::qWait(50);
         QQuickItem* button = nullptr;
         QTRY_VERIFY((button = m_window->findChild<QQuickItem*>(QStringLiteral("subtitleLanguagesButton"))) && button->isVisible());
         QCOMPARE(button->property("text").toString(), QStringLiteral("English, Arabic and 9 more"));
