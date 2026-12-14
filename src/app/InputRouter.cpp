@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -141,15 +142,28 @@ QRectF originOf(QQuickItem* item)
 // side bar, the TV's tabs) names it in a `focusEntry()` function: coming
 // into the group from outside lands there, not on whichever control happens
 // to sit nearest (Tomer, 2026-12-14: up from Picture's rows lit Torrents,
-// the tab above them, and opened it).
-QQuickItem* entryOf(QQuickItem* group)
+// the tab above them, and opened it). A group with `focusSelected` set
+// lands on its control whose `selected` is on (the side bar, the TV's tabs:
+// found here, as a walk over a Row's children in QML came back with holes
+// on CI's engine).
+QQuickItem* entryOf(QQuickItem* group, const QList<QQuickItem*>& candidates)
 {
+    if (group->property("focusSelected").toBool()) {
+        for (QQuickItem* item : candidates)
+            if (isAncestor(group, item) && item->property("selected").toBool())
+                return item;
+        return nullptr;
+    }
     if (group->metaObject()->indexOfMethod("focusEntry()") < 0)
         return nullptr;
     QVariant out;
     if (!QMetaObject::invokeMethod(group, "focusEntry", Q_RETURN_ARG(QVariant, out)))
         return nullptr;
-    auto* entry = qobject_cast<QQuickItem*>(out.value<QObject*>());
+    // An untyped QML function's answer: a QVariant with the item, or (older
+    // Qt, as on Linux CI) a QJSValue around it.
+    QObject* object = out.metaType() == QMetaType::fromType<QJSValue>() ? out.value<QJSValue>().toQObject()
+                                                                       : out.value<QObject*>();
+    auto* entry = qobject_cast<QQuickItem*>(object);
     return entry && entry->activeFocusOnTab() && shown(entry) ? entry : nullptr;
 }
 
@@ -650,7 +664,7 @@ bool InputRouter::moveFocus(const QString& direction)
     for (QQuickItem* p = best->parentItem(); p && p != scope; p = p->parentItem()) {
         if (isAncestor(p, current))
             break;   // moving inside the group
-        if (QQuickItem* entry = entryOf(p)) {
+        if (QQuickItem* entry = entryOf(p, candidates)) {
             best = entry;
             break;
         }

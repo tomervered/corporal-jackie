@@ -269,12 +269,9 @@ Rectangle {
     Rectangle {
         id: sideBar
         objectName: "sideBar"
-        // The pad comes into the side bar at the page shown (InputRouter).
-        function focusEntry() {
-            for (let i = 0; i < sideTop.children.length; ++i)
-                if (sideTop.children[i].selected === true) return sideTop.children[i]
-            return null
-        }
+        // The pad comes into the side bar at the page shown: its `selected`
+        // button (InputRouter).
+        readonly property bool focusSelected: true
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         visible: pages.sideShown
         width: !pages.sideShown ? 0 : pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
@@ -499,12 +496,9 @@ Rectangle {
         Row {
             id: tvTabs
             anchors.centerIn: parent
-            // The pad comes up into the tabs at the page shown (InputRouter).
-            function focusEntry() {
-                for (let i = 0; i < children.length; ++i)
-                    if (children[i].selected === true) return children[i]
-                return null
-            }
+            // The pad comes up into the tabs at the page shown: its
+            // `selected` tab (InputRouter).
+            readonly property bool focusSelected: true
             spacing: Theme.s(5)
             TvTab {
                 objectName: "tvSearch"
