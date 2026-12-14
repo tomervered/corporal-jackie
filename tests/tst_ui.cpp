@@ -399,7 +399,7 @@ private slots:
         const QVariantMap first = rows("homeRows").value(0).toMap().value("items").toList().value(0).toMap();
         const QString adapter = first.value("adapter").toString();
         browser.openPreview(MetaPreview{adapter, first.value("provider").toString(),
-                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}});
+                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}, {}});
         call("go", "detail");
         QTRY_VERIFY(!browser.detailLoading());
         const QString ep1 = adapter + QStringLiteral(":tt9:tt9:1:1");
@@ -1622,7 +1622,7 @@ private slots:
         PlaybackSession& session = m_core->session();
         const QVariantMap first = rows("homeRows").value(0).toMap().value("items").toList().value(0).toMap();
         browser.openPreview(MetaPreview{first.value("adapter").toString(), first.value("provider").toString(),
-                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}});
+                                        QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}, {}});
         QTRY_VERIFY(!browser.detailLoading());
         QCOMPARE(browser.videos().size(), 2);
         browser.openVideo(0);

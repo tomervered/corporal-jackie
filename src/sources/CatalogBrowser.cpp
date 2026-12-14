@@ -7,6 +7,7 @@
 #include "WikiMazeSearch.h"
 
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSet>
 #include <QTimer>
 
@@ -14,6 +15,22 @@
 
 namespace cj {
 namespace {
+
+// The wide art to start loading the moment a title opens, before its
+// details arrive (Tomer, 2026-12-14: "make it faster loading"): the
+// catalog's own, else, for a poster from Stremio's image server, that
+// server's background of the same title, the address its details give.
+QString artGuessOf(const MetaPreview& m)
+{
+    if (!m.background.isEmpty())
+        return m.background;
+    static const QRegularExpression metahub(
+        QStringLiteral("^https://images\\.metahub\\.space/poster/(?:small|medium|large)/(tt\\d{1,10})/img$"));
+    const QRegularExpressionMatch hit = metahub.match(m.poster);
+    return hit.hasMatch() ? QStringLiteral("https://images.metahub.space/background/large/%1/img").arg(hit.captured(1)) : QString();
+}
+
+constexpr int kMetaCacheSize = 64;
 
 QVariantMap previewMap(const MetaPreview& m)
 {
@@ -481,19 +498,39 @@ void CatalogBrowser::openPreview(const MetaPreview& item)
     m_streamsLoading = false;
     m_streamsTitle.clear();
     emit streamsChanged();
+    m_focusVideoId.clear();
+    m_detailError.clear();
+    const QString cacheKey = item.adapter + QLatin1Char(':') + item.type + QLatin1Char(':') + item.id;
+    if (const auto cached = m_metaCache.constFind(cacheKey); cached != m_metaCache.constEnd()) {
+        m_detail = *cached;
+        m_detailLoading = false;
+        emit detailChanged();
+        return;
+    }
     m_detail = MetaDetail{};
     m_detail->preview = item;
-    m_focusVideoId.clear();
+    m_detail->background = artGuessOf(item);
     m_detailLoading = true;
-    m_detailError.clear();
     emit detailChanged();
-    adapter->fetchMeta(item, [this, gen](const std::optional<MetaDetail>& meta, const QString& error) {
+    const QString shownArt = m_detail->background;
+    const bool catalogArt = !item.background.isEmpty();
+    adapter->fetchMeta(item, [this, gen, cacheKey, shownArt, catalogArt](const std::optional<MetaDetail>& meta, const QString& error) {
         if (gen != m_detailGen)
             return;
         m_detailLoading = false;
         m_detailError = error;
-        if (meta)
-            m_detail = meta;
+        if (meta) {
+            MetaDetail d = *meta;
+            // The art already on screen stays: no second picture after
+            // the first (the catalog's, or the guess when the details
+            // have none).
+            if (catalogArt || d.background.isEmpty())
+                d.background = shownArt;
+            if (m_metaCache.size() >= kMetaCacheSize)
+                m_metaCache.clear();
+            m_metaCache.insert(cacheKey, d);
+            m_detail = d;
+        }
         emit detailChanged();
     });
 }

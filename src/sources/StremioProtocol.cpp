@@ -40,6 +40,7 @@ MetaPreview previewOf(const QJsonObject& o)
     if (m.releaseInfo.isEmpty())
         m.releaseInfo = o.value("year").toVariant().toString();
     m.description = o.value("description").toString();
+    m.background = links::imageLinkOrEmpty(o.value("background").toString());
     return m;
 }
 

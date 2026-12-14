@@ -10,6 +10,7 @@
 
 #include "SourceAdapter.h"
 
+#include <QHash>
 #include <QObject>
 #include <QVariantList>
 
@@ -256,6 +257,9 @@ private:
     quint64 m_itemsGen = 0;
 
     std::optional<MetaDetail> m_detail;
+    // Details already fetched this run, by adapter, type and id: opening a
+    // title again shows them at once (memory only, at most kMetaCacheSize).
+    QHash<QString, MetaDetail> m_metaCache;
     bool m_detailLoading = false;
     QString m_detailError;
     quint64 m_detailGen = 0;
