@@ -1332,6 +1332,19 @@ private slots:
             QTRY_VERIFY(!visible("chaptersPanel"));
             tap(R::B);   // the ring goes, then the bar
             QVERIFY(ring().isEmpty());
+            // An Android TV's remote does the same with its arrows and OK.
+            input.setTvDevice(true);
+            m_window->setProperty("controlsVisible", true);
+            QTest::qWait(250);
+            m_target.commands.clear();
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
+            QVERIFY(!m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_Right))));
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            tap(R::B);
+            QVERIFY(ring().isEmpty());
+            input.setTvDevice(false);
             m_window->setProperty("controlsVisible", true);
             QTest::qWait(250);
         }
