@@ -336,8 +336,8 @@ Item {
                 id: controllerGroup
                 title: "Controller and remote"
                 SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
-                SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick or Left and Right: jump 10 seconds, held for more. LT and RT: jump 1 minute. D-pad Up and Down: volume. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
-                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back." }
+                SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick: jump 10 seconds, held for more. D-pad Left and Right: move a ring along the bar's buttons, then A presses the ringed one; in an open panel the D-pad moves through its rows. D-pad Up and Down: volume. LT and RT: jump 1 minute. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
+                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player its arrows and OK work like the D-pad and A." }
             }
 
             // --- Images ------------------------------------------------------------

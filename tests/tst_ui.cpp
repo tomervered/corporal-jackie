@@ -1331,6 +1331,7 @@ private slots:
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
             QTRY_VERIFY(!visible("chaptersPanel"));
+            QCOMPARE(ring(), QStringLiteral("trackList"));   // back on the button that opened it
             tap(R::B);   // the ring goes, then the bar
             QVERIFY(ring().isEmpty());
             // An Android TV's remote does the same with its arrows and OK.
