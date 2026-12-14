@@ -105,7 +105,8 @@ private slots:
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::X), QStringLiteral("audioSubtitles"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::Left), QStringLiteral("barLeft"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::Right), QStringLiteral("barRight"));
-        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Up), QStringLiteral("volumeUp"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Up), QStringLiteral("barUp"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Down), QStringLiteral("barDown"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::RT), QStringLiteral("jumpForward"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::LB), QStringLiteral("prevChapter"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::View), QStringLiteral("volume"));
@@ -132,19 +133,47 @@ private slots:
         QTest::qWait(300);
         QCOMPARE(actions.size(), held);
         actions.clear();
-        // The left stick: past 0.55 is a press, back under 0.35 a release,
-        // and nothing in between (no flicker near the line).
+        // The left stick is the D-pad (Tomer, 2026-12-14): past 0.55 is a
+        // press, back under 0.35 a release, nothing in between.
         router.axis(R::LeftX, 0.6);
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.at(0).at(0).toString(), QStringLiteral("barRight"));
+        router.axis(R::LeftX, 0.45);
+        router.axis(R::LeftX, 0.1);
+        QCOMPARE(actions.size(), 1);
+        router.axis(R::LeftY, -0.7);
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("barUp"));
+        router.axis(R::LeftY, 0);
+        actions.clear();
+        // The right stick: sideways jumps the time, up and down the volume;
+        // one step per push, then on while held, and no flicker at the line.
+        router.axis(R::RightX, 0.6);
         QCOMPARE(actions.size(), 1);
         QCOMPARE(actions.at(0).at(0).toString(), QStringLiteral("seekForward"));
-        router.axis(R::LeftX, 0.45);
-        router.axis(R::LeftX, 0.6);
+        router.axis(R::RightX, 0.45);
         QCOMPARE(actions.size(), 1);
-        router.axis(R::LeftX, 0.1);
-        router.axis(R::LeftX, -0.7);
-        QCOMPARE(actions.size(), 2);
-        QCOMPARE(actions.at(1).at(0).toString(), QStringLiteral("seekBack"));
-        router.axis(R::LeftX, 0);
+        QTRY_VERIFY(actions.size() >= 2);   // held: on every 300 ms
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("seekForward"));
+        QVERIFY(actions.last().at(1).toInt() > 0);
+        router.axis(R::RightX, 0.1);
+        const qsizetype afterJumps = actions.size();
+        QTest::qWait(400);
+        QCOMPARE(actions.size(), afterJumps);
+        router.axis(R::RightX, -0.7);
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("seekBack"));
+        router.axis(R::RightX, 0);
+        router.axis(R::RightY, -0.8);
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("volumeUp"));
+        router.axis(R::RightY, 0.8);
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("volumeDown"));
+        router.axis(R::RightY, 0);
+        actions.clear();
+        // In the pages the right stick does nothing.
+        router.setContext(QStringLiteral("browse"));
+        router.axis(R::RightX, 0.9);
+        router.axis(R::RightX, 0);
+        QVERIFY(actions.isEmpty());
+        router.setContext(QStringLiteral("player"));
         // A trigger past half way: the minute jump.
         router.axis(R::TriggerLeft, 0.8);
         QCOMPARE(actions.last().at(0).toString(), QStringLiteral("jumpBack"));

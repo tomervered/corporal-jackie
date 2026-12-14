@@ -8,7 +8,7 @@ All of it goes through one object, `InputRouter` (`src/app/InputRouter.cpp`), wh
 
 - **Gamepads on Windows and macOS**: SDL3, read on the GUI thread on a timer: four times a second while no pad is there (to see one plugged in), 60 times a second while one is. A pad already plugged in when the app starts is opened at start (`SDL_GetGamepads`). A button only counts while the app's window is in front (`QGuiApplication::applicationState()`), so a game in another window does not pause a video here. SDL3 is optional at build time (`find_package(SDL3)` in `cmake/Dependencies.cmake`); the Windows and macOS CI builds require it (`-DCJ_REQUIRE_SDL3=ON`). Linux builds without it today (Ubuntu 24.04 has no SDL3 package). Set `CJ_NO_GAMEPAD=1` to keep SDL off (the tests do).
 - **Gamepads on Android**: `JackieActivity` (`packaging/android/src/...`), the app's activity, which is Qt's with two overrides. Key and motion events from a device that is a gamepad or joystick go to C++ as buttons and axes (`nativeButton`, `nativeAxis`) and not to Qt, which would turn A, B, X, Y into unknown keys and drop the sticks, triggers and hat D-pads. It also counts the gamepads (`InputManager.InputDeviceListener`).
-- **TV remotes**: Qt already turns the D-pad into arrow keys, OK into Enter or Select, and Back into Back. They reach the pages as keys. In the player on an Android TV, the arrows and OK act as a gamepad's D-pad and A (the bar's ring, the volume), not the keyboard's seek keys.
+- **TV remotes**: Qt already turns the D-pad into arrow keys, OK into Enter or Select, and Back into Back. They reach the pages as keys. In the player on an Android TV, the arrows and OK act as a gamepad's D-pad and A (the bar's ring), not the keyboard's seek keys, with one difference: while the bar is hidden, left and right jump 10 s back or forward (held: on, 30 s a step after a while). Up, down and OK show the bar. The volume is the TV's own.
 - **A pad Android calls virtual** (adb's `input gamepad keyevent`): a key that comes from a gamepad source, or is a gamepad-only button (A, B, X, Y, shoulders, Start, Select), goes to InputRouter too.
 - **Keyboard and mouse**: as before. A mouse on an Android TV works as on a PC.
 
@@ -27,16 +27,16 @@ The pages (Tomer, 2026-12-13, a mix of Netflix's and Xbox's):
 | LT / RT | A screen up / down in the page (held: repeats) |
 | Y | Search |
 
-The player:
+The player (Tomer, 2026-12-14: both move pads move, the right stick is the media):
 
 | Button | Does |
 |---|---|
 | A | Press the ringed button; with no ring, pause or play and show the bar |
 | B | Close an open panel; else take the ring away; else hide the bar; else go to the pages |
 | X | Audio and subtitles |
-| Left stick left / right | 10 s back / forward; held, every 0.3 s, faster after a while |
-| D-pad left / right | Move a ring through the bar's buttons (the first press shows the bar and rings Play); A presses the ringed button. In an open panel: through its rows; on a slider: its steps |
-| D-pad up / down | Volume up / down; in an open panel (not the volume's), up and down its rows |
+| D-pad, left stick | Move a ring over the player's buttons (the first press shows the bar and rings Play); A presses the ringed button. Left and right go along the bar and on past its last button to Back and Close at the top; up goes to them too, down comes back. In an open panel: through its rows; on a slider: its steps |
+| Right stick left / right | 10 s back / forward; held, every 0.3 s, 30 s a step after a while |
+| Right stick up / down | Volume up / down, 5 a step, every 0.15 s while held |
 | LT / RT | 1 min back / forward; held, keeps going |
 | LB / RB | Previous / next chapter |
 | View | Volume pop-up |
@@ -45,7 +45,7 @@ The player:
 
 `InputRouter::actionFor()` holds both maps; `tst_app gamepadMaps` checks them. In the pages, the D-pad, A and B are sent as the keys they stand for, so every control that works with the keyboard works with a gamepad too. The other buttons arrive in `Main.qml` as `input.onAction(name, repeat)`.
 
-Held buttons repeat after 400 ms, then every 110 ms. A stick counts as pushed past 0.55 and as let go under 0.35, so it does not flicker near the line; the bigger of its two directions wins. A trigger counts past 0.5.
+Held buttons repeat after 400 ms, then every 110 ms. A stick counts as pushed past 0.55 and as let go under 0.35, so it does not flicker near the line; the bigger of its two directions wins. The right stick does nothing in the pages. A trigger counts past 0.5.
 
 ## No button hints
 
@@ -55,6 +55,6 @@ The app shows no controller button pictures anywhere (Tomer, 2026-12-13: people 
 
 `input.focusMode` turns on with a gamepad, a remote or an arrow key, and off when the mouse moves a few pixels, clicks or scrolls, or the screen is touched.
 
-The arrow keys (and the D-pad) go to the focused control first: a row of posters moves along, a text field moves its cursor. When the control does not take the key (the row is at its end, a button has nowhere to go), the focus moves to the nearest control in that direction (`moveFocus`): among the visible, enabled controls that take Tab focus inside the pages (or inside the open pop-up), the one whose edge is nearest that way, with a sideways offset counted three times. A list's own place is its current entry. The page then scrolls so the control shows whole (`reveal`). When nothing in the pages has the focus yet, the first press gives it to the page's own first control (`Pages.focusPage()`: Home's Resume, a grid's first poster) with its ring.
+The arrow keys (and the D-pad) go to the focused control first: a row of posters moves along, a text field moves its cursor. When the control does not take the key (the row is at its end, a button has nowhere to go), the focus moves to the nearest control in that direction (`moveFocus`): among the visible, enabled controls that take Tab focus inside the pages (or inside the open pop-up), the one whose edge is nearest that way, with a sideways offset counted three times. A list's own place is its current entry. A group that keeps one of its controls current (Settings' categories, the side bar, the TV's tabs) has a `focusEntry()` function: coming into the group from outside lands on that one, not on whichever sits nearest (Tomer, 2026-12-14: up from Picture's rows lit Torrents, the tab above them). The page then scrolls so the control shows whole (`reveal`). A drop-down opens when OK, A or Enter is let go (opened on the press, the release closed it again), and on a TV a closed one keeps its value under the arrows. An opened TV row (the palettes) folds again once the focus leaves it. When nothing in the pages has the focus yet, the first press gives it to the page's own first control (`Pages.focusPage()`: Home's Resume, a grid's first poster) with its ring.
 
 `tst_ui gamepadWalksThePages` walks the pages this way without a mouse: down the page, left into the side bar, down to Library, A, B, LB/RB, Y, the TV tabs.

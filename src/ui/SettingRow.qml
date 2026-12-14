@@ -37,6 +37,9 @@ Item {
             if (item === row) return true
         return false
     }
+    // An opened row (the palettes) folds again once the focus leaves it
+    // (Tomer, 2026-12-14: it stayed open behind him).
+    onLitChanged: if (!lit && tvOpen) tvOpen = false
     width: parent ? parent.width : Theme.s(400)
     height: tvRow ? Theme.s(61)
           : stacked ? pad + texts.implicitHeight + Theme.s(12) + controlSlot.height + pad

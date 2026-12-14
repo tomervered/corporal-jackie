@@ -239,6 +239,9 @@ Item {
     ListView {
         id: categoryList
         objectName: "settingsCategories"
+        // Coming back from the rows lands on the category they belong to,
+        // not the one that happens to sit nearest (InputRouter).
+        function focusEntry() { return itemAtIndex(panel.current) }
         visible: panel.wide || panel.picking
         orientation: panel.tv ? ListView.Horizontal : ListView.Vertical
         x: panel.tv ? Math.round((panel.width - width) / 2) : 0
@@ -555,8 +558,8 @@ Item {
                 iconName: "gamepad"
                 summary: "Gamepad and remote buttons"
                 SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
-                SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick: jump 10 seconds, held for more. D-pad Left and Right: move a ring along the bar's buttons, then A presses the ringed one; in an open panel the D-pad moves through its rows. D-pad Up and Down: volume. LT and RT: jump 1 minute. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
-                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player its arrows and OK work like the D-pad and A." }
+                SettingNote { text: "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
+                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring." }
             }
 
             // --- Images ------------------------------------------------------------

@@ -665,6 +665,7 @@ private slots:
         Preferences& p = m_core->preferences();
         const QStringList before = p.subtitleLanguages();
         list->setProperty("currentIndex", 0);   // English
+        QTRY_VERIFY(list->hasActiveFocus());   // the list takes the keys once it has opened
         QTest::keyClick(m_window, Qt::Key_Space);
         QVERIFY(!p.subtitleLanguages().contains(QStringLiteral("eng")));
         QTest::keyClick(m_window, Qt::Key_Space);
@@ -924,15 +925,10 @@ private slots:
         for (int i = 0; i < 12 && !inside(focused(), "sideBar"); ++i)
             tap(R::Left);
         QVERIFY2(inside(focused(), "sideBar"), qPrintable(focused()->objectName()));
-        // Up or down the side bar to Library, and A opens it. Where Left
-        // lands depends on how tall Home's top is: up first (from Downloads
-        // or below), then down.
-        for (int i = 0; i < 4 && inside(focused(), "sideBar")
-                        && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
-            tap(R::Up);
-            QTest::qWait(5);
-        }
-        for (int i = 0; i < 12 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
+        // It comes in at the page shown, not at the button nearest.
+        QCOMPARE(focused()->property("text").toString(), QStringLiteral("Home"));
+        // Down the side bar to Library, and A opens it.
+        for (int i = 0; i < 6 && focused()->property("text").toString() != QLatin1String("Library"); ++i) {
             tap(R::Down);
             QTest::qWait(5);
         }
@@ -972,6 +968,24 @@ private slots:
         QVERIFY(visibleItem(m_window->contentItem(), "sideBar"));
         QCOMPARE(side->width(), sideWidth);
         shot("gamepad-settings");
+        // A drop-down opens on A and stays open (it opened on the press and
+        // the release closed it again: Tomer's TV video, 2026-12-14).
+        {
+            QQuickItem* combo = nullptr;
+            const auto all = m_window->findChildren<QQuickItem*>();
+            for (QQuickItem* item : all)
+                if (item->inherits("QQuickComboBox") && item->isVisible() && item->opacity() > 0) { combo = item; break; }
+            QVERIFY(combo);
+            combo->forceActiveFocus(Qt::TabFocusReason);
+            QObject* popup = combo->property("popup").value<QObject*>();
+            QVERIFY(popup && !popup->property("visible").toBool());
+            tap(R::A);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            QTest::qWait(100);
+            QVERIFY(popup->property("visible").toBool());
+            tap(R::B);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+        }
         QVERIFY(QMetaObject::invokeMethod(gear, "clicked"));
         QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
 
@@ -986,6 +1000,28 @@ private slots:
         call("goTop", "folders");
         tap(R::RB);
         QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("settings"));
+        // Down into a category's rows and up again: back on that category's
+        // tab, not the one above the rows (Tomer, 2026-12-14: up from
+        // Picture opened Torrents).
+        {
+            QQuickItem* cats = nullptr;
+            QTRY_VERIFY((cats = visibleItem(m_window->contentItem(), "settingsCategories")));
+            QObject* settings = cats->parentItem();
+            QVERIFY(QMetaObject::invokeMethod(settings, "pick", Q_ARG(QVariant, 0)));
+            QVERIFY(QMetaObject::invokeMethod(settings, "takeFocus"));
+            QTRY_VERIFY(inside(focused(), "settingsCategories"));
+            for (int i = 0; i < 4 && (inside(focused(), "settingsCategories") || inside(focused(), "tvBar")); ++i)
+                tap(R::Down);
+            QVERIFY(!inside(focused(), "settingsCategories"));
+            tap(R::Down);
+            for (int i = 0; i < 6 && !inside(focused(), "settingsCategories"); ++i)
+                tap(R::Up);
+            QVERIFY(inside(focused(), "settingsCategories"));
+            QCOMPARE(settings->property("current").toInt(), 0);
+            // On up to the tabs: the gear, the page shown.
+            tap(R::Up);
+            QTRY_COMPARE(focused()->objectName(), QStringLiteral("tvSettings"));
+        }
         tap(R::RB);
         QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("home"));
         // The D-pad reaches the tabs from the page.
@@ -994,6 +1030,7 @@ private slots:
         for (int i = 0; i < 12 && !inside(focused(), "tvBar"); ++i)
             tap(R::Up);
         QVERIFY(inside(focused(), "tvBar"));
+        QCOMPARE(focused()->objectName(), QStringLiteral("tvHome"));   // the page shown
         shot("tv-tabs-focus");
         input.setTvDevice(false);
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "sideBar"));
@@ -1396,6 +1433,27 @@ private slots:
             QCOMPARE(ring(), QStringLiteral("trackList"));   // back on the button that opened it
             tap(R::B);   // the ring goes, then the bar
             QVERIFY(ring().isEmpty());
+            // Right past the bar's last button: the corner's Back, then
+            // Close; Left comes back to the bar (Tomer, 2026-12-14).
+            m_window->setProperty("controlsVisible", true);
+            QTest::qWait(250);
+            tap(R::Right);
+            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
+            for (int i = 0; i < 15 && ring() != QLatin1String("backToPages"); ++i)
+                tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("backToPages"));
+            tap(R::Right);
+            QCOMPARE(ring(), QStringLiteral("closeVideo"));
+            tap(R::Left);
+            tap(R::Left);
+            QVERIFY(!ring().isEmpty() && ring() != QLatin1String("backToPages") && ring() != QLatin1String("closeVideo"));
+            // Up goes there too, down comes back to the bar.
+            tap(R::Up);
+            QVERIFY(ring() == QLatin1String("backToPages") || ring() == QLatin1String("closeVideo"));
+            tap(R::Down);
+            QVERIFY(!ring().isEmpty() && ring() != QLatin1String("backToPages") && ring() != QLatin1String("closeVideo"));
+            tap(R::B);
+            QVERIFY(ring().isEmpty());
             // An Android TV's remote does the same with its arrows and OK.
             input.setTvDevice(true);
             m_window->setProperty("controlsVisible", true);
@@ -1408,6 +1466,21 @@ private slots:
             QCOMPARE(ring(), QStringLiteral("nextTrack"));
             tap(R::B);
             QVERIFY(ring().isEmpty());
+            // With the bar hidden, the remote's left and right jump 10 s
+            // (Tomer, 2026-12-14), and go on jumping while the bar shows the
+            // time jumped.
+            m_target.commands.clear();
+            m_window->setProperty("controlsVisible", false);
+            QTest::keyClick(m_window, Qt::Key_Left);
+            QTRY_VERIFY(m_target.sent(QStringLiteral("seek")));
+            m_target.commands.clear();
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QTRY_VERIFY(m_target.sent(QStringLiteral("seek")));
+            QVERIFY(ring().isEmpty());
+            // Down ends that: the arrows move the ring again.
+            QTest::keyClick(m_window, Qt::Key_Down);
+            QTRY_VERIFY(!ring().isEmpty());
+            tap(R::B);
             input.setTvDevice(false);
             m_window->setProperty("controlsVisible", true);
             QTest::qWait(250);

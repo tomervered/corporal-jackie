@@ -137,6 +137,22 @@ QRectF originOf(QQuickItem* item)
     return sceneRect(item);
 }
 
+// A group that keeps one of its controls current (Settings' categories, the
+// side bar, the TV's tabs) names it in a `focusEntry()` function: coming
+// into the group from outside lands there, not on whichever control happens
+// to sit nearest (Tomer, 2026-12-14: up from Picture's rows lit Torrents,
+// the tab above them, and opened it).
+QQuickItem* entryOf(QQuickItem* group)
+{
+    if (group->metaObject()->indexOfMethod("focusEntry()") < 0)
+        return nullptr;
+    QVariant out;
+    if (!QMetaObject::invokeMethod(group, "focusEntry", Q_RETURN_ARG(QVariant, out)))
+        return nullptr;
+    auto* entry = qobject_cast<QQuickItem*>(out.value<QObject*>());
+    return entry && entry->activeFocusOnTab() && shown(entry) ? entry : nullptr;
+}
+
 // How far a candidate is that way; infinity when it is not that way at all.
 double score(const QRectF& from, const QRectF& to, const QString& direction)
 {
@@ -296,6 +312,13 @@ InputRouter::InputRouter(QObject* parent) : QObject(parent)
         fire(m_held, ++m_heldRepeats);
     });
     connect(&m_poll, &QTimer::timeout, this, &InputRouter::pollGamepads);
+    connect(&m_rightRepeat, &QTimer::timeout, this, [this] {
+        if (m_rightAction.isEmpty() || m_context != QLatin1String("player")) {
+            m_rightRepeat.stop();
+            return;
+        }
+        emit action(m_rightAction, ++m_rightRepeats);
+    });
     m_selectHold.setSingleShot(true);
     m_selectHold.setInterval(kSelectHoldMs);
     connect(&m_selectHold, &QTimer::timeout, this, [this] {
@@ -396,6 +419,8 @@ void InputRouter::setContext(const QString& context)
     m_selectHold.stop();
     m_repeat.stop();
     m_held = ButtonCount;
+    m_rightRepeat.stop();
+    m_rightAction.clear();
     emit contextChanged();
 }
 
@@ -419,10 +444,13 @@ QString InputRouter::actionFor(const QString& context, Button button)
         case A: return QStringLiteral("playPause");       // and show the bar
         case B: return QStringLiteral("back");            // hide the bar, then leave
         case X: return QStringLiteral("audioSubtitles");
-        case Left: return QStringLiteral("barLeft");      // walk the bar's buttons
-        case Right: return QStringLiteral("barRight");    // (the stick jumps the time)
-        case Up: return QStringLiteral("volumeUp");       // D-pad up and down: volume
-        case Down: return QStringLiteral("volumeDown");
+        // The D-pad and the left stick move the ring: along the bar, up to
+        // Back and Close, through a panel's rows (Tomer, 2026-12-14; the
+        // right stick jumps the time and sets the volume).
+        case Left: return QStringLiteral("barLeft");
+        case Right: return QStringLiteral("barRight");
+        case Up: return QStringLiteral("barUp");
+        case Down: return QStringLiteral("barDown");
         case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
         case RT: return QStringLiteral("jumpForward");
         case LB: return QStringLiteral("prevChapter");
@@ -489,6 +517,7 @@ void InputRouter::press(Button button, bool down)
     }
     if (m_context != QLatin1String("player"))
         setFocusMode(true);
+    m_lastFromRemote = m_fromRemote;
     if (button == A && m_context != QLatin1String("player")) {
         selectDown();
         return;
@@ -508,7 +537,12 @@ void InputRouter::fire(Button button, int repeat)
     if (name.isEmpty())
         return;
     if (m_context == QLatin1String("player")) {
-        emit action(name, repeat);
+        // A TV remote's left and right: jumps while the bar is hidden
+        // (Main.qml), the ring while it shows.
+        if (m_lastFromRemote && (button == Left || button == Right))
+            emit action(button == Left ? QStringLiteral("remoteLeft") : QStringLiteral("remoteRight"), repeat);
+        else
+            emit action(name, repeat);
         return;
     }
     // The pages: the D-pad and A, B are keys, so every control that works
@@ -613,6 +647,14 @@ bool InputRouter::moveFocus(const QString& direction)
     }
     if (!best)
         return false;
+    for (QQuickItem* p = best->parentItem(); p && p != scope; p = p->parentItem()) {
+        if (isAncestor(p, current))
+            break;   // moving inside the group
+        if (QQuickItem* entry = entryOf(p)) {
+            best = entry;
+            break;
+        }
+    }
     giveFocus(best);
     reveal(best);
     return true;
@@ -778,8 +820,11 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
         default: break;
         }
         if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
-            if (!key->isAutoRepeat())
+            if (!key->isAutoRepeat()) {
+                m_fromRemote = true;
                 press(button, event->type() == QEvent::KeyPress);
+                m_fromRemote = false;
+            }
             return true;
         }
     }
@@ -868,29 +913,18 @@ void InputRouter::axis(Axis which, double value)
     };
     switch (which) {
     case LeftX:
-        // The bigger push wins, so a diagonal moves one way. In the player
-        // the left stick jumps through the video (Tomer, 2026-12-13); the
-        // pages take it as the D-pad.
-        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff) {
-            if (m_context == QLatin1String("player")) {
-                if (value <= -kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekBack"), 0); }
-                else if (value >= kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekForward"), 0); }
-                else if (std::abs(value) < kStickOff) m_stickJump = false;
-                // Held: the jumps go on while the stick stays out (every 300 ms).
-                if (m_stickJump && m_stickTimer.isValid() && m_stickTimer.elapsed() > 300 && std::abs(value) >= kStickOn) {
-                    m_stickTimer.restart();
-                    emit action(value < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward"), 1);
-                }
-                if (m_stickJump && !m_stickTimer.isValid()) m_stickTimer.start();
-                if (std::abs(value) < kStickOff) m_stickTimer.invalidate();
-            } else {
-                stick(value, Left, Right);
-            }
-        }
+        // The bigger push wins, so a diagonal moves one way. The left stick
+        // is the D-pad, in the pages and in the player alike.
+        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff)
+            stick(value, Left, Right);
         break;
     case LeftY:
         if (std::abs(value) >= std::abs(m_axes[LeftX]) || std::abs(value) < kStickOff)
             stick(value, Up, Down);
+        break;
+    case RightX:
+    case RightY:
+        rightStick();
         break;
     case TriggerLeft:
         if (value >= kTriggerOn) press(LT, true);
@@ -903,6 +937,31 @@ void InputRouter::axis(Axis which, double value)
     default:
         break;
     }
+}
+
+// The player's right stick: sideways jumps 10 s (on every 300 ms while
+// held, longer after a while: Main.qml), up and down the volume (a step
+// every 150 ms). The bigger push wins; let go under the lower line.
+void InputRouter::rightStick()
+{
+    const double x = m_axes[RightX], y = m_axes[RightY];
+    const double push = std::max(std::abs(x), std::abs(y));
+    QString want;
+    if (m_context == QLatin1String("player") && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
+        if (std::abs(x) >= std::abs(y))
+            want = x < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward");
+        else
+            want = y < 0 ? QStringLiteral("volumeUp") : QStringLiteral("volumeDown");
+    }
+    if (want == m_rightAction)
+        return;
+    m_rightAction = want;
+    m_rightRepeats = 0;
+    m_rightRepeat.stop();
+    if (want.isEmpty())
+        return;
+    emit action(want, 0);
+    m_rightRepeat.start(want.startsWith(QLatin1String("seek")) ? 300 : 150);
 }
 
 void InputRouter::setGamepads(int count, const QString& name)

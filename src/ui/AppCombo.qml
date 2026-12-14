@@ -19,8 +19,21 @@ ComboBox {
     // OK (a remote, a gamepad's A) or Enter opens the list; inside it the
     // arrows pick and OK takes the pick. A closed list keeps its value
     // under the arrows on a TV (InputRouter::arrowKey).
-    Keys.onReturnPressed: event => { if (!popup.visible) { popup.open(); event.accepted = true } else event.accepted = false }
-    Keys.onEnterPressed: event => { if (!popup.visible) { popup.open(); event.accepted = true } else event.accepted = false }
+    // The list opens when OK is let go: opened on the press, the release
+    // that follows (a remote's OK, a pad's A, Enter) closed it again at
+    // once (Tomer's TV video, 2026-12-14).
+    property bool openOnRelease: false
+    Keys.onReturnPressed: event => { if (!popup.visible) { openOnRelease = true; event.accepted = true } else event.accepted = false }
+    Keys.onEnterPressed: event => { if (!popup.visible) { openOnRelease = true; event.accepted = true } else event.accepted = false }
+    Keys.onReleased: event => {
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && openOnRelease) {
+            event.accepted = true
+            if (event.isAutoRepeat) return   // a held key: open on the last release
+            openOnRelease = false
+            popup.open()
+        } else event.accepted = false
+    }
+    onActiveFocusChanged: if (!activeFocus) openOnRelease = false
     contentItem: Item {
         implicitWidth: (labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0) + valueText.implicitWidth
         implicitHeight: valueText.implicitHeight
