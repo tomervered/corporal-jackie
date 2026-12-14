@@ -76,7 +76,7 @@ Item {
             source: browser.detail.background || ""
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            opacity: detailPage.narrow ? 0.45 : 0.75
+            opacity: 0.75
             sourceSize.width: 1280
         }
         Rectangle {
@@ -96,18 +96,25 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.4) }
                 GradientStop { position: 0.25; color: "transparent" }
-                GradientStop { position: 0.7; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
+                // A phone's words sit on the art's lower half: darker there.
+                GradientStop { position: detailPage.narrow ? 0.4 : 0.7; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, detailPage.narrow ? 0.6 : 0.35) }
                 GradientStop { position: 1.0; color: Theme.background }
             }
         }
     }
 
-    // A phone held upright stacks the page: the poster centred over the
-    // name, then full-width buttons, as in phone film apps.
+    // A phone held upright: the wide art on top, then the name, the words
+    // and the buttons in one row under it (phone mock-up 05, 2026-12-13);
+    // with no wide art, the poster centred over the name.
     readonly property bool narrow: nav.phone === true && nav.tabBarShown === true
+    // A phone and a TV show Watched and Library as round icon buttons
+    // beside Find Streams, as the mock-ups.
+    readonly property bool roundButtons: narrow || nav.tv === true
+    readonly property bool posterOnTop: narrow && !hasBackdrop
     Grid {
         id: detailHeader
         width: parent.width
+        topPadding: detailPage.narrow && detailPage.hasBackdrop ? Math.round(width * 0.38) : 0
         columns: detailPage.narrow ? 1 : 2
         columnSpacing: Theme.s(24)
         rowSpacing: Theme.s(14)
@@ -118,7 +125,7 @@ Item {
             height: Math.round(width * 1.5)
             // With wide art behind the page, the words have the room
             // (Gallery mock-up); a phone keeps its poster on top.
-            visible: status === Image.Ready && (detailPage.narrow || !detailPage.hasBackdrop)
+            visible: status === Image.Ready && !detailPage.hasBackdrop
             source: browser.detail.poster || ""
         }
         Column {
@@ -129,15 +136,16 @@ Item {
                 text: browser.detail.name || ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
-                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
-                font.pixelSize: detailPage.narrow ? Theme.s(26) : nav.tv ? Theme.s(52) : Theme.s(46)
-                font.letterSpacing: detailPage.narrow ? -0.4 : -1.1
+                horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
+                font.pixelSize: detailPage.narrow ? Theme.s(32) : nav.tv ? Theme.s(52) : Theme.s(46)
+                font.weight: Font.Bold
+                font.letterSpacing: detailPage.narrow ? -0.6 : -1.1
                 lineHeight: 0.95
             }
             Muted {
                 width: parent.width
                 visible: text !== ""
-                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
+                horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.releaseInfo, browser.detail.runtime, browser.detail.genres,
                        browser.detail.rating ? "★ " + browser.detail.rating + " IMDb" : ""].filter(s => s).join("  ·  ")
                 font.pixelSize: Theme.s(15)
@@ -146,7 +154,7 @@ Item {
                 objectName: "detailPeople"
                 width: parent.width
                 visible: text !== ""
-                horizontalAlignment: detailPage.narrow ? Text.AlignHCenter : Text.AlignLeft
+                horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
                 text: [browser.detail.directors ? "Director: " + browser.detail.directors : "",
                        browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
                 wrapMode: Text.Wrap
@@ -155,10 +163,10 @@ Item {
             }
             Muted {
                 width: parent.width
-                visible: !detailPage.narrow && text !== ""
+                visible: text !== ""
                 text: browser.detail.description || ""
                 color: Theme.text
-                maximumLineCount: 6
+                maximumLineCount: detailPage.narrow ? 4 : 6
                 elide: Text.ElideRight
             }
             // Wraps on a narrow page: up to five buttons.
@@ -172,8 +180,6 @@ Item {
                     implicitHeight: Theme.s(44)
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     primary: true
-                    centered: detailPage.narrow
-                    width: detailPage.narrow ? parent.width : implicitWidth
                     iconName: "play"
                     text: "Find Streams"
                     onClicked: detailPage.askForStreams()
@@ -188,8 +194,12 @@ Item {
                     readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
                         && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
                     visible: detailPage.isMovie && library.keepHistory && (browser.detail.id || "") !== ""
-                    iconName: watched ? "check" : "eye"
-                    text: watched ? "Watched" : "Mark watched"
+                    iconName: watched ? "check" : detailPage.roundButtons ? "check" : "eye"
+                    text: detailPage.roundButtons ? "" : watched ? "Watched" : "Mark watched"
+                    checked: detailPage.roundButtons && watched
+                    width: detailPage.roundButtons ? implicitHeight : implicitWidth
+                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(16)) / 2 : Theme.s(16)
+                    Accessible.name: watched ? "Watched" : "Mark watched"
                     onClicked: library.setWatched("", !watched)
                 }
                 // IMDb's page for the title, in the browser (only IMDb's own
@@ -209,20 +219,14 @@ Item {
                     // Reads library.items so it updates when the library changes.
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""
-                    centered: detailPage.narrow
-                    width: detailPage.narrow ? parent.width : implicitWidth
                     iconName: saved ? "check" : "plus"
-                    text: saved ? "In your library" : "Add to library"
+                    text: detailPage.roundButtons ? "" : saved ? "In your library" : "Add to library"
+                    checked: detailPage.roundButtons && saved
+                    width: detailPage.roundButtons ? implicitHeight : implicitWidth
+                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(16)) / 2 : Theme.s(16)
+                    Accessible.name: saved ? "In your library" : "Add to library"
                     onClicked: saved ? library.remove(browser.detail.key) : library.add(browser.detail)
                 }
-            }
-            Muted {   // on a phone: under the buttons
-                width: parent.width
-                visible: detailPage.narrow && text !== ""
-                text: browser.detail.description || ""
-                color: Theme.text
-                maximumLineCount: 4
-                elide: Text.ElideRight
             }
             Muted {
                 width: parent.width

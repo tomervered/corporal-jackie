@@ -12,8 +12,11 @@ Item {
     // The keyboard starts on Resume (or the first row), so Enter and the
     // arrows work at once, and B (and the other letters) still reach the pages.
     function takeFocus() {
-        if (hero.visible) (hero.card ? cardResume : resumeButton).forceActiveFocus()
+        // A TV starts on the first Up Next card: it is the film the words
+        // above are about (TV mock-up, 2026-12-13).
+        if (hero.visible && !nav.tv) (hero.card ? cardResume : resumeButton).forceActiveFocus()
         else if (homeContinue.count > 0) homeContinue.forceActiveFocus()
+        else if (hero.visible) resumeButton.forceActiveFocus()
         else if (homeRows.count > 0) homeRows.itemAt(0).takeFocus()
         else openVideoButton.forceActiveFocus()
     }
@@ -140,7 +143,7 @@ Item {
                 anchors { left: parent.left; bottom: parent.bottom; bottomMargin: Theme.s(10) }
                 height: Math.min(parent.height - Theme.s(30), Theme.s(240))
                 width: Math.round(height / 1.5)
-                visible: status === Image.Ready && heroArt.status !== Image.Ready && !hero.card
+                visible: status === Image.Ready && heroArt.status !== Image.Ready && !hero.card && !nav.tv
                 source: homePage.latest ? homePage.latest.poster : ""
                 fillMode: Image.PreserveAspectFit
                 progress: homePage.latest ? homePage.latest.progress : -1
@@ -188,8 +191,11 @@ Item {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                 }
-                Item { width: 1; height: Theme.s(8) }
+                // A TV has no buttons here: OK on the first Up Next card,
+                // which is this one, goes on (TV mock-up).
+                Item { width: 1; height: Theme.s(8); visible: !nav.tv }
                 Row {
+                    visible: !nav.tv
                     spacing: Theme.s(10)
                     AppButton {
                         id: resumeButton
@@ -278,6 +284,9 @@ Item {
                 IconButton {
                     id: cardResume
                     objectName: "cardResumeButton"
+                    // The mock-up's card has no button: a tap on the card goes
+                    // on. It shows only while it has the keyboard's focus.
+                    opacity: visualFocus ? 1 : 0
                     anchors { right: parent.right; bottom: parent.bottom; margins: Theme.s(18); bottomMargin: Theme.s(30) }
                     width: Theme.s(48); height: Theme.s(48)
                     iconName: "play"
@@ -327,7 +336,7 @@ Item {
             Heading { text: "Up Next" }
             ContinueWatching {
                 id: homeContinue
-                skip: hero.visible ? 1 : 0
+                skip: hero.visible && !nav.tv ? 1 : 0
                 width: parent.width
                 tileWidth: homePage.wideTileWidth
                 height: implicitHeight

@@ -11,6 +11,12 @@ Column {
     function takeFocus() { addonField.forceActiveFocus() }
 
     property string pendingLink: ""
+    // A phone (mock-up 09, 2026-12-13): the link field over a full-width
+    // Install, a short line, and cards with only the on/off switch; a tap
+    // on a card shows its order buttons and Remove.
+    readonly property bool narrow: width < Theme.s(600)
+    // A phone or a TV: the short words of the mock-ups.
+    readonly property bool brief: narrow || Theme.tenFoot
     // A link offered from outside (Pages.offerAddon) goes through the same
     // question as a pasted one.
     function takeOffer() {
@@ -32,20 +38,24 @@ Column {
     spacing: Theme.s(12)
     Muted {
         width: parent.width
+        visible: !addonsPage.brief
         text: "Add-ons provide catalogs, media details and streams. To install an add-on, paste its manifest.json URL. The order of add-ons determines their request priority and the order of their catalogs on Home."
     }
-    Row {
+    Grid {
         width: parent.width
+        columns: addonsPage.narrow ? 1 : 2
         spacing: Theme.s(8)
         AppField {
             id: addonField
-            width: parent.width - installButton.width - Theme.s(8)
-            placeholderText: "https://…/manifest.json"
+            width: addonsPage.narrow ? parent.width : parent.width - installButton.width - Theme.s(8)
+            placeholderText: addonsPage.brief ? "Paste an add-on link (manifest.json)" : "https://…/manifest.json"
             onAccepted: installButton.clicked()
         }
         AppButton {
             id: installButton
             primary: true
+            width: addonsPage.narrow ? parent.width : implicitWidth
+            centered: addonsPage.narrow
             iconName: "plus"
             text: browser.installing ? "Installing…" : "Install"
             enabled: !browser.installing && addonField.text.trim() !== ""
@@ -89,7 +99,12 @@ Column {
             }
         }
     }
-    Heading { text: "Installed Add-Ons"; topPadding: Theme.s(6) }
+    Muted {
+        width: parent.width
+        visible: addonsPage.brief
+        text: "Add-ons are made by other people. Only use add-ons for media you have the rights to."
+    }
+    Heading { text: addonsPage.brief ? "Installed · " + browser.addons.length : "Installed Add-Ons"; topPadding: Theme.s(6) }
     ListView {
         width: parent.width
         height: parent.height - y
@@ -102,7 +117,9 @@ Column {
             required property var modelData
             required property int index
             width: ListView.view.width
+            property bool open: false
             height: addonText.implicitHeight + Theme.s(28)
+            TapHandler { enabled: addonsPage.narrow; onTapped: addonCard.open = !addonCard.open }
             radius: Theme.cardRadius
             color: Theme.card
             // A switched-off add-on stays here, dimmed.
@@ -113,15 +130,15 @@ Column {
                 spacing: Theme.s(3)
                 Text { textFormat: Text.PlainText; text: modelData.name + "  " + modelData.version; color: Theme.text; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
                 Muted { width: parent.width; text: modelData.description; visible: text !== ""; maximumLineCount: 2; elide: Text.ElideRight }
-                Muted { width: parent.width; text: "Protocol: " + modelData.protocol }
-                Muted { width: parent.width; text: modelData.enabled ? "Offers: " + modelData.offers : "Switched off: gives no lists, details or streams" }
+                Muted { width: parent.width; visible: !addonsPage.narrow || addonCard.open; text: "Protocol: " + modelData.protocol }
+                Muted { width: parent.width; visible: !addonsPage.narrow || addonCard.open || !modelData.enabled; text: modelData.enabled ? "Offers: " + modelData.offers : "Switched off: gives no lists, details or streams" }
                 Muted { width: parent.width; visible: modelData.error !== ""; color: Theme.error; text: "Last request failed: " + modelData.error }
                 Muted { width: parent.width; visible: modelData.cached === true; text: "Showing cached results (" + modelData.cachedIn + "): this source did not answer." }
                 // Which of its lists show up in Home, Discover and search.
                 Text {
                     id: listsToggle
                     objectName: "listsToggle-" + modelData.id
-                    visible: modelData.enabled && modelData.catalogs.length > 1
+                    visible: modelData.enabled && modelData.catalogs.length > 1 && (!addonsPage.narrow || addonCard.open)
                     property bool expanded: false
                     readonly property int shown: modelData.catalogs.filter(c => c.enabled).length
                     textFormat: Text.PlainText
@@ -147,6 +164,13 @@ Column {
                         border.color: Theme.accent
                     }
                     TapHandler { onTapped: listsToggle.expanded = !listsToggle.expanded }
+                }
+                Row {
+                    visible: addonsPage.narrow && addonCard.open
+                    spacing: Theme.s(4)
+                    IconButton { iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
+                    IconButton { iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
+                    AppButton { text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
                 }
                 Column {
                     width: parent.width
@@ -183,9 +207,9 @@ Column {
                     ToolTip.text: modelData.enabled ? "On: switch off without removing" : "Off: switch on"
                     onToggled: browser.setAddonEnabled(modelData.id, checked)
                 }
-                IconButton { iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
-                IconButton { iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
-                AppButton { text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
+                IconButton { visible: !addonsPage.narrow; iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
+                IconButton { visible: !addonsPage.narrow; iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
+                AppButton { visible: !addonsPage.narrow; text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
             }
         }
     }

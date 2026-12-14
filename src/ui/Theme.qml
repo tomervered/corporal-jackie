@@ -17,6 +17,9 @@ QtObject {
     // phone's own touch vibration is on (no setting of ours, Tomer
     // 2026-12-07). Elsewhere `device` stays null and nothing happens.
     property var device: null
+    // The Android TV layout (Main.tvLayout): Settings rows show their value
+    // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
+    property bool tenFoot: false
     function buzz(kind) { if (device) device.haptic(kind) }
     readonly property string mode: selection.mode
 

@@ -6,6 +6,9 @@ SettingRow {
     id: toggle
     property bool checked
     signal toggled(bool on)
+    tvValue: checked ? "On" : "Off"
+    tvValueColor: checked ? Theme.link : Theme.muted
+    tvChevron: false
     TapHandler {
         enabled: toggle.enabledHere
         onTapped: { Theme.buzz("press"); toggle.toggled(!toggle.checked) }

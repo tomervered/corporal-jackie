@@ -524,6 +524,16 @@ bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
 {
     if (!m_window)
         return false;
+    // A TV: a closed drop-down keeps its value; the arrows move on, and
+    // only OK opens it to pick another (Tomer, 2026-12-14).
+    if (m_tvDevice) {
+        QQuickItem* focused = controlOf(m_window->activeFocusItem());
+        if (focused && focused->inherits("QQuickComboBox")) {
+            const auto* popup = focused->property("popup").value<QObject*>();
+            if (!popup || !popup->property("visible").toBool())
+                return moveFocus(directionOf(key));
+        }
+    }
     QKeyEvent press(QEvent::KeyPress, key, modifiers);
     m_resending = true;
     QCoreApplication::sendEvent(m_window, &press);

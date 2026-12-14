@@ -573,7 +573,7 @@ Rectangle {
             readonly property bool searchShown: pages.shownPage === "search"
             readonly property string titleText: {
                 if (pages.shownPage === "streams") return browser.streamsTitle
-                if (pages.tv) return pages.shownPage === "settings" ? "Settings" : ""
+                if (pages.tv) return ""   // TV Settings names itself, in the middle
                 if (pages.shownPage === "home" && !pages.phone) return ""
                 return pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage] : ""
             }
@@ -582,7 +582,8 @@ Rectangle {
             // own under the title (Android, 2026-12-07: beside the field the
             // title was cut to "Settin…").
             readonly property bool stacked: searchShown && content.width < Theme.s(600)
-            readonly property real lineHeight: Theme.s(44)
+            // A phone: the big title of the mock-ups (2026-12-13).
+            readonly property real lineHeight: pages.phone ? Theme.s(56) : Theme.s(44)
             height: !visible ? 0 : stacked ? lineHeight * 2 + Theme.s(8) : lineHeight
             Row {
                 anchors { left: parent.left; top: parent.top }
@@ -603,6 +604,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (backButton.visible ? backButton.width + Theme.s(6) : 0)
                     text: header.titleText
+                    font.pixelSize: pages.phone ? Theme.s(40) : Theme.pageTitleSize
                 }
             }
             AppField {

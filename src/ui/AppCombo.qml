@@ -12,6 +12,11 @@ ComboBox {
     leftPadding: Theme.s(16)
     rightPadding: Theme.s(36)
     Accessible.name: (label !== "" ? label + " " : "") + displayText
+    // OK (a remote, a gamepad's A) or Enter opens the list; inside it the
+    // arrows pick and OK takes the pick. A closed list keeps its value
+    // under the arrows on a TV (InputRouter::arrowKey).
+    Keys.onReturnPressed: event => { if (!popup.visible) { popup.open(); event.accepted = true } else event.accepted = false }
+    Keys.onEnterPressed: event => { if (!popup.visible) { popup.open(); event.accepted = true } else event.accepted = false }
     contentItem: Item {
         implicitWidth: (labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0) + valueText.implicitWidth
         implicitHeight: valueText.implicitHeight

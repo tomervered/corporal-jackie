@@ -47,6 +47,7 @@ Window {
     // the desktop's side bar never turns into tabs). Tests set it.
     readonly property bool tvDevice: typeof input !== "undefined" && input.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
+    Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
     // A phone player: the system bars hide while a video shows, and the
     // picture turns with the phone ("auto"), unless the lock button holds it
     // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).

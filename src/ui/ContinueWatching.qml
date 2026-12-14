@@ -61,6 +61,7 @@ ListView {
         onArtsChanged: artIndex = 0
         width: row.tileWidth
         height: row.implicitHeight
+        z: lit ? 1 : 0
         Accessible.role: Accessible.Button
         Accessible.name: entry.name || ""
         HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
@@ -75,6 +76,9 @@ ListView {
             backdrop: Theme.canvas
             source: tile.artIndex < tile.arts.length ? tile.arts[tile.artIndex] : ""
             highlight: hover.hovered ? 0.08 : 0
+            // A TV: the focused card grows (TV mock-up, 2026-12-13).
+            scale: tile.lit && Theme.tenFoot ? 1.07 : 1
+            Behavior on scale { NumberAnimation { duration: 140 } }
             onStatusChanged: if (status === Image.Error) tile.artIndex++
             Text {
                 textFormat: Text.PlainText

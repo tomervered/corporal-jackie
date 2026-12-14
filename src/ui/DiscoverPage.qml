@@ -223,7 +223,7 @@ Item {
     GridView {
         id: grid
         anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom; topMargin: Theme.s(18) }
-        readonly property real minTileWidth: !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
+        readonly property real minTileWidth: nav.tv ? Theme.s(118) : !nav.phone ? Theme.s(140) : nav.tabBarShown ? Theme.s(100) : Theme.s(96)
         readonly property int columns: Math.max(2, Math.floor((width - Theme.s(14) + Theme.posterGap) / (minTileWidth + Theme.posterGap)))
         cellWidth: Math.floor((width - Theme.s(26)) / columns)
         cellHeight: (cellWidth - Theme.posterGap) * 1.5 + Theme.s(58) + Theme.s(20)

@@ -182,7 +182,11 @@ private slots:
         QVERIFY2(!out.isEmpty() && size.size() == 4, "set CJ_GALLERY_OUT and CJ_GALLERY_SIZE");
         QDir().mkpath(out);
         PlayerApplication::useLeftToRight();
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        // The software renderer by default (no GPU needed). It can leave a
+        // hidden page's icon or a poster's edge on the next picture, so
+        // CJ_GALLERY_GL=1 draws with OpenGL instead (Mesa under Xvfb).
+        if (!qEnvironmentVariableIsSet("CJ_GALLERY_GL"))
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
         qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
         qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));

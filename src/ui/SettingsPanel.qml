@@ -23,6 +23,10 @@ Item {
     // categories are a list of cards; one opens over the list, with a way
     // back at its top.
     readonly property bool wide: width >= Theme.s(720)
+    // Android TV (TV mock-up 11-settings, 2026-12-13): "Settings" in the
+    // middle, the categories as a row of tabs under it, and the picked
+    // one's rows as one centred column of big rows, each a name and a value.
+    readonly property bool tv: Theme.tenFoot && wide
     property var groups: []
     property int current: 0
     property bool picking: true          // narrow: the list shows, not a category
@@ -122,7 +126,7 @@ Item {
         onClicked: panel.wide ? panel.pick(index) : panel.enter(index)
         // Arrows walk the list; on a wide page the right arrow goes into
         // the picked category's rows.
-        Keys.onRightPressed: event => { if (panel.wide) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
+        Keys.onRightPressed: event => { if (panel.wide && !panel.tv) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
         onActiveFocusChanged: if (activeFocus && panel.wide && panel.current !== index) panel.pick(index)
         contentItem: Item {
             Icon {
@@ -171,19 +175,62 @@ Item {
             border.color: Theme.accent
         }
     }
+    // A TV category tab: the short name in a pill; the picked one is bright.
+    component CategoryTab: ItemDelegate {
+        id: tab
+        required property var modelData
+        required property int index
+        readonly property bool picked: panel.current === index
+        height: Theme.s(36)
+        leftPadding: Theme.s(16); rightPadding: Theme.s(16)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: modelData.title
+        Accessible.role: Accessible.PageTab
+        onClicked: panel.pick(index)
+        // Down goes into the picked category's rows.
+        Keys.onDownPressed: panel.groups[panel.current].focusHeader()
+        onActiveFocusChanged: if (activeFocus && panel.current !== index) panel.pick(index)
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: tab.modelData.shortTitle
+            font.pixelSize: Theme.s(15)
+            font.weight: tab.picked ? Font.DemiBold : Font.Medium
+            color: tab.activeFocus ? Theme.canvas : tab.picked ? Theme.text : Theme.muted
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: tab.activeFocus ? Theme.text : tab.picked ? Theme.fill : tab.hovered ? Theme.hover : "transparent"
+        }
+    }
+    Component { id: categoryEntry; CategoryEntry {} }
+    Component { id: categoryTab; CategoryTab {} }
+    Text {
+        id: tvTitle
+        visible: panel.tv
+        textFormat: Text.PlainText
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
+        text: "Settings"
+        color: Theme.text
+        font.pixelSize: Theme.s(30)
+        font.weight: Font.Bold
+    }
     ListView {
         id: categoryList
         objectName: "settingsCategories"
         visible: panel.wide || panel.picking
-        anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-        width: panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
-        spacing: panel.wide ? Theme.s(2) : Theme.s(10)
+        orientation: panel.tv ? ListView.Horizontal : ListView.Vertical
+        x: panel.tv ? Math.round((panel.width - width) / 2) : 0
+        y: panel.tv ? tvTitle.height + Theme.s(14) : 0
+        height: panel.tv ? Theme.s(36) : panel.height
+        width: panel.tv ? Math.min(contentWidth, panel.width) : panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
+        spacing: panel.tv ? Theme.s(4) : panel.wide ? Theme.s(2) : Theme.s(10)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         keyNavigationEnabled: true
         model: panel.groups
-        delegate: CategoryEntry {}
-        bottomMargin: Theme.s(16)
+        delegate: panel.tv ? categoryTab : categoryEntry
+        bottomMargin: panel.tv ? 0 : Theme.s(16)
     }
 
     // A narrow page's way back from a category to the list.
@@ -214,8 +261,9 @@ Item {
     Flickable {
         id: flick
         visible: !panel.listShown
-        anchors { left: panel.wide ? categoryList.right : parent.left; leftMargin: panel.wide ? Theme.s(28) : 0
-                  right: parent.right; top: panel.wide ? parent.top : backToList.bottom; topMargin: panel.wide ? 0 : Theme.s(8)
+        anchors { left: panel.wide && !panel.tv ? categoryList.right : parent.left; leftMargin: panel.wide && !panel.tv ? Theme.s(28) : 0
+                  right: parent.right; top: panel.tv ? categoryList.bottom : panel.wide ? parent.top : backToList.bottom
+                  topMargin: panel.tv ? Theme.s(22) : panel.wide ? 0 : Theme.s(8)
                   bottom: parent.bottom }
         contentHeight: body.implicitHeight + Theme.s(24)
         clip: true
@@ -224,7 +272,9 @@ Item {
 
         Column {
             id: body
-            width: Math.min(Theme.s(920), flick.width - Theme.s(14))
+            width: panel.tv ? Math.min(Theme.s(680), flick.width - Theme.s(40)) : Math.min(Theme.s(920), flick.width - Theme.s(14))
+            x: panel.tv ? (flick.width - width) / 2 : 0
+            topPadding: panel.tv ? Theme.s(6) : 0
             spacing: 0
 
             // --- Appearance ----------------------------------------------------------
@@ -471,6 +521,7 @@ Item {
             SettingsGroup {
                 id: controllerGroup
                 title: "Controller and remote"
+                shortTitle: "Controllers"
                 iconName: "gamepad"
                 summary: "Gamepad and remote buttons"
                 SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
@@ -482,6 +533,7 @@ Item {
             SettingsGroup {
                 id: imagesGroup
                 title: "Posters and images"
+                shortTitle: "Posters"
                 iconName: "picture"
                 summary: "Poster disk space"
                 SettingChoice {
@@ -501,6 +553,7 @@ Item {
             SettingsGroup {
                 id: historyGroup
                 title: "History and backup"
+                shortTitle: "Backup"
                 iconName: "history"
                 summary: "Watch history, export, import"
                 SettingSwitch {

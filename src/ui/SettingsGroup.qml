@@ -8,6 +8,7 @@ import QtQuick.Controls.Basic
 Column {
     id: group
     property string title
+    property string shortTitle: title   // the TV tab's word
     property string iconName: "settings"
     property string summary: ""
     property bool expanded: false
@@ -21,6 +22,7 @@ Column {
     spacing: Theme.s(10)
     Text {
         textFormat: Text.PlainText
+        visible: !Theme.tenFoot   // the TV tabs already name it
         text: group.title.toUpperCase()
         color: Theme.link
         font.pixelSize: Theme.s(12)

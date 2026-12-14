@@ -3,6 +3,7 @@ import QtQuick.Dialogs
 
 SettingsGroup {
     title: "Torrent storage"
+    shortTitle: "Storage"
     SettingSwitch {
         title: "Cache torrents in memory only"
         detail: "Video data is stored in RAM instead of on disk, reducing SSD wear. Seeking beyond the cached portion requires downloading it again."
