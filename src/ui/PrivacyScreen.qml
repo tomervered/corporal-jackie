@@ -27,6 +27,9 @@ Rectangle {
     property bool portMapping: preferences.earlierChoices.portMapping === true
     property bool torrents: false
     property bool uploads: false
+    // Opt-in, off unless chosen before (Tomer, 2026-12-14: the setting stays
+    // opt-in, and the setup offers it).
+    property bool findStreams: preferences.findStreamsAutomatically
 
     component Option: Item {
         id: option
@@ -118,6 +121,14 @@ Rectangle {
                 checked: screen.uploads
                 onCheckedChanged: screen.uploads = checked
             }
+            Option {
+                id: findStreamsOption
+                objectName: "privacyFindStreams"
+                title: "Automatically search for streams"
+                detail: "When enabled, add-ons are queried when you open a movie. Otherwise, select Find streams manually. In both cases, add-ons receive your IP address and the movie ID."
+                checked: screen.findStreams
+                onCheckedChanged: screen.findStreams = checked
+            }
 
             Option {
                 id: catalogAddonOption
@@ -166,8 +177,11 @@ Rectangle {
                 focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
                 Keys.onReturnPressed: clicked()
                 Keys.onEnterPressed: clicked()
-                onClicked: preferences.choosePrivacy(screen.catalogAddon, screen.dht, screen.trackers, screen.portMapping,
-                                                     screen.torrents, screen.torrents && screen.uploads)
+                onClicked: {
+                    preferences.findStreamsAutomatically = screen.findStreams
+                    preferences.choosePrivacy(screen.catalogAddon, screen.dht, screen.trackers, screen.portMapping,
+                                              screen.torrents, screen.torrents && screen.uploads)
+                }
             }
         }
     }

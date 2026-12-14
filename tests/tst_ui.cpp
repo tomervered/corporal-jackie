@@ -202,6 +202,9 @@ private slots:
         QTRY_VERIFY(screen->property("torrents").toBool());
         QVERIFY(uploads->property("switchEnabled").toBool());
         QVERIFY(!screen->property("uploads").toBool());
+        // Finding streams on its own is offered, off (Tomer, 2026-12-14).
+        QVERIFY(screen->findChild<QQuickItem*>(QStringLiteral("privacyFindStreams")));
+        QVERIFY(!screen->property("findStreams").toBool());
         QQuickItem* go = screen->findChild<QQuickItem*>(QStringLiteral("privacyContinue"));
         QVERIFY(go);
         // The screen scrolls; bring the button into view.
