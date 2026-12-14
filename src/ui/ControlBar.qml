@@ -1048,7 +1048,15 @@ Item {
     property QtObject router: null   // InputRouter (Main.qml sets it)
     readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
         .find(p => p.visible) || null
-    onOpenPanelChanged: padClear()
+    // A panel the ring opened gives the ring back to its button when it
+    // closes, so B goes: panel, ring, bar, video (as on a TV).
+    property Item padReturn: null
+    onOpenPanelChanged: {
+        const back = openPanel === "" && padReturn && padReturn.visible ? padReturn : null
+        padClear()
+        padReturn = null
+        if (back) padItem = back
+    }
     // Where the ring is among a panel's rows. A panel's rows can be made
     // again under it (its list changed): the ring then comes back to the
     // same place instead of going away.
@@ -1132,8 +1140,11 @@ Item {
     function padPress() {
         if (!padItem) return false
         if (padItem instanceof Slider) return true
-        if (padItem.checkable) padItem.toggle()
-        padItem.clicked()
+        const pressed = padItem
+        const before = openPanel
+        if (pressed.checkable) pressed.toggle()
+        pressed.clicked()
+        if (openPanel !== "" && openPanel !== before) padReturn = pressed
         return true
     }
     // D-pad left and right on a slider move it a step.
