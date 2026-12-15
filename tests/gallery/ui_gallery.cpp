@@ -247,6 +247,10 @@ class UiGallery : public QObject
         start(QStringLiteral("http://127.0.0.1:1/glass-harbor.mkv"), QStringLiteral("Glass Harbor"), 7440, 3032);
         panel("");
         shoot(QStringLiteral("player"));
+        target.setState(PlaybackState::Paused);
+        controls();
+        shoot(QStringLiteral("player-paused"));
+        target.setState(PlaybackState::Playing);
         if (layout == QLatin1String("desktop")) {
             panel("volume");
             shoot(QStringLiteral("player-volume"));

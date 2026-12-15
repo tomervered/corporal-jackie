@@ -1494,13 +1494,20 @@ Item {
         padItem.moved()
         return true
     }
+    // The ring sits on the ringed control itself, so it moves with it when a
+    // card grows or slides (a tab switch), and takes its shape: a pill's
+    // ring is a pill (Tomer, 2026-12-15).
     Rectangle {
+        id: padRing
         objectName: "padRing"
-        visible: !!controlBar.padItem && controlBar.shown && controlBar.padItem.tvButton !== true
-        readonly property var r: controlBar.padItem && visible ? controlBar.padRect(controlBar.padItem) : ({ x: 0, y: 0, w: 0, h: 0 })
-        x: r.x - Theme.s(3); y: r.y - Theme.s(3)
-        width: r.w + Theme.s(6); height: r.h + Theme.s(6)
-        radius: Math.min(height / 2, Theme.s(12))
+        readonly property bool on: !!controlBar.padItem && controlBar.shown && controlBar.padItem.tvButton !== true
+        readonly property real shape: on && controlBar.padItem.background && controlBar.padItem.background.radius !== undefined
+                                      ? controlBar.padItem.background.radius : -1
+        parent: on ? controlBar.padItem : controlBar
+        visible: on
+        anchors.fill: parent
+        anchors.margins: -Theme.s(3)
+        radius: shape >= 0 ? Math.min(height / 2, shape + Theme.s(3)) : Math.min(height / 2, Theme.s(12))
         color: "transparent"
         border.width: Theme.s(2)
         border.color: Theme.accent

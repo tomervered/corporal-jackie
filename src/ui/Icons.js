@@ -21,7 +21,8 @@ var paths = {
     local: ["M3 6h7l2 3h9v11H3z", false],
     settings: ["M3 7h3m6 0h9M3 17h10m6 0h2M6 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0zM13 17a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", false],
     search: ["M4 11a7 7 0 1 0 14 0a7 7 0 1 0-14 0zm12 5 5 5", false],
-    play: ["M5 3.5 20 12 5 20.5z", true],
+    // Every point spelled out: an Android TV drew no triangle (Tomer, 2026-12-15).
+    play: ["M5 3.5L20 12L5 20.5L5 3.5Z", true],
     pause: ["M6 4h4v16H6zM14 4h4v16h-4z", true],
     next: ["M18 5v14", false, "m5 5 11 7-11 7z"],
     chapters: ["M3 4h3v16H3zM10 5h11M10 12h11M10 19h11", false],

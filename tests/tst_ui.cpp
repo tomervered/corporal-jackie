@@ -1637,6 +1637,13 @@ private slots:
             QVERIFY(ring().isEmpty());
             tap(R::Down);
             QCOMPARE(ring(), QStringLiteral("row"));
+            // The ring sits on the row itself, so it follows it when the
+            // card moves, and takes its shape (Tomer, 2026-12-15).
+            {
+                QQuickItem* padRing = m_window->findChild<QQuickItem*>(QStringLiteral("padRing"));
+                QVERIFY(padRing && padRing->isVisible());
+                QCOMPARE(padRing->parentItem(), bar->property("padItem").value<QQuickItem*>());
+            }
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
