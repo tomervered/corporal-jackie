@@ -88,7 +88,8 @@ Column {
         highlightMoveDuration: 120
         reuseItems: true
         leftMargin: posterRow.bleed ? posterRow.bleedSide : Theme.posterGlowGutter
-        rightMargin: Theme.posterGlowGutter
+        // At the end, the See all tile shows whole inside the page.
+        rightMargin: Theme.posterGlowGutter + (seeAllTile && posterRow.bleed ? posterRow.bleedSide * 2 + Theme.s(40) : 0)
         ScrollBar.horizontal: ScrollBar { policy: rowList.contentWidth > rowList.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         delegate: PosterTile {
             required property var entry
@@ -96,7 +97,7 @@ Column {
             item: entry
             artOnly: posterRow.artOnly
             posterWidth: posterRow.tileWidth - Theme.s(2)
-            current: ListView.isCurrentItem && rowList.activeFocus
+            current: ListView.isCurrentItem && rowList.activeFocus && !rowList.onSeeAll
             onActivated: { rowList.currentIndex = index; posterRow.opened(index) }
         }
         Keys.onReturnPressed: onSeeAll ? posterRow.seeAll() : posterRow.opened(currentIndex)
@@ -136,7 +137,8 @@ Column {
                 Behavior on scale { NumberAnimation { duration: 110 } }
                 Accessible.name: "See all of " + posterRow.title
                 onClicked: posterRow.seeAll()
-                contentItem: Column {
+                contentItem: Item {
+                Column {
                     anchors.centerIn: parent
                     spacing: Theme.s(10)
                     Rectangle {
@@ -153,6 +155,7 @@ Column {
                         font.pixelSize: Theme.s(16)
                         font.weight: Font.DemiBold
                     }
+                }
                 }
                 background: Rectangle {
                     radius: Theme.s(12)
