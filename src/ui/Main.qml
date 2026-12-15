@@ -856,7 +856,8 @@ Window {
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
                  && !root.phoneLayout   // a phone has its own top row
-                 && (!root.tvLayout || opening)   // a TV leaves with B (mock-up 13)
+                 // A TV too: B leaves, but a remote without it, or a mouse,
+                 // needs a way out (Tomer, 2026-12-15).
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         width: cornerRow.implicitWidth + Theme.s(8)
@@ -905,7 +906,7 @@ Window {
         id: controlBar
         objectName: "controlBar"
         router: typeof input !== "undefined" ? input : null
-        cornerButtons: root.phoneLayout ? phonePlayer.padButtons : root.tvLayout ? [] : [backToPages, closeVideo]
+        cornerButtons: root.phoneLayout ? phonePlayer.padButtons : [backToPages, closeVideo]
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   leftMargin: root.safeLeft; rightMargin: root.safeRight
                   // Upright, the controls sit under the picture (mock-up 13d).

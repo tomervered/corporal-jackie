@@ -21,6 +21,10 @@ Rectangle {
     signal backRequested()
     // Parts at the right of the title (the Episodes card's season).
     property alias headerRight: headerRightItem.data
+    // An X at the top right (a TV and a phone: a remote or a finger needs a
+    // way to close it besides Back; Tomer, 2026-12-15).
+    property bool closable: false
+    signal closeRequested()
 
     width: Theme.s(365)
     height: fillHeight ? maxHeight : Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))
@@ -55,9 +59,24 @@ Rectangle {
         font.weight: Font.DemiBold
         elide: Text.ElideRight
     }
+    IconButton {
+        id: closeX
+        objectName: "panelClose"
+        visible: panel.closable
+        onPlayer: true
+        anchors { right: parent.right; rightMargin: Theme.s(8); verticalCenter: header.verticalCenter
+                  verticalCenterOffset: (header.topPadding - header.bottomPadding) / 2 }
+        width: Theme.big ? Theme.s(40) : Theme.s(34)
+        height: width
+        iconSize: Theme.big ? Theme.s(20) : Theme.s(18)
+        iconName: "close"
+        tip: "Close"
+        onClicked: panel.closeRequested()
+    }
     Item {
         id: headerRightItem
-        anchors { right: parent.right; rightMargin: Theme.s(12); verticalCenter: header.verticalCenter
+        anchors { right: panel.closable ? closeX.left : parent.right; rightMargin: panel.closable ? Theme.s(4) : Theme.s(12)
+                  verticalCenter: header.verticalCenter
                   verticalCenterOffset: (header.topPadding - header.bottomPadding) / 2 }
         width: childrenRect.width
         height: childrenRect.height

@@ -313,6 +313,18 @@ class UiGallery : public QObject
         panel("episodes");
         shoot(QStringLiteral("player-episodes"));
         panel("");
+        // The same episode with chapters of its own (recap, cold open, ...):
+        // both Chapters and Episodes on the bar.
+        emit target.chaptersChanged({{0, QStringLiteral("Recap")}, {95, QStringLiteral("Cold Open")},
+                                     {410, QStringLiteral("Opening Titles")}, {470, QStringLiteral("Part One")},
+                                     {1580, QStringLiteral("Part Two")}, {2950, QStringLiteral("End Credits")}});
+        panel("");
+        shoot(QStringLiteral("player-series-chapters"));
+        if (layout != QLatin1String("phone")) {
+            panel("chapters");
+            shoot(QStringLiteral("player-series-chapters-open"));
+            panel("");
+        }
         session.stop();
         target.setState(PlaybackState::Idle);
         QTRY_VERIFY(!session.hasMedia());

@@ -796,6 +796,8 @@ Item {
         property Item button: null
         property bool fromLeft: false
         sheet: controlBar.phone
+        closable: !controlBar.desktop
+        onCloseRequested: controlBar.closePanel()
         width: controlBar.phone ? controlBar.sheetWidth : Math.min(controlBar.cardWidth, controlBar.width - Theme.s(24))
         maxHeight: controlBar.phone ? controlBar.sheetMaxHeight : controlBar.panelMaxHeight
         fillHeight: controlBar.phone && !controlBar.sheetUpright
@@ -1342,6 +1344,8 @@ Item {
         id: episodes
         objectName: "episodesPanel"
         bar: controlBar
+        closable: !controlBar.desktop
+        onCloseRequested: controlBar.closePanel()
         visible: controlBar.openPanel === "episodes"
         sheet: !controlBar.desktop
         width: controlBar.desktop ? Math.min(controlBar.cardWidth + Theme.s(20), controlBar.width - Theme.s(24))
@@ -1505,9 +1509,10 @@ Item {
                                       ? controlBar.padItem.background.radius : -1
         parent: on ? controlBar.padItem : controlBar
         visible: on
+        // Inside the control's own edge: a card's scrolling list clips
+        // anything outside its rows (Tomer, 2026-12-15: cut-off rings).
         anchors.fill: parent
-        anchors.margins: -Theme.s(3)
-        radius: shape >= 0 ? Math.min(height / 2, shape + Theme.s(3)) : Math.min(height / 2, Theme.s(12))
+        radius: shape >= 0 ? Math.min(height / 2, shape) : Math.min(height / 2, Theme.s(10))
         color: "transparent"
         border.width: Theme.s(2)
         border.color: Theme.accent
