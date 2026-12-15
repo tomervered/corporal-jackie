@@ -576,26 +576,24 @@ Item {
                 active: controlBar.openPanel === "chapters"
                 onClicked: controlBar.togglePanel("chapters")
             }
-        }
-        // Next, at the far right (Tomer, 2026-12-15): the next chapter, or
-        // with no chapters the next episode's ways to play.
-        DiscButton {
-            id: phoneNextButton
-            objectName: "phoneNext"
-            readonly property bool chapterNext: controlBar.hasChapters
-            anchors.right: parent.right
-            visible: chapterNext || controlBar.isSeries
-            enabled: chapterNext ? session.currentChapter < controlBar.chapterList.length - 1 : controlBar.hasNextEpisode
-            iconName: "next"
-            iconSize: Theme.s(20)
-            tip: chapterNext ? "Next chapter" : "Next episode"
-            onClicked: chapterNext ? session.nextChapter() : controlBar.openNextEpisode()
+            // Next, last of the left group (Tomer, 2026-12-15): the next
+            // chapter, or with no chapters the next episode's ways to play.
+            DiscButton {
+                id: phoneNextButton
+                objectName: "phoneNext"
+                readonly property bool chapterNext: controlBar.hasChapters
+                visible: chapterNext || controlBar.isSeries
+                enabled: chapterNext ? session.currentChapter < controlBar.chapterList.length - 1 : controlBar.hasNextEpisode
+                iconName: "next"
+                iconSize: Theme.s(20)
+                tip: chapterNext ? "Next chapter" : "Next episode"
+                onClicked: chapterNext ? session.nextChapter() : controlBar.openNextEpisode()
+            }
         }
         DiscButton {
             id: phoneVolumeButton
             objectName: "phoneVolume"
-            anchors.right: phoneNextButton.visible ? phoneNextButton.left : parent.right
-            anchors.rightMargin: phoneNextButton.visible ? Theme.s(8) : 0
+            anchors.right: parent.right
             iconName: controlBar.volumeIcon
             lit: controlBar.volumeBoosted
             tip: "Volume " + controlBar.shownVolume + "%"
@@ -1428,7 +1426,7 @@ Item {
     // The bar's buttons in their order (named, not found: a walk over a
     // Row's children came back with holes on CI's QML engine).
     readonly property var barButtons: tv ? [tvBack, tvPlay, tvForward, tvTracks, tvChapters, tvEpisodes, tvGear, tvVolume]
-        : phone ? [phoneEpisodesButton, phoneChaptersButton, phoneVolumeButton, phoneNextButton]
+        : phone ? [phoneEpisodesButton, phoneChaptersButton, phoneNextButton, phoneVolumeButton]
         : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
     // The nearest target that way, its sideways offset counted three times.
     // A press while the bar is still fading in (it counts as hidden until
