@@ -260,10 +260,18 @@ Rectangle {
     readonly property bool narrowSide: pages.width < Theme.s(1100)
     readonly property bool compactSide: narrowSide || preferences.sideBarCollapsed || phone
     readonly property bool sideShown: !tv && !tabBarShown
+    // How far a page's art at the top (Home, a title's details) runs out
+    // past the page: up behind the header and the TV's tabs, and out over
+    // the page's side margins (Gallery look, 2026-12-13).
+    readonly property real bleedTop: content.y + pageArea.y
+    readonly property real bleedSide: content.sideMargin
 
     Rectangle {
         id: sideBar
         objectName: "sideBar"
+        // The pad comes into the side bar at the page shown: its `selected`
+        // button (InputRouter).
+        readonly property bool focusSelected: true
         anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
         visible: pages.sideShown
         width: !pages.sideShown ? 0 : pages.compactSide ? Theme.s(64) : Theme.sideBarWidth
@@ -423,41 +431,65 @@ Rectangle {
     component TvTab: ItemDelegate {
         id: tab
         property bool selected: false
+        property string iconName: ""   // search and the gear: an icon, no words
+        property string tip: ""
         // Reachable with the arrows and the D-pad (Tomer's TV demo: Discover
         // could not be reached); a tab is a control like any other.
         focusPolicy: Qt.StrongFocus
         activeFocusOnTab: true
-        height: Theme.s(34)
-        leftPadding: Theme.s(14); rightPadding: Theme.s(14)
+        // The mock-up's tab: a 40 high pill, words at 16 semi-bold; the
+        // page shown gets a soft fill, the focused tab turns white and
+        // grows a little (TV mock-up, 2026-12-13).
+        height: Theme.s(40)
+        leftPadding: Theme.s(20); rightPadding: Theme.s(20)
         topPadding: 0; bottomPadding: 0
-        font.pixelSize: Theme.s(14)
-        font.weight: selected ? Font.DemiBold : Font.Normal
-        Accessible.name: text
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: tab.text
-            font: tab.font
-            color: tab.selected ? Theme.canvas : tab.hovered || tab.activeFocus ? Theme.text : Theme.muted
-            verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignHCenter
+        font.pixelSize: Theme.s(16)
+        font.weight: Font.DemiBold
+        scale: activeFocus ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: 120 } }
+        Accessible.name: iconName !== "" ? tip : text
+        // The page shown stands out in the accent while the focus is
+        // elsewhere (Tomer, 2026-12-15: its soft fill faded into the dark
+        // palettes); the focused tab is white.
+        readonly property color ink: tab.activeFocus ? Theme.canvas
+                                   : tab.selected ? Theme.accentText : tab.hovered ? Theme.text : Theme.muted
+        contentItem: Item {
+            implicitWidth: tab.iconName !== "" ? Theme.s(17) : label.implicitWidth
+            implicitHeight: Theme.s(20)
+            Icon {
+                anchors.centerIn: parent
+                visible: tab.iconName !== ""
+                name: tab.iconName
+                size: Theme.s(17)
+                color: tab.ink
+            }
+            Text {
+                id: label
+                anchors.centerIn: parent
+                visible: tab.iconName === ""
+                textFormat: Text.PlainText
+                text: tab.text
+                font: tab.font
+                color: tab.ink
+            }
         }
         background: Rectangle {
             radius: height / 2
-            color: tab.selected ? Theme.text : tab.down ? Theme.pressed : tab.hovered ? Theme.hover : "transparent"
-            border.width: tab.visualFocus ? Theme.s(2) : 0
-            border.color: Theme.accent
+            color: tab.activeFocus ? Theme.text : tab.selected ? Theme.accent
+                 : tab.down ? Theme.fillPressed : tab.hovered ? Theme.card : "transparent"
         }
     }
     Item {
         id: tvBar
         objectName: "tvBar"
+        z: 2   // over the pages' art at the top
         visible: pages.tv
-        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Theme.s(18) }
+        anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Theme.s(29) }
         height: visible ? Theme.s(40) : 0
         IconButton {
             objectName: "tvBackToVideo"
             visible: session.hasMedia || session.loading
-            anchors { left: parent.left; leftMargin: Theme.s(40); verticalCenter: parent.verticalCenter }
+            anchors { left: parent.left; leftMargin: Theme.s(47); verticalCenter: parent.verticalCenter }
             iconName: "play"
             active: true
             tip: "Back to video"
@@ -467,16 +499,17 @@ Rectangle {
         Row {
             id: tvTabs
             anchors.centerIn: parent
-            spacing: Theme.s(6)
-            IconButton {
+            // The pad comes up into the tabs at the page shown: its
+            // `selected` tab (InputRouter).
+            readonly property bool focusSelected: true
+            // Room for the focused tab to grow without touching the next
+            // (Tomer, 2026-12-15).
+            spacing: Theme.s(12)
+            TvTab {
                 objectName: "tvSearch"
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.s(34); height: Theme.s(34)
-                iconSize: Theme.s(17)
                 iconName: "search"
                 tip: "Search"
-                takesFocus: true
-                active: pages.shownPage === "search"
+                selected: pages.shownPage === "search"
                 onClicked: pages.openSearch()
             }
             TvTab { objectName: "tvHome"; text: "Home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
@@ -489,15 +522,11 @@ Rectangle {
             }
             TvTab { text: "Add-ons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
             TvTab { text: "Local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
-            IconButton {
+            TvTab {
                 objectName: "tvSettings"
-                anchors.verticalCenter: parent.verticalCenter
-                width: Theme.s(34); height: Theme.s(34)
-                iconSize: Theme.s(18)
                 iconName: "gear"
                 tip: "Settings"
-                takesFocus: true
-                active: pages.settingsOpen
+                selected: pages.settingsOpen
                 onClicked: pages.settingsRequested()
             }
         }
@@ -505,9 +534,9 @@ Rectangle {
             id: tvClock
             objectName: "tvClock"
             textFormat: Text.PlainText
-            anchors { right: parent.right; rightMargin: Theme.s(40); verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: Theme.s(67); verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.s(10) }
             color: Theme.muted
-            font.pixelSize: Theme.s(14)
+            font.pixelSize: Theme.s(16)
             text: Qt.formatTime(clockTick.now, "HH:mm")
         }
         Timer {
@@ -532,9 +561,10 @@ Rectangle {
         tip: "Settings (P)"
         takesFocus: true
         active: pages.settingsOpen
-        width: pages.phone ? Theme.s(40) : Theme.s(36)
+        width: pages.phone ? Theme.s(46) : Theme.s(36)
         height: width
-        iconSize: Theme.s(20)
+        iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
+        touch: pages.phone   // a buzz and a small shrink on touch (Tomer, 2026-12-14)
         background: Rectangle {
             radius: Theme.s(8)
             color: pages.phone ? (parent.down ? Theme.pressed : "transparent")
@@ -547,13 +577,14 @@ Rectangle {
 
     Item {
         id: content
-        readonly property real sideMargin: pages.phone ? Theme.s(14) : pages.tv ? Theme.s(48)
+        readonly property real sideMargin: pages.phone ? Theme.s(21) : pages.tv ? Theme.s(73)
                                          : pages.compactSide ? Theme.s(20) : Theme.s(32)
         anchors { left: pages.sideShown ? sideBar.right : parent.left; right: parent.right
                   top: pages.tv ? tvBar.bottom : parent.top
                   bottom: pages.tabBarShown ? tabBar.top : parent.bottom
+                  bottomMargin: pages.tabBarShown ? Theme.s(6) : 0
                   leftMargin: sideMargin; rightMargin: sideMargin
-                  topMargin: pages.phone ? Theme.s(10) : pages.tv ? Theme.s(14) : Theme.s(22) }
+                  topMargin: pages.phone ? Theme.s(10) : pages.tv ? Theme.s(31) : Theme.s(22) }
 
         // The header: Back on a page reached from another one and the page's
         // name on the left, the gear on the right. The search field shows
@@ -566,16 +597,19 @@ Rectangle {
             readonly property bool searchShown: pages.shownPage === "search"
             readonly property string titleText: {
                 if (pages.shownPage === "streams") return browser.streamsTitle
-                if (pages.tv) return pages.shownPage === "settings" ? "Settings" : ""
+                if (pages.tv) return ""   // TV Settings names itself, in the middle
                 if (pages.shownPage === "home" && !pages.phone) return ""
                 return pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage] : ""
             }
-            visible: !pages.tv || titleText !== "" || backButton.visible || searchShown
+            // A TV has no Back button (B and the remote's Back go back) and
+            // no page names: the header shows only Search's field.
+            visible: !pages.tv || titleText !== "" || searchShown
             // On a phone-narrow page the search field gets a line of its
             // own under the title (Android, 2026-12-07: beside the field the
             // title was cut to "Settin…").
             readonly property bool stacked: searchShown && content.width < Theme.s(600)
-            readonly property real lineHeight: Theme.s(44)
+            // A phone: the big title of the mock-ups (2026-12-13).
+            readonly property real lineHeight: pages.phone ? Theme.s(56) : Theme.s(44)
             height: !visible ? 0 : stacked ? lineHeight * 2 + Theme.s(8) : lineHeight
             Row {
                 anchors { left: parent.left; top: parent.top }
@@ -585,7 +619,8 @@ Rectangle {
                 IconButton {
                     id: backButton
                     objectName: "backButton"
-                    visible: pages.history.length > 0 && !pages.settingsOpen
+                    touch: pages.phone
+                    visible: pages.history.length > 0 && !pages.settingsOpen && !pages.tv
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "back"
                     tip: "Back (Esc)"
@@ -596,6 +631,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (backButton.visible ? backButton.width + Theme.s(6) : 0)
                     text: header.titleText
+                    font.pixelSize: pages.phone ? Theme.s(40) : Theme.pageTitleSize
                 }
             }
             AppField {
@@ -603,8 +639,10 @@ Rectangle {
                 objectName: "globalSearch"
                 visible: header.searchShown
                 search: true
-                width: header.stacked ? header.width : Math.min(Theme.s(290), content.width * 0.4)
-                x: header.stacked ? 0 : headerTools.x - Theme.s(4) - width
+                // A TV: on the left, wide, the type pills on the right
+                // (TV mock-up 03).
+                width: header.stacked ? header.width : pages.tv ? Theme.s(467) : Math.min(Theme.s(290), content.width * 0.4)
+                x: header.stacked || pages.tv ? 0 : headerTools.x - Theme.s(4) - width
                 y: header.stacked ? header.lineHeight + Theme.s(8) + (header.lineHeight - height) / 2 : (header.lineHeight - height) / 2
                 placeholderText: "Search titles"
                 text: browser.searchAllText
@@ -615,16 +653,34 @@ Rectangle {
                 }
             }
             Row {
+                objectName: "tvSearchTypes"
+                visible: pages.tv && header.searchShown
+                anchors { right: headerTools.left; rightMargin: headerTools.width > 0 ? Theme.s(12) : 0; verticalCenter: headerTools.verticalCenter }
+                spacing: Theme.s(12)
+                Repeater {
+                    model: ["", "movie", "series"]
+                    Chip {
+                        required property string modelData
+                        text: pages.typeWord(modelData)
+                        selected: pages.searchType === modelData
+                        onClicked: { pages.searchType = modelData; browser.searchAll(browser.searchAllText, modelData) }
+                    }
+                }
+            }
+            Row {
                 id: headerTools
                 anchors { right: parent.right; top: parent.top }
                 height: header.lineHeight
-                spacing: Theme.s(4)
+                spacing: pages.phone ? 0 : Theme.s(4)
                 // A phone: the way back to the video is up here, upright or
                 // sideways, not in the side bar.
                 IconButton {
                     objectName: "tabBackToVideo"
+                    touch: pages.phone
                     visible: pages.phone && (session.hasMedia || session.loading)
                     anchors.verticalCenter: parent.verticalCenter
+                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
+                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "play"
                     active: true
                     tip: "Back to video"
@@ -633,8 +689,14 @@ Rectangle {
                 }
                 IconButton {
                     objectName: "headerSearch"
+                    touch: pages.phone
+                    // Upright, where the phone mock-ups have it: Home,
+                    // Discover, Library. Sideways, on every page.
                     visible: pages.phone && !header.searchShown
+                             && (!pages.tabBarShown || ["home", "discover", "library"].indexOf(pages.shownPage) >= 0)
                     anchors.verticalCenter: parent.verticalCenter
+                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
+                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "search"
                     tip: "Search"
                     takesFocus: true
@@ -642,8 +704,11 @@ Rectangle {
                 }
                 IconButton {
                     objectName: "headerLink"
+                    touch: pages.phone
                     visible: header.searchShown || (pages.phone && pages.shownPage === "home")
                     anchors.verticalCenter: parent.verticalCenter
+                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
+                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "link"
                     tip: "Open a link or magnet (U)"
                     takesFocus: true
@@ -668,13 +733,13 @@ Rectangle {
         Item {
             id: pageArea
             anchors { left: parent.left; right: parent.right; top: header.bottom; bottom: parent.bottom
-                      topMargin: header.visible ? Theme.s(18) : 0 }
+                      topMargin: !header.visible ? 0 : pages.tv ? Theme.s(8) : Theme.s(18) }
         }
 
         HomePage { id: homePage; nav: pages; anchors.fill: pageArea; visible: pages.shownPage === "home" }
         PageLoader { id: searchPage; route: "search"; sourceComponent: SearchPage { nav: pages } }
         PageLoader { id: discoverPage; route: "discover"; sourceComponent: DiscoverPage { nav: pages } }
-        PageLoader { id: detailPage; route: "detail"; sourceComponent: DetailPage { nav: pages } }
+        PageLoader { id: detailPage; route: "detail"; z: -1; sourceComponent: DetailPage { nav: pages } }   // its art runs under the header
         PageLoader { id: streamsPage; route: "streams"; sourceComponent: StreamsPage { nav: pages } }
         PageLoader { id: libraryPage; route: "library"; sourceComponent: LibraryPage { nav: pages } }
         PageLoader { id: addonsPage; route: "addons"; sourceComponent: AddonsPage { nav: pages } }
@@ -697,20 +762,21 @@ Rectangle {
         id: tab
         property string iconName
         property bool selected: false
-        width: tabBar.width / 5
+        width: (tabBar.width - Theme.s(12)) / 5
         height: tabBar.height
         padding: 0   // the style's side padding pushed the names off centre
-        // A light buzz on touch (Android).
-        onPressed: Theme.buzz("press")
+        // A light buzz on a real tap (Android): not on finger-down, so a
+        // scroll that starts on it stays quiet (Tomer, 2026-12-14).
+        onClicked: Theme.buzz("press")
         focusPolicy: Qt.TabFocus
         Accessible.name: text
         contentItem: Column {
-            spacing: Theme.s(3)
-            topPadding: Theme.s(8)
+            spacing: Theme.s(2)
+            topPadding: (tab.height - Theme.s(28) - Theme.s(2) - Theme.s(15)) / 2
             Icon {
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: tab.iconName
-                size: Theme.s(22)
+                size: Theme.s(28)
                 color: tab.selected ? Theme.accent : Theme.muted
             }
             Text {
@@ -725,21 +791,26 @@ Rectangle {
             }
         }
         background: Rectangle {
+            radius: height / 2
             color: tab.down ? Theme.pressed : "transparent"
             border.width: tab.visualFocus ? Theme.s(2) : 0
             border.color: Theme.accent
         }
     }
+    // A floating pill a little above the foot (Gallery look, 2026-12-13).
     Rectangle {
         id: tabBar
         objectName: "tabBar"
         visible: pages.tabBarShown
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: visible ? Theme.s(64) : 0
-        color: Theme.panel
-        Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: Theme.divider }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                  leftMargin: Theme.s(19); rightMargin: Theme.s(19); bottomMargin: Theme.s(21) }
+        height: visible ? Theme.s(80) : 0
+        radius: height / 2
+        color: Theme.mix(Theme.text, Theme.canvas, 0.09)
+        border.color: Theme.divider
+        clip: true
         Row {
-            anchors.fill: parent
+            anchors { fill: parent; leftMargin: Theme.s(6); rightMargin: Theme.s(6) }
             TabEntry { objectName: "tabHome"; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
             TabEntry { objectName: "tabDiscover"; text: "Discover"; iconName: "discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
             TabEntry { objectName: "tabLibrary"; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }

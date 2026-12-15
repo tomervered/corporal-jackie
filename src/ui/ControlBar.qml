@@ -1046,6 +1046,10 @@ Item {
     // the panel's rows and A presses the one with the ring.
     property Item padItem: null
     property QtObject router: null   // InputRouter (Main.qml sets it)
+    // Buttons outside the bar the ring also reaches: the desktop's Back and
+    // Close in the top corner (Main.qml; Tomer, 2026-12-14: the pad could
+    // not get to them). They come after the bar's last button.
+    property var cornerButtons: []
     readonly property Item padPanel: [chaptersPanel, tracksPanel, phoneSettings, settingsPanel, picturePanel]
         .find(p => p.visible) || null
     // A panel the ring opened gives the ring back to its button when it
@@ -1096,6 +1100,7 @@ Item {
                 : [phoneEpisodesButton, playButton, nextChapterButton, chaptersButton, episodesButton,
                    speaker, tracksButton, gearButton, fullScreenButton]
                   .filter(b => b.visible && b.enabled && b.width > 0 && (b.parent === leftGroup || rightGroup.visible))
+                  .concat(cornerButtons.filter(b => b && b.visible && b.enabled && b.width > 0))
         if (targets.length === 0) return false
         if (!padItem || targets.indexOf(padItem) < 0) {
             padSet(root ? targets[0]
@@ -1103,11 +1108,23 @@ Item {
             padReveal()
             return true
         }
+        // The corner's Back and Close sit far above the bar: right past the
+        // bar's last button goes to Back, then Close; left from Back comes
+        // back to the bar's last button.
+        const corner = root ? [] : cornerButtons.filter(b => targets.indexOf(b) >= 0)
+        const onCorner = corner.indexOf(padItem)
+        if (onCorner >= 0 && (direction === "left" || direction === "right")) {
+            const at = onCorner + (direction === "left" ? -1 : 1)
+            if (at >= corner.length) return false
+            const bar = targets.filter(t => corner.indexOf(t) < 0)
+            padSet(at >= 0 ? corner[at] : bar.reduce((r, t) => padRect(t).x > padRect(r).x ? t : r, bar[0]))
+            return true
+        }
         const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
         let best = null, bestScore = Infinity
         for (let i = 0; i < targets.length; ++i) {
             const t = targets[i]
-            if (t === padItem) continue
+            if (t === padItem || (corner.indexOf(t) >= 0 && (direction === "left" || direction === "right"))) continue
             const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
             let along, side
             if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
@@ -1118,6 +1135,7 @@ Item {
             const score = along + side * 3
             if (score < bestScore) { bestScore = score; best = t }
         }
+        if (!best && direction === "right" && corner.length > 0) best = corner[0]
         if (!best) return false
         padSet(best)
         padReveal()

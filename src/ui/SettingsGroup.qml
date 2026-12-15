@@ -1,53 +1,38 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-Rectangle {
+// One category of Settings (Gallery look, 2026-12-13): its rows as cards,
+// one under the other. SettingsPanel lists the categories (a column on the
+// left on a wide window, a list to tap into on a phone) and shows the one
+// picked; `expanded` is that one. `iconName` and `summary` are for the list.
+Column {
     id: group
     property string title
+    property string shortTitle: title   // the TV tab's word
+    property string iconName: "settings"
+    property string summary: ""
     property bool expanded: false
+    // Groups a platform does not have (set false) stay out of the list.
+    property bool available: true
     default property alias content: groupBody.data
-    function focusHeader() { groupHeader.forceActiveFocus() }
+    // The keyboard goes to the first control of the category.
+    function focusHeader() { group.nextItemInFocusChain(true)?.forceActiveFocus() }
     width: parent ? parent.width : Theme.s(400)
-    height: groupHeader.height + (expanded ? groupBody.implicitHeight + Theme.s(14) : 0)
-    radius: Theme.s(7)
-    color: Theme.panel
-    border.color: Theme.divider
-    clip: true
-    ItemDelegate {
-        id: groupHeader
-        width: parent.width
-        height: Theme.s(50)
-        leftPadding: Theme.s(16)
-        rightPadding: Theme.s(16)
-        Accessible.name: group.title
-        Accessible.role: Accessible.Button
-        contentItem: Item {
-            Text {
-                textFormat: Text.PlainText
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                text: group.title
-                color: Theme.text
-                font.pixelSize: Theme.bodySize
-                font.weight: Font.DemiBold
-            }
-            Icon {
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                name: group.expanded ? "chevronDown" : "chevronRight"
-                size: Theme.s(17)
-                color: Theme.muted
-            }
-        }
-        background: Rectangle {
-            radius: Theme.s(7)
-            color: groupHeader.down ? Theme.pressed : groupHeader.hovered ? Theme.hover : "transparent"
-            border.width: groupHeader.visualFocus ? Theme.s(2) : 0
-            border.color: Theme.accent
-        }
-        onClicked: group.expanded = !group.expanded
+    visible: expanded && available
+    spacing: Theme.s(10)
+    Text {
+        textFormat: Text.PlainText
+        visible: !Theme.tenFoot   // the TV tabs already name it
+        text: group.title.toUpperCase()
+        color: Theme.link
+        font.pixelSize: Theme.s(12)
+        font.weight: Font.DemiBold
+        font.letterSpacing: Theme.s(1.5)
+        bottomPadding: Theme.s(2)
     }
     Column {
         id: groupBody
-        visible: group.expanded
-        anchors { left: parent.left; right: parent.right; top: groupHeader.bottom; leftMargin: Theme.s(16); rightMargin: Theme.s(16) }
+        width: parent.width
+        spacing: Theme.tenFoot ? Theme.s(7) : Theme.s(8)
     }
 }

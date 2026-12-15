@@ -39,6 +39,7 @@ struct MetaPreview
     QString poster;     // image URL, may be empty
     QString releaseInfo;
     QString description;
+    QString background; // wide art, when the catalog sends it; may be empty
 };
 
 // An episode of a series, or the single "video" of a movie.

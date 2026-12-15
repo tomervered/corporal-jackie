@@ -37,6 +37,11 @@ Flickable {
         const now = new Date().getFullYear()
         return [String(now), String(now - 1), "2020s", "2010s", "2000s", "1990s", "1980s", "Older"]
     }
+    // A TV: the filters' names in a column of their own (TV mock-up 03).
+    readonly property real labelWidth: Theme.s(75)
+    // A TV: nine posters across, as the mock-up's results.
+    readonly property real tileWidth: nav.tv ? Theme.s(106) : nav.tabBarShown ? Theme.s(118) : Theme.s(140)
+    readonly property real tileGap: nav.tv ? Theme.s(18) : nav.tabBarShown ? Theme.s(17) : Theme.posterGap
     function listChips() { return wm.lists.filter(l => l.type === nav.searchType) }
     function takeFocus() { if (wmShown && wmRow.visible) wmRow.takeFocus(); else if (searchRows.count > 0 && searchRows.itemAt(0).visible) searchRows.itemAt(0).takeFocus(); else searchType.children[0].forceActiveFocus() }
 
@@ -46,14 +51,16 @@ Flickable {
     Column {
         id: searchColumn
         width: searchPage.width - Theme.s(14)
-        spacing: Theme.s(22)
+        spacing: nav.tv ? Theme.s(14) : Theme.s(22)
         Muted {
             width: parent.width
             visible: browser.searchAllText !== ""
             text: "Results for “" + browser.searchAllText + "” from every add-on that can search."
         }
+        // A TV has these in the header, right of the field (TV mock-up 03).
         Flow {
             id: searchType
+            visible: !nav.tv
             width: parent.width
             spacing: Theme.s(6)
             Repeater {
@@ -73,7 +80,7 @@ Flickable {
             visible: searchPage.wmOn
             Row {
                 spacing: Theme.s(10)
-                Muted { text: "Genre"; height: genreBox.height; verticalAlignment: Text.AlignVCenter }
+                Muted { text: "Genre"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: genreBox.height; verticalAlignment: Text.AlignVCenter }
                 AppCombo {
                     id: genreBox
                     objectName: "genrePicker"
@@ -88,7 +95,7 @@ Flickable {
             Flow {
                 width: parent.width
                 spacing: Theme.s(6)
-                Muted { text: "Year"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }
+                Muted { text: "Year"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
                 Repeater {
                     model: searchPage.yearChips()
                     Chip {
@@ -121,7 +128,7 @@ Flickable {
                 width: parent.width
                 spacing: Theme.s(6)
                 visible: nav.searchType !== "" && searchPage.listChips().length > 0
-                Muted { text: "Search in"; height: Theme.s(34); verticalAlignment: Text.AlignVCenter }
+                Muted { text: "Search in"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
                 Chip {
                     text: "Everything"
                     selected: searchPage.listId === ""
@@ -148,6 +155,10 @@ Flickable {
             error: searchPage.wm.error
             near: y + height >= searchPage.contentY - searchPage.height / 2
                   && y <= searchPage.contentY + searchPage.height * 1.5
+            minTileWidth: searchPage.tileWidth
+            gap: searchPage.tileGap
+            bleed: nav.tv || nav.tabBarShown
+            bleedSide: Theme.posterGlowGutter
             onOpened: i => nav.openItem(() => browser.openWikimazeItem(i))
             onFocusedIn: nav.reveal(searchPage, wmRow)
         }
@@ -179,6 +190,10 @@ Flickable {
                 visible: entry.loading || entry.items.length > 0
                 title: entry.name
                 items: entry.items
+                minTileWidth: searchPage.tileWidth
+                gap: searchPage.tileGap
+                bleed: nav.tv || nav.tabBarShown
+                bleedSide: Theme.posterGlowGutter
                 loading: entry.loading
                 error: entry.error
                 near: y + height >= searchPage.contentY - searchPage.height / 2

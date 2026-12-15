@@ -14,7 +14,12 @@ Rectangle {
 
     // Keys and clicks stay here, away from the player and the pages below.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
-    Keys.onPressed: event => event.accepted = true
+    // On a TV the arrows go on to the router, which moves the focus from
+    // switch to switch (Tomer, 2026-12-14: the startup choices with the
+    // remote or a gamepad).
+    Keys.onPressed: event => event.accepted = !(Theme.tenFoot
+        && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
+    onActiveFocusChanged: if (activeFocus && Theme.tenFoot) torrentsOption.focusSwitch()
 
     property bool catalogAddon: preferences.earlierChoices.catalogAddon === true
     property bool dht: preferences.earlierChoices.dht === true
@@ -22,6 +27,9 @@ Rectangle {
     property bool portMapping: preferences.earlierChoices.portMapping === true
     property bool torrents: false
     property bool uploads: false
+    // Opt-in, off unless chosen before (Tomer, 2026-12-14: the setting stays
+    // opt-in, and the setup offers it).
+    property bool findStreams: preferences.findStreamsAutomatically
 
     component Option: Item {
         id: option
@@ -30,6 +38,7 @@ Rectangle {
         property alias checked: sw.checked
         property alias switchEnabled: sw.enabled
         property int indent: 0
+        function focusSwitch() { sw.forceActiveFocus(Qt.TabFocusReason) }
         objectName: "privacyOption"
         width: parent ? parent.width : Theme.s(400)
         opacity: sw.enabled ? 1 : 0.45
@@ -44,7 +53,12 @@ Rectangle {
         AppSwitch {
             id: sw
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            focusPolicy: Qt.NoFocus
+            // A TV: the remote's arrows reach each switch and OK flips it.
+            // Elsewhere a click (or a tap) answers.
+            focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
+            Accessible.name: option.title
+            Keys.onReturnPressed: if (enabled) toggle()
+            Keys.onEnterPressed: if (enabled) toggle()
         }
     }
 
@@ -107,6 +121,14 @@ Rectangle {
                 checked: screen.uploads
                 onCheckedChanged: screen.uploads = checked
             }
+            Option {
+                id: findStreamsOption
+                objectName: "privacyFindStreams"
+                title: "Automatically search for streams"
+                detail: "When enabled, add-ons are queried when you open a movie. Otherwise, select Find streams manually. In both cases, add-ons receive your IP address and the movie ID."
+                checked: screen.findStreams
+                onCheckedChanged: screen.findStreams = checked
+            }
 
             Option {
                 id: catalogAddonOption
@@ -152,9 +174,14 @@ Rectangle {
                 objectName: "privacyContinue"
                 primary: true
                 text: "Continue with these choices"
-                focusPolicy: Qt.NoFocus
-                onClicked: preferences.choosePrivacy(screen.catalogAddon, screen.dht, screen.trackers, screen.portMapping,
-                                                     screen.torrents, screen.torrents && screen.uploads)
+                focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+                onClicked: {
+                    preferences.findStreamsAutomatically = screen.findStreams
+                    preferences.choosePrivacy(screen.catalogAddon, screen.dht, screen.trackers, screen.portMapping,
+                                              screen.torrents, screen.torrents && screen.uploads)
+                }
             }
         }
     }

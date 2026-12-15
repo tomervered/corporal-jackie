@@ -19,7 +19,7 @@ ToolButton {
     property bool touch: false
     scale: touch && down ? 0.9 : 1
     Behavior on scale { enabled: control.touch; NumberAnimation { duration: 90 } }
-    onPressed: if (touch) Theme.buzz("press")
+    onClicked: if (touch) Theme.buzz("press")   // a real tap, not finger-down (scrolling)
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
     implicitWidth: Theme.s(40)
     implicitHeight: Theme.s(40)
@@ -29,7 +29,7 @@ ToolButton {
     // system's, which can come out brown on Windows).
     ToolTip {
         id: tipBox
-        visible: control.hovered && control.tip !== ""
+        visible: Theme.tips && control.hovered && control.tip !== ""
         delay: 500
         text: control.tip
         // Otherwise where the Basic style puts it: centred above.

@@ -5,16 +5,28 @@ SettingsGroup {
     objectName: "downloadsGroup"
     title: "Downloads"
     SettingActions {
-        title: "Download Folder"
+        title: Theme.tenFoot ? "Download folder" : "Download Folder"
         detail: downloads.folder + "\nVideos you download are saved here, apart from the torrent cache."
-        AppButton { text: "Change…"; onClicked: downloadFolderPicker.open() }
+        // A TV: "Download folder   Movies  ›", OK picks another (Tomer,
+        // 2026-12-15: the Change… button was not a TV row).
+        tvValue: downloads.folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || downloads.folder
+        AppButton { text: "Change…"; Accessible.name: "Change download folder"; onClicked: downloadFolderPicker.open() }
         AppButton {
             text: "Default"
-            visible: downloads.customFolder
+            visible: downloads.customFolder && !Theme.tenFoot
             onClicked: downloads.resetFolder()
         }
     }
-    SectionLabel { section: "Advanced" }
+    // A TV: a quiet heading over the rows, as the mock-up's (Tomer,
+    // 2026-12-15: the small link-coloured label did not fit there).
+    SectionLabel {
+        section: Theme.tenFoot ? "ADVANCED" : "Advanced"
+        color: Theme.tenFoot ? Theme.muted : Theme.link
+        font.pixelSize: Theme.tenFoot ? Theme.s(13) : Theme.bodySize
+        font.letterSpacing: Theme.tenFoot ? Theme.s(1.5) : 0
+        leftPadding: Theme.tenFoot ? Theme.s(24) : 0
+        topPadding: Theme.tenFoot ? Theme.s(18) : Theme.s(14)
+    }
     SettingSwitch {
         objectName: "normalTorrentsToggle"
         title: "Download torrents in standard mode"

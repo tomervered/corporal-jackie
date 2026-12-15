@@ -4,6 +4,16 @@
 // path that is always filled (a play mark inside a line icon)].
 // The player bar's icons follow Tomer's icon set (2026-11-19).
 var paths = {
+    // Settings' categories (Gallery look, 2026-12-13).
+    palette: ["M12 3a9 9 0 0 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.5-4-8-9-8zM6.5 11.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM9.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0zM14 7.5a1 1 0 1 0 2 0a1 1 0 1 0-2 0z", false],
+    picture: ["M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z", false],
+    gamepad: ["M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01", false],
+    shield: ["M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z", false],
+    history: ["M4 12a8 8 0 1 0 2.4-5.7M3.5 3.5v4h4M12 8v4l3 2", false],
+    info: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 11v6M12 7.5v.5", false],
+    magnet: ["M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4m4 0h4", false],
+    drive: ["M3 14l3-9h12l3 9v5H3zM3 14h18M17 16.5h.01", false],
+    filters: ["M4 7h10m4 0h2M4 17h4m4 0h8M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0zM8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0z", false],
     home: ["m3 10 9-7 9 7v10h-6v-7H9v7H3z", false],
     discover: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM16 8l-3 6-5 2 3-6z", false],
     library: ["M4 4v16m5-16v16m5-16v16m3-15 4 14", false],
@@ -25,7 +35,7 @@ var paths = {
     gear: ["m9.5 4 .6-1h3.8l.7 2.4 1.7 1 2.4-.5 1.9 3.2-1.7 1.9v2l1.7 1.9-1.9 3.3-2.4-.5-1.7 1-.7 2.4h-3.8l-.7-2.4-1.7-1-2.4.5-1.9-3.3 1.7-1.9v-2L3.4 9.1l1.9-3.2 2.4.5 1.7-1zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0z", false],
     fullscreen: ["M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6", false],
     windowed: ["M9 3v6H3m12-6v6h6m0 6h-6v6M3 15h6v6", false],
-    more: ["M3.5 12a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0zM10.25 12a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0zM17 12a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0z", true],
+    more: ["M5.25 10.25a1.75 1.75 0 1 1 0 3.5a1.75 1.75 0 1 1 0-3.5zM12 10.25a1.75 1.75 0 1 1 0 3.5a1.75 1.75 0 1 1 0-3.5zM18.75 10.25a1.75 1.75 0 1 1 0 3.5a1.75 1.75 0 1 1 0-3.5z", true],
     // Phone player: back and forward 10 seconds, and turn the phone.
     back10: ["M4 12a8 8 0 1 0 2.4-5.7M3.5 3.5v4h4", false],
     forward10: ["M20 12a8 8 0 1 1-2.4-5.7M20.5 3.5v4h-4", false],

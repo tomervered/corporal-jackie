@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -25,6 +26,8 @@ namespace cj {
 
 namespace {
 
+// OK held this long on the pages opens a card's options (Key_Menu).
+constexpr int kSelectHoldMs = 600;
 // Held buttons repeat after this long, then this often.
 constexpr int kRepeatDelayMs = 400;
 constexpr int kRepeatEveryMs = 110;
@@ -58,19 +61,35 @@ QString directionOf(int key)
     }
 }
 
-// Shown on screen: itself and every parent visible, none fully see-through.
+// The parent that hides its controls on purpose but keeps them working
+// (`focusWhileHidden`: a TV Settings row shows its value in words, its
+// switch or drop-down sits there unseen and still takes OK), or null.
+const QQuickItem* hiddenOnPurpose(const QQuickItem* item)
+{
+    for (const QQuickItem* p = item; p; p = p->parentItem())
+        if (p->opacity() <= 0.01 && p->property("focusWhileHidden").toBool())
+            return p;
+    return nullptr;
+}
+
+// Shown on screen: itself and every parent visible, none fully see-through
+// (but for a parent that hides its controls on purpose, as above).
 bool shown(const QQuickItem* item)
 {
     if (!item->isVisible() || !item->isEnabled() || item->width() < 2 || item->height() < 2)
         return false;
     for (const QQuickItem* p = item; p; p = p->parentItem())
-        if (p->opacity() <= 0.01)
+        if (p->opacity() <= 0.01 && !p->property("focusWhileHidden").toBool())
             return false;
     return true;
 }
 
+// Where a control is on screen. One hidden on purpose stands for the whole
+// row it is in (what the eye sees lit), so the arrows go row by row.
 QRectF sceneRect(const QQuickItem* item)
 {
+    if (const QQuickItem* hidden = hiddenOnPurpose(item); hidden && hidden->parentItem())
+        item = hidden->parentItem();
     return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
 }
 
@@ -133,6 +152,35 @@ QRectF originOf(QQuickItem* item)
     if (auto* current = item->property("currentItem").value<QQuickItem*>(); current && current->isVisible())
         return sceneRect(current);
     return sceneRect(item);
+}
+
+// A group that keeps one of its controls current (Settings' categories, the
+// side bar, the TV's tabs) names it in a `focusEntry()` function: coming
+// into the group from outside lands there, not on whichever control happens
+// to sit nearest (Tomer, 2026-12-14: up from Picture's rows lit Torrents,
+// the tab above them, and opened it). A group with `focusSelected` set
+// lands on its control whose `selected` is on (the side bar, the TV's tabs:
+// found here, as a walk over a Row's children in QML came back with holes
+// on CI's engine).
+QQuickItem* entryOf(QQuickItem* group, const QList<QQuickItem*>& candidates)
+{
+    if (group->property("focusSelected").toBool()) {
+        for (QQuickItem* item : candidates)
+            if (isAncestor(group, item) && item->property("selected").toBool())
+                return item;
+        return nullptr;
+    }
+    if (group->metaObject()->indexOfMethod("focusEntry()") < 0)
+        return nullptr;
+    QVariant out;
+    if (!QMetaObject::invokeMethod(group, "focusEntry", Q_RETURN_ARG(QVariant, out)))
+        return nullptr;
+    // An untyped QML function's answer: a QVariant with the item, or (older
+    // Qt, as on Linux CI) a QJSValue around it.
+    QObject* object = out.metaType() == QMetaType::fromType<QJSValue>() ? out.value<QJSValue>().toQObject()
+                                                                       : out.value<QObject*>();
+    auto* entry = qobject_cast<QQuickItem*>(object);
+    return entry && entry->activeFocusOnTab() && shown(entry) ? entry : nullptr;
 }
 
 // How far a candidate is that way; infinity when it is not that way at all.
@@ -294,6 +342,19 @@ InputRouter::InputRouter(QObject* parent) : QObject(parent)
         fire(m_held, ++m_heldRepeats);
     });
     connect(&m_poll, &QTimer::timeout, this, &InputRouter::pollGamepads);
+    connect(&m_rightRepeat, &QTimer::timeout, this, [this] {
+        if (m_rightAction.isEmpty() || m_context != QLatin1String("player")) {
+            m_rightRepeat.stop();
+            return;
+        }
+        emit action(m_rightAction, ++m_rightRepeats);
+    });
+    m_selectHold.setSingleShot(true);
+    m_selectHold.setInterval(kSelectHoldMs);
+    connect(&m_selectHold, &QTimer::timeout, this, [this] {
+        m_selectHeld = true;
+        sendKey(Qt::Key_Menu);
+    });
     if (qEnvironmentVariableIntValue("CJ_TV_LAYOUT") == 1)
         m_tvDevice = true;
 #ifdef Q_OS_ANDROID
@@ -385,8 +446,11 @@ void InputRouter::setContext(const QString& context)
         return;
     m_context = context;
     // A button held across the change does nothing more.
+    m_selectHold.stop();
     m_repeat.stop();
     m_held = ButtonCount;
+    m_rightRepeat.stop();
+    m_rightAction.clear();
     emit contextChanged();
 }
 
@@ -410,10 +474,13 @@ QString InputRouter::actionFor(const QString& context, Button button)
         case A: return QStringLiteral("playPause");       // and show the bar
         case B: return QStringLiteral("back");            // hide the bar, then leave
         case X: return QStringLiteral("audioSubtitles");
-        case Left: return QStringLiteral("barLeft");      // walk the bar's buttons
-        case Right: return QStringLiteral("barRight");    // (the stick jumps the time)
-        case Up: return QStringLiteral("volumeUp");       // D-pad up and down: volume
-        case Down: return QStringLiteral("volumeDown");
+        // The D-pad and the left stick move the ring: along the bar, up to
+        // Back and Close, through a panel's rows (Tomer, 2026-12-14; the
+        // right stick jumps the time and sets the volume).
+        case Left: return QStringLiteral("barLeft");
+        case Right: return QStringLiteral("barRight");
+        case Up: return QStringLiteral("barUp");
+        case Down: return QStringLiteral("barDown");
         case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
         case RT: return QStringLiteral("jumpForward");
         case LB: return QStringLiteral("prevChapter");
@@ -440,6 +507,23 @@ QString InputRouter::actionFor(const QString& context, Button button)
     }
 }
 
+// OK goes on its release, so a hold can be told from a press: a press is
+// Return, a hold Menu.
+void InputRouter::selectDown()
+{
+    m_selectHeld = false;
+    m_selectHold.start();
+}
+
+void InputRouter::selectUp()
+{
+    if (!m_selectHold.isActive())
+        return;   // held: Menu went already
+    m_selectHold.stop();
+    if (!m_selectHeld)
+        sendKey(Qt::Key_Return);
+}
+
 bool InputRouter::repeats(Button button)
 {
     return button == Up || button == Down || button == Left || button == Right || button == LT || button == RT;
@@ -450,6 +534,10 @@ void InputRouter::press(Button button, bool down)
     if (button < 0 || button >= ButtonCount || m_down[button] == down)
         return;
     m_down[button] = down;
+    if (!down && button == A && m_context != QLatin1String("player")) {
+        selectUp();
+        return;
+    }
     if (!down) {
         if (m_held == button) {
             m_repeat.stop();
@@ -459,6 +547,11 @@ void InputRouter::press(Button button, bool down)
     }
     if (m_context != QLatin1String("player"))
         setFocusMode(true);
+    m_lastFromRemote = m_fromRemote;
+    if (button == A && m_context != QLatin1String("player")) {
+        selectDown();
+        return;
+    }
     if (repeats(button)) {
         m_held = button;
         m_heldRepeats = 0;
@@ -474,7 +567,12 @@ void InputRouter::fire(Button button, int repeat)
     if (name.isEmpty())
         return;
     if (m_context == QLatin1String("player")) {
-        emit action(name, repeat);
+        // A TV remote's left and right: jumps while the bar is hidden
+        // (Main.qml), the ring while it shows.
+        if (m_lastFromRemote && (button == Left || button == Right))
+            emit action(button == Left ? QStringLiteral("remoteLeft") : QStringLiteral("remoteRight"), repeat);
+        else
+            emit action(name, repeat);
         return;
     }
     // The pages: the D-pad and A, B are keys, so every control that works
@@ -524,6 +622,17 @@ bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
 {
     if (!m_window)
         return false;
+    // A closed drop-down keeps its value; the arrows move on, and only OK
+    // opens it to pick another (Tomer: on a TV 2026-12-14, on a PC too
+    // 2026-12-15).
+    {
+        QQuickItem* focused = controlOf(m_window->activeFocusItem());
+        if (focused && focused->inherits("QQuickComboBox")) {
+            const auto* popup = focused->property("popup").value<QObject*>();
+            if (!popup || !popup->property("visible").toBool())
+                return moveFocus(directionOf(key));
+        }
+    }
     QKeyEvent press(QEvent::KeyPress, key, modifiers);
     m_resending = true;
     QCoreApplication::sendEvent(m_window, &press);
@@ -567,8 +676,31 @@ bool InputRouter::moveFocus(const QString& direction)
             best = item;
         }
     }
+    // Up out of a page that is scrolled down: the page goes up first,
+    // the next Up leaves it.
+    if (direction == QLatin1String("up"))
+        for (QQuickItem* p = current->parentItem(); p && p != scope; p = p->parentItem()) {
+            if (!p->inherits("QQuickFlickable") || p->property("orientation").isValid())
+                continue;
+            if (best && isAncestor(p, best))
+                break;
+            const double top = p->property("originY").toDouble();
+            if (p->property("contentY").toDouble() > top + 1) {
+                p->setProperty("contentY", top);
+                return true;
+            }
+            break;
+        }
     if (!best)
         return false;
+    for (QQuickItem* p = best->parentItem(); p && p != scope; p = p->parentItem()) {
+        if (isAncestor(p, current))
+            break;   // moving inside the group
+        if (QQuickItem* entry = entryOf(p, candidates)) {
+            best = entry;
+            break;
+        }
+    }
     giveFocus(best);
     reveal(best);
     return true;
@@ -687,6 +819,13 @@ void InputRouter::reveal(QQuickItem* item)
     QQuickItem* target = item;
     if (auto* current = item->property("currentItem").value<QQuickItem*>())
         target = current;
+    // A control in a Settings row: the whole row card shows, not only its
+    // switch (Tomer, 2026-12-15: the Languages row stayed cut off).
+    for (QQuickItem* p = target; p; p = p->parentItem())
+        if (p->property("revealWhole").toBool()) {
+            target = p;
+            break;
+        }
     for (QQuickItem* p = target->parentItem(); p; p = p->parentItem()) {
         if (!p->inherits("QQuickFlickable"))
             continue;
@@ -694,7 +833,8 @@ void InputRouter::reveal(QQuickItem* item)
         if (!content)
             continue;
         const QRectF r = target->mapRectToItem(content, QRectF(0, 0, target->width(), target->height()));
-        const double margin = 12;
+        // A TV: some of the next row shows too, so the walk can be seen.
+        const double margin = m_tvDevice ? std::max(12.0, p->height() * 0.12) : 12;
         const bool vertical = p->property("contentHeight").toDouble() > p->height() + 1;
         const bool horizontal = p->property("contentWidth").toDouble() > p->width() + 1;
         if (vertical && !p->property("orientation").isValid()) {
@@ -702,7 +842,29 @@ void InputRouter::reveal(QQuickItem* item)
             const double top = p->property("originY").toDouble();
             const double maxY = top + p->property("contentHeight").toDouble() - p->height();
             double want = y;
-            if (r.top() < y)
+            // The page's first control (Home's Resume under the hero, the
+            // first Settings row under the subtitle sample): all the way
+            // up, so what is above it shows too (Tomer, 2026-12-15: the hero
+            // stayed cut off and Up did not bring it back).
+            // Not in a list or a grid (Discover's posters): there the
+            // focus walks its own entries and the view follows it (Tomer,
+            // 2026-12-15: below the third row the grid jumped to its top).
+            const bool list = p->property("currentIndex").isValid();
+            bool first = !list;
+            if (first) {
+                QList<QQuickItem*> controls;
+                collect(p, controls);
+                const double from = sceneRect(target).top() - 1;
+                for (QQuickItem* other : std::as_const(controls))
+                    if (other != target && !isAncestor(other, target) && !isAncestor(target, other)
+                        && sceneRect(other).top() < from) {
+                        first = false;
+                        break;
+                    }
+            }
+            if (first || (!list && r.top() - top < p->height() * 0.4))
+                want = top;
+            else if (r.top() < y)
                 want = r.top() - margin;
             else if (r.bottom() > y + p->height())
                 want = r.bottom() - p->height() + margin;
@@ -734,8 +896,11 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
         default: break;
         }
         if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
-            if (!key->isAutoRepeat())
+            if (!key->isAutoRepeat()) {
+                m_fromRemote = true;
                 press(button, event->type() == QEvent::KeyPress);
+                m_fromRemote = false;
+            }
             return true;
         }
     }
@@ -768,7 +933,8 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
             // A TV remote's middle button: Enter, as on the keyboard.
             setFocusMode(true);
             if (key->key() == Qt::Key_Select) {
-                sendKey(Qt::Key_Return);
+                if (!key->isAutoRepeat())
+                    selectDown();
                 return true;
             }
             break;
@@ -777,6 +943,12 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
         }
         break;
     }
+    case QEvent::KeyRelease:
+        if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Select && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
+            selectUp();
+            return true;
+        }
+        break;
     case QEvent::MouseMove: {
         const QPointF pos = static_cast<QMouseEvent*>(event)->scenePosition();
         // A window opening, or a page moving under a still pointer, sends
@@ -817,29 +989,18 @@ void InputRouter::axis(Axis which, double value)
     };
     switch (which) {
     case LeftX:
-        // The bigger push wins, so a diagonal moves one way. In the player
-        // the left stick jumps through the video (Tomer, 2026-12-13); the
-        // pages take it as the D-pad.
-        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff) {
-            if (m_context == QLatin1String("player")) {
-                if (value <= -kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekBack"), 0); }
-                else if (value >= kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekForward"), 0); }
-                else if (std::abs(value) < kStickOff) m_stickJump = false;
-                // Held: the jumps go on while the stick stays out (every 300 ms).
-                if (m_stickJump && m_stickTimer.isValid() && m_stickTimer.elapsed() > 300 && std::abs(value) >= kStickOn) {
-                    m_stickTimer.restart();
-                    emit action(value < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward"), 1);
-                }
-                if (m_stickJump && !m_stickTimer.isValid()) m_stickTimer.start();
-                if (std::abs(value) < kStickOff) m_stickTimer.invalidate();
-            } else {
-                stick(value, Left, Right);
-            }
-        }
+        // The bigger push wins, so a diagonal moves one way. The left stick
+        // is the D-pad, in the pages and in the player alike.
+        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff)
+            stick(value, Left, Right);
         break;
     case LeftY:
         if (std::abs(value) >= std::abs(m_axes[LeftX]) || std::abs(value) < kStickOff)
             stick(value, Up, Down);
+        break;
+    case RightX:
+    case RightY:
+        rightStick();
         break;
     case TriggerLeft:
         if (value >= kTriggerOn) press(LT, true);
@@ -852,6 +1013,31 @@ void InputRouter::axis(Axis which, double value)
     default:
         break;
     }
+}
+
+// The player's right stick: sideways jumps 10 s (on every 300 ms while
+// held, longer after a while: Main.qml), up and down the volume (a step
+// every 150 ms). The bigger push wins; let go under the lower line.
+void InputRouter::rightStick()
+{
+    const double x = m_axes[RightX], y = m_axes[RightY];
+    const double push = std::max(std::abs(x), std::abs(y));
+    QString want;
+    if (m_context == QLatin1String("player") && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
+        if (std::abs(x) >= std::abs(y))
+            want = x < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward");
+        else
+            want = y < 0 ? QStringLiteral("volumeUp") : QStringLiteral("volumeDown");
+    }
+    if (want == m_rightAction)
+        return;
+    m_rightAction = want;
+    m_rightRepeats = 0;
+    m_rightRepeat.stop();
+    if (want.isEmpty())
+        return;
+    emit action(want, 0);
+    m_rightRepeat.start(want.startsWith(QLatin1String("seek")) ? 300 : 150);
 }
 
 void InputRouter::setGamepads(int count, const QString& name)
