@@ -65,6 +65,18 @@ Item {
     // Read once per change: session.chapters builds the whole list on each read.
     readonly property var chapterList: session.chapters
     readonly property bool hasChapters: chapterList.length > 1
+    // Where each chapter after the first starts, as a share of the video:
+    // the seek bar's gaps.
+    readonly property var chapterGaps: {
+        const d = session.duration
+        if (!hasChapters || !(d > 0)) return []
+        const out = []
+        for (let i = 0; i < chapterList.length; ++i) {
+            const f = chapterList[i].start / d
+            if (f > 0 && f < 1 && (out.length === 0 || f > out[out.length - 1])) out.push(f)
+        }
+        return out
+    }
     readonly property var episodeList: browser.playingEpisodes
     readonly property bool isSeries: episodeList.length > 0
     readonly property int episodeIndex: isSeries ? browser.playingEpisodeIndex : -1
@@ -311,23 +323,49 @@ Item {
             height: controlBar.tv ? Theme.s(6) : controlBar.phone ? Theme.s(5)
                   : seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
             Behavior on height { NumberAnimation { duration: 100 } }
-            Rectangle {
-                anchors.fill: parent
-                radius: height / 2
-                color: controlBar.tv ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.22) : Theme.pLine
-            }
-            Rectangle {
-                visible: controlBar.tv && seek.bufferedTo > seek.visualPosition
-                width: seek.bufferedTo * parent.width
-                height: parent.height
-                radius: height / 2
-                color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.45)
-            }
-            Rectangle {
-                width: seek.visualPosition * parent.width
-                height: parent.height
-                radius: height / 2
-                color: controlBar.tv ? Theme.pText : Theme.accent
+            // The track in pieces, one per chapter, with a thin gap where
+            // each chapter starts (Tomer, 2026-12-15: every chapter, as gaps,
+            // not ticks over the bar). No chapters: one piece.
+            Repeater {
+                id: pieces
+                // Crowded (pieces under 16 px on average): a hairline gap, so a
+                // hundred chapters still read as a bar, not a dotted line.
+                readonly property real gap: controlBar.chapterGaps.length === 0 ? 0
+                    : parent.width / (controlBar.chapterGaps.length + 1) < Theme.s(16) ? 1 : Math.max(1, Theme.s(2))
+                model: controlBar.chapterGaps.length + 1
+                Item {
+                    id: piece
+                    required property int index
+                    readonly property real from: index === 0 ? 0 : controlBar.chapterGaps[index - 1]
+                    readonly property real to: index === controlBar.chapterGaps.length ? 1 : controlBar.chapterGaps[index]
+                    readonly property real startX: from * parent.width + (index === 0 ? 0 : pieces.gap / 2)
+                    readonly property real endX: to * parent.width - (index === controlBar.chapterGaps.length ? 0 : pieces.gap / 2)
+                    // Square-ish cuts: rounded pieces would read as a dotted line.
+                    readonly property real round: pieces.gap > 0 ? Math.min(Theme.s(1), height / 2) : height / 2
+                    function filled(fraction) { return Math.max(0, Math.min(width, fraction * parent.width - x)) }
+                    x: startX
+                    width: Math.max(1, endX - startX)
+                    height: parent.height
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: piece.round
+                        color: controlBar.tv ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.22) : Theme.pLine
+                    }
+                    Rectangle {
+                        visible: controlBar.tv && seek.bufferedTo > seek.visualPosition && width > 0
+                        width: piece.filled(seek.bufferedTo)
+                        height: parent.height
+                        radius: piece.round
+                        color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.45)
+                    }
+                    Rectangle {
+                        visible: width > 0
+                        width: piece.filled(seek.visualPosition)
+                        height: parent.height
+                        radius: piece.round
+                        color: controlBar.tv ? Theme.pText : Theme.accent
+                    }
+                }
             }
             // A-B repeat range
             Rectangle {
@@ -338,20 +376,6 @@ Item {
                 height: Theme.s(3)
                 color: Theme.pText
                 opacity: 0.8
-            }
-            // Chapter starts: small marks across the track (mock-up 13).
-            Repeater {
-                model: session.duration > 0 && !controlBar.phone && !controlBar.tv ? controlBar.chapterList : []
-                Rectangle {
-                    required property var modelData
-                    visible: modelData.start > 0
-                    x: (modelData.start / session.duration) * parent.width - width / 2
-                    y: parent.height / 2 - height / 2
-                    width: Math.max(1, Theme.s(2))
-                    height: parent.height + Theme.s(8)
-                    radius: width / 2
-                    color: Theme.pText
-                }
             }
         }
         handle: Rectangle {

@@ -271,6 +271,20 @@ class UiGallery : public QObject
         shoot(QStringLiteral("player-stats"));
         window->setProperty("statsVisible", false);
 
+        // A file with a hundred chapters (a concert, a rip with a mark every
+        // scene): every chapter is a thin gap in the seek bar.
+        {
+            QList<Chapter> many;
+            for (int i = 0; i < 100; ++i)
+                many.append(Chapter{i * 74.0 + (i % 3) * 9.0, QStringLiteral("Scene %1").arg(i + 1)});
+            emit target.chaptersChanged(many);
+            panel("");
+            shoot(QStringLiteral("player-many-chapters"));
+            emit target.chaptersChanged({{0, QStringLiteral("Arrival")}, {1120, QStringLiteral("The Harbor Office")},
+                                         {2830, QStringLiteral("The Pier")}, {4265, QStringLiteral("Storm Warning")},
+                                         {5960, QStringLiteral("Low Water")}});
+        }
+
         // An episode: Tidewater, season 2, episode 4.
         CatalogBrowser& browser = core.browser();
         browser.openPreview(MetaPreview{QStringLiteral("stremio"), QStringLiteral("Example Films"), QStringLiteral("ex15"),
