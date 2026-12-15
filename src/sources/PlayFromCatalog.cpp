@@ -31,7 +31,7 @@ void CatalogBrowser::openVideo(int index)
         return;
     QString videoId = m_detail->preview.id;
     QString title = m_detail->preview.name;
-    m_streamsVideo = VideoEntry{videoId, title, 0, 0, {}};
+    m_streamsVideo = VideoEntry{videoId, title, 0, 0, {}, {}};
     if (index >= 0) {
         if (index >= m_detail->videos.size())
             return;
@@ -211,9 +211,16 @@ QVariantList CatalogBrowser::playingEpisodes() const
         return out;
     for (const VideoEntry& v : m_playingShow->videos) {
         const QString number = v.episode > 0 ? QStringLiteral("%1. ").arg(v.episode) : QString();
+        // The player's Episodes card: the still, "1. Fog Bank", and the
+        // show's running time under it ("52 min").
         out << QVariantMap{{"id", v.id},
                            {"label", number + v.title},
-                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")}};
+                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")},
+                           {"seasonNumber", v.season},
+                           {"episode", v.episode},
+                           {"title", v.title},
+                           {"thumbnail", v.thumbnail},
+                           {"runtime", m_playingShow->runtime}};
     }
     return out;
 }

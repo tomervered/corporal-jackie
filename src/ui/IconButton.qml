@@ -14,6 +14,10 @@ ToolButton {
     property bool onPlayer: false      // over the video: the player's colours
     property bool tipOnRight: false    // the tip beside the button, not above it
     property bool plain: false         // only the icon: no round highlight (the keyboard ring stays)
+    // A TV's player (a card's X or Back arrow): under the remote's ring it
+    // turns white with a dark icon, as every player control there.
+    readonly property bool tvLook: onPlayer && Theme.tenFoot
+    readonly property bool tvLit: tvLook && Theme.playerFocus === control
     property color iconColor: onPlayer ? Theme.pText : Theme.text
     // A phone's player buttons: shrink a little while pressed and buzz.
     property bool touch: false
@@ -52,7 +56,7 @@ ToolButton {
             anchors.centerIn: parent
             name: control.iconName
             size: control.iconSize
-            color: control.active ? Theme.accent : control.iconColor
+            color: control.tvLit ? Theme.pCanvas : control.active ? Theme.accent : control.iconColor
             opacity: control.enabled ? 1 : 0.4
             scale: control.down ? 0.92 : 1
             Behavior on scale { NumberAnimation { duration: 90 } }
@@ -60,7 +64,8 @@ ToolButton {
     }
     background: Rectangle {
         radius: width / 2
-        color: control.plain ? "transparent"
+        color: control.tvLit ? Theme.pText
+             : control.plain ? "transparent"
              : control.down ? (control.onPlayer ? Theme.pPressed : Theme.pressed)
              : control.hovered || control.active ? (control.onPlayer ? Theme.pHover : Theme.hover) : "transparent"
         border.width: control.visualFocus ? Theme.s(2) : 0

@@ -39,7 +39,7 @@ The player (Tomer, 2026-12-14: both move pads move, the right stick is the media
 | Right stick up / down | Volume up / down, 5 a step, every 0.15 s while held |
 | LT / RT | 1 min back / forward; held, keeps going |
 | LB / RB | Previous / next chapter |
-| View | Volume pop-up |
+| View | Volume pop-up (a phone or a TV: steps the volume button, muted, 100 %, 150 %) |
 | Menu | Player settings |
 | Right stick click | Stats for nerds |
 

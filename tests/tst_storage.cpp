@@ -935,7 +935,7 @@ private slots:
         show.type = QStringLiteral("series");
         show.name = QStringLiteral("Show");
         show.poster = QStringLiteral("https://example.com/poster.jpg");
-        const PlayContext second{show, VideoEntry{QStringLiteral("tt1:1:2"), QStringLiteral("Second"), 1, 2, {}}};
+        const PlayContext second{show, VideoEntry{QStringLiteral("tt1:1:2"), QStringLiteral("Second"), 1, 2, {}, {}}};
 
         // As CatalogBrowser::play does it.
         emit browser.aboutToPlay(second);

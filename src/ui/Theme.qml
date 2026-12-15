@@ -22,6 +22,11 @@ QtObject {
     // The Android TV layout (Main.tvLayout): Settings rows show their value
     // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
     property bool tenFoot: false
+    // A TV: the player control under the remote's ring (ControlBar sets
+    // it). Every player control lights up the same way there: white with
+    // dark words or icon, as the bar's discs and PR B's pages (Tomer,
+    // 2026-12-15: a ring in the cards, white on the bar, didn't match).
+    property Item playerFocus: null
     // A phone's layout (Main.phoneLayout).
     property bool phone: false
     // The TV's and the phone's controls and rows are the mock-ups' size

@@ -156,6 +156,7 @@ struct Track {
     bool selected = false;
     bool external = false;  // loaded from a separate file
     bool isDefault = false;
+    int channels = 0;       // audio: how many (6 = 5.1); 0 when not known
 };
 
 struct Chapter {
