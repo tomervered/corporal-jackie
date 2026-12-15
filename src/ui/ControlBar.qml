@@ -487,19 +487,17 @@ Item {
         touch: controlBar.phone
         readonly property bool tvButton: true
         readonly property bool ringed: controlBar.padItem === disc && controlBar.shown
-        // The play button: white with a dark icon even without the ring.
-        property bool bright: false
         // The volume at 150%: the accent, with a dark icon.
         property bool lit: false
         width: controlBar.tv ? Theme.s(50) : Theme.s(42)
         height: width
         iconSize: controlBar.tv ? Theme.s(22) : Theme.s(22)
-        iconColor: ringed || bright ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
+        iconColor: ringed ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
         scale: ringed ? 1.08 : touch && down ? 0.9 : 1
         Behavior on scale { NumberAnimation { duration: 110 } }
         background: Rectangle {
             radius: width / 2
-            color: disc.ringed || disc.bright ? Theme.pText
+            color: disc.ringed ? Theme.pText
                  : disc.lit ? Theme.accent
                  : disc.down ? Theme.mix(Theme.pText, Theme.pCanvas, 0.3)
                  : disc.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22)
@@ -636,7 +634,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.s(56)
             iconSize: Theme.s(24)
-            bright: true
+            // Dark like every other disc: white only under the ring
+            // (Tomer, 2026-12-15).
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
             tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
             onClicked: session.togglePause()

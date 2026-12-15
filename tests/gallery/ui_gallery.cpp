@@ -267,9 +267,11 @@ class UiGallery : public QObject
             shoot(QStringLiteral("player-jump"));
             window->setProperty("jumpText", QString());
         }
-        // A remote or pad: the ring moved one step right of Play.
+        // A remote or pad: the ring on Play (a TV: Play turns white), and
+        // elsewhere one step right of it.
         QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("up"))));
-        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+        if (layout != QLatin1String("tv"))
+            QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
         controls();
         shoot(QStringLiteral("player-remote-ring"));
         if (layout == QLatin1String("phone")) {
