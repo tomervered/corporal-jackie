@@ -846,8 +846,12 @@ void InputRouter::reveal(QQuickItem* item)
             // first Settings row under the subtitle sample): all the way
             // up, so what is above it shows too (Tomer, 2026-12-15: the hero
             // stayed cut off and Up did not bring it back).
-            bool first = true;
-            {
+            // Not in a list or a grid (Discover's posters): there the
+            // focus walks its own entries and the view follows it (Tomer,
+            // 2026-12-15: below the third row the grid jumped to its top).
+            const bool list = p->property("currentIndex").isValid();
+            bool first = !list;
+            if (first) {
                 QList<QQuickItem*> controls;
                 collect(p, controls);
                 const double from = sceneRect(target).top() - 1;
@@ -858,7 +862,7 @@ void InputRouter::reveal(QQuickItem* item)
                         break;
                     }
             }
-            if (first || r.top() - top < p->height() * 0.4)
+            if (first || (!list && r.top() - top < p->height() * 0.4))
                 want = top;
             else if (r.top() < y)
                 want = r.top() - margin;

@@ -398,6 +398,13 @@ private slots:
                 QTest::qWait(150);
             }
             shoot(QStringLiteral("discover-focus"));
+            // Further down: the grid follows the focus (Tomer, 2026-12-15).
+            for (int i = 0; i < 3; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(200);
+            }
+            shoot(QStringLiteral("discover-deep"));
             core.input().setFocusMode(false);
         }
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));

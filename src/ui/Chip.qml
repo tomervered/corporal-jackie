@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 
 // A choice in a row of choices, such as Movies or Series: a filled pill,
-// in the text colour when picked (Gallery look). `onPlayer`: the player's sheet look
+// in the accent when picked, as the page tabs (Tomer, 2026-12-15); a
+// TV's focused chip is white. `onPlayer`: the player's sheet look
 // (a phone's speed and picture choices), filled in the accent when picked.
 Button {
     id: chip
@@ -35,7 +36,7 @@ Button {
         font: chip.font
         // Not picked: muted words (Gallery mock-ups).
         color: chip.onPlayer ? (chip.selected ? Theme.accentText : Theme.pText)
-             : chip.selected || chip.tvFocus ? Theme.canvas : chip.hovered ? Theme.text : Theme.muted
+             : chip.tvFocus ? Theme.canvas : chip.selected ? Theme.accentText : chip.hovered ? Theme.text : Theme.muted
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -43,7 +44,7 @@ Button {
     background: Rectangle {
         radius: height / 2
         color: chip.onPlayer ? (chip.selected ? Theme.accent : chip.down ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
-             : chip.selected || chip.tvFocus ? Theme.text : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
+             : chip.tvFocus ? Theme.text : chip.selected ? Theme.accent : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
         border.width: chip.onPlayer && !chip.selected ? 1 : 0
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3)
         // The focus ring, a little outside the pill so it shows on the
