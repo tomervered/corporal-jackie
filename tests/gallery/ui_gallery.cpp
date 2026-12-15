@@ -244,9 +244,63 @@ class UiGallery : public QObject
         };
         if (layout == QLatin1String("phone"))
             QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
+        // Opening: the stream is still being found and read.
+        session.openPath(QStringLiteral("http://127.0.0.1:1/glass-harbor.mkv"));
+        emit target.titleChanged(QStringLiteral("Glass Harbor"));
+        QTRY_VERIFY(session.loading());
+        shoot(QStringLiteral("player-opening"));
         start(QStringLiteral("http://127.0.0.1:1/glass-harbor.mkv"), QStringLiteral("Glass Harbor"), 7440, 3032);
         panel("");
         shoot(QStringLiteral("player"));
+        // The picture alone: controls hidden.
+        window->setProperty("controlsVisible", false);
+        shoot(QStringLiteral("player-controls-hidden"));
+        // Buffering in the middle of the film.
+        emit target.bufferingChanged(true, 42);
+        controls();
+        shoot(QStringLiteral("player-buffering"));
+        emit target.bufferingChanged(false, 100);
+        // A jump: the "+0:30" mark over the time (PC and phone).
+        if (layout != QLatin1String("tv")) {
+            window->setProperty("jumpText", QStringLiteral("+0:30"));
+            controls();
+            shoot(QStringLiteral("player-jump"));
+            window->setProperty("jumpText", QString());
+        }
+        // A remote or pad: the ring moved one step right of Play.
+        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("up"))));
+        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+        controls();
+        shoot(QStringLiteral("player-remote-ring"));
+        if (layout == QLatin1String("phone")) {
+            // A double tap on the right: the skip mark alone.
+            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            // (Set by hand: the real cue's timer ends before the picture.)
+            window->setProperty("tapTotal", 30);
+            window->setProperty("tapSide", 1);
+            shoot(QStringLiteral("player-double-tap"));
+            window->setProperty("tapSide", 0);
+            window->setProperty("tapTotal", 0);
+            // The rotate button set to fixed landscape, then fixed portrait.
+            window->setProperty("playWay", QStringLiteral("landscape"));
+            controls();
+            shoot(QStringLiteral("player-rotate-landscape"));
+            window->setProperty("playWay", QStringLiteral("portrait"));
+            controls();
+            shoot(QStringLiteral("player-rotate-portrait"));
+            window->setProperty("playWay", QStringLiteral("auto"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        if (layout != QLatin1String("desktop")) {
+            // The volume button's three looks: muted, 100 and 150.
+            emit target.volumeChanged(0, true);
+            controls();
+            shoot(QStringLiteral("player-volume-muted"));
+            emit target.volumeChanged(150, false);
+            controls();
+            shoot(QStringLiteral("player-volume-150"));
+            emit target.volumeChanged(110, false);
+        }
         target.setState(PlaybackState::Paused);
         controls();
         shoot(QStringLiteral("player-paused"));
@@ -258,8 +312,14 @@ class UiGallery : public QObject
         panel("tracks");
         bar->setProperty("tracksTab", QStringLiteral("subtitles"));
         shoot(QStringLiteral("player-audio-subtitles"));
+        bar->setProperty("tracksTab", QStringLiteral("style"));
+        shoot(QStringLiteral("player-style-tab"));
         bar->setProperty("tracksTab", QStringLiteral("audio"));
         shoot(QStringLiteral("player-audio-tab"));
+        // A remote or pad inside the card: the ring on its first row.
+        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+        shoot(QStringLiteral("player-card-ring"));
+        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
         bar->setProperty("tracksTab", QStringLiteral("subtitles"));
         session.setProperty("upscaler", QStringLiteral("nvidia"));
         panel("settings");

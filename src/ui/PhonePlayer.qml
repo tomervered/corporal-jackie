@@ -19,6 +19,8 @@ Item {
     function turnSkip(side) { (side < 0 ? backSkip : forwardSkip).turn() }
     // Where the top row ends: the upscaler badge goes under it.
     readonly property real topRowBottom: phoneTopBar.y + phoneTopBar.height
+    // Top of the round Back/Play/Forward row: the buffering note sits above it.
+    readonly property real centerTop: centerControls.y
 
 
     // While pinching: only the name of what letting go picks.
@@ -146,6 +148,7 @@ Item {
     // the same as a double tap on that side. Play is white with a dark icon
     // (mock-up 13); sideways the skips are see-through, upright dark discs.
     Row {
+        id: centerControls
         objectName: "phoneCenterControls"
         anchors.horizontalCenter: parent.horizontalCenter
         y: player.phoneUpright ? bar.y + bar.middleTop + (bar.middleRoom - height) / 2 : (parent.height - height) / 2

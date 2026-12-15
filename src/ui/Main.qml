@@ -797,7 +797,11 @@ Window {
     // Buffering. A torrent that stalls mid-play shows here too, even before
     // mpv's own buffer runs out.
     Toast {
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        // A phone sideways: above the round Play row, never under it;
+        // upright: in the middle of the picture strip.
+        y: root.phoneUpright ? phonePlayer.uprightVideoTop + (Math.round(root.width * 9 / 16) - height) / 2
+           : root.phonePlaying ? phonePlayer.centerTop - height - Theme.s(14) : (parent.height - height) / 2
         visible: session.hasMedia
                  && (session.buffering || session.streamPhase === Playback.Stalled)
         text: root.streaming ? root.streamText : "Buffering… " + session.bufferPercent + "%"
