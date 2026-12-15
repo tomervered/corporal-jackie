@@ -266,10 +266,8 @@ class UiGallery : public QObject
         shoot(QStringLiteral("player-settings"));
         panel("picture");
         shoot(QStringLiteral("player-picture"));
-        if (layout != QLatin1String("phone")) {
-            panel("chapters");
-            shoot(QStringLiteral("player-chapters"));
-        }
+        panel("chapters");
+        shoot(QStringLiteral("player-chapters"));
         panel("");
         window->setProperty("statsVisible", true);
         shoot(QStringLiteral("player-stats"));
@@ -320,11 +318,9 @@ class UiGallery : public QObject
                                      {1580, QStringLiteral("Part Two")}, {2950, QStringLiteral("End Credits")}});
         panel("");
         shoot(QStringLiteral("player-series-chapters"));
-        if (layout != QLatin1String("phone")) {
-            panel("chapters");
-            shoot(QStringLiteral("player-series-chapters-open"));
-            panel("");
-        }
+        panel("chapters");
+        shoot(QStringLiteral("player-series-chapters-open"));
+        panel("");
         session.stop();
         target.setState(PlaybackState::Idle);
         QTRY_VERIFY(!session.hasMedia());
