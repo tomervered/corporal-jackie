@@ -85,7 +85,8 @@ ListView {
     // title's wide art, else its poster cropped, with how far in at the
     // foot; the name and what is left under the card.
     readonly property real artHeight: Math.round(tileWidth * 9 / 16)
-    implicitHeight: Theme.posterGlowGutter + artHeight + Theme.s(56)
+    // A TV: room under the cards for the focused one to grow downwards.
+    implicitHeight: Theme.posterGlowGutter + artHeight + Theme.s(56) + (Theme.tenFoot ? Math.ceil(artHeight * 0.12) : 0)
     implicitWidth: count * (tileWidth + spacing) - spacing
     spacing: Theme.posterGap
     clip: true
@@ -116,8 +117,11 @@ ListView {
         readonly property bool lift: Theme.tenFoot && tile.ListView.isCurrentItem && row.activeFocus
         Loader {
             readonly property real spread: Theme.s(40)
-            anchors { fill: art; margins: -spread; topMargin: -spread + Theme.s(16); bottomMargin: -spread - Theme.s(16) }
+            // Even all round (the shader keeps the card's own rectangle
+            // clear: pushed down, it left a bare box under the card).
+            anchors { fill: art; margins: -spread }
             scale: art.scale
+            transform: Translate { y: art.lift }
             opacity: tile.lift ? 1 : 0
             active: Theme.tenFoot && GraphicsInfo.api !== GraphicsInfo.Software && (tile.lift || opacity > 0)
             Behavior on opacity { NumberAnimation { duration: 140 } }
@@ -145,7 +149,10 @@ ListView {
             highlight: hover.hovered ? 0.08 : 0
             // A TV: the focused card grows (TV mock-up, 2026-12-13).
             scale: tile.lift ? 1.12 : 1
-            transform: Translate { y: tile.lift ? -Theme.s(5) : 0; Behavior on y { NumberAnimation { duration: 140 } } }
+            // It grows downwards: its top stays put, under the row's
+            // heading (Tomer, 2026-12-15: the grown card covered the heading).
+            readonly property real lift: (scale - 1) * height / 2
+            transform: Translate { y: art.lift }
             Behavior on scale { NumberAnimation { duration: 140 } }
             onStatusChanged: if (status === Image.Error) tile.artIndex++
             Text {
@@ -208,7 +215,7 @@ ListView {
         Text {
             id: cardName
             textFormat: Text.PlainText
-            anchors { top: art.bottom; topMargin: Theme.tenFoot ? Theme.s(17) : Theme.s(8) }
+            anchors { top: art.bottom; topMargin: Theme.tenFoot ? Theme.s(10) + 2 * art.lift : Theme.s(8) }
             x: Theme.tenFoot ? -art.width * 0.06 : 0
             visible: !Theme.tenFoot || tile.lift
             width: parent.width
