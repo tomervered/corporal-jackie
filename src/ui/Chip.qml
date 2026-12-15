@@ -44,7 +44,19 @@ Button {
         radius: height / 2
         color: chip.onPlayer ? (chip.selected ? Theme.accent : chip.down ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
              : chip.selected || chip.tvFocus ? Theme.text : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
-        border.width: chip.onPlayer ? (chip.selected ? 0 : 1) : chip.visualFocus && !chip.tvFocus ? Theme.s(2) : 0
-        border.color: chip.onPlayer ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3) : Theme.accent
+        border.width: chip.onPlayer && !chip.selected ? 1 : 0
+        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3)
+        // The focus ring, a little outside the pill so it shows on the
+        // picked (white) chip too (Tomer, 2026-12-15: none showed there).
+        Rectangle {
+            readonly property real gap: Theme.s(3)
+            anchors { fill: parent; margins: -gap }
+            radius: height / 2
+            color: "transparent"
+            border.width: Theme.s(2)
+            border.color: Theme.accent
+            visible: chip.ringShown
+        }
     }
+    readonly property bool ringShown: !onPlayer && !tvFocus && activeFocus && (visualFocus || Theme.focusMode) && !Theme.quietFocus
 }
