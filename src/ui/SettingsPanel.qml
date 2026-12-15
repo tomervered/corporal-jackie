@@ -33,7 +33,7 @@ Item {
     readonly property bool listShown: !wide && picking
     // A TV and a phone list the categories in the mock-ups' order
     // (11-settings); the ones they do not show come after.
-    readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Controllers", "Downloads", "Torrents", "Privacy", "Backup"]
+    readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Downloads", "Torrents", "Privacy", "Backup"]
     function listGroups() {
         const all = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
         if (!tv && !Theme.phone) return all
@@ -216,12 +216,14 @@ Item {
             text: tab.modelData.shortTitle
             font.pixelSize: Theme.s(14)
             font.weight: Font.Medium
-            color: tab.activeFocus ? Theme.canvas : tab.picked ? Theme.text : Theme.muted
+            color: tab.activeFocus ? Theme.canvas : tab.picked ? Theme.accentText : Theme.muted
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
             radius: height / 2
-            color: tab.activeFocus ? Theme.text : tab.picked ? Theme.fill : tab.hovered ? Theme.hover : "transparent"
+            // The category shown stands out in the accent (as the TV's page
+            // tabs); the focused one is white.
+            color: tab.activeFocus ? Theme.text : tab.picked ? Theme.accent : tab.hovered ? Theme.hover : "transparent"
         }
     }
     Component { id: categoryEntry; CategoryEntry {} }
@@ -248,7 +250,7 @@ Item {
         y: panel.tv ? tvTitle.height + Theme.s(15) : 0
         height: panel.tv ? Theme.s(31) : panel.height
         width: panel.tv ? Math.min(contentWidth, panel.width) : panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
-        spacing: panel.tv ? Theme.s(7) : panel.wide ? Theme.s(2) : Theme.s(9)
+        spacing: panel.tv ? Theme.s(9) : panel.wide ? Theme.s(2) : Theme.s(9)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         keyNavigationEnabled: true
@@ -357,13 +359,19 @@ Item {
                                 objectName: "palette-" + modelData[0]
                                 width: Theme.s(104); height: Theme.s(58)
                                 hoverEnabled: true
+                                // A TV: the focused tile grows with a white edge
+                                // (Tomer, 2026-12-15: no focus showed on them).
+                                readonly property bool tvLit: Theme.tenFoot && activeFocus
+                                scale: tvLit ? 1.1 : 1
+                                z: tvLit ? 1 : 0
+                                Behavior on scale { NumberAnimation { duration: 120 } }
                                 Accessible.name: modelData[0] + " palette" + (chosen ? ", chosen" : "")
                                 onClicked: panel.usePalette(modelData)
                                 background: Rectangle {
                                     radius: Theme.s(7)
                                     color: paletteButton.colors.canvas
-                                    border.width: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
-                                    border.color: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
+                                    border.width: paletteButton.tvLit ? Theme.s(3) : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
+                                    border.color: paletteButton.tvLit ? Theme.canvas : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
                                     Rectangle {
                                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(5) }
                                         height: Theme.s(20)
@@ -548,20 +556,6 @@ Item {
             // --- Downloads ---------------------------------------------------------
             DownloadSettings { iconName: "downloads"; summary: "Folder, speed" }
 
-            // --- Controller ------------------------------------------------------
-            // A short manual: no button pictures on the screens (Tomer,
-            // 2026-12-13: people know a controller by now).
-            SettingsGroup {
-                id: controllerGroup
-                title: "Controller and remote"
-                shortTitle: "Controllers"
-                iconName: "gamepad"
-                summary: "Gamepad and remote buttons"
-                SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
-                SettingNote { text: "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
-                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring." }
-            }
-
             // --- Images ------------------------------------------------------------
             SettingsGroup {
                 id: imagesGroup
@@ -643,7 +637,7 @@ Item {
                 id: miscGroup
                 title: "Misc"
                 iconName: "more"
-                summary: desktop.available ? "Screenshots, Start menu, links" : Theme.device ? "Screenshots, vibration" : "Screenshots"
+                summary: desktop.available ? "Screenshots, Start menu, links, controllers" : Theme.device ? "Screenshots, vibration, controllers" : "Screenshots, controllers"
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
@@ -680,6 +674,28 @@ Item {
                     title: "Windows sends these links to another app"
                     detail: "Pick Corporal Jackie for MAGNET and STREMIO in Windows Settings › Default apps."
                     AppButton { text: "Open Default apps"; onClicked: desktop.openWindowsDefaultApps() }
+                }
+                // A short manual: no button pictures on the screens (Tomer,
+                // 2026-12-13: people know a controller by now). Part of Misc,
+                // not a category of its own (Tomer, 2026-12-15). A TV shows
+                // the row; OK opens the manual in place.
+                SettingRow {
+                    id: controllerManual
+                    objectName: "controllerManual"
+                    title: "Controller and remote"
+                    tvExpands: true
+                    tvValue: "Show"
+                    onTvOpenChanged: if (tvOpen) Qt.callLater(() => {
+                        const top = controllerManual.mapToItem(flick.contentItem, 0, 0).y - Theme.s(12)
+                        flick.contentY = Math.max(0, Math.min(top, flick.contentHeight - flick.height))
+                    })
+                    Column {
+                        width: panel.rowSpace - Theme.s(36)
+                        spacing: Theme.s(4)
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring." }
+                    }
                 }
             }
         }

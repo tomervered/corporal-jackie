@@ -448,8 +448,11 @@ Rectangle {
         scale: activeFocus ? 1.06 : 1
         Behavior on scale { NumberAnimation { duration: 120 } }
         Accessible.name: iconName !== "" ? tip : text
+        // The page shown stands out in the accent while the focus is
+        // elsewhere (Tomer, 2026-12-15: its soft fill faded into the dark
+        // palettes); the focused tab is white.
         readonly property color ink: tab.activeFocus ? Theme.canvas
-                                   : tab.selected || tab.hovered ? Theme.text : Theme.muted
+                                   : tab.selected ? Theme.accentText : tab.hovered ? Theme.text : Theme.muted
         contentItem: Item {
             implicitWidth: tab.iconName !== "" ? Theme.s(17) : label.implicitWidth
             implicitHeight: Theme.s(20)
@@ -472,8 +475,8 @@ Rectangle {
         }
         background: Rectangle {
             radius: height / 2
-            color: tab.activeFocus ? Theme.text : tab.down ? Theme.fillPressed
-                 : tab.selected ? Theme.fill : tab.hovered ? Theme.card : "transparent"
+            color: tab.activeFocus ? Theme.text : tab.selected ? Theme.accent
+                 : tab.down ? Theme.fillPressed : tab.hovered ? Theme.card : "transparent"
         }
     }
     Item {
@@ -499,7 +502,9 @@ Rectangle {
             // The pad comes up into the tabs at the page shown: its
             // `selected` tab (InputRouter).
             readonly property bool focusSelected: true
-            spacing: Theme.s(5)
+            // Room for the focused tab to grow without touching the next
+            // (Tomer, 2026-12-15).
+            spacing: Theme.s(12)
             TvTab {
                 objectName: "tvSearch"
                 iconName: "search"
