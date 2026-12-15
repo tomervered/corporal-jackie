@@ -345,6 +345,11 @@ private slots:
         if (qEnvironmentVariableIntValue("CJ_GALLERY_PAD") == 1)
             core.input().setGamepads(1, QStringLiteral("Gamepad"));
         core.preferences().setProperty("interfaceSize", size.at(3));
+        // CJ_GALLERY_SKY=1: the light Sky palette (Tomer's TV, 2026-12-15).
+        if (qEnvironmentVariableIntValue("CJ_GALLERY_SKY") == 1)
+            core.preferences().setTheme(QStringLiteral("custom"), QVariantMap{{QStringLiteral("custom"), QVariantMap{
+                {QStringLiteral("canvas"), QStringLiteral("#f2f6fa")}, {QStringLiteral("panel"), QStringLiteral("#ffffff")},
+                {QStringLiteral("text"), QStringLiteral("#1f2a36")}, {QStringLiteral("accent"), QStringLiteral("#2f6db3")}}}});
         window->resize(size.at(1).toInt(), size.at(2).toInt());
         QTRY_COMPARE(window->width(), size.at(1).toInt());
         QQuickItem* pages = window->findChild<QQuickItem*>(QStringLiteral("pages"));
@@ -385,6 +390,16 @@ private slots:
         // Discover with its first list open.
         QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
         shoot(QStringLiteral("discover"));
+        // The D-pad on a poster of the grid's second row.
+        if (layout == QLatin1String("tv")) {
+            for (int i = 0; i < 4; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(150);
+            }
+            shoot(QStringLiteral("discover-focus"));
+            core.input().setFocusMode(false);
+        }
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         shoot(QStringLiteral("settings"));
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
@@ -406,6 +421,20 @@ private slots:
         // A category of Settings (a phone opens it from the list).
         QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QStringLiteral("Subtitles"))));
         shoot(QStringLiteral("settings-subtitles"));
+        if (layout == QLatin1String("tv")) {
+            // Down the rows: the page follows the focus.
+            for (int i = 0; i < 4; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(150);
+            }
+            shoot(QStringLiteral("settings-subtitles-focus"));
+            for (const char* group : {"Downloads", "Appearance"}) {
+                QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QString::fromLatin1(group))));
+                shoot(QStringLiteral("settings-") + QString::fromLatin1(group).toLower());
+            }
+            core.input().setFocusMode(false);
+        }
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         // Open a link.
         QVERIFY(QMetaObject::invokeMethod(pages, "openLinkRequested"));

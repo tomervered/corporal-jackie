@@ -985,6 +985,17 @@ private slots:
             combo->forceActiveFocus(Qt::TabFocusReason);
             QObject* popup = combo->property("popup").value<QObject*>();
             QVERIFY(popup && !popup->property("visible").toBool());
+            // A closed one keeps its value: Down moves on (Tomer, PC,
+            // 2026-12-15), the keyboard's arrow as the pad's.
+            const int index = combo->property("currentIndex").toInt();
+            QTest::keyClick(m_window, Qt::Key_Down);
+            QCOMPARE(combo->property("currentIndex").toInt(), index);
+            QVERIFY(!combo->hasActiveFocus());
+            combo->forceActiveFocus(Qt::TabFocusReason);
+            tap(R::Down);
+            QCOMPARE(combo->property("currentIndex").toInt(), index);
+            QVERIFY(!combo->hasActiveFocus());
+            combo->forceActiveFocus(Qt::TabFocusReason);
             tap(R::A);
             QTRY_VERIFY(popup->property("visible").toBool());
             QTest::qWait(100);
@@ -1045,6 +1056,125 @@ private slots:
         QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         call("goTop", "home");
         noWarnings();
+    }
+
+    // An Android TV's Settings walked with the D-pad (Tomer, 2026-12-15:
+    // rows past the palette were out of reach, the page did not scroll, Up
+    // went straight to the tabs): OK on the gear and Down land on the first
+    // category; in every category Down reaches each row in turn and the page
+    // shows it whole, and Up goes back the same way to that category's tab.
+    void tvSettingsWalk()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(30); };
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        call("goTop", "home");
+        QTest::qWait(50);
+        QQuickItem* gear = nullptr;
+        QTRY_VERIFY((gear = visibleItem(m_window->contentItem(), "tvSettings")));
+        gear->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        tap(R::A);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("settings"));
+        QTest::qWait(150);
+        QQuickItem* panel = visibleItem(m_window->contentItem(), "settingsCategories")->parentItem();
+        QVERIFY(panel);
+        // Where the focus is: a category tab (by index) or a row (by title).
+        auto rowOf = [&]() -> QQuickItem* {
+            for (QQuickItem* f = m_window->activeFocusItem(); f; f = f->parentItem())
+                if (f->property("revealWhole").toBool())
+                    return f;
+            return nullptr;
+        };
+        auto onTab = [&]() { QQuickItem* f = m_window->activeFocusItem(); return f && f->inherits("QQuickItemDelegate") && f->property("picked").isValid(); };
+        if (!onTab())
+            tap(R::Down);
+        QVERIFY2(onTab(), "Down from the gear lands on a category tab");
+        QCOMPARE(panel->property("current").toInt(), 0);
+        const int count = panel->property("groups").toList().size();
+        QVERIFY(count >= 6);
+        QQuickItem* flick = nullptr;
+        for (int category = 0; category < count; ++category) {
+            QCOMPARE(panel->property("current").toInt(), category);
+            QStringList walked;
+            for (int step = 0; step < 40; ++step) {
+                tap(R::Down);
+                QQuickItem* row = rowOf();
+                if (!row)
+                    break;
+                const QString title = row->property("title").toString();
+                if (!walked.isEmpty() && walked.last() == title)
+                    break;   // the last row: Down stays
+                walked << title;
+                QTest::qWait(150);
+                if (!flick)
+                    for (QQuickItem* p = row; p; p = p->parentItem())
+                        if (p->inherits("QQuickFlickable")) { flick = p; break; }
+                QVERIFY(flick);
+                const QRectF view = flick->mapRectToScene(QRectF(0, 0, flick->width(), flick->height()));
+                const QRectF card = row->mapRectToScene(QRectF(0, 0, row->width(), row->height()));
+                QVERIFY2(view.contains(card), qPrintable(QStringLiteral("row shows whole: ") + title));
+            }
+            qInfo() << "category" << category << walked;
+            QVERIFY2(!walked.isEmpty(), "Down from the tab reaches the rows");
+            // Up goes back row by row to the tab.
+            for (int k = walked.size() - 2; k >= 0; --k) {
+                tap(R::Up);
+                QVERIFY(rowOf());
+                QCOMPARE(rowOf()->property("title").toString(), walked.at(k));
+            }
+            // Back on the first row the page is all the way up: what sits
+            // above it (the subtitle sample) shows again (Tomer, 2026-12-15).
+            QTest::qWait(50);
+            QCOMPARE(flick->property("contentY").toDouble(), flick->property("originY").toDouble());
+            tap(R::Up);
+            QVERIFY2(onTab(), "Up from the first row reaches the tabs");
+            QCOMPARE(panel->property("current").toInt(), category);
+            tap(R::Right);
+        }
+    }
+
+    // An Android TV's palette row (Tomer, 2026-12-15): OK opens the tiles,
+    // Down reaches them, OK on one keeps the focus there, and leaving folds
+    // the row again.
+    void tvPaletteTilesKeepFocus()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(40); };
+        const QString theme = m_core->preferences().colorMode();
+        const QVariantMap edits = m_core->preferences().colorEdits();
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); m_core->preferences().setTheme(theme, edits); call("goTop", "home"); });
+        call("openSettingsAt", "Appearance");
+        QTest::qWait(100);
+        QQuickItem* row = visibleItem(m_window->contentItem(), "colorPalettes");
+        QVERIFY(row);
+        QQuickItem* opener = nullptr;   // the row's own button (its name)
+        for (QQuickItem* c : row->childItems())
+            if (c->inherits("QQuickAbstractButton")) opener = c;
+        QVERIFY(opener);
+        opener->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        tap(R::A);
+        QTRY_VERIFY(row->property("tvOpen").toBool());
+        tap(R::Down);
+        auto onTile = [&]() { QQuickItem* f = m_window->activeFocusItem(); return f && f->objectName().startsWith(QLatin1String("palette-")); };
+        QVERIFY2(onTile(), "Down from the open row's name reaches a tile");
+        tap(R::Right);
+        QVERIFY(onTile());
+        const QString picked = m_window->activeFocusItem()->objectName();
+        tap(R::A);
+        QTest::qWait(100);
+        QVERIFY2(onTile(), "OK on a tile keeps the focus on the tiles");
+        QCOMPARE(m_window->activeFocusItem()->objectName(), picked);
+        QVERIFY(row->property("tvOpen").toBool());
+        for (int i = 0; i < 4 && onTile(); ++i)
+            tap(R::Down);
+        QVERIFY(!onTile());
+        QTRY_VERIFY(!row->property("tvOpen").toBool());
     }
 
     // An Android TV (Tomer, 2026-12-14): the Continue Watching cards have

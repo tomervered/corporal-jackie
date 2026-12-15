@@ -16,8 +16,11 @@ SettingsGroup {
     // drawing from Gertie the Dinosaur (Winsor McCay, 1914, public
     // domain; images/README.md).
     Item { width: 1; height: Theme.s(12) }
+    // A TV: a smaller sample, in the middle (Tomer, 2026-12-15: it took
+    // the whole screen there).
     Loader {
-        width: Math.min(parent.width, Theme.s(560))
+        width: Math.min(parent.width, Theme.s(Theme.tenFoot ? 330 : 560))
+        x: Theme.tenFoot ? (parent.width - width) / 2 : 0
         height: active ? Math.round(width * 9 / 16) : 0
         active: subtitleSettings.visible && subtitleSettings.expanded
         sourceComponent: SubtitlePreview {}
@@ -41,6 +44,8 @@ SettingsGroup {
         detail: "Preferred subtitle languages for add-ons. They come first in the subtitle list, and English takes priority when enabled. The first one found is selected automatically. Other languages stay in the list after them."
         readonly property var choices: subtitleSettings.visible && subtitleSettings.expanded ? preferences.subtitleLanguageChoices() : []
         readonly property var tickedNames: choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) >= 0).map(c => c.name)
+        // A TV: the row names them; OK opens the list (Tomer, 2026-12-15).
+        tvValue: languagesButton.text
         AppButton {
             id: languagesButton
             objectName: "subtitleLanguagesButton"

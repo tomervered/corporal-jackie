@@ -46,6 +46,8 @@ Item {
           : Math.max(controlSlot.childrenRect.height, texts.implicitHeight) + 2 * Theme.s(16)
     opacity: enabledHere ? 1 : 0.5
     z: lit ? 1 : 0
+    // The D-pad's page scroll shows this whole card, not only its control.
+    readonly property bool revealWhole: true
     Rectangle {
         anchors.fill: parent
         radius: Theme.tenFoot ? Theme.s(13) : Theme.cardRadius
@@ -74,6 +76,8 @@ Item {
         width: childrenRect.width
         height: childrenRect.height
         opacity: row.tvRow ? 0 : 1
+        // Unseen on a TV row but still reached by the arrows (InputRouter).
+        readonly property bool focusWhileHidden: true
         visible: !(row.tvExpands && row.tvRow)
     }
     // The TV's way into an expanding row: focus and OK land here.

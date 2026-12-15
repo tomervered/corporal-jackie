@@ -61,19 +61,35 @@ QString directionOf(int key)
     }
 }
 
-// Shown on screen: itself and every parent visible, none fully see-through.
+// The parent that hides its controls on purpose but keeps them working
+// (`focusWhileHidden`: a TV Settings row shows its value in words, its
+// switch or drop-down sits there unseen and still takes OK), or null.
+const QQuickItem* hiddenOnPurpose(const QQuickItem* item)
+{
+    for (const QQuickItem* p = item; p; p = p->parentItem())
+        if (p->opacity() <= 0.01 && p->property("focusWhileHidden").toBool())
+            return p;
+    return nullptr;
+}
+
+// Shown on screen: itself and every parent visible, none fully see-through
+// (but for a parent that hides its controls on purpose, as above).
 bool shown(const QQuickItem* item)
 {
     if (!item->isVisible() || !item->isEnabled() || item->width() < 2 || item->height() < 2)
         return false;
     for (const QQuickItem* p = item; p; p = p->parentItem())
-        if (p->opacity() <= 0.01)
+        if (p->opacity() <= 0.01 && !p->property("focusWhileHidden").toBool())
             return false;
     return true;
 }
 
+// Where a control is on screen. One hidden on purpose stands for the whole
+// row it is in (what the eye sees lit), so the arrows go row by row.
 QRectF sceneRect(const QQuickItem* item)
 {
+    if (const QQuickItem* hidden = hiddenOnPurpose(item); hidden && hidden->parentItem())
+        item = hidden->parentItem();
     return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
 }
 
@@ -606,9 +622,10 @@ bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
 {
     if (!m_window)
         return false;
-    // A TV: a closed drop-down keeps its value; the arrows move on, and
-    // only OK opens it to pick another (Tomer, 2026-12-14).
-    if (m_tvDevice) {
+    // A closed drop-down keeps its value; the arrows move on, and only OK
+    // opens it to pick another (Tomer: on a TV 2026-12-14, on a PC too
+    // 2026-12-15).
+    {
         QQuickItem* focused = controlOf(m_window->activeFocusItem());
         if (focused && focused->inherits("QQuickComboBox")) {
             const auto* popup = focused->property("popup").value<QObject*>();
@@ -659,6 +676,21 @@ bool InputRouter::moveFocus(const QString& direction)
             best = item;
         }
     }
+    // Up out of a page that is scrolled down: the page goes up first,
+    // the next Up leaves it.
+    if (direction == QLatin1String("up"))
+        for (QQuickItem* p = current->parentItem(); p && p != scope; p = p->parentItem()) {
+            if (!p->inherits("QQuickFlickable") || p->property("orientation").isValid())
+                continue;
+            if (best && isAncestor(p, best))
+                break;
+            const double top = p->property("originY").toDouble();
+            if (p->property("contentY").toDouble() > top + 1) {
+                p->setProperty("contentY", top);
+                return true;
+            }
+            break;
+        }
     if (!best)
         return false;
     for (QQuickItem* p = best->parentItem(); p && p != scope; p = p->parentItem()) {
@@ -787,6 +819,13 @@ void InputRouter::reveal(QQuickItem* item)
     QQuickItem* target = item;
     if (auto* current = item->property("currentItem").value<QQuickItem*>())
         target = current;
+    // A control in a Settings row: the whole row card shows, not only its
+    // switch (Tomer, 2026-12-15: the Languages row stayed cut off).
+    for (QQuickItem* p = target; p; p = p->parentItem())
+        if (p->property("revealWhole").toBool()) {
+            target = p;
+            break;
+        }
     for (QQuickItem* p = target->parentItem(); p; p = p->parentItem()) {
         if (!p->inherits("QQuickFlickable"))
             continue;
@@ -794,7 +833,8 @@ void InputRouter::reveal(QQuickItem* item)
         if (!content)
             continue;
         const QRectF r = target->mapRectToItem(content, QRectF(0, 0, target->width(), target->height()));
-        const double margin = 12;
+        // A TV: some of the next row shows too, so the walk can be seen.
+        const double margin = m_tvDevice ? std::max(12.0, p->height() * 0.12) : 12;
         const bool vertical = p->property("contentHeight").toDouble() > p->height() + 1;
         const bool horizontal = p->property("contentWidth").toDouble() > p->width() + 1;
         if (vertical && !p->property("orientation").isValid()) {
@@ -802,7 +842,25 @@ void InputRouter::reveal(QQuickItem* item)
             const double top = p->property("originY").toDouble();
             const double maxY = top + p->property("contentHeight").toDouble() - p->height();
             double want = y;
-            if (r.top() < y)
+            // The page's first control (Home's Resume under the hero, the
+            // first Settings row under the subtitle sample): all the way
+            // up, so what is above it shows too (Tomer, 2026-12-15: the hero
+            // stayed cut off and Up did not bring it back).
+            bool first = true;
+            {
+                QList<QQuickItem*> controls;
+                collect(p, controls);
+                const double from = sceneRect(target).top() - 1;
+                for (QQuickItem* other : std::as_const(controls))
+                    if (other != target && !isAncestor(other, target) && !isAncestor(target, other)
+                        && sceneRect(other).top() < from) {
+                        first = false;
+                        break;
+                    }
+            }
+            if (first || r.top() - top < p->height() * 0.4)
+                want = top;
+            else if (r.top() < y)
                 want = r.top() - margin;
             else if (r.bottom() > y + p->height())
                 want = r.bottom() - p->height() + margin;

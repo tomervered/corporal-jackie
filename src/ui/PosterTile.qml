@@ -35,8 +35,11 @@ Item {
     Loader {
         id: glow
         readonly property real spread: Theme.tenFoot ? Theme.s(26) : Theme.posterGlowSpread
-        anchors { fill: art; margins: -spread; topMargin: Theme.tenFoot ? -spread + Theme.s(16) : -spread
-                  bottomMargin: Theme.tenFoot ? -spread - Theme.s(16) : -spread }
+        // Even all round: the shader leaves the poster's own rectangle in
+        // the middle clear, so a shadow pushed down left a bare strip under
+        // the poster, a pale box over the name on light pages (Tomer,
+        // 2026-12-15).
+        anchors { fill: art; margins: -spread }
         scale: art.scale
         opacity: tile.lit ? 1 : 0
         active: !art.software && (tile.lit || opacity > 0)
@@ -45,7 +48,10 @@ Item {
             property size artSize: Qt.size(art.width, art.height)
             property real cornerRadius: art.radius
             property real spread: glow.spread
-            property color accent: Theme.tenFoot ? "#ff000000" : Theme.accent
+            // A light palette: a fainter shadow (Tomer, 2026-12-15: a dark
+            // one read as a grey box on light pages).
+            property color accent: !Theme.tenFoot ? Theme.accent
+                                 : Theme.canvas.hslLightness > 0.5 ? "#50000000" : "#ff000000"
             fragmentShader: "shaders/poster-glow.frag.qsb"
         }
     }
@@ -116,7 +122,9 @@ Item {
         textFormat: Text.PlainText
         id: tileName
         visible: !tile.artOnly
-        anchors { top: art.bottom; topMargin: Theme.s(8) }
+        // Moves down as the focused poster grows, so the poster never
+        // covers its own name (Tomer, 2026-12-15).
+        anchors { top: art.bottom; topMargin: Theme.s(8) + (art.scale - 1) * art.height / 2 }
         width: parent.width
         text: tile.item.name || ""
         color: Theme.text
