@@ -1225,22 +1225,26 @@ Item {
         required property int amount
         width: parent ? parent.width : Theme.s(300)
         height: Theme.big ? Theme.s(62) : Theme.s(56)
+        // A TV: the ringed slider's row turns white (Theme.playerFocus).
+        readonly property bool lit: Theme.playerFocus === pictureSlider
+        Rectangle { anchors.fill: parent; radius: Theme.s(7); color: Theme.pText; visible: pictureRow.lit }
         Text {
             textFormat: Text.PlainText
             anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: pictureRow.label
-            color: Theme.pText
+            color: pictureRow.lit ? Theme.pCanvas : Theme.pText
             font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
         Text {
             textFormat: Text.PlainText
             anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
-            color: pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
+            color: pictureRow.lit ? Theme.pCanvas : pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
             font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
         Slider {
             id: pictureSlider
+            readonly property bool tvLook: Theme.tenFoot
             objectName: pictureRow.name + "Slider"
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Theme.s(4); rightMargin: Theme.s(4) }
             height: Theme.s(28)
@@ -1258,7 +1262,7 @@ Item {
                 y: pictureSlider.height / 2 - height / 2
                 width: pictureSlider.width - pictureSlider.knobSize
                 height: Theme.s(4)
-                Rectangle { anchors.fill: parent; radius: Theme.s(2); color: Theme.pLine }
+                Rectangle { anchors.fill: parent; radius: Theme.s(2); color: pictureRow.lit ? Theme.mix(Theme.pCanvas, Theme.pText, 0.3) : Theme.pLine }
                 // Filled from the middle (0) to the value, either way.
                 Rectangle {
                     x: Math.min(parent.width / 2, pictureSlider.visualPosition * parent.width)
@@ -1267,7 +1271,7 @@ Item {
                     radius: Theme.s(2)
                     color: Theme.accent
                 }
-                Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: Theme.pText; opacity: 0.6 }
+                Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: pictureRow.lit ? Theme.pCanvas : Theme.pText; opacity: 0.6 }
             }
             handle: Rectangle {
                 x: pictureSlider.visualPosition * (pictureSlider.width - pictureSlider.knobSize)
@@ -1402,6 +1406,8 @@ Item {
     // same place instead of going away.
     property int padSlot: -1
     function padClear() { padSlot = -1; padItem = null }
+    // A TV: the ringed control lights up white instead (Theme.playerFocus).
+    Binding { target: Theme; property: "playerFocus"; value: controlBar.tv && controlBar.shown ? controlBar.padItem : null }
     function padSet(item) {
         padItem = item
         padSlot = item && padPanel ? padTargets(padPanel).indexOf(item) : -1
@@ -1517,6 +1523,7 @@ Item {
         id: padRing
         objectName: "padRing"
         readonly property bool on: !!controlBar.padItem && controlBar.shown && controlBar.padItem.tvButton !== true
+                                   && controlBar.padItem.tvLook !== true
         readonly property real shape: on && controlBar.padItem.background && controlBar.padItem.background.radius !== undefined
                                       ? controlBar.padItem.background.radius : -1
         parent: on ? controlBar.padItem : controlBar
@@ -1527,7 +1534,8 @@ Item {
         radius: shape >= 0 ? Math.min(height / 2, shape) : Math.min(height / 2, Theme.s(10))
         color: "transparent"
         border.width: Theme.s(2)
-        border.color: Theme.accent
+        // On a picked (accent) pill the ring is light, so it still shows.
+        border.color: on && controlBar.padItem.selected === true ? Theme.pText : Theme.accent
         z: 100
     }
 }

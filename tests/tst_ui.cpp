@@ -1147,6 +1147,34 @@ private slots:
             tap(R::Down);
         QVERIFY2(onTab(), "Down from the gear lands on a category tab");
         QCOMPARE(panel->property("current").toInt(), 0);
+        // A remote's Right (as a key, the way Android TV sends it) moves one
+        // tab, then Left comes back (Tomer, 2026-12-15: one press went from
+        // Appearance to Storage).
+        for (int i = 0; i < 3; ++i) {
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QTest::qWait(30);
+            QCOMPARE(panel->property("current").toInt(), i + 1);
+        }
+        for (int i = 3; i > 0; --i) {
+            QTest::keyClick(m_window, Qt::Key_Left);
+            QTest::qWait(30);
+            QCOMPARE(panel->property("current").toInt(), i - 1);
+        }
+        QVERIFY(onTab());
+        // Settings reopened (it starts again at the first tab) after a walk
+        // to the sixth: Right still goes to the second, not on from the sixth.
+        for (int i = 0; i < 6; ++i)
+            tap(R::Right);
+        QCOMPARE(panel->property("current").toInt(), 6);
+        QVERIFY(QMetaObject::invokeMethod(panel, "pick", Q_ARG(QVariant, 0)));
+        QVERIFY(QMetaObject::invokeMethod(panel, "takeFocus"));
+        QTest::qWait(30);
+        QTest::keyClick(m_window, Qt::Key_Right);
+        QTest::qWait(30);
+        QCOMPARE(panel->property("current").toInt(), 1);
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QTest::qWait(30);
+        QCOMPARE(panel->property("current").toInt(), 0);
         const int count = panel->property("groups").toList().size();
         QVERIFY(count >= 6);
         QQuickItem* flick = nullptr;
@@ -1193,6 +1221,74 @@ private slots:
     // An Android TV's palette row (Tomer, 2026-12-15): OK opens the tiles,
     // Down reaches them, OK on one keeps the focus there, and leaving folds
     // the row again.
+    // A TV's Left and Right stay in their row: from Discover's first box,
+    // Left goes to the type chips beside it, not up to the Discover tab
+    // (Tomer, 2026-12-15).
+    void tvLeftStaysInTheRow()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(40); };
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        QVERIFY(QMetaObject::invokeMethod(m_pages, "openDiscover"));
+        QTest::qWait(150);
+        QQuickItem* box = visibleItem(m_window->contentItem(), "addonFilter");
+        if (!box)
+            box = visibleItem(m_window->contentItem(), "catalogPicker");
+        QVERIFY(box);
+        box->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        const double row = box->mapToScene(QPointF(0, box->height() / 2)).y();
+        tap(R::Left);
+        QQuickItem* now = m_window->activeFocusItem();
+        QVERIFY(now && now != box);
+        const QPointF at = now->mapToScene(QPointF(now->width() / 2, now->height() / 2));
+        QVERIFY2(std::abs(at.y() - row) < box->height(), qPrintable(QStringLiteral("Left left the row, to %1").arg(now->objectName())));
+        QVERIFY(at.x() < box->mapToScene(QPointF(0, 0)).x());
+        // The top tabs end at the gear: Right there stays on it, and Left
+        // at the first tab stays there.
+        QQuickItem* gear = visibleItem(m_window->contentItem(), "tvSettings");
+        QVERIFY(gear);
+        gear->forceActiveFocus(Qt::TabFocusReason);
+        tap(R::Right);
+        QCOMPARE(m_window->activeFocusItem(), gear);
+        QQuickItem* search = visibleItem(m_window->contentItem(), "tvSearch");
+        QVERIFY(search);
+        search->forceActiveFocus(Qt::TabFocusReason);
+        tap(R::Left);
+        QCOMPARE(m_window->activeFocusItem(), search);
+    }
+
+    // A TV's Home row ends in a See all tile: Right past the last poster
+    // lights it, OK opens the whole list (Tomer, 2026-12-15).
+    void tvSeeAllTile()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(40); };
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        call("goTop", "home");
+        QTest::qWait(150);
+        QQuickItem* list = nullptr;
+        QTRY_VERIFY((list = visibleItem(m_window->contentItem(), "posterRowList")) && list->property("count").toInt() > 0);
+        QVERIFY(list->property("seeAllTile").toBool());
+        list->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        const int count = list->property("count").toInt();
+        for (int i = 0; i < count + 2; ++i)
+            tap(R::Right);
+        QVERIFY(list->property("onSeeAll").toBool());
+        QVERIFY(list->hasActiveFocus());
+        tap(R::Left);
+        QVERIFY(!list->property("onSeeAll").toBool());
+        tap(R::Right);
+        QVERIFY(list->property("onSeeAll").toBool());
+        tap(R::A);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("discover"));
+    }
+
     void tvPaletteTilesKeepFocus()
     {
         InputRouter& input = m_core->input();
@@ -1336,8 +1432,12 @@ private slots:
             QQuickItem* save = visibleItem(m_window->contentItem(), "libraryButton");
             QVERIFY(find && save);
             QVERIFY2(rightEdge(find) <= size.w + 1 && rightEdge(save) <= size.w + 1, qPrintable(QStringLiteral("detail buttons to %1 on %2").arg(rightEdge(save)).arg(size.name)));
+            // Library says its words everywhere (Tomer, 2026-12-15); Watched
+            // stays a round eye on a phone.
             if (size.upright) {
-                QCOMPARE(save->width(), save->height());
+                QVERIFY(save->width() > save->height());
+                if (QQuickItem* watched = visibleItem(m_window->contentItem(), "movieWatched"))
+                    QCOMPARE(watched->width(), watched->height());
             }
             // Upright, Discover's filters wait behind a Filters button.
             call("goTop", "discover");
@@ -1687,6 +1787,10 @@ private slots:
             QCOMPARE(ring(), QStringLiteral("tvForward10"));
             QTest::keyClick(m_window, Qt::Key_Right);
             QCOMPARE(ring(), QStringLiteral("tvTracksButton"));
+            // A TV's corner holds X alone (Tomer, 2026-12-15), and a ringed
+            // control lights up itself: no accent ring anywhere.
+            QVERIFY(!visible("backToPages") && visible("closeVideo"));
+            QVERIFY(!m_window->findChild<QQuickItem*>(QStringLiteral("padRing"))->isVisible());
             shot("player-tv");
             tap(R::B);
             QVERIFY(ring().isEmpty());

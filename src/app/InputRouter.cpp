@@ -216,7 +216,12 @@ double score(const QRectF& from, const QRectF& to, const QString& direction)
     const double off = std::max(0.0, std::max(gapLow, gapHigh));   // 0 when side by side
     const bool vertical = direction == QLatin1String("up") || direction == QLatin1String("down");
     const double centres = vertical ? std::abs(to.center().x() - from.center().x()) : std::abs(to.center().y() - from.center().y());
-    return primary + off * 3 + centres * 0.05;
+    // Left and right stay in the row: anything beside the control, however
+    // far, beats anything above or below it, however near (Tomer,
+    // 2026-12-15: Left from Discover's Add-on box went up to the Discover
+    // tab, past Series). With nothing beside it, the nearest elsewhere.
+    const double offRow = !vertical && off > 0 ? 1e5 : 0;
+    return offRow + primary + off * 3 + centres * 0.05;
 }
 
 } // namespace
@@ -691,6 +696,13 @@ bool InputRouter::moveFocus(const QString& direction)
             }
             break;
         }
+    // A row that ends (a TV's top tabs, keepsRow): Left and Right stop at
+    // its ends instead of leaving for the page (Tomer, 2026-12-15: past the
+    // gear the focus went out of sight).
+    if ((direction == QLatin1String("left") || direction == QLatin1String("right")) && bestScore >= 1e5)
+        for (QQuickItem* p = current->parentItem(); p; p = p->parentItem())
+            if (p->property("keepsRow").toBool())
+                return true;
     if (!best)
         return false;
     for (QQuickItem* p = best->parentItem(); p && p != scope; p = p->parentItem()) {

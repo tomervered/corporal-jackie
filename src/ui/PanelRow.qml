@@ -17,6 +17,9 @@ AbstractButton {
     property bool expandable: false
     property bool expanded: false
     property real fontSize: Theme.big ? Theme.s(16) : Theme.s(14)
+    // A TV: under the remote's ring the row turns white with dark words.
+    readonly property bool tvLook: Theme.tenFoot
+    readonly property bool tvLit: Theme.playerFocus === row
 
     width: parent ? parent.width : Theme.s(300)
     implicitHeight: (detail !== "" ? Theme.s(48) : Theme.s(38)) + (Theme.big ? Theme.s(6) : 0)
@@ -35,7 +38,7 @@ AbstractButton {
                 textFormat: Text.PlainText
                 width: parent.width
                 text: row.label
-                color: Theme.pText
+                color: row.tvLit ? Theme.pCanvas : Theme.pText
                 font.pixelSize: row.fontSize
                 font.weight: row.selected ? Font.DemiBold : Font.Normal
                 elide: Text.ElideRight
@@ -46,7 +49,7 @@ AbstractButton {
                 visible: row.detail !== ""
                 width: parent.width
                 text: row.detail
-                color: Theme.pMuted
+                color: row.tvLit ? Theme.mix(Theme.pCanvas, Theme.pText, 0.7) : Theme.pMuted
                 font.pixelSize: Theme.s(11)
                 elide: Text.ElideRight
             }
@@ -60,7 +63,8 @@ AbstractButton {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
                 text: row.value
-                color: row.selected ? Theme.mix(Theme.pText, Theme.pPanel, 0.75) : Theme.pMuted
+                color: row.tvLit ? Theme.mix(Theme.pCanvas, Theme.pText, 0.75)
+                     : row.selected ? Theme.mix(Theme.pText, Theme.pPanel, 0.75) : Theme.pMuted
                 font.pixelSize: row.fontSize - Theme.s(1)
                 font.weight: row.selected ? Font.DemiBold : Font.Normal
                 opacity: row.enabled ? 1 : 0.45
@@ -70,7 +74,7 @@ AbstractButton {
                 visible: row.expandable
                 name: "chevronDown"
                 size: Theme.s(13)
-                color: Theme.pMuted
+                color: row.tvLit ? Theme.pCanvas : Theme.pMuted
                 rotation: row.expanded ? 180 : 0
             }
             Icon {
@@ -79,13 +83,14 @@ AbstractButton {
                 opacity: row.selected ? 1 : 0
                 name: "check"
                 size: Theme.s(15)
-                color: Theme.link
+                color: row.tvLit ? Theme.pCanvas : Theme.link
             }
         }
     }
     background: Rectangle {
         radius: Theme.s(7)
-        color: row.selected ? Theme.mix(Theme.accent, Theme.pPanel, 0.22)
+        color: row.tvLit ? Theme.pText
+             : row.selected ? Theme.mix(Theme.accent, Theme.pPanel, 0.22)
              : row.down ? Theme.pPressed : row.hovered && row.enabled ? Theme.pHover : "transparent"
     }
 }

@@ -3,7 +3,8 @@ import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // A titled, scrolling row of posters, sized so a whole number of them fill
-// the width. Arrow keys move, Enter opens. "See all" opens the whole list.
+// the width. Arrow keys move, Enter opens. "See all" opens the whole list
+// (a TV: also a tile at the row's end).
 Column {
     id: posterRow
     property string title
@@ -68,6 +69,7 @@ Column {
     KeyedList { id: rowModel; values: posterRow.items }
     ListView {
         id: rowList
+        objectName: "posterRowList"
         visible: posterRow.items.length > 0
         x: posterRow.bleed ? -posterRow.bleedSide : 0
         width: posterRow.bleed ? parent.width + posterRow.bleedSide * 2 + Theme.s(14) : parent.width
@@ -97,8 +99,66 @@ Column {
             current: ListView.isCurrentItem && rowList.activeFocus
             onActivated: { rowList.currentIndex = index; posterRow.opened(index) }
         }
-        Keys.onReturnPressed: posterRow.opened(currentIndex)
-        Keys.onEnterPressed: posterRow.opened(currentIndex)
-        onActiveFocusChanged: if (activeFocus) posterRow.focusedIn()
+        Keys.onReturnPressed: onSeeAll ? posterRow.seeAll() : posterRow.opened(currentIndex)
+        Keys.onEnterPressed: onSeeAll ? posterRow.seeAll() : posterRow.opened(currentIndex)
+        onActiveFocusChanged: { if (activeFocus) posterRow.focusedIn(); else onSeeAll = false }
+        // A TV: a "See all" tile after the last poster, the remote's way to
+        // the whole list (Tomer, 2026-12-15: the link above the row could
+        // not be reached). Right past the last poster lights it; Left
+        // comes back.
+        readonly property bool seeAllTile: posterRow.canSeeAll && Theme.tenFoot
+        property bool onSeeAll: false
+        Keys.onRightPressed: event => {
+            if (seeAllTile && !onSeeAll && currentIndex === count - 1) {
+                onSeeAll = true
+                positionViewAtEnd()
+                event.accepted = true
+            } else event.accepted = onSeeAll   // the tile is the row's end
+        }
+        Keys.onLeftPressed: event => {
+            if (onSeeAll) { onSeeAll = false; event.accepted = true }
+            else event.accepted = false
+        }
+        footer: Item {
+            visible: rowList.seeAllTile
+            width: visible ? posterRow.tileWidth + rowList.spacing : 0
+            height: rowList.height
+            AbstractButton {
+                id: seeAllTile
+                objectName: "seeAllTile"
+                x: rowList.spacing
+                y: Theme.posterGlowGutter / 2
+                width: posterRow.tileWidth - Theme.s(2)
+                height: Math.round(width * 1.5)
+                focusPolicy: Qt.NoFocus
+                readonly property bool lit: rowList.onSeeAll && rowList.activeFocus
+                scale: lit ? 1.06 : 1
+                Behavior on scale { NumberAnimation { duration: 110 } }
+                Accessible.name: "See all of " + posterRow.title
+                onClicked: posterRow.seeAll()
+                contentItem: Column {
+                    anchors.centerIn: parent
+                    spacing: Theme.s(10)
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Theme.s(44); height: width; radius: width / 2
+                        color: seeAllTile.lit ? Theme.canvas : Theme.fillHover
+                        Icon { anchors.centerIn: parent; name: "chevronRight"; size: Theme.s(22); color: seeAllTile.lit ? Theme.text : Theme.text }
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        textFormat: Text.PlainText
+                        text: "See all"
+                        color: seeAllTile.lit ? Theme.canvas : Theme.text
+                        font.pixelSize: Theme.s(16)
+                        font.weight: Font.DemiBold
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.s(12)
+                    color: seeAllTile.lit ? Theme.text : seeAllTile.hovered ? Theme.fillHover : Theme.fill
+                }
+            }
+        }
     }
 }

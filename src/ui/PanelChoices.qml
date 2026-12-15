@@ -39,8 +39,9 @@ Column {
                 model: choices.open ? choices.options : []
                 PanelRow {
                     required property var modelData
-                    implicitHeight: Theme.s(33)
-                    fontSize: Theme.s(13)
+                    // A phone and a TV: the size of their other rows.
+                    implicitHeight: Theme.big ? Theme.s(38) : Theme.s(33)
+                    fontSize: Theme.big ? Theme.s(15) : Theme.s(13)
                     label: modelData[1]
                     selected: modelData[0] === choices.current
                     tickSpace: true

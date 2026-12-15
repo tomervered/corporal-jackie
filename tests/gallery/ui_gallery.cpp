@@ -21,6 +21,8 @@
 #include "CatalogBrowser.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+
+#include <functional>
 #include "InputRouter.h"
 #include "KeyedListModel.h"
 #include "Library.h"
@@ -335,6 +337,75 @@ class UiGallery : public QObject
         shoot(QStringLiteral("player-stats"));
         window->setProperty("statsVisible", false);
 
+        // Every menu: each card's lists opened one by one, and (a remote or
+        // pad) the ring on a few of their rows.
+        auto menu = [&](const char* name, const char* choice, const QString& shotName) {
+            panel(name);
+            bar->setProperty("openChoice", QString::fromLatin1(choice));
+            controls();
+            shoot(shotName);
+        };
+        auto ringAt = [&](const char* name, const char* tab, int downs, int rights, const QString& shotName) {
+            panel(name);
+            if (*tab)
+                bar->setProperty("tracksTab", QString::fromLatin1(tab));
+            for (int i = 0; i < downs; ++i)
+                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+            for (int i = 0; i < rights; ++i)
+                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+            controls();
+            shoot(shotName);
+            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        };
+        bar->setProperty("tracksTab", QStringLiteral("style"));
+        for (const char* c : {"subSize", "subColor", "subOutline", "subBackground", "subFont"})
+            menu("tracks", c, QStringLiteral("menu-style-%1").arg(QString::fromLatin1(c + 3).toLower()));
+        bar->setProperty("tracksTab", QStringLiteral("subtitles"));
+        menu("settings", "upscaler", QStringLiteral("menu-settings-upscaler"));
+        for (const char* c : {"aspect", "crop", "upscaleTo"})
+            menu("picture", c, QStringLiteral("menu-picture-%1").arg(QString::fromLatin1(c).toLower()));
+        session.setEqualizer(QStringLiteral("brightness"), 20);
+        session.setEqualizer(QStringLiteral("contrast"), -15);
+        menu("picture", "", QStringLiteral("menu-picture-changed"));
+        session.resetEqualizer();
+        if (layout == QLatin1String("desktop")) {
+            menu("shortcuts", "", QStringLiteral("menu-shortcuts"));
+        }
+        // The ring: on a tab, on a list row, on the speed pills (the picked
+        // one and the next), on the Timing pills, on a slider.
+        // The ring put straight on a named control (the n-th shown one).
+        auto ringOn = [&](const char* name, const char* tab, const char* item, int nth, const QString& shotName) {
+            panel(name);
+            if (*tab)
+                bar->setProperty("tracksTab", QString::fromLatin1(tab));
+            controls();
+            QTest::qWait(300);
+            QList<QQuickItem*> shown;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* i) {
+                if (i->objectName() == QLatin1String(item) && i->isVisible())
+                    shown.append(i);
+                for (QQuickItem* c : i->childItems())
+                    walk(c);
+            };
+            walk(window->contentItem());
+            std::sort(shown.begin(), shown.end(), [](QQuickItem* a, QQuickItem* b) { return a->mapToScene({}).x() < b->mapToScene({}).x(); });
+            if (nth >= shown.size())
+                return;   // not on this layout (a PC's cards have no X)
+            QVERIFY(QMetaObject::invokeMethod(bar, "padSet", Q_ARG(QVariant, QVariant::fromValue(shown.at(nth)))));
+            controls();
+            shoot(shotName);
+            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        };
+        ringOn("tracks", "subtitles", "audioTab", 0, QStringLiteral("menu-ring-tab"));
+        ringOn("tracks", "subtitles", "panelClose", 0, QStringLiteral("menu-ring-close"));
+        ringAt("tracks", "subtitles", 3, 0, QStringLiteral("menu-ring-row"));
+        ringAt("tracks", "subtitles", 9, 0, QStringLiteral("menu-ring-timing"));
+        ringOn("settings", "", "speedChip", 2, QStringLiteral("menu-ring-speed-picked"));
+        ringOn("settings", "", "speedChip", 5, QStringLiteral("menu-ring-speed"));
+        ringAt("settings", "", 4, 0, QStringLiteral("menu-ring-settings-row"));
+        ringAt("picture", "", 5, 0, QStringLiteral("menu-ring-slider"));
+        ringAt("chapters", "", 2, 0, QStringLiteral("menu-ring-chapter"));
+
         // A file with a hundred chapters (a concert, a rip with a mark every
         // scene): every chapter is a thin gap in the seek bar.
         {
@@ -372,6 +443,14 @@ class UiGallery : public QObject
         shoot(QStringLiteral("player-series"));
         panel("episodes");
         shoot(QStringLiteral("player-episodes"));
+        // The seasons list, and the ring on an episode.
+        if (QQuickItem* episodes = window->findChild<QQuickItem*>(QStringLiteral("episodesPanel"))) {
+            episodes->setProperty("view", QStringLiteral("seasons"));
+            controls();
+            shoot(QStringLiteral("menu-seasons"));
+            episodes->setProperty("view", QStringLiteral("episodes"));
+        }
+        ringAt("episodes", "", 2, 0, QStringLiteral("menu-ring-episode"));
         panel("");
         // The same episode with chapters of its own (recap, cold open, ...):
         // both Chapters and Episodes on the bar.
@@ -604,6 +683,27 @@ private slots:
             return;
         }
         shoot(QStringLiteral("home"));
+        // A TV: a row's end, its See all tile lit (the remote's way to it).
+        if (layout == QLatin1String("tv")) {
+            QList<QQuickItem*> lists;
+            std::function<void(QQuickItem*)> walk = [&](QQuickItem* i) {
+                if (i->objectName() == QLatin1String("posterRowList") && i->isVisible() && i->property("seeAllTile").toBool())
+                    lists.append(i);
+                for (QQuickItem* c : i->childItems())
+                    walk(c);
+            };
+            walk(window->contentItem());
+            if (!lists.isEmpty()) {
+                QQuickItem* list = lists.first();
+                list->forceActiveFocus();
+                list->setProperty("currentIndex", list->property("count").toInt() - 1);
+                list->setProperty("onSeeAll", true);
+                QMetaObject::invokeMethod(list, "positionViewAtEnd");
+                shoot(QStringLiteral("home-see-all"));
+                list->setProperty("onSeeAll", false);
+                QMetaObject::invokeMethod(list, "positionViewAtBeginning");
+            }
+        }
         // The side bar folded to its icons.
         if (layout == QLatin1String("desktop")) {
             core.preferences().setProperty("sideBarCollapsed", true);

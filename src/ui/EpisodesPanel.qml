@@ -66,6 +66,8 @@ PlayerPanel {
     headerRight: AbstractButton {
         id: seasonButton
         objectName: "seasonButton"
+        readonly property bool tvLook: Theme.tenFoot
+        readonly property bool tvLit: Theme.playerFocus === seasonButton
         visible: panel.view === "episodes" && panel.seasons.length > 1 && !panel.sheet
         focusPolicy: Qt.NoFocus
         hoverEnabled: Theme.tips
@@ -80,17 +82,17 @@ PlayerPanel {
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: panel.seasonName
-                color: seasonButton.hovered ? Theme.pText : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
+                color: seasonButton.tvLit ? Theme.pCanvas : seasonButton.hovered ? Theme.pText : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
                 font.pixelSize: Theme.s(15)
             }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: "chevronDown"
                 size: Theme.s(12)
-                color: Theme.mix(Theme.pText, Theme.pPanel, 0.65)
+                color: seasonButton.tvLit ? Theme.pCanvas : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
             }
         }
-        background: Rectangle { radius: Theme.s(6); color: seasonButton.hovered ? Theme.pHover : "transparent" }
+        background: Rectangle { radius: Theme.s(6); color: seasonButton.tvLit ? Theme.pText : seasonButton.hovered ? Theme.pHover : "transparent" }
     }
     // A sheet: the arrow after "Tidewater · Season 2" opens the seasons.
     IconButton {

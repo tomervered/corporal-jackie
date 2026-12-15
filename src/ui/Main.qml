@@ -854,7 +854,7 @@ Window {
     Rectangle {
         id: corner
         objectName: "playerCorner"
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.s(16); rightMargin: Theme.s(16) }
+        anchors { top: parent.top; right: parent.right }
         // Also while a stream is still opening ("Looking for peers…"), when
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
@@ -864,31 +864,57 @@ Window {
                  // needs a way out (Tomer, 2026-12-15).
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        width: cornerRow.implicitWidth + Theme.s(8)
-        height: cornerRow.implicitHeight + Theme.s(8)
+        // A TV: X alone, a disc of the bar's kind, no pill around it
+        // (Tomer, 2026-12-15: the desktop pill looked wrong there).
+        anchors.topMargin: root.tvLayout ? Theme.s(28) : Theme.s(16)
+        anchors.rightMargin: root.tvLayout ? Theme.s(40) : Theme.s(16)
+        width: cornerRow.implicitWidth + (root.tvLayout ? 0 : Theme.s(8))
+        height: cornerRow.implicitHeight + (root.tvLayout ? 0 : Theme.s(8))
         radius: height / 2
-        color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
+        color: root.tvLayout ? "transparent" : Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
+        border.width: root.tvLayout ? 0 : 1
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.14)
         HoverHandler { id: cornerHover }
         MouseArea { anchors.fill: parent; enabled: root.controlsVisible || corner.opening }
+        // A TV's corner disc: dark like the bar's; under the remote's ring
+        // it turns white with a dark icon and grows a little.
+        component CornerButton: IconButton {
+            id: cornerButton
+            onPlayer: true
+            readonly property bool tvButton: root.tvLayout
+            readonly property bool ringed: tvButton && controlBar.padItem === cornerButton && controlBar.shown
+            enabled: root.controlsVisible || corner.opening
+            width: root.tvLayout ? Theme.s(46) : implicitWidth
+            height: width
+            iconSize: root.tvLayout ? Theme.s(21) : Theme.s(20)
+            iconColor: ringed ? Theme.pCanvas : Theme.pText
+            scale: ringed ? 1.08 : 1
+            Behavior on scale { NumberAnimation { duration: 110 } }
+            background: Rectangle {
+                radius: width / 2
+                readonly property color dark: Theme.mix(Theme.pText, Theme.pCanvas, 0.14)
+                color: cornerButton.ringed ? Theme.pText
+                     : root.tvLayout ? (cornerButton.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22) : Qt.rgba(dark.r, dark.g, dark.b, 0.92))
+                     : cornerButton.down ? Theme.pPressed : cornerButton.hovered ? Theme.pHover : "transparent"
+            }
+        }
         Row {
             id: cornerRow
             anchors.centerIn: parent
-            spacing: Theme.s(2)
-            IconButton {
-                onPlayer: true
+            spacing: root.tvLayout ? Theme.s(14) : Theme.s(2)
+            CornerButton {
                 id: backToPages
                 objectName: "backToPages"
-                enabled: root.controlsVisible || corner.opening
+                // A TV: X alone (Tomer, 2026-12-15); the remote's Back key
+                // still shows the pages.
+                visible: !root.tvLayout
                 iconName: "arrowLeft"
                 tip: "Main Menu (B)"
                 onClicked: { controlBar.closePanel(); root.toggleBrowse() }
             }
-            IconButton {
-                onPlayer: true
+            CornerButton {
                 id: closeVideo
                 objectName: "closeVideo"
-                enabled: root.controlsVisible || corner.opening
                 iconName: "close"
                 tip: "Close Video (Q)"
                 onClicked: { controlBar.closePanel(); session.stop() }

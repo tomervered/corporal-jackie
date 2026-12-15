@@ -49,6 +49,10 @@ Item {
     onPhoneOrderChanged: { groups = listGroups(); pick(0) }
     function pick(index) {
         current = Math.max(0, Math.min(index, groups.length - 1))
+        // The list's own arrow keys step from its currentIndex: keep it on
+        // the category shown, or Right jumped on from a stale one (Tomer,
+        // 2026-12-15: Appearance to Storage in one press).
+        categoryList.currentIndex = current
         for (let k = 0; k < groups.length; ++k) groups[k].expanded = k === current
         flick.contentY = 0
     }

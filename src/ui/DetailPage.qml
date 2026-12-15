@@ -132,8 +132,8 @@ Item {
     // and the buttons in one row under it (phone mock-up 05, 2026-12-13);
     // with no wide art, the poster centred over the name.
     readonly property bool narrow: nav.phone === true && nav.tabBarShown === true
-    // A phone and a TV show Watched and Library as round icon buttons
-    // beside Find Streams, as the mock-ups.
+    // A phone and a TV show Watched as a round icon button beside Find
+    // Streams, as the mock-ups; Library keeps its words (Tomer, 2026-12-15).
     readonly property bool roundButtons: narrow || nav.tv === true
     readonly property bool posterOnTop: narrow && !hasBackdrop
     Grid {
@@ -236,7 +236,9 @@ Item {
                     readonly property bool watched: library.historyCount >= 0 && detailPage.isMovie
                         && library.progress(browser.detail.adapter + ":" + browser.detail.id + ":" + browser.detail.id) >= 1
                     visible: detailPage.isMovie && library.keepHistory && (browser.detail.id || "") !== ""
-                    iconName: watched ? "check" : detailPage.roundButtons ? "check" : "eye"
+                    // Round (a phone, a TV): the eye, filled once watched (Tomer,
+                    // 2026-12-15: a bare tick said nothing).
+                    iconName: detailPage.roundButtons ? "eye" : watched ? "check" : "eye"
                     text: detailPage.roundButtons ? "" : watched ? "Watched" : "Mark watched"
                     checked: detailPage.roundButtons && watched
                     width: detailPage.roundButtons ? implicitHeight : implicitWidth
@@ -262,10 +264,9 @@ Item {
                     readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""
                     iconName: saved ? "check" : "plus"
-                    text: detailPage.roundButtons ? "" : saved ? "In your library" : "Add to library"
-                    checked: detailPage.roundButtons && saved
-                    width: detailPage.roundButtons ? implicitHeight : implicitWidth
-                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(Theme.big ? 19 : 16)) / 2 : Theme.s(16)
+                    // Its words everywhere, a phone and a TV too: a bare "+"
+                    // said nothing (Tomer, 2026-12-15).
+                    text: saved ? "In your library" : "Add to library"
                     Accessible.name: saved ? "In your library" : "Add to library"
                     onClicked: saved ? library.remove(browser.detail.key) : library.add(browser.detail)
                 }
