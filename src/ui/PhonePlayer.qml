@@ -145,8 +145,9 @@ Item {
     // The big buttons. A double tap's mark is the skip button itself
     // (Tomer, 2026-12-09): while the taps seek, that button alone stays,
     // turns once per tap and shows the seconds so far; a press on it does
-    // the same as a double tap on that side. Play is white with a dark icon
-    // (mock-up 13); sideways the skips are see-through, upright dark discs.
+    // the same as a double tap on that side. Play is a dark disc too
+    // (mock-up 13 had it white; Tomer, 2026-12-15: like the skips);
+    // sideways the discs are see-through, upright dark.
     Row {
         id: centerControls
         objectName: "phoneCenterControls"
@@ -208,10 +209,9 @@ Item {
             enabled: player.controlsVisible && !player.tapSeeking
             opacity: player.tapSeeking ? 0 : 1
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            iconColor: "#0d0f0c"
             tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
             onClicked: { session.togglePause(); player.showControls() }
-            background: Rectangle { radius: width / 2; color: Theme.pText }
+            // A dark disc like the skips, not white (Tomer, 2026-12-15).
         }
         SkipButton { id: forwardSkip; side: 1 }
     }
