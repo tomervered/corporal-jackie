@@ -21,7 +21,7 @@ URL="https://github.com/arvidn/libtorrent/releases/download/v$VERSION/libtorrent
 PATCHES=$(cd "$HERE" && ls 0*.patch)
 PATCH_HASH=$(cat "$HERE"/0*.patch | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-12)
 # Raise the last number when the build options below change.
-STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-3"
+STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-4"
 
 if [ -f "$STAMP" ]; then
     echo "Using the libtorrent build in $PREFIX"
@@ -47,8 +47,9 @@ done
 CMAKE_PREFIX=$PREFIX
 command -v cygpath >/dev/null && CMAKE_PREFIX=$(cygpath -m "$PREFIX")
 EXTRA=()
+OPTIMIZE=-Os
 # Each function in its own section: the app's link then drops those nothing
-# calls.
+# calls. Not on Windows (below).
 FLAGS="-ffunction-sections -fdata-sections"
 if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null; then
     EXTRA+=(-DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)")
@@ -58,7 +59,12 @@ fi
 # Use Asio's select-based reactor there instead; FD_SETSIZE lifts its default
 # limit of 64 sockets.
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) FLAGS+=" -DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024" ;;
+    # No sections there: with them about half the torrents never got a
+    # connection (CI, 2026-12-21, GCC 16; its thread-local data lives in
+    # sections too).
+    MINGW*|MSYS*|CYGWIN*)
+        FLAGS="-DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024"
+        OPTIMIZE=-O2 ;;   # -Os needs a std::string function MSYS2's libstdc++ does not export
 esac
 # Off: what the app never asks for (the engine's own debug log, I2P).
 rm -rf "$PREFIX/include/libtorrent" "$PREFIX"/lib/libtorrent-rasterbar* "$PREFIX"/lib/cmake/LibtorrentRasterbar
@@ -66,7 +72,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     "-DCMAKE_CXX_FLAGS=$FLAGS" \
-    "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG" \
+    "-DCMAKE_CXX_FLAGS_RELEASE=$OPTIMIZE -DNDEBUG" \
     -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF \
     -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
     ${EXTRA[@]+"${EXTRA[@]}"}

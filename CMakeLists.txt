@@ -59,7 +59,13 @@ endif()
 # The player's own code is made small rather than fast: it waits for the
 # network, the screen and the person. The heavy work (video, torrents,
 # drawing) is in libraries with their own settings.
-string(REGEX REPLACE "-O[23]" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+# -O2 on MinGW: -Os there needs a std::string function that its libstdc++
+# does not export (GCC 16).
+if(MINGW)
+    string(REPLACE "-O3" "-O2" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+else()
+    string(REGEX REPLACE "-O[23]" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+endif()
 include(Dependencies)   # libmpv, libtorrent-rasterbar, SQLite
 
 set(CMAKE_AUTOMOC ON)
@@ -73,7 +79,9 @@ endif()
 # Qt's headers are system headers, so their warnings do not show.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
-    add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
+    if(NOT MINGW)   # breaks connections there (third_party/libtorrent/build.sh)
+        add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
+    endif()
     if(CJ_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()

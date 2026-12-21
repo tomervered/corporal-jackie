@@ -6,7 +6,7 @@
 # and its data built in (libicucore), with the same C functions but without
 # the version at the end of each name ("ucol_open", not "ucol_open_78").
 #
-# This replaces libicuuc and libicui18n with small libraries of the same
+# This replaces libicuuc, libicui18n and libicudata with small libraries of the same
 # names, in which each function jumps to the macOS one. Only the functions
 # the bundle uses are there; a name macOS does not have stops the build.
 #
@@ -30,22 +30,18 @@ fi
 for library in "$contents"/Frameworks/libicu*.dylib; do
     name=$(basename "$library" | cut -d. -f1)
     functions=$(awk -v n="$name" '$1 == n {print $2}' "$temp/uses")
-    if [ -z "$functions" ]; then
-        rm -f "$library"
-        echo "$name: dropped"
-        continue
-    fi
+    : > "$temp/$name.s"   # stays empty for libicudata, which QtCore still loads
     for f in $functions; do
         plain=${f%_*}
         printf '%s\n' "    .globl $f" '    .p2align 2' "$f:" "    adrp x16, $plain@GOTPAGE" \
             "    ldr x16, [x16, $plain@GOTPAGEOFF]" '    br x16'
-    done > "$temp/$name.s"
+    done >> "$temp/$name.s"
     versions=$(otool -L "$library" | sed -n 2p)
     clang -dynamiclib -arch arm64 -mmacosx-version-min="${MACOSX_DEPLOYMENT_TARGET:-13.0}" -o "$temp/$name.dylib" "$temp/$name.s" -licucore \
         -install_name "$(otool -D "$library" | tail -1)" \
         -compatibility_version "$(echo "$versions" | sed -E 's/.*compatibility version ([0-9.]+).*/\1/')" \
         -current_version "$(echo "$versions" | sed -E 's/.*current version ([0-9.]+).*/\1/')"
     mv "$temp/$name.dylib" "$library"
-    echo "$name: $(echo "$functions" | wc -l | tr -d ' ') functions from macOS' ICU"
+    echo "$name: $(echo "$functions" | wc -w | tr -d ' ') functions from macOS' ICU"
 done
 rm -r "$temp"
