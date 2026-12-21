@@ -601,14 +601,19 @@ private slots:
     void addonsAndFolders()
     {
         call("goTop", "addons");
-        shot("addons");
 
         // Installing asks first; the add-on is contacted only after Install.
-        QQuickItem* addons = m_window->findChild<QQuickItem*>(QStringLiteral("addonsPage"));
-        QQuickItem* consent = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsent"));
-        QQuickItem* cancel = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsentCancel"));
-        QQuickItem* install = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsentInstall"));
-        QVERIFY(addons && consent && cancel && install);
+        // The page is built when first shown; a slow runner (macOS CI) may
+        // not have it after one event loop turn, so wait for it.
+        QQuickItem* addons = nullptr;
+        QQuickItem* consent = nullptr;
+        QQuickItem* cancel = nullptr;
+        QQuickItem* install = nullptr;
+        QTRY_VERIFY((addons = m_window->findChild<QQuickItem*>(QStringLiteral("addonsPage")))
+                    && (consent = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsent")))
+                    && (cancel = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsentCancel")))
+                    && (install = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsentInstall"))));
+        shot("addons");
         QVERIFY(!consent->isVisible());
         const QString link = m_server.base() + QStringLiteral("/films/manifest.json");
         const auto click = [](QQuickItem* b) { QVERIFY(QMetaObject::invokeMethod(b, "clicked")); };
