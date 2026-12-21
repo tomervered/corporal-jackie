@@ -86,7 +86,11 @@ if(ANDROID)
         QT_ANDROID_TARGET_SDK_VERSION  36
         QT_ANDROID_VERSION_NAME        "${CJ_VERSION_LABEL}"
         QT_ANDROID_VERSION_CODE        ${_cj_version_code}
-        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}")
+        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}"
+        # Native libraries compressed in the APK (Android unpacks them when
+        # it installs the app): the APK is about 60% smaller to download
+        # (111 -> 45 MB), the installed app about 35 MB larger.
+        QT_ANDROID_LEGACY_PACKAGING    ON)
 endif()
 
 install(TARGETS corporal-jackie
