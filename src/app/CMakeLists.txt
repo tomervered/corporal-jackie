@@ -1,13 +1,23 @@
 # Everything but the window, as a library the tests link too.
 add_library(cj_app STATIC PlayerApplication.cpp PlayerApplication.h KeyedListModel.cpp KeyedListModel.h Preferences.cpp Preferences.h Caches.cpp Caches.h
             Downloads.cpp Downloads.h DownloadFiles.cpp DownloadFiles.h DeviceScreen.cpp DeviceScreen.h
-            DesktopIntegration.cpp DesktopIntegration.h LinkInbox.cpp LinkInbox.h InputRouter.cpp InputRouter.h)
+            DesktopIntegration.cpp DesktopIntegration.h LinkInbox.cpp LinkInbox.h InputRouter.cpp InputRouter.h
+            FilePicker.cpp FilePicker.h)
 target_include_directories(cj_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_sources cj_storage
                       Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick)
 if(TARGET SDL3::SDL3)   # gamepads (cmake/Dependencies.cmake)
     target_link_libraries(cj_app PRIVATE SDL3::SDL3)
     target_compile_definitions(cj_app PRIVATE CJ_HAVE_SDL3)
+endif()
+# The system file dialogs (FilePicker) come through Qt's platform code. Linux
+# distributions pack those headers apart (qt6-base-private-dev); without them
+# a development build there has no file dialogs.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate)
+get_target_property(cj_qt_private Qt6::GuiPrivate INTERFACE_INCLUDE_DIRECTORIES)
+find_path(CJ_QT_PLATFORM_HEADERS qpa/qplatformtheme.h HINTS ${cj_qt_private} NO_DEFAULT_PATH)
+if(CJ_QT_PLATFORM_HEADERS OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(cj_app PRIVATE Qt6::GuiPrivate)
 endif()
 if(WIN32)
     target_link_libraries(cj_app PRIVATE shell32)  # SHChangeNotify (DesktopIntegration)
@@ -46,7 +56,6 @@ elseif(APPLE)
 endif()
 
 if(WIN32)
-    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
     target_link_libraries(corporal-jackie PRIVATE Qt6::GuiPrivate)
 endif()
 

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // A titled, scrolling row of posters, sized so a whole number of them fill
@@ -46,10 +45,11 @@ Column {
             text: posterRow.title
             font.pixelSize: posterRow.titleSize
         }
-        ToolButton {
+        AbstractButton {
             id: seeAllButton
             visible: posterRow.canSeeAll && posterRow.items.length > 0
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            padding: 6
             Accessible.name: "See all of " + posterRow.title
             contentItem: Row {
                 spacing: Theme.s(2)

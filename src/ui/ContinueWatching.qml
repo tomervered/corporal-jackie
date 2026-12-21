@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // A row of what the user started and did not finish, newest first, and of
@@ -38,39 +37,19 @@ ListView {
         options.y = Theme.posterGlowGutter + Theme.s(12)
         options.open()
     }
-    component OptionItem: MenuItem {
-        id: optionItem
-        implicitHeight: Theme.s(44)
-        leftPadding: Theme.s(16); rightPadding: Theme.s(16)
-        font.pixelSize: Theme.bodySize
-        Keys.onReturnPressed: triggered()
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: optionItem.text
-            font: optionItem.font
-            color: optionItem.highlighted || optionItem.activeFocus ? Theme.canvas : Theme.text
-            verticalAlignment: Text.AlignVCenter
-        }
-        background: Rectangle {
-            radius: Theme.s(8)
-            color: optionItem.highlighted || optionItem.activeFocus ? Theme.text : "transparent"
-        }
-    }
-    Menu {
+    AppMenu {
         id: options
-        padding: Theme.s(6)
-        background: Rectangle { implicitWidth: Theme.s(280); radius: Theme.s(14); color: Theme.panel; border.color: Theme.line }
         objectName: "continueOptions"
         property var entry: null
         onOpened: removeEntry.forceActiveFocus()
         onClosed: row.forceActiveFocus()
-        OptionItem {
+        AppMenuItem {
             id: removeEntry
             objectName: "continueRemove"
             text: "Remove from Continue Watching"
             onTriggered: if (options.entry) library.forget(options.entry.itemKey)
         }
-        OptionItem { text: "Cancel" }
+        AppMenuItem { text: "Cancel" }
     }
     keyNavigationEnabled: true
 

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // Playback and window keys, grouped in a scrollable sheet over the video.
 Rectangle {

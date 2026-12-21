@@ -1,4 +1,5 @@
 #include "PlayerApplication.h"
+#include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "AppInfo.h"
 #include "AppPaths.h"
@@ -132,6 +133,7 @@ void registerQmlTypes()
     // made Qt 6.12 call "CorporalJackie" ambiguous in the packaged app.
     qmlRegisterType<cj::MpvVideoItem>("CorporalJackie.Player", 1, 0, "VideoSurface");
     qmlRegisterType<cj::KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
+    qmlRegisterType<cj::FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
     qmlRegisterUncreatableType<cj::PlaybackSession>("CorporalJackie.Player", 1, 0, "Session",
                                                     QStringLiteral("Use the app's session"));
     qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",

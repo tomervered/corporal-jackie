@@ -8,7 +8,7 @@ The app is licensed **GPL-3.0-or-later**, so every dependency must be GPL-3.0 co
 
 | Name | Version | License | How it's linked | How it arrives | Used by |
 | --- | --- | --- | --- | --- | --- |
-| Qt 6 (Core, Gui, Network, Qml, Quick, QuickControls2, OpenGL) | 6.4 or newer; Windows CI has 6.12 | LGPL-3.0 | Dynamic | MSYS2 / Homebrew / apt | ui, app, all layers (QtCore); sources (Network, HTTPS through Qt's TLS plugin) |
+| Qt 6 (Core, Gui, Network, Qml, Quick, QuickTemplates2, QuickShapes, OpenGL) | 6.4 or newer; Windows CI has 6.12 | LGPL-3.0 | Dynamic | MSYS2 / Homebrew / apt | ui, app, all layers (QtCore); sources (Network, HTTPS through Qt's TLS plugin) |
 | libmpv | Windows: mpv 0.41.0 built by us; elsewhere 0.37 or newer from the package manager | LGPL-2.1-or-later in the Windows and macOS packages (`-Dgpl=false`); apt's GPL build in the Linux CI jobs | Dynamic | Windows: `packaging/windows/build-mpv.sh`; macOS: `packaging/macos/build-mpv.sh`; apt on Linux | targets, transports (stream callback API) |
 | libtorrent-rasterbar | 2.1.2 built by us with one patch; any 2.x works unpatched | BSD-3-Clause | Static | `third_party/libtorrent/build.sh` | broker only |
 | SQLite | 3.x | Public domain | Dynamic | MSYS2 / macOS SDK / apt | storage (Step 6) |

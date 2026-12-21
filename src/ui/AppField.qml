@@ -1,10 +1,14 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Templates as T
 
 // The app's text field. `search` puts a magnifier at its start; `iconName`
 // another icon.
-TextField {
+T.TextField {
     id: control
+    implicitWidth: Math.max(implicitBackgroundWidth, contentWidth + leftPadding + rightPadding)
+    topPadding: 6
+    bottomPadding: 6
+    verticalAlignment: TextInput.AlignVCenter
     property bool search: false
     property string iconName: search ? "search" : ""
     // A TV (Tomer, 2026-12-14): landing on a field does not open the
@@ -37,6 +41,37 @@ TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
     Accessible.name: placeholderText
+    Text {
+        x: control.leftPadding
+        width: control.width - control.leftPadding - control.rightPadding
+        height: control.height
+        visible: control.length === 0 && control.preeditText === ""
+        textFormat: Text.PlainText
+        text: control.placeholderText
+        font: control.font
+        color: control.placeholderTextColor
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+    // The right-click menu (a touch screen has the system's own).
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onTapped: point => { control.forceActiveFocus(); editMenu.active = true; editMenu.item.popup(point.position.x, point.position.y) }
+    }
+    Loader {
+        id: editMenu
+        active: false
+        sourceComponent: AppMenu {
+            objectName: "editMenu"
+            compact: true
+            onClosed: control.forceActiveFocus()
+            AppMenuItem { compact: true; text: "Cut"; enabled: control.selectedText !== "" && !control.readOnly; onTriggered: control.cut() }
+            AppMenuItem { compact: true; text: "Copy"; enabled: control.selectedText !== ""; onTriggered: control.copy() }
+            AppMenuItem { compact: true; text: "Paste"; enabled: control.canPaste; onTriggered: control.paste() }
+            AppMenuItem { compact: true; text: "Select all"; enabled: control.length > 0; onTriggered: control.selectAll() }
+        }
+    }
     background: Rectangle {
         implicitWidth: Theme.s(200)
         radius: height / 2

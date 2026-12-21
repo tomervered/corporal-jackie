@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // More, on a phone held upright: the pages the bottom tab bar has no room
 // for (Add-ons, Local) and the ways to open something that is not in an

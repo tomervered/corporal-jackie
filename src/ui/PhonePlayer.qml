@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // the Playback enums
 
 // A phone's player controls (Android, short side under 500): the top row

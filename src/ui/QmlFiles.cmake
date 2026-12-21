@@ -14,6 +14,9 @@ set(CJ_QML_FILES
     # pages
     HomePage.qml SearchPage.qml DiscoverPage.qml DetailPage.qml StreamsPage.qml StreamList.qml
     LibraryPage.qml AddonsPage.qml FoldersPage.qml DownloadsPage.qml MorePage.qml
+    # bare controls (Qt's templates, no ready-made style) and dialogs
+    AbstractButton.qml ItemDelegate.qml Popup.qml Slider.qml ScrollBar.qml ScrollIndicator.qml
+    Tip.qml AppMenu.qml AppMenuItem.qml ColorPicker.qml
     # pieces
     Theme.qml Muted.qml Heading.qml PageTitle.qml SectionLabel.qml RowItem.qml
     RoundedArtwork.qml PosterTile.qml PosterRow.qml NavButton.qml NowPlayingCard.qml Chip.qml

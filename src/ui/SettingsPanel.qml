@@ -1,7 +1,6 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import CorporalJackie.Player   // FilePicker
 import "Format.js" as Format
-import QtQuick.Dialogs
 
 // Settings (press P), a page of groups that each open on their own:
 // Appearance, Picture, Subtitles, Torrents and copyright, Privacy, Torrent
@@ -443,8 +442,7 @@ Item {
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: swatchRow.modelData[1] + " color"
-                                    ToolTip.visible: Theme.tips && hovered
-                                    ToolTip.text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color"
+                                    Tip { shown: swatch.hovered; text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color" }
                                     background: Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.canvas
@@ -727,8 +725,7 @@ Item {
                         width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
                         Accessible.name: modelData[1]
-                        ToolTip.visible: Theme.tips && hovered
-                        ToolTip.text: modelData[1]
+                        Tip { shown: presetButton.hovered; text: presetButton.modelData[1] }
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {
                             radius: Theme.s(5)
@@ -741,58 +738,59 @@ Item {
             }
             AppButton {
                 text: "Other color…"
-                onClicked: { colorDialog.key = colorPopup.key; colorDialog.selectedColor = Theme[colorPopup.key]; colorPopup.close(); colorDialog.open() }
+                onClicked: { colorDialog.key = colorPopup.key; const color = Theme[colorPopup.key]; colorPopup.close(); colorDialog.show(color) }
             }
         }
     }
-    ColorDialog {
+    ColorPicker {
         id: colorDialog
+        objectName: "colorDialog"
         property string key
-        title: "Pick a color"
-        onAccepted: panel.setColor(key, selectedColor)
+        parent: panel.Window.contentItem
+        anchors.centerIn: parent
+        onPicked: color => panel.setColor(key, color)
+        onClosed: if (colorPopup.parent) colorPopup.parent.forceActiveFocus()   // back on its swatch
     }
-    FileDialog {
+    FilePicker {
         id: exportDialog
         title: "Export library and history"
-        fileMode: FileDialog.SaveFile
+        mode: FilePicker.SaveFile
         defaultSuffix: "json"
         nameFilters: ["Corporal Jackie export (*.json)"]
         onAccepted: {
-            const error = library.exportTo(selectedFile)
+            const error = library.exportTo(selected)
             panel.result = error !== "" ? error : "Exported."
         }
     }
-    FileDialog {
+    FilePicker {
         id: importDialog
         title: "Import library and history"
-        fileMode: FileDialog.OpenFile
         nameFilters: ["Corporal Jackie export (*.json)", "All files (*)"]
         onAccepted: {
             panel.result = ""
-            panel.importFile = selectedFile
-            panel.importAsks = library.importAsks(selectedFile)
+            panel.importFile = selected
+            panel.importAsks = library.importAsks(selected)
             if (panel.importAsks.length === 0)
                 panel.finishImport(false)
         }
     }
-    FileDialog {
+    FilePicker {
         id: colorsExportDialog
         title: "Export colors"
-        fileMode: FileDialog.SaveFile
+        mode: FilePicker.SaveFile
         defaultSuffix: "json"
         nameFilters: ["Corporal Jackie colors (*.json)"]
         onAccepted: {
-            const error = preferences.exportColors(selectedFile, paletteName.text, panel.currentColors())
+            const error = preferences.exportColors(selected, paletteName.text, panel.currentColors())
             saveRow.result = error !== "" ? error : "Exported."
         }
     }
-    FileDialog {
+    FilePicker {
         id: colorsImportDialog
         title: "Import colors"
-        fileMode: FileDialog.OpenFile
         nameFilters: ["Corporal Jackie colors (*.json)", "All files (*)"]
         onAccepted: {
-            const error = preferences.importColors(selectedFile)
+            const error = preferences.importColors(selected)
             importRow.result = error !== "" ? error : "Imported and added to Color Palettes."
         }
     }

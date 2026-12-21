@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A panel that opens above the player bar (chapters, audio and subtitles,
 // playback settings): a title, then its rows, which scroll inside it when
