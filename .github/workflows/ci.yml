@@ -301,6 +301,9 @@ jobs:
           # Type descriptions serve Qt Creator and qmllint. The player uses
           # qmldir, the QML files and their plugins.
           find dist/app/qml -name '*.qmltypes' -type f -delete
+          # Libraries left by the plugins removed above (TIFF's, for one):
+          # nothing in the package loads them.
+          python3 packaging/windows/prune-unused-libraries.py dist/app
           # Keep debugging symbols in the build used by tests. These two
           # libraries are built here and have no vendor signature to preserve.
           strip --strip-unneeded dist/app/libmpv-*.dll dist/app/libplacebo-*.dll
