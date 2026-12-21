@@ -32,7 +32,14 @@ option(CJ_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" 
 option(CJ_SANITIZE_THREAD "Build with ThreadSanitizer (data races)" OFF)
 option(CJ_FUZZ "Build the libFuzzer parser target (clang only; implies ASan and UBSan)" OFF)
 
-option(CJ_LTO "Optimize across files when linking (release builds)" ON)
+# Not with MinGW: its linker drops boost.asio code that the (non-LTO)
+# libtorrent library still points to ("defined in discarded section").
+if(MINGW)
+    set(_cj_lto_default OFF)
+else()
+    set(_cj_lto_default ON)
+endif()
+option(CJ_LTO "Optimize across files when linking (release builds)" ${_cj_lto_default})
 option(CJ_QML_NATIVE "Compile the QML to C++ too, not only to byte code" OFF)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick)
