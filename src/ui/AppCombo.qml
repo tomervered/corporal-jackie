@@ -1,10 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Templates as T
 
 // The app's drop-down. Shows its entries as plain text: catalog and genre
 // names come from add-ons (see README).
-ComboBox {
+T.ComboBox {
     id: control
+    implicitWidth: Math.max(implicitBackgroundWidth, implicitContentWidth + leftPadding + rightPadding)
     // A muted word before the value, as "Add-on  WikiMaze" (Gallery look).
     property string label: ""
     // A TV: focused, it turns white and grows a little (TV mock-up).

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Format.js" as Format
 
 // At the foot of the side bar while something plays behind the pages: what

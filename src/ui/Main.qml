@@ -1,7 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import CorporalJackie.Player   // VideoSurface, Session and the Playback enums, from C++
 import "Format.js" as Format
 import "Notices.js" as Notices
@@ -167,25 +165,6 @@ Window {
     }
     Binding { target: Theme; property: "scale"; value: root.shownScale }
 
-    palette {
-        window: Theme.panel
-        windowText: Theme.text
-        base: Theme.panel
-        text: Theme.text
-        button: Theme.panel
-        buttonText: Theme.text
-        brightText: Theme.text
-        highlight: Theme.accent
-        highlightedText: Theme.accentText
-        light: Theme.raised
-        midlight: Theme.pressed
-        mid: Theme.line
-        dark: Theme.line
-        shadow: "#000000"
-        placeholderText: Theme.muted
-        toolTipBase: Theme.panel
-        toolTipText: Theme.text
-    }
     title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : "Corporal Jackie"
 
     property bool controlsVisible: true
@@ -457,11 +436,11 @@ Window {
         Behavior on opacity { NumberAnimation { duration: 200 } }
     }
 
-    FileDialog {
+    FilePicker {
         id: openDialog
         title: "Open a video"
         nameFilters: ["Videos (*.mkv *.mp4 *.m4v *.avi *.mov *.webm *.ts *.m2ts *.wmv *.flv)", "All files (*)"]
-        onAccepted: session.open(selectedFile)
+        onAccepted: session.open(selected)
     }
 
     LinkPopup {
@@ -473,18 +452,18 @@ Window {
         onClosed: inputLayer.forceActiveFocus()
     }
 
-    FileDialog {
+    FilePicker {
         id: audioDialog
         title: "Load an audio track"
         nameFilters: ["Audio (*.mka *.m4a *.aac *.ac3 *.eac3 *.dts *.flac *.mp3 *.ogg *.opus *.wav)", "All files (*)"]
-        onAccepted: session.addExternalAudio(selectedFile)
+        onAccepted: session.addExternalAudio(selected)
     }
 
-    FileDialog {
+    FilePicker {
         id: subtitleDialog
         title: "Load a subtitle file"
         nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup)", "All files (*)"]
-        onAccepted: session.addExternalSubtitle(selectedFile)
+        onAccepted: session.addExternalSubtitle(selected)
     }
 
     // --- Keyboard and mouse ------------------------------------------------

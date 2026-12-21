@@ -67,7 +67,7 @@ SubtitleStyle styleFromMap(const QVariantMap& m)
 
 void PlayerApplication::useLeftToRight()
 {
-    // Qt Quick Controls mirror themselves when the locale reads right to
+    // Qt Quick's controls mirror themselves when the locale reads right to
     // left, whatever the application's direction: the locale changes too.
     // Sizes and numbers then read the same as the rest of the window.
     QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));

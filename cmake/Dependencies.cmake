@@ -48,6 +48,11 @@ endif()
 # Put its prefix in CMAKE_PREFIX_PATH. Any other libtorrent 2.x still works,
 # without the patch, and the configure step says so.
 option(CJ_REQUIRE_PATCHED_LIBTORRENT "Fail unless libtorrent is the patched build from third_party/libtorrent" OFF)
+if(WIN32)
+    # OpenSSL inside the player: only libtorrent uses it (Qt uses Windows'
+    # own TLS), and the link keeps the part it calls.
+    set(OPENSSL_USE_STATIC_LIBS ON)
+endif()
 find_package(LibtorrentRasterbar 2.0 CONFIG QUIET)
 if(TARGET LibtorrentRasterbar::torrent-rasterbar)
     add_library(cj::libtorrent ALIAS LibtorrentRasterbar::torrent-rasterbar)
@@ -91,7 +96,11 @@ endif()
 # release builds). Android reads gamepads through its own events instead.
 option(CJ_REQUIRE_SDL3 "Fail unless SDL3 is found (gamepad support)" OFF)
 if(NOT ANDROID)
-    find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
+    # Ours first, built beside mpv (build-mpv.sh): gamepads only, static.
+    find_package(SDL3 CONFIG QUIET PATHS "${MPV_PREFIX}" NO_DEFAULT_PATH)
+    if(NOT TARGET SDL3::SDL3)
+        find_package(SDL3 CONFIG QUIET)
+    endif()
     if(TARGET SDL3::SDL3)
         message(STATUS "Gamepads: SDL3 ${SDL3_VERSION}")
     elseif(CJ_REQUIRE_SDL3)

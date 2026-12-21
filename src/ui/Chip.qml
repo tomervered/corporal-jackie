@@ -1,11 +1,10 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A choice in a row of choices, such as Movies or Series: a filled pill,
 // in the accent when picked, as the page tabs (Tomer, 2026-12-15); a
 // TV's focused chip is white. `onPlayer`: the player's sheet look
 // (a phone's speed and picture choices), filled in the accent when picked.
-Button {
+AbstractButton {
     id: chip
     property bool selected: false
     property bool onPlayer: false

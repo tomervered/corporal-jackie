@@ -20,7 +20,8 @@ SHA256=3362546d9cd71b9e49ee6cac7d3f1f914ce9cdb217c86b63d5b22cbed0334dbc
 URL="https://github.com/arvidn/libtorrent/releases/download/v$VERSION/libtorrent-rasterbar-$VERSION.tar.gz"
 PATCHES=$(cd "$HERE" && ls 0*.patch)
 PATCH_HASH=$(cat "$HERE"/0*.patch | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-12)
-STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH"
+# Raise the last number when the build options below change.
+STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-2"
 
 if [ -f "$STAMP" ]; then
     echo "Using the libtorrent build in $PREFIX"
@@ -46,6 +47,9 @@ done
 CMAKE_PREFIX=$PREFIX
 command -v cygpath >/dev/null && CMAKE_PREFIX=$(cygpath -m "$PREFIX")
 EXTRA=()
+# Each function in its own section: the app's link then drops those nothing
+# calls.
+FLAGS="-ffunction-sections -fdata-sections"
 if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null; then
     EXTRA+=(-DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)")
 fi
@@ -54,15 +58,17 @@ fi
 # Use Asio's select-based reactor there instead; FD_SETSIZE lifts its default
 # limit of 64 sockets.
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) EXTRA+=("-DCMAKE_CXX_FLAGS=-DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024") ;;
+    MINGW*|MSYS*|CYGWIN*) FLAGS+=" -DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024" ;;
 esac
+# Off: what the app never asks for (the engine's own debug log, I2P).
 rm -rf "$PREFIX/include/libtorrent" "$PREFIX"/lib/libtorrent-rasterbar* "$PREFIX"/lib/cmake/LibtorrentRasterbar
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-    -Dwebtorrent=OFF \
+    "-DCMAKE_CXX_FLAGS=$FLAGS" \
+    -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF \
     -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
-    "${EXTRA[@]}"
+    ${EXTRA[@]+"${EXTRA[@]}"}
 cmake --build build
 cmake --install build
 

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 import "Format.js" as Format
 

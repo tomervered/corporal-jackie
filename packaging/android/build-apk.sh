@@ -121,7 +121,7 @@ fi
 
 # --- libtorrent ----------------------------------------------------------------
 PATCH_HASH=$(cat "$REPO"/third_party/libtorrent/0*.patch | sha256sum | cut -c1-12)
-LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH
+LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH-2
 if [ ! -f "$LT_STAMP" ]; then
     step "libtorrent $LT_VERSION"
     [ -d "$SRC/boost_${BOOST//./_}" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/boost_${BOOST//./_}.tar.bz2" | tar -xj -C "$SRC"
@@ -136,7 +136,7 @@ if [ ! -f "$LT_STAMP" ]; then
         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
         -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-        -Dwebtorrent=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
+        -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
         -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" -DCMAKE_FIND_ROOT_PATH="$SRC/boost_${BOOST//./_}" \
         -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
     cmake --build build-android
@@ -188,17 +188,13 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 VERSION=$(sed -n 's/^set(CJ_VERSION_LABEL *"\(.*\)")/\1/p' "$REPO/CMakeLists.txt")
 OUT=$WORK/CorporalJackie-$VERSION-android-arm64-test.apk
-# Plugins Qt deploys that the app never loads: QML debugging, the control
-# styles other than Basic (only Qt Quick Dialogs' own files mention them),
+# Plugins Qt deploys that the app never loads: QML debugging,
 # image formats posters never use and the off-screen platform. Each is loaded
 # by name only when asked for, and nothing asks (the desktop packages drop the
 # same ones). The Qt libraries themselves stay: Qt's loader starts them all.
 APK_IN=$WORK/build-app/src/app/android-build/corporal-jackie.apk
 zip -q -d "$APK_IN" \
     'lib/arm64-v8a/libplugins_qmltooling_*' \
-    'lib/arm64-v8a/libqml_QtQuick_Controls_FluentWinUI3_*' 'lib/arm64-v8a/libqml_QtQuick_Controls_Material_*' \
-    'lib/arm64-v8a/libqml_QtQuick_Controls_Universal_*' 'lib/arm64-v8a/libqml_QtQuick_Controls_Imagine_*' \
-    'lib/arm64-v8a/libqml_QtQuick_Controls_Fusion_*' \
     'lib/arm64-v8a/libplugins_imageformats_qtiff_*' 'lib/arm64-v8a/libplugins_imageformats_qicns_*' \
     'lib/arm64-v8a/libplugins_imageformats_qtga_*' 'lib/arm64-v8a/libplugins_imageformats_qwbmp_*' \
     'lib/arm64-v8a/libplugins_imageformats_qpdf_*' 'lib/arm64-v8a/libplugins_imageformats_qmacheif_*' \

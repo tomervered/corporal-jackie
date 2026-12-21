@@ -7,7 +7,8 @@ import sys
 def bundled_formulae(contents, cellar, playback_libs):
     frameworks = contents / "Frameworks"
     libraries = {path.name for path in frameworks.iterdir()
-             if path.suffix in {".dylib", ".framework"} and not (playback_libs / path.name).exists()}
+             if path.suffix in {".dylib", ".framework"} and not (playback_libs / path.name).exists()
+             and not path.name.startswith("libicu")}   # stand-ins for macOS' own (use-macos-icu.sh)
     plugins = {path.name for folder in (contents / "PlugIns", contents / "Resources" / "qml")
                for path in folder.rglob("*.dylib")}
 

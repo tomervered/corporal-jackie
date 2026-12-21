@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls.Basic
 import "Notices.js" as Notices
 
 // Add-ons: install by link, order, remove. Installing asks first: the
@@ -253,9 +252,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     checked: modelData.enabled
                     Accessible.name: (modelData.enabled ? "Switch off " : "Switch on ") + modelData.name
-                    ToolTip.visible: Theme.tips && hovered
-                    ToolTip.delay: 500
-                    ToolTip.text: modelData.enabled ? "On: switch off without removing" : "Off: switch on"
+                    Tip { shown: parent.hovered; text: modelData.enabled ? "On: switch off without removing" : "Off: switch on" }
                     onToggled: browser.setAddonEnabled(modelData.id, checked)
                 }
                 IconButton { visible: !addonsPage.brief; iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }

@@ -9,6 +9,7 @@
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
 #include "FakeTarget.h"
+#include "FilePicker.h"
 #include "InputRouter.h"
 #include "KeyedListModel.h"
 #include "LocalLibrary.h"
@@ -89,6 +90,17 @@ class TestApp : public QObject
     Q_OBJECT
 
 private slots:
+    // An exported file named without an ending gets one; a document picked
+    // on Android keeps its name.
+    void savedFilesGetAnEnding()
+    {
+        const auto named = [](const char* url) { return FilePicker::withSuffix(QUrl(QString::fromLatin1(url)), QStringLiteral("json")).toString(); };
+        QCOMPARE(named("file:///home/a.b/my colors"), QStringLiteral("file:///home/a.b/my colors.json"));
+        QCOMPARE(named("file:///home/colors.json"), QStringLiteral("file:///home/colors.json"));
+        QCOMPARE(named("file:///home/colors.txt"), QStringLiteral("file:///home/colors.txt"));
+        QCOMPARE(named("content://docs/document/12"), QStringLiteral("content://docs/document/12"));
+    }
+
     // The gamepad maps Tomer picked (2026-12-13), held repeats, and the
     // sticks and triggers as buttons.
     void gamepadMaps()
