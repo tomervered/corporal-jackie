@@ -10,6 +10,7 @@
 
 #include "SourceAdapter.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QVariantList>
@@ -69,6 +70,7 @@ class CatalogBrowser : public QObject
 
 public:
     static constexpr int kHomeRows = 20;
+    static constexpr int kSavedRowsAfterMs = 150;  // see loadHome()
     static constexpr int kRowItems = 30;
 
     explicit CatalogBrowser(PlaybackSession* session, QObject* parent = nullptr);
@@ -144,6 +146,14 @@ public:
     Q_INVOKABLE void openCatalog(int index, const QString& search = {}, const QString& genre = {}, const QString& year = {});
     // The home page: the first page of every list that can be browsed.
     Q_INVOKABLE void loadHome();
+    // Where the last Home rows are kept between starts (empty: nowhere).
+    // With one, Home shows the saved rows at once and the add-ons' answers
+    // replace them as they come.
+    void setHomeSnapshot(const QString& path) { m_homeSnapshot = path; }
+    // The app holds the saved rows back until its window's first frame is
+    // up (main.cpp), so that frame does not wait for them.
+    void holdSavedRowsUntilShown();
+    void windowShown();
     // Searches every list that can be searched (of one type, or all types
     // when empty); each answers into its own row.
     Q_INVOKABLE void searchAll(const QString& text, const QString& type = {});
@@ -214,6 +224,7 @@ private:
         QList<MetaPreview> items;
         bool loading = true;
         QString error;
+        bool saved = false;  // the items came from the last start's rows
     };
     static QVariantList rowsMap(const QList<Row>& rows);
     void fetchRows(QList<Row>* rows, quint64* gen, const QString& search, void (CatalogBrowser::*changed)());
@@ -238,6 +249,15 @@ private:
     QStringList m_homeKeys;     // the catalogs the home rows were loaded for
     QList<Row> m_homeRows;
     quint64 m_homeGen = 0;
+    QString m_homeSnapshot;
+    QHash<QString, QList<MetaPreview>> m_homeSaved;  // last start's rows, by catalogKey()
+    bool m_savedRowsDue = false;
+    QElapsedTimer m_homeClock;
+    bool m_windowShown = true;
+    QString catalogKey(int catalog) const;
+    void saveHome() const;
+    void showSavedRowsSoon();
+    bool useSavedRow(Row& row) const;
     QList<Row> m_searchRows;
     QString m_searchAllText;
     QString m_searchType;

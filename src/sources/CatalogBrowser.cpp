@@ -1,4 +1,5 @@
 #include "CatalogBrowser.h"
+#include "HomeSnapshot.h"
 
 #include "LocalLibrary.h"
 #include "Logging.h"
@@ -305,7 +306,8 @@ QVariantList CatalogBrowser::rowsMap(const QList<Row>& rows)
         for (const MetaPreview& m : r.items)
             items << previewMap(m);
         out << QVariantMap{{"catalog", r.catalog}, {"name", r.name}, {"type", r.type}, {"items", items},
-                           {"loading", r.loading}, {"error", r.error}};
+                           // A saved row shows its titles while it loads again.
+                           {"loading", r.loading && !r.saved}, {"error", r.error}};
     }
     return out;
 }
@@ -334,13 +336,21 @@ void CatalogBrowser::fetchRows(QList<Row>* rows, quint64* gen, const QString& se
                 return;  // a newer load replaced these rows
             Row& row = (*rows)[i];
             row.loading = false;
-            row.error = error;
-            row.items = items.mid(0, kRowItems);
+            if (!error.isEmpty() && timed && (row.saved || useSavedRow(row))) {
+                // Offline or the add-on is down: last start's titles.
+                qCInfo(lcSources) << "Home row" << row.name << "shows the last start's titles:" << error;
+            } else {
+                row.error = error;
+                row.items = items.mid(0, kRowItems);
+                row.saved = false;
+            }
             if (timed) {
                 if (clock->first)
                     qCInfo(lcTiming) << "Home first row after" << clock->since.elapsed() << "ms";
                 clock->first = false;
                 logHomeDone(*rows, clock->since.elapsed());
+                if (std::none_of(rows->cbegin(), rows->cend(), [](const Row& r) { return r.loading; }))
+                    saveHome();
             }
             emit (this->*changed)();
         });
@@ -379,6 +389,73 @@ void CatalogBrowser::loadHome()
         m_homeRows << row;
     }
     fetchRows(&m_homeRows, &m_homeGen, {}, &CatalogBrowser::homeChanged);
+    // A row whose add-on has not answered after a moment shows last start's
+    // titles until it does. Not at once: the window's first frame would wait
+    // for every row's posters, and a quick add-on would swap them right away.
+    m_homeClock.start();
+    m_homeSaved = HomeSnapshot::read(m_homeSnapshot);
+    m_savedRowsDue = !m_homeSaved.isEmpty();
+    if (m_windowShown)
+        showSavedRowsSoon();
+}
+
+void CatalogBrowser::holdSavedRowsUntilShown()
+{
+    m_windowShown = false;
+}
+
+void CatalogBrowser::windowShown()
+{
+    m_windowShown = true;
+    showSavedRowsSoon();
+}
+
+void CatalogBrowser::showSavedRowsSoon()
+{
+    if (!m_savedRowsDue)
+        return;
+    m_savedRowsDue = false;
+    QTimer::singleShot(kSavedRowsAfterMs, this, [this, gen = m_homeGen] {
+        if (gen != m_homeGen)
+            return;  // Home loaded again since
+        int shown = 0;
+        for (Row& row : m_homeRows)
+            if (row.loading && useSavedRow(row))
+                ++shown;
+        if (shown == 0)
+            return;
+        qCInfo(lcTiming) << "Home showed" << shown << "saved rows after" << m_homeClock.elapsed()
+                         << "ms, while their add-ons answer";
+        emit homeChanged();
+    });
+}
+
+bool CatalogBrowser::useSavedRow(Row& row) const
+{
+    const auto found = m_homeSaved.constFind(catalogKey(row.catalog));
+    if (found == m_homeSaved.cend())
+        return false;
+    row.items = found.value();
+    row.error.clear();
+    row.saved = true;
+    return true;
+}
+
+QString CatalogBrowser::catalogKey(int catalog) const
+{
+    const CatalogRef c = m_catalogs.value(catalog);
+    return c.adapter + QLatin1Char('|') + c.provider + QLatin1Char('|') + c.type + QLatin1Char('|') + c.id;
+}
+
+void CatalogBrowser::saveHome() const
+{
+    if (m_homeSnapshot.isEmpty())
+        return;
+    QList<QPair<QString, QList<MetaPreview>>> rows;
+    for (const Row& row : m_homeRows)
+        if (!row.items.isEmpty())
+            rows.append({catalogKey(row.catalog), row.items});
+    HomeSnapshot::write(m_homeSnapshot, rows);
 }
 
 void CatalogBrowser::searchAll(const QString& text, const QString& type)

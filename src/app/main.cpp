@@ -2,6 +2,7 @@
 #include "KeyedListModel.h"
 #include "AppInfo.h"
 #include "AppPaths.h"
+#include "CatalogBrowser.h"
 #include "Caches.h"
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
@@ -415,6 +416,12 @@ int main(int argc, char* argv[])
         return 1;
     }
     core.start(player.get(), *transport, transport->registerWith(player->handle()));
+    // Home shows last start's rows at once and refreshes them as the
+    // add-ons answer (not in the smoke test, which starts empty).
+    if (!smokeTest) {
+        core.browser().setHomeSnapshot(QDir(paths.cache).filePath(QStringLiteral("home-rows.json")));
+        core.browser().holdSavedRowsUntilShown();
+    }
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &cj::PlayerApplication::shutDown);
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);
@@ -448,6 +455,16 @@ int main(int argc, char* argv[])
         });
     }
     logFirstFrame(engine, sinceStart);
+    if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first())) {
+        auto shown = std::make_shared<bool>(false);
+        cj::CatalogBrowser* browser = &core.browser();
+        QObject::connect(window, &QQuickWindow::frameSwapped, browser, [shown, browser] {
+            if (!*shown) {
+                *shown = true;
+                browser->windowShown();
+            }
+        });
+    }
     logFrameTimes(engine);
 
     if (smokeTest) {
