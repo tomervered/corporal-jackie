@@ -667,6 +667,12 @@ Window {
     Connections {
         target: typeof input !== "undefined" ? input : null
         function onAction(name, repeat) {
+            // The first-run screen covers everything: Start continues
+            // (mock-up start-1), the page actions wait for the answer.
+            if (privacyScreen.visible) {
+                if (name === "menu") privacyScreen.accept()
+                return
+            }
             switch (name) {
             // The pages.
             case "nextPage": pagesView.cyclePage(1); break

@@ -180,37 +180,71 @@ private slots:
         QCOMPARE(m_core->addons().fetcher().inFlight(), 0);
         QVERIFY(m_core->browser().homeRows().isEmpty());
 
-        // The built-in add-ons' switch starts on: switch it off. Switch on
-        // the second one (DHT and local discovery) and continue.
-        QQuickItem* builtIn = options.at(0);
-        QVERIFY(screen->property("catalogAddon").toBool());
-        QTest::mouseClick(m_window, Qt::LeftButton, {}, builtIn->mapToScene(QPointF(builtIn->width() - 30, builtIn->height() / 2)).toPoint());
-        QTRY_VERIFY(!screen->property("catalogAddon").toBool());
-        QQuickItem* dht = options.at(1);
-        QTest::mouseClick(m_window, Qt::LeftButton, {}, dht->mapToScene(QPointF(dht->width() - 30, dht->height() / 2)).toPoint());
-        QTRY_VERIFY(screen->property("dht").toBool());
-
-        // Torrents and uploading are asked on their own; uploading only once
-        // torrents are on. No "Allow all".
-        QVERIFY(!screen->findChild<QQuickItem*>(QStringLiteral("privacyAllowAll")));
+        // Play torrents comes first and starts off; uploading is not asked
+        // here (Settings only). Finding streams on its own is offered, off.
         QVERIFY(screen->findChild<QQuickItem*>(QStringLiteral("copyrightNotice")));
+        QVERIFY(!screen->findChild<QQuickItem*>(QStringLiteral("privacyUploads")));
         QQuickItem* torrents = screen->findChild<QQuickItem*>(QStringLiteral("privacyTorrents"));
-        QQuickItem* uploads = screen->findChild<QQuickItem*>(QStringLiteral("privacyUploads"));
-        QVERIFY(torrents && uploads);
-        QVERIFY(!uploads->property("switchEnabled").toBool());
-        QTest::mouseClick(m_window, Qt::LeftButton, {},
-                          torrents->mapToScene(QPointF(torrents->width() - 30, torrents->height() / 2)).toPoint());
+        QQuickItem* findStreams = screen->findChild<QQuickItem*>(QStringLiteral("privacyFindStreams"));
+        QVERIFY(torrents && findStreams);
+        QVERIFY(torrents->y() < options.at(0)->y());
+        QVERIFY(screen->property("catalogAddon").toBool());
+        QVERIFY(!screen->property("torrents").toBool() && !screen->property("dht").toBool()
+                && !screen->property("trackers").toBool() && !screen->property("portMapping").toBool()
+                && !screen->property("findStreams").toBool());
+
+        // "Turn all on" turns every switch on and does not continue.
+        QQuickItem* allOn = screen->findChild<QQuickItem*>(QStringLiteral("privacyTurnAllOn"));
+        QVERIFY(allOn);
+        QQuickItem* flick = allOn->parentItem()->parentItem()->parentItem()->parentItem();
+        QVERIFY(flick->inherits("QQuickFlickable"));
+        flick->setProperty("contentY", qMax(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+        QTest::qWait(50);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, allOn->mapToScene(QPointF(allOn->width() / 2, allOn->height() / 2)).toPoint());
         QTRY_VERIFY(screen->property("torrents").toBool());
-        QVERIFY(uploads->property("switchEnabled").toBool());
-        QVERIFY(!screen->property("uploads").toBool());
-        // Finding streams on its own is offered, off (Tomer, 2026-12-14).
-        QVERIFY(screen->findChild<QQuickItem*>(QStringLiteral("privacyFindStreams")));
-        QVERIFY(!screen->property("findStreams").toBool());
+        QVERIFY(screen->isVisible());
+        QVERIFY(screen->property("catalogAddon").toBool() && screen->property("dht").toBool()
+                && screen->property("trackers").toBool() && screen->property("portMapping").toBool()
+                && screen->property("findStreams").toBool());
+        QVERIFY(!m_core->preferences().privacyChosen());
+
+        // A click on a card flips its switch: turn the built-in add-ons, the
+        // trackers, port forwarding and finding streams off again; DHT and
+        // torrents stay on.
+        flick->setProperty("contentY", 0.0);
+        QTest::qWait(50);
+        const auto flip = [this](QQuickItem* card) {
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, card->mapToScene(QPointF(card->width() - 30, card->height() / 2)).toPoint());
+        };
+        flip(options.at(0));
+        QTRY_VERIFY(!screen->property("catalogAddon").toBool());
+        flip(options.at(2));
+        QTRY_VERIFY(!screen->property("trackers").toBool());
+        flip(options.at(3));
+        QTRY_VERIFY(!screen->property("portMapping").toBool());
+        flick->setProperty("contentY", qMax(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+        QTest::qWait(50);
+        flip(findStreams);
+        QTRY_VERIFY(!screen->property("findStreams").toBool());
+        QVERIFY(screen->property("dht").toBool() && screen->property("torrents").toBool());
+        // Turning all on again after a click still reaches every switch.
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, allOn->mapToScene(QPointF(allOn->width() / 2, allOn->height() / 2)).toPoint());
+        QTRY_VERIFY(screen->property("catalogAddon").toBool());
+        QTRY_VERIFY(options.at(0)->property("checked").toBool());
+        flick->setProperty("contentY", 0.0);
+        QTest::qWait(50);
+        flip(options.at(0));
+        flip(options.at(2));
+        flip(options.at(3));
+        flick->setProperty("contentY", qMax(0.0, flick->property("contentHeight").toDouble() - flick->height()));
+        QTest::qWait(50);
+        flip(findStreams);
+        QTRY_VERIFY(!screen->property("findStreams").toBool());
+        QVERIFY(!screen->property("catalogAddon").toBool() && !screen->property("trackers").toBool()
+                && !screen->property("portMapping").toBool());
         QQuickItem* go = screen->findChild<QQuickItem*>(QStringLiteral("privacyContinue"));
         QVERIFY(go);
         // The screen scrolls; bring the button into view.
-        QQuickItem* flick = go->parentItem()->parentItem()->parentItem();
-        QVERIFY(flick->inherits("QQuickFlickable"));
         flick->setProperty("contentY", qMax(0.0, flick->property("contentHeight").toDouble() - flick->height()));
         QTest::qWait(50);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, go->mapToScene(QPointF(go->width() / 2, go->height() / 2)).toPoint());

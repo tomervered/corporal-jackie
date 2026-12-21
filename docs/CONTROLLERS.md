@@ -43,7 +43,7 @@ The player (Tomer, 2026-12-14: both move pads move, the right stick is the media
 | Menu | Player settings |
 | Right stick click | Stats for nerds |
 
-`InputRouter::actionFor()` holds both maps; `tst_app gamepadMaps` checks them. In the pages, the D-pad, A and B are sent as the keys they stand for, so every control that works with the keyboard works with a gamepad too. The other buttons arrive in `Main.qml` as `input.onAction(name, repeat)`.
+`InputRouter::actionFor()` holds both maps; `tst_app gamepadMaps` checks them. In the pages, the D-pad, A and B are sent as the keys they stand for, so every control that works with the keyboard works with a gamepad too. The other buttons arrive in `Main.qml` as `input.onAction(name, repeat)`. Menu (Start) in the pages is `menu`: it continues on the first-run screen and does nothing else yet; while that screen is up, the other page actions wait.
 
 Held buttons repeat after 400 ms, then every 110 ms. A stick counts as pushed past 0.55 and as let go under 0.35, so it does not flicker near the line; the bigger of its two directions wins. The right stick does nothing in the pages. A trigger counts past 0.5.
 

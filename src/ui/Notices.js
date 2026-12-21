@@ -12,6 +12,9 @@ var torrentsDetail = "BitTorrent is peer-to-peer file sharing. When you play a t
     + "your IP address and which torrent you opened. Use it only for videos you have the right to download. "
     + "Off: torrents do not play, and the torrent engine never starts."
 
+// The first-run screen's short line under Play torrents (Tomer, 2026-12-13).
+var torrentsStartup = "Needed to play torrent streams and downloads. Only play media you have the rights to."
+
 var uploadsTitle = "Upload to other peers"
 var uploadsDetail = "Off: the app sends no part of any video to anyone; some torrents start slower. "
     + "On: while a video plays, the app shares pieces of it with others in the torrent. Sharing a video is a "

@@ -508,6 +508,7 @@ QString InputRouter::actionFor(const QString& context, Button button)
     case LT: return QStringLiteral("pageUp");
     case RT: return QStringLiteral("pageDown");
     case Y: return QStringLiteral("search");
+    case Menu: return QStringLiteral("menu");     // Start: continue on the first-run screen
     default: return {};
     }
 }
