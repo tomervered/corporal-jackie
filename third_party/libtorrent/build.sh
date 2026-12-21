@@ -21,7 +21,7 @@ URL="https://github.com/arvidn/libtorrent/releases/download/v$VERSION/libtorrent
 PATCHES=$(cd "$HERE" && ls 0*.patch)
 PATCH_HASH=$(cat "$HERE"/0*.patch | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-12)
 # Raise the last number when the build options below change.
-STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-2"
+STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-3"
 
 if [ -f "$STAMP" ]; then
     echo "Using the libtorrent build in $PREFIX"
@@ -66,6 +66,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$CMAKE_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
     "-DCMAKE_CXX_FLAGS=$FLAGS" \
+    "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG" \
     -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF \
     -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
     ${EXTRA[@]+"${EXTRA[@]}"}
