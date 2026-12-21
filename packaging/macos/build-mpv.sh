@@ -14,7 +14,7 @@ PREFIX=$1
 FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-1"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-2"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -36,6 +36,12 @@ grep -qF "$DVBSUB_OLD" libavcodec/dvbsub_parser.c \
     || { echo "dvbsub_parser.c changed: check whether CVE-2026-70628 is fixed upstream" >&2; exit 1; }
 sed -i '' "s/$DVBSUB_OLD/$DVBSUB_NEW/" libavcodec/dvbsub_parser.c
 grep -qF "$DVBSUB_NEW" libavcodec/dvbsub_parser.c
+# Filters: only the ones mpv can reach in this app. FFmpeg adds format,
+# scale and resample filters to a filter graph by itself when formats differ;
+# deinterlacing (mpv's "d" key) uses yadif or bwdif, or yadif_videotoolbox on
+# VideoToolbox frames.
+# The app sets no other filter (its only "vf" is mpv's own d3d11vpp, on Windows),
+# so the 400-odd others were never loaded (avfilter 4.0 MB -> under 1 MB).
 # LGPL: no --enable-gpl, no --enable-version3. VideoToolbox does the hardware
 # decoding, Secure Transport (Apple's TLS) the HTTPS; OpenSSL would need version3.
 ./configure --prefix="$PREFIX" \
@@ -44,6 +50,7 @@ grep -qF "$DVBSUB_NEW" libavcodec/dvbsub_parser.c
     --disable-avdevice --disable-postproc \
     --disable-encoders --enable-encoder=png,mjpeg,bmp \
     --disable-muxers \
+    --disable-filters --enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif,yadif_videotoolbox \
     --disable-autodetect \
     --enable-videotoolbox --enable-securetransport \
     --enable-zlib --enable-libdav1d
