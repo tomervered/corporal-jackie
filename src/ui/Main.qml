@@ -198,7 +198,17 @@ Window {
     readonly property bool pagesVisible: browseVisible || settingsVisible || (!session.hasMedia && !session.loading)
     property bool settingsVisible: false
     // The Episodes card is one of the bar's cards (ControlBar.qml).
-    readonly property bool episodesVisible: controlBar.openPanel === "episodes"
+    // The bar, the phone controls and the first-run screen are made on
+    // demand (Loaders at the end of this file); null until then.
+    readonly property Item controlBar: controlBarLoader.item ? controlBarLoader.item.bar : null
+    readonly property Item phonePlayer: phonePlayerLoader.item ? phonePlayerLoader.item.phone : null
+    readonly property Item privacyScreen: privacyLoader.item ? privacyLoader.item.screen : null
+    readonly property string barPanel: controlBar ? controlBar.openPanel : ""
+    // True once the window's first frame is up: what is not needed to show
+    // it is made then (the controls bar).
+    property bool warm: false
+    onFrameSwapped: if (!warm) Qt.callLater(() => { root.warm = true })
+    readonly property bool episodesVisible: barPanel === "episodes"
     property int windowedVisibility: Window.Windowed
     property string errorText: ""
     property string osdText: ""
@@ -292,9 +302,9 @@ Window {
     }
 
     function toggleEpisodes() {
-        if (browser.playingEpisodes.length === 0) { if (root.episodesVisible) controlBar.closePanel(); return }
+        if (browser.playingEpisodes.length === 0) { if (root.episodesVisible) controlBar?.closePanel(); return }
         if (!root.episodesVisible) { root.browseVisible = false; root.showControls() }
-        controlBar.togglePanel("episodes")
+        controlBar?.togglePanel("episodes")
         if (!root.episodesVisible) inputLayer.forceActiveFocus()
     }
 
@@ -327,7 +337,7 @@ Window {
         tapSide = side
         tapPoint = point
         tapCueTimer.restart()
-        if (phonePlaying) phonePlayer.turnSkip(side)
+        if (phonePlaying) phonePlayer?.turnSkip(side)
         Theme.buzz("tick")
     }
     property int tapSide: 0   // the side of the last double tap: -1 left, 1 right
@@ -388,7 +398,7 @@ Window {
         // B: the pages (Main Menu), as the corner's Back button does.
         function onAppActionRequested(action) {
             if (action === "stats") root.statsVisible = !root.statsVisible
-            else if (action === "browse") { controlBar.closePanel(); root.toggleBrowse() }
+            else if (action === "browse") { controlBar?.closePanel(); root.toggleBrowse() }
         }
     }
 
@@ -398,7 +408,7 @@ Window {
     Timer {
         id: hideTimer
         interval: 2500
-        onTriggered: if (session.hasMedia && !session.paused && !controlBar.inUse && !cornerHover.hovered && !root.episodesVisible) root.controlsVisible = false
+        onTriggered: if (session.hasMedia && !session.paused && !controlBar?.inUse && !cornerHover.hovered && !root.episodesVisible) root.controlsVisible = false
     }
 
     // Android: leaving the app (home, another app, the screen off) pauses
@@ -426,7 +436,7 @@ Window {
         // Keep the render bridge alive after playback, but release the
         // window-sized framebuffer while browsing with no video loaded.
         // A phone held upright: a 16:9 strip under the top row (mock-up 13d).
-        y: root.phoneUpright ? phonePlayer.uprightVideoTop : 0
+        y: root.phoneUpright ? (phonePlayer?.uprightVideoTop ?? 0) : 0
         width: session.loading || session.hasMedia ? root.width : 1
         height: !(session.loading || session.hasMedia) ? 1
               : root.phoneUpright ? Math.round(root.width * 9 / 16) : root.height
@@ -497,8 +507,8 @@ Window {
             }
             // Esc closes the open panel before it leaves full screen.
             if (event.key === Qt.Key_Escape) {
-                inputLayer.escapeHandled = controlBar.openPanel !== "" || session.fullScreen
-                if (controlBar.openPanel !== "") controlBar.closePanel()
+                inputLayer.escapeHandled = root.barPanel !== "" || session.fullScreen
+                if (root.barPanel !== "") controlBar?.closePanel()
                 else if (session.fullScreen) session.fullScreen = false
                 if (inputLayer.escapeHandled) return
             }
@@ -531,7 +541,7 @@ Window {
             enabled: !root.phoneLayout
             onClicked: {
                 inputLayer.forceActiveFocus()
-                if (controlBar.openPanel !== "") controlBar.closePanel()
+                if (root.barPanel !== "") controlBar?.closePanel()
                 else if (session.hasMedia) session.togglePause()
             }
             onDoubleClicked: root.toggleFullscreen()
@@ -546,12 +556,12 @@ Window {
                 // The tap after a double tap's run is part of it, not a
                 // tap to show or hide the controls (they flashed, 2026-12-08).
                 if (tapCueTimer.running) return
-                if (controlBar.openPanel !== "") controlBar.closePanel()
+                if (root.barPanel !== "") controlBar?.closePanel()
                 else if (root.controlsVisible) root.controlsVisible = false
                 else root.showControls()
             }
             onTapped: eventPoint => {
-                if (tapCount < 2 || !session.hasMedia || controlBar.openPanel !== "") return
+                if (tapCount < 2 || !session.hasMedia || root.barPanel !== "") return
                 const x = eventPoint.position.x, w = inputLayer.width
                 const side = x < w / 3 ? -1 : x > w * 2 / 3 ? 1 : 0
                 if (side !== 0) root.seekTap(side, eventPoint.position)
@@ -669,8 +679,8 @@ Window {
         function onAction(name, repeat) {
             // The first-run screen covers everything: Start continues
             // (mock-up start-1), the page actions wait for the answer.
-            if (privacyScreen.visible) {
-                if (name === "menu") privacyScreen.accept()
+            if (privacyScreen?.visible) {
+                if (name === "menu") privacyScreen?.accept()
                 return
             }
             switch (name) {
@@ -684,11 +694,11 @@ Window {
             case "playPause":
                 root.remoteJumping = false
                 // A on the bar's ring presses that button; else pause or play.
-                if (root.controlsVisible && controlBar.padPress()) { root.showControls(); break }
+                if (root.controlsVisible && controlBar?.padPress()) { root.showControls(); break }
                 session.togglePause(); root.showControls(); break
             case "back":
-                if (controlBar.openPanel !== "") controlBar.closePanel()
-                else if (controlBar.padItem) controlBar.padClear()
+                if (root.barPanel !== "") controlBar?.closePanel()
+                else if (controlBar?.padItem) controlBar?.padClear()
                 else if (root.controlsVisible && !session.paused) root.controlsVisible = false
                 else root.toggleBrowse()
                 break
@@ -699,18 +709,18 @@ Window {
             case "jumpForward": session.seekRelative(60); break
             case "prevChapter": session.previousChapter(); root.showControls(); break
             case "nextChapter": session.nextChapter(); root.showControls(); break
-            case "audioSubtitles": root.showControls(); controlBar.togglePanel("tracks"); break
-            case "playerSettings": root.showControls(); controlBar.togglePanel("settings"); break
+            case "audioSubtitles": root.showControls(); controlBar?.togglePanel("tracks"); break
+            case "playerSettings": root.showControls(); controlBar?.togglePanel("settings"); break
             // A phone and a TV have no volume card: View steps the volume
             // button instead (muted, 100 %, 150 %).
-            case "volume": root.showControls(); if (controlBar.desktop) controlBar.togglePanel("volume"); else controlBar.cycleVolume(); break
+            case "volume": root.showControls(); if (controlBar?.desktop) controlBar?.togglePanel("volume"); else controlBar?.cycleVolume(); break
             case "stats": root.statsVisible = !root.statsVisible; break
             // The right stick up and down: the volume, a step at a time, the
             // bar shown (Tomer, 2026-12-14).
             case "volumeUp":
             case "volumeDown":
                 root.showControls()
-                controlBar.nudgeVolume(name === "volumeUp" ? 1 : -1)
+                controlBar?.nudgeVolume(name === "volumeUp" ? 1 : -1)
                 break
             // A TV remote's left and right: while the bar is hidden they jump
             // 10 s (held, 30 s a step); while it shows they move the ring.
@@ -738,15 +748,15 @@ Window {
             root.remoteJumping = false
             const wasShown = root.controlsVisible
             root.showControls()
-            if (!wasShown && !controlBar.padItem) { controlBar.padMove(way); return }
-            if (!controlBar.padSlide(way)) controlBar.padMove(way)
+            if (!wasShown && !controlBar?.padItem) { controlBar?.padMove(way); return }
+            if (!controlBar?.padSlide(way)) controlBar?.padMove(way)
         }
     }
 
     // A movie, a file or a link has no episodes.
     Connections {
         target: browser
-        function onPlayingShowChanged() { if (browser.playingEpisodes.length === 0 && root.episodesVisible) controlBar.closePanel() }
+        function onPlayingShowChanged() { if (browser.playingEpisodes.length === 0 && root.episodesVisible) controlBar?.closePanel() }
     }
 
     // --- Overlays ------------------------------------------------------------
@@ -768,7 +778,7 @@ Window {
         anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
         // A phone: under the top row (Back, X and the title), clear of the
         // status bar and the cutout (Tomer, 2026-12-07: it sat on them).
-        anchors.topMargin: root.phonePlaying ? phonePlayer.topRowBottom + Theme.s(4) : Theme.s(16)
+        anchors.topMargin: root.phonePlaying ? (phonePlayer?.topRowBottom ?? 0) + Theme.s(4) : Theme.s(16)
         anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(16) : Theme.s(16)
         visible: preferences.showUpscalerBadge && session.hasMedia && session.upscalerStatus !== "" && !root.pagesVisible
                  && (upscalerBadgeTimer.running || root.controlsVisible)
@@ -806,8 +816,8 @@ Window {
         anchors.horizontalCenter: parent.horizontalCenter
         // A phone sideways: above the round Play row, never under it;
         // upright: in the middle of the picture strip.
-        y: root.phoneUpright ? phonePlayer.uprightVideoTop + (Math.round(root.width * 9 / 16) - height) / 2
-           : root.phonePlaying ? phonePlayer.centerTop - height - Theme.s(14) : (parent.height - height) / 2
+        y: root.phoneUpright ? (phonePlayer?.uprightVideoTop ?? 0) + (Math.round(root.width * 9 / 16) - height) / 2
+           : root.phonePlaying ? (phonePlayer?.centerTop ?? 0) - height - Theme.s(14) : (parent.height - height) / 2
         visible: session.hasMedia
                  && (session.buffering || session.streamPhase === Playback.Stalled)
         text: root.streaming ? root.streamText : "Buffering… " + session.bufferPercent + "%"
@@ -838,19 +848,26 @@ Window {
     StatsOverlay {
         anchors { top: parent.top; left: parent.left }
         // A phone: under the top row; a TV: in from the corner (mock-up 17).
-        anchors.topMargin: root.phonePlaying ? phonePlayer.topRowBottom + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
+        anchors.topMargin: root.phonePlaying ? (phonePlayer?.topRowBottom ?? 0) + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
         anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(34) : root.tvLayout ? Theme.s(53) : Theme.s(20)
         visible: root.statsVisible && !root.pagesVisible
         streaming: root.streaming
     }
 
     // Keyboard help replaces the playback settings panel and stays centered.
-    ShortcutsOverlay {
-        objectName: "shortcutsSheet"
-        anchors.centerIn: parent
-        anchors.verticalCenterOffset: -Theme.s(20)
-        visible: controlBar.openPanel === "shortcuts" && !root.pagesVisible
-        onCloseRequested: { controlBar.closePanel(); inputLayer.forceActiveFocus() }
+    // Made after the window's first frame (or at once when wanted).
+    Loader {
+        anchors.fill: parent
+        active: root.warm || root.barPanel === "shortcuts"
+        sourceComponent: Item {
+            ShortcutsOverlay {
+                objectName: "shortcutsSheet"
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -Theme.s(20)
+                visible: root.barPanel === "shortcuts" && !root.pagesVisible
+                onCloseRequested: { controlBar?.closePanel(); inputLayer.forceActiveFocus() }
+            }
+        }
     }
 
     // --- Back and Close, top right ---------------------------------------------
@@ -888,7 +905,7 @@ Window {
             id: cornerButton
             onPlayer: true
             readonly property bool tvButton: root.tvLayout
-            readonly property bool ringed: tvButton && controlBar.padItem === cornerButton && controlBar.shown
+            readonly property bool ringed: tvButton && controlBar?.padItem === cornerButton && controlBar?.shown
             enabled: root.controlsVisible || corner.opening
             width: root.tvLayout ? Theme.s(46) : implicitWidth
             height: width
@@ -916,70 +933,104 @@ Window {
                 visible: !root.tvLayout
                 iconName: "arrowLeft"
                 tip: "Main Menu (B)"
-                onClicked: { controlBar.closePanel(); root.toggleBrowse() }
+                onClicked: { controlBar?.closePanel(); root.toggleBrowse() }
             }
             CornerButton {
                 id: closeVideo
                 objectName: "closeVideo"
                 iconName: "close"
                 tip: "Close Video (Q)"
-                onClicked: { controlBar.closePanel(); session.stop() }
+                onClicked: { controlBar?.closePanel(); session.stop() }
             }
         }
     }
 
     // --- A phone's controls: top row, big buttons, pinch label ---------------
 
-    PhonePlayer {
-        id: phonePlayer
-        player: root
-        bar: controlBar
+    // A phone's player controls, made only on a phone, after the bar they
+    // open panels on.
+    Loader {
+        id: phonePlayerLoader
+        anchors.fill: parent
+        active: root.phoneLayout && root.controlBar !== null
+        sourceComponent: Item {
+            readonly property Item phone: phonePlayer
+            PhonePlayer {
+                id: phonePlayer
+                player: root
+                bar: controlBar
+            }
+        }
     }
+
 
     // --- Controls bar ---------------------------------------------------------
 
-    ControlBar {
-        id: controlBar
-        objectName: "controlBar"
-        router: typeof input !== "undefined" ? input : null
-        cornerButtons: root.phoneLayout ? phonePlayer.padButtons : [backToPages, closeVideo]
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom
-                  leftMargin: root.safeLeft; rightMargin: root.safeRight
-                  // Upright, the controls sit under the picture (mock-up 13d).
-                  bottomMargin: root.phoneUpright ? Math.max(root.safeBottom, root.height - phonePlayer.uprightControlsBottom) : root.safeBottom }
-        middleRoom: root.phoneUpright ? Theme.s(120) : 0
-        bleedLeft: root.safeLeft
-        bleedRight: root.safeRight
-        bleedBottom: anchors.bottomMargin
-        // Upright, a sheet rises to the picture's foot and leaves it showing.
-        sheetTop: root.phoneUpright ? phonePlayer.uprightVideoTop + Math.round(root.width * 9 / 16) : 0
-        // The pages have their own way back to the video. Faded out it leaves
-        // the scene too: its time and seek bar follow the position, and a
-        // change to an item still in the scene asks for a new window frame
-        // even at opacity 0 (docs/PERFORMANCE.md, 7 December 2026).
-        visible: session.hasMedia && !root.pagesVisible && (opacity > 0 || openPanel !== "")
-        shown: root.controlsVisible && !root.tapSeeking
-        fullScreen: root.visibility === Window.FullScreen
-        statsShown: root.statsVisible
-        jumpCue: root.jumpText
-        onCueShown: root.showControls()
-        onStatsRequested: root.statsVisible = !root.statsVisible
-        onSubtitleFileRequested: subtitleDialog.open()
-        onAudioFileRequested: audioDialog.open()
-        onSettingsRequested: root.toggleSettings()
-        onFullScreenRequested: root.toggleFullscreen()
-        phone: root.phoneLayout
-        tv: root.tvLayout
-        onOpenPanelChanged: if (openPanel !== "") { root.browseVisible = false; root.showControls() }
+    // Made after the window's first frame, or at once when a video opens,
+    // so the window shows sooner (the bar is the biggest piece of the
+    // window and nothing plays at start). Its wrapper fills the window and
+    // takes no input: the bar's anchors work as before.
+    Loader {
+        id: controlBarLoader
+        anchors.fill: parent
+        active: root.warm || session.hasMedia || session.loading
+        asynchronous: !session.hasMedia && !session.loading
+        sourceComponent: Item {
+            readonly property Item bar: controlBar
+            ControlBar {
+                id: controlBar
+                objectName: "controlBar"
+                router: typeof input !== "undefined" ? input : null
+                cornerButtons: root.phoneLayout ? (phonePlayer?.padButtons ?? []) : [backToPages, closeVideo]
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                          leftMargin: root.safeLeft; rightMargin: root.safeRight
+                          // Upright, the controls sit under the picture (mock-up 13d).
+                          bottomMargin: root.phoneUpright ? Math.max(root.safeBottom, root.height - (phonePlayer?.uprightControlsBottom ?? 0)) : root.safeBottom }
+                middleRoom: root.phoneUpright ? Theme.s(120) : 0
+                bleedLeft: root.safeLeft
+                bleedRight: root.safeRight
+                bleedBottom: anchors.bottomMargin
+                // Upright, a sheet rises to the picture's foot and leaves it showing.
+                sheetTop: root.phoneUpright ? (phonePlayer?.uprightVideoTop ?? 0) + Math.round(root.width * 9 / 16) : 0
+                // The pages have their own way back to the video. Faded out it leaves
+                // the scene too: its time and seek bar follow the position, and a
+                // change to an item still in the scene asks for a new window frame
+                // even at opacity 0 (docs/PERFORMANCE.md, 7 December 2026).
+                visible: session.hasMedia && !root.pagesVisible && (opacity > 0 || openPanel !== "")
+                shown: root.controlsVisible && !root.tapSeeking
+                fullScreen: root.visibility === Window.FullScreen
+                statsShown: root.statsVisible
+                jumpCue: root.jumpText
+                onCueShown: root.showControls()
+                onStatsRequested: root.statsVisible = !root.statsVisible
+                onSubtitleFileRequested: subtitleDialog.open()
+                onAudioFileRequested: audioDialog.open()
+                onSettingsRequested: root.toggleSettings()
+                onFullScreenRequested: root.toggleFullscreen()
+                phone: root.phoneLayout
+                tv: root.tvLayout
+                onOpenPanelChanged: if (openPanel !== "") { root.browseVisible = false; root.showControls() }
+            }
+        }
     }
 
     // --- First run: what may be contacted -----------------------------------
 
-    PrivacyScreen {
-        id: privacyScreen
-        anchors { fill: parent; leftMargin: root.safeLeft; rightMargin: root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
-        visible: !preferences.privacyChosen
-        onVisibleChanged: if (visible) forceActiveFocus(); else if (root.pagesVisible) pagesView.focusPage(); else inputLayer.forceActiveFocus()
-        Component.onCompleted: if (visible) forceActiveFocus()
+    // Made only while the question is open; once shown it stays until the
+    // app closes, so its exit runs as before.
+    Loader {
+        id: privacyLoader
+        anchors.fill: parent
+        active: !preferences.privacyChosen || item !== null
+        sourceComponent: Item {
+            readonly property Item screen: privacyScreen
+            PrivacyScreen {
+                id: privacyScreen
+                anchors { fill: parent; leftMargin: root.safeLeft; rightMargin: root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
+                visible: !preferences.privacyChosen
+                onVisibleChanged: if (visible) forceActiveFocus(); else if (root.pagesVisible) pagesView.focusPage(); else inputLayer.forceActiveFocus()
+                Component.onCompleted: if (visible) forceActiveFocus()
+            }
+        }
     }
 }
