@@ -216,8 +216,9 @@ zip -q -d "$APK_IN" \
     'lib/arm64-v8a/libplugins_imageformats_qtga_*' 'lib/arm64-v8a/libplugins_imageformats_qwbmp_*' \
     'lib/arm64-v8a/libplugins_imageformats_qpdf_*' 'lib/arm64-v8a/libplugins_imageformats_qmacheif_*' \
     'lib/arm64-v8a/libplugins_platforms_qoffscreen_*' || [ $? -eq 12 ]   # 12: none of them was there
-unzip -l "$APK_IN" | grep -q 'libplugins_platforms_qtforandroid' || { echo "the Android platform plugin is missing" >&2; exit 1; }
-unzip -l "$APK_IN" | grep -q 'libplugins_imageformats_qjpeg' || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
+APK_LIST=$(unzip -l "$APK_IN")   # not into grep -q: it stops early, and pipefail calls that an error
+grep -q 'libplugins_platforms_qtforandroid' <<<"$APK_LIST" || { echo "the Android platform plugin is missing" >&2; exit 1; }
+grep -q 'libplugins_imageformats_qjpeg' <<<"$APK_LIST" || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
 "$BT/zipalign" -f -p 4 "$APK_IN" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:cjtest123 --ks-key-alias cjtest --out "$OUT" "$WORK/aligned.apk"
 rm -f "$WORK/aligned.apk"
