@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Dialogs
+import CorporalJackie.Player   // FilePicker
 
 SettingsGroup {
     objectName: "downloadsGroup"
@@ -35,9 +35,10 @@ SettingsGroup {
         onToggled: on => downloads.normalTorrents = on
     }
 
-    FolderDialog {
+    FilePicker {
         id: downloadFolderPicker
+        mode: FilePicker.Folder
         title: "Choose where downloads are saved"
-        onAccepted: downloads.setFolder(selectedFolder)
+        onAccepted: downloads.setFolder(selected)
     }
 }

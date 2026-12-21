@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Notices.js" as Notices
 
 // Shown on first run, and again for an install that predates it, until the

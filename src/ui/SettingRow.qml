@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A row of Settings: a card with the setting's name (and a line on what it
 // does) on the left and its control on the right. A wide control (the

@@ -24,9 +24,8 @@ if(WIN32)
 endif()
 
 if(ANDROID)
-    # FFmpeg's JNI hooks (AndroidSupport.cpp); libavcodec comes with libmpv.
+    # FFmpeg's JNI hooks, which libmpv.so holds.
     target_sources(cj_targets PRIVATE AndroidSupport.cpp AndroidSupport.h)
-    target_link_libraries(cj_targets PRIVATE cj::avcodec)
 endif()
 
 if(APPLE)

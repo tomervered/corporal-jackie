@@ -1,6 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Dialogs
+import CorporalJackie.Player   // FilePicker
 
 // Local (Gallery mock-ups 10, 2026-12-13): a chip for each place videos
 // are found (all of them, the download folder, each folder the person
@@ -170,9 +169,10 @@ Column {
         text: "Or drop video files, subtitle files or magnet links on this window."
     }
 
-    FolderDialog {
+    FilePicker {
         id: folderDialog
+        mode: FilePicker.Folder
         title: "Add a folder with videos"
-        onAccepted: browser.addFolder(selectedFolder)
+        onAccepted: browser.addFolder(selected)
     }
 }

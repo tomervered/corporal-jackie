@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // What a search of all the add-ons found, a row per list.

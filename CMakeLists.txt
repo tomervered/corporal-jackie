@@ -56,6 +56,10 @@ if(CJ_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CJ_SANITIZE AND NOT CJ
         message(STATUS "No link-time optimization: ${_cj_lto_why}")
     endif()
 endif()
+# The player's own code is made small rather than fast: it waits for the
+# network, the screen and the person. The heavy work (video, torrents,
+# drawing) is in libraries with their own settings.
+string(REGEX REPLACE "-O[23]" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
 include(Dependencies)   # libmpv, libtorrent-rasterbar, SQLite
 
 set(CMAKE_AUTOMOC ON)
@@ -69,6 +73,7 @@ endif()
 # Qt's headers are system headers, so their warnings do not show.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
+    add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
     if(CJ_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()

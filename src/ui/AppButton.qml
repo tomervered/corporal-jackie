@@ -1,10 +1,9 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // The app's button: an outlined panel button, or with `primary` the one
 // filled accent button of a screen (Resume, Install). `iconName` puts an
 // Icon before the words.
-Button {
+AbstractButton {
     id: control
     property bool primary: false
     property string iconName: ""

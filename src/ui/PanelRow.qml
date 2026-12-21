@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A row in a player card (chapters, tracks, playback settings): words on
 // the left, a value or a key on the right. The picked row is filled in a

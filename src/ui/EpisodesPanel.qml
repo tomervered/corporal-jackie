@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Format.js" as Format
 
 // The episodes of the series that is playing (mock-up 16): one season at a

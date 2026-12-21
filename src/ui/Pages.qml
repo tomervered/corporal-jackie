@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Format.js" as Format
 
 // The app's pages: Home, Discover, search results, an item's details, the
@@ -785,13 +784,12 @@ Rectangle {
 
     // --- A phone held upright: the tab bar ------------------------------------------
 
-    component TabEntry: ToolButton {
+    component TabEntry: AbstractButton {
         id: tab
         property string iconName
         property bool selected: false
         width: (tabBar.width - Theme.s(12)) / 5
         height: tabBar.height
-        padding: 0   // the style's side padding pushed the names off centre
         // A light buzz on a real tap (Android): not on finger-down, so a
         // scroll that starts on it stays quiet (Tomer, 2026-12-14).
         onClicked: Theme.buzz("press")

@@ -25,6 +25,7 @@
 
 #include <functional>
 #include "InputRouter.h"
+#include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "Library.h"
 #include "LibraryDatabase.h"
@@ -505,6 +506,7 @@ private slots:
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
         qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
+        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
         qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));
         qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback", QStringLiteral("enums"));
 

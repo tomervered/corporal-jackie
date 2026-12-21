@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // An entry in the side bar: an icon and a name. The page that shows has a
 // raised background and a short accent bar inside its left edge (straight,
@@ -41,20 +40,7 @@ ItemDelegate {
             elide: Text.ElideRight
         }
     }
-    // Its own tooltip, in the app's colours, as IconButton's.
-    ToolTip {
-        id: tipBox
-        visible: Theme.tips && nav.compact && nav.hovered
-        delay: 300
-        text: nav.text
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: tipBox.text
-            color: Theme.text
-            font.pixelSize: Theme.s(12)
-        }
-        background: Rectangle { radius: Theme.s(5); color: Theme.panel; border.color: Theme.line }
-    }
+    Tip { shown: nav.compact && nav.hovered; delay: 300; text: nav.text }
     background: Rectangle {
         radius: Theme.radius
         color: nav.selected ? Theme.raised : nav.down ? Theme.pressed : nav.hovered ? Theme.hover : "transparent"

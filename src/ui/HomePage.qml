@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // Home: the film to go on with, large; the rest of Continue Watching; and a

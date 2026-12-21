@@ -1,10 +1,9 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A round icon-only button with a tooltip, and the tooltip's words as its
 // accessible name. On the player bar it never takes keyboard focus (Space
 // must pause, not press it again): set `takesFocus` elsewhere.
-ToolButton {
+AbstractButton {
     id: control
     property string iconName
     property string tip
@@ -29,27 +28,11 @@ ToolButton {
     implicitHeight: Theme.s(40)
     padding: 0
     Accessible.name: tip
-    // Its own tooltip, in the app's colours (the attached one takes the
-    // system's, which can come out brown on Windows).
-    ToolTip {
-        id: tipBox
-        visible: Theme.tips && control.hovered && control.tip !== ""
-        delay: 500
+    Tip {
+        shown: control.hovered
+        onPlayer: control.onPlayer
         text: control.tip
-        // Otherwise where the Basic style puts it: centred above.
-        x: control.tipOnRight ? control.width + Theme.s(6) : (control.width - implicitWidth) / 2
-        y: control.tipOnRight ? (control.height - implicitHeight) / 2 : -implicitHeight - 3
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: tipBox.text
-            color: control.onPlayer ? Theme.pText : Theme.text
-            font.pixelSize: Theme.s(12)
-        }
-        background: Rectangle {
-            radius: Theme.s(5)
-            color: control.onPlayer ? Theme.pPanel : Theme.panel
-            border.color: control.onPlayer ? Theme.pLine : Theme.line
-        }
+        onRight: control.tipOnRight
     }
     contentItem: Item {
         Icon {
