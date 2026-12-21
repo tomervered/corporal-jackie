@@ -73,9 +73,13 @@ if [ ! -d "$QT/android_arm64_v8a" ]; then
 fi
 
 # --- libmpv and FFmpeg (LGPL) ------------------------------------------------
-if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
+# A changed packaging/ffmpeg-formats.txt rebuilds FFmpeg (the cache key is this file).
+FORMATS_ID=$(sha1sum "$REPO/packaging/ffmpeg-formats.txt" | cut -c1-8)
+if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ] || [ ! -f "$MPV_PREFIX/.formats-$FORMATS_ID" ]; then
     step "libmpv and FFmpeg"
-    if [ ! -d "$WORK/mpv-android" ]; then
+    # A cache holds only the built prefix, not the sources: start clean.
+    if [ ! -d "$WORK/mpv-android/.git" ]; then
+        rm -rf "$WORK/mpv-android"
         git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"
         git -C "$WORK/mpv-android" checkout -q "$MPV_ANDROID_COMMIT"
     fi
@@ -87,6 +91,17 @@ if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
     # filters to a graph by itself, deinterlacing uses yadif or bwdif.
     sed -i 's/--disable-{muxers,encoders,devices}/--disable-{muxers,encoders,devices,filters} --enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif/' scripts/ffmpeg.sh
     grep -q -- '--enable-filter=format' scripts/ffmpeg.sh || { echo "mpv-android's ffmpeg.sh changed: the filter list was not applied" >&2; exit 1; }
+    # The decoders and demuxers in packaging/ffmpeg-formats.txt, as on the desktop.
+    bash "$REPO/packaging/ffmpeg-formats.sh" | python3 -c '
+import sys
+p = "scripts/ffmpeg.sh"
+s = open(p).read()
+anchor = "--enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif\n"
+assert anchor in s, "ffmpeg.sh filter line not found"
+lines = "".join("\t\x27%s\x27\n" % o for o in sys.stdin.read().split())
+open(p, "w").write(s.replace(anchor, anchor + lines, 1))
+'
+    grep -q -- "--enable-demuxer=matroska" scripts/ffmpeg.sh || { echo "the format list was not applied to ffmpeg.sh" >&2; exit 1; }
     sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=disabled -Dgpl=false/' scripts/mpv.sh
     python3 - <<'EOF'
 import re
@@ -101,6 +116,7 @@ EOF
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
     ./buildall.sh --arch arm64 mpv
     grep -q 'FFMPEG_LICENSE "LGPL' deps/ffmpeg/_build_arm64/config.h || { echo "FFmpeg is not LGPL" >&2; exit 1; }
+    touch "$MPV_PREFIX/.formats-$FORMATS_ID"
 fi
 
 # --- libtorrent ----------------------------------------------------------------

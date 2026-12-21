@@ -14,7 +14,11 @@ PREFIX=$1
 FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-2"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+FORMATS=(); while IFS= read -r option; do FORMATS+=("$option"); done < <(bash "$HERE/../ffmpeg-formats.sh")
+[ ${#FORMATS[@]} -eq 4 ] || { echo "packaging/ffmpeg-formats.sh failed" >&2; exit 1; }
+FORMATS_ID=$(shasum "$HERE/../ffmpeg-formats.txt" | cut -c1-8)
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-3-$FORMATS_ID"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -51,6 +55,7 @@ grep -qF "$DVBSUB_NEW" libavcodec/dvbsub_parser.c
     --disable-encoders --enable-encoder=png,mjpeg,bmp \
     --disable-muxers \
     --disable-filters --enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif,yadif_videotoolbox \
+    "${FORMATS[@]}" \
     --disable-autodetect \
     --enable-videotoolbox --enable-securetransport \
     --enable-zlib --enable-libdav1d

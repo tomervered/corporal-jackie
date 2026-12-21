@@ -2,8 +2,9 @@
 # Builds a playback-only FFmpeg, libplacebo and libmpv for the Windows package,
 # inside MSYS2 UCRT64. MSYS2's own mpv links every encoder and graphics
 # library FFmpeg can use (x265, AV1 encoders, SVG, JPEG XL, Vulkan shader
-# compilers...), about 70 MB the player never loads. This build keeps every
-# decoder, demuxer and parser, the image encoders screenshots use, Direct3D
+# compilers...), about 70 MB the player never loads. This build keeps the
+# decoders and demuxers in packaging/ffmpeg-formats.txt, every parser, the
+# image encoders screenshots use, Direct3D
 # 11 hardware decoding, HTTPS through Windows' own TLS (schannel), and nothing for encoding video.
 #
 # Both FFmpeg and mpv are built as LGPL (FFmpeg without --enable-gpl, mpv with
@@ -17,8 +18,12 @@ PREFIX=$1
 FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
-PATCHES="$(cd "$(dirname "$0")" && pwd)/mpv-patches"
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-11"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PATCHES="$HERE/mpv-patches"
+FORMATS=(); while IFS= read -r option; do FORMATS+=("$option"); done < <(bash "$HERE/../ffmpeg-formats.sh")
+[ ${#FORMATS[@]} -eq 4 ] || { echo "packaging/ffmpeg-formats.sh failed" >&2; exit 1; }
+FORMATS_ID=$(sha1sum "$HERE/../ffmpeg-formats.txt" | cut -c1-8)
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-12-$FORMATS_ID"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -58,6 +63,7 @@ grep -qF "$DVBSUB_NEW" libavcodec/dvbsub_parser.c
     --disable-encoders --enable-encoder=png,mjpeg,bmp \
     --disable-muxers \
     --disable-filters --enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif \
+    "${FORMATS[@]}" \
     --disable-autodetect \
     --enable-d3d11va --enable-dxva2 --enable-w32threads \
     --enable-zlib --enable-libdav1d --enable-schannel
