@@ -64,7 +64,6 @@ class CatalogBrowser : public QObject
     // The series that is playing, for the episode list in the player. Empty
     // for a movie, a file or a link.
     Q_PROPERTY(QString playingShowName READ playingShowName NOTIFY playingShowChanged)
-    Q_PROPERTY(QString playingShowKey READ playingShowKey NOTIFY playingShowChanged)  // as library keys it
     Q_PROPERTY(QVariantList playingEpisodes READ playingEpisodes NOTIFY playingShowChanged)
     Q_PROPERTY(int playingEpisodeIndex READ playingEpisodeIndex NOTIFY playingShowChanged)
 
@@ -119,10 +118,6 @@ public:
     bool streamsLoading() const { return m_streamsLoading; }
     QStringList streamProblems() const { return m_streamProblems; }
     QString playingShowName() const { return m_playingShow ? m_playingShow->preview.name : QString(); }
-    QString playingShowKey() const
-    {
-        return m_playingShow ? m_playingShow->preview.adapter + QLatin1Char(':') + m_playingShow->preview.id : QString();
-    }
     QVariantList playingEpisodes() const;
     int playingEpisodeIndex() const;
     // The series of the episode playing, as its add-on sent it (nullopt: none).
@@ -144,7 +139,6 @@ public:
     Q_INVOKABLE void setCatalogEnabled(const QString& addonId, const QString& type, const QString& catalogId, bool enabled);
     Q_INVOKABLE bool addFolder(const QUrl& folder);
     Q_INVOKABLE void removeFolder(const QString& path);
-    Q_INVOKABLE void rescanFolders();
 
     // genre: one of the catalog's genres, or empty for none.
     Q_INVOKABLE void openCatalog(int index, const QString& search = {}, const QString& genre = {}, const QString& year = {});

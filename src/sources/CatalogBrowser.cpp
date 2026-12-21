@@ -234,12 +234,6 @@ void CatalogBrowser::removeFolder(const QString& path)
         m_local->removeFolder(path);
 }
 
-void CatalogBrowser::rescanFolders()
-{
-    if (m_local)
-        m_local->rescan();
-}
-
 // --- Catalogs and items -------------------------------------------------------
 
 void CatalogBrowser::rebuildCatalogs()
