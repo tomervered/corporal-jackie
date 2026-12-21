@@ -81,8 +81,8 @@ if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ] || [ ! -f "$MPV_PREFIX/.formats-$FORMATS
     if [ ! -d "$WORK/mpv-android/.git" ]; then
         rm -rf "$WORK/mpv-android"
         git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"
-        git -C "$WORK/mpv-android" checkout -q "$MPV_ANDROID_COMMIT"
     fi
+    git -C "$WORK/mpv-android" checkout -q -f "$MPV_ANDROID_COMMIT"   # -f: without an earlier run's changes
     cd "$WORK/mpv-android/buildscripts"
     sed -i 's/^dep_mpv=.*/dep_mpv=(ffmpeg libass libplacebo)/' include/depinfo.sh
     sed -i 's/--enable-{gpl,version3}/--enable-version3/' scripts/ffmpeg.sh
