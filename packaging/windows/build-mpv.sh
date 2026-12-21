@@ -31,14 +31,16 @@ SDL_VERSION=release-3.4.22
 # and FreeType were built with.
 HARFBUZZ_VERSION=$(pacman -Q mingw-w64-ucrt-x86_64-harfbuzz | sed 's/.* //; s/-.*//')
 # MSYS2 packages whose static libraries go into libmpv-2.dll or the player.
-# collect-licenses.sh reads this list.
-STATIC_PACKAGES="dav1d lcms2 uchardet zimg libdovi fribidi libunibreak libiconv"
+# collect-licenses.sh reads this list. Left out: lcms2 (color profiles in
+# picture files), zimg (a second software scaler) and libdovi (Dolby Vision
+# itself is read by FFmpeg; libdovi adds its scene brightness hints).
+STATIC_PACKAGES="dav1d uchardet fribidi libunibreak libiconv"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PATCHES="$HERE/mpv-patches"
 FORMATS=(); while IFS= read -r option; do FORMATS+=("$option"); done < <(bash "$HERE/../ffmpeg-formats.sh")
 [ ${#FORMATS[@]} -eq 4 ] || { echo "packaging/ffmpeg-formats.sh failed" >&2; exit 1; }
 FORMATS_ID=$(sha1sum "$HERE/../ffmpeg-formats.txt" | cut -c1-8)
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-$HARFBUZZ_VERSION-12-$FORMATS_ID"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-$HARFBUZZ_VERSION-12s-$FORMATS_ID"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -197,10 +199,10 @@ echo "::group::libplacebo $LIBPLACEBO_VERSION"
 git clone --depth 1 --branch "$LIBPLACEBO_VERSION" --recurse-submodules --shallow-submodules \
     https://github.com/haasn/libplacebo.git "$SRC/libplacebo"
 cd "$SRC/libplacebo"
-CFLAGS=$SECTIONS CXXFLAGS=$SECTIONS meson setup build --prefix="$PREFIX" --buildtype=release --default-library=static \
+CFLAGS=$SECTIONS CXXFLAGS=$SECTIONS meson setup build --prefix="$PREFIX" --buildtype=minsize --default-library=static \
     -Dvulkan=disabled -Dshaderc=enabled -Dglslang=disabled \
     -Dopengl=enabled -Dd3d11=enabled \
-    -Dlcms=enabled -Dlibdovi=enabled \
+    -Dlcms=disabled -Dlibdovi=disabled \
     -Ddemos=false -Dtests=false
 meson compile -C build
 meson install -C build
@@ -220,7 +222,7 @@ cd "$SRC/mpv"
 for patch in "$PATCHES"/*.patch; do
     git apply --verbose "$patch"
 done
-CFLAGS=$SECTIONS LDFLAGS=-Wl,--gc-sections meson setup build --prefix="$PREFIX" --buildtype=release \
+CFLAGS=$SECTIONS LDFLAGS=-Wl,--gc-sections meson setup build --prefix="$PREFIX" --buildtype=minsize \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dgpl=false \
     -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled \
     -Drubberband=disabled -Dlibbluray=disabled -Ddvdnav=disabled -Dcdda=disabled \
@@ -230,7 +232,7 @@ CFLAGS=$SECTIONS LDFLAGS=-Wl,--gc-sections meson setup build --prefix="$PREFIX" 
     -Dvaapi=disabled -Dcuda-hwaccel=disabled -Dcuda-interop=disabled \
     -Degl-angle=disabled -Degl-angle-lib=disabled -Degl-angle-win32=disabled \
     -Dgl=enabled -Dgl-win32=enabled -Dd3d11=enabled -Dd3d-hwaccel=enabled \
-    -Dwasapi=enabled -Dlcms2=enabled -Duchardet=enabled -Dzimg=enabled -Diconv=enabled
+    -Dwasapi=enabled -Dlcms2=disabled -Duchardet=enabled -Dzimg=disabled -Diconv=enabled
 meson compile -C build
 meson install -C build
 # LGPL mode leaves HAVE_GPL at 0 in mpv's generated config.

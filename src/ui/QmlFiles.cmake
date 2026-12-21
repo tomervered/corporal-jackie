@@ -39,6 +39,13 @@ function(cj_add_ui_module target)
         set_source_files_properties(${path} PROPERTIES QT_RESOURCE_ALIAS ${file})
         list(APPEND resources ${path})
     endforeach()
+    # Only the byte code goes into the program, not the QML text beside it
+    # (Qt runs the byte code; the text is for a Qt that cannot use it, and the
+    # packages carry the Qt they were built with).
+    set(discard "")
+    if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8 AND CMAKE_BUILD_TYPE STREQUAL "Release")
+        set(discard DISCARD_QML_CONTENTS)
+    endif()
     set_source_files_properties(${CJ_UI_DIR}/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
     qt_add_qml_module(${target}
         URI CorporalJackie
@@ -47,6 +54,7 @@ function(cj_add_ui_module target)
         QML_FILES ${paths}
         RESOURCES ${resources}
         OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/CorporalJackie"
+        ${discard}
     )
     # Keep the QML compiled to byte code only, not to C++. The C++ copy made
     # the program about 2.5 MB larger for no start-up time we could measure;

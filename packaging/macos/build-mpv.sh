@@ -19,7 +19,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 FORMATS=(); while IFS= read -r option; do FORMATS+=("$option"); done < <(bash "$HERE/../ffmpeg-formats.sh")
 [ ${#FORMATS[@]} -eq 4 ] || { echo "packaging/ffmpeg-formats.sh failed" >&2; exit 1; }
 FORMATS_ID=$(shasum "$HERE/../ffmpeg-formats.txt" | cut -c1-8)
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-4-$FORMATS_ID"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-4s-$FORMATS_ID"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -75,10 +75,10 @@ echo "::group::libplacebo $LIBPLACEBO_VERSION"
 git clone --depth 1 --branch "$LIBPLACEBO_VERSION" --recurse-submodules --shallow-submodules \
     https://github.com/haasn/libplacebo.git "$SRC/libplacebo"
 cd "$SRC/libplacebo"
-meson setup build --prefix="$PREFIX" --buildtype=release --default-library=static \
+meson setup build --prefix="$PREFIX" --buildtype=minsize --default-library=static \
     -Dvulkan=disabled -Dshaderc=disabled -Dglslang=disabled \
     -Dopengl=enabled -Dd3d11=disabled \
-    -Dlcms=enabled -Dlibdovi=auto \
+    -Dlcms=disabled -Dlibdovi=disabled \
     -Ddemos=false -Dtests=false
 meson compile -C build
 meson install -C build
@@ -88,14 +88,14 @@ echo "::endgroup::"
 echo "::group::mpv $MPV_VERSION"
 git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git "$SRC/mpv"
 cd "$SRC/mpv"
-LDFLAGS="-Wl,-dead_strip -Wl,-exported_symbol,_mpv_*" meson setup build --prefix="$PREFIX" --buildtype=release \
+LDFLAGS="-Wl,-dead_strip -Wl,-exported_symbol,_mpv_*" meson setup build --prefix="$PREFIX" --buildtype=minsize \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dgpl=false \
     -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled \
     -Drubberband=disabled -Dlibbluray=disabled -Ddvdnav=disabled -Dcdda=disabled \
     -Dvulkan=disabled -Dshaderc=disabled -Dspirv-cross=disabled \
     -Dsdl2-audio=disabled -Dsdl2-video=disabled -Dsdl2-gamepad=disabled -Dopenal=disabled \
     -Dlibavdevice=disabled -Djpeg=disabled -Dvapoursynth=disabled \
-    -Dlcms2=enabled -Duchardet=enabled -Dzimg=enabled -Diconv=enabled
+    -Dlcms2=disabled -Duchardet=enabled -Dzimg=disabled -Diconv=enabled
 meson compile -C build
 meson install -C build
 grep -q '^#define HAVE_GPL 0$' build/config.h \
