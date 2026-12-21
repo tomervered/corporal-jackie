@@ -54,16 +54,8 @@ SECTIONS="-ffunction-sections -fdata-sections"
 CMAKE="cmake -G Ninja -DCMAKE_INSTALL_PREFIX=$(cygpath -m "$PREFIX") -DCMAKE_INSTALL_LIBDIR=lib"
 mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 
-# Makes pkg-config give a static library's own needs to whoever links it: they
-# are listed apart (".private"), and only a fully static link reads them.
-give_needs() {
-    for pc in "$@"; do
-        awk -F': *' '/^(Requires|Libs)(\.private)?:/ { sub(/\.private/, "", $1); all[$1] = all[$1] " " $2; next } { print }
-            END { for (k in all) print k ":" (k == "Requires" ? commas(all[k]) : all[k]) }
-            function commas(list) { gsub(/,/, " ", list); return list }' "$PREFIX/lib/pkgconfig/$pc.pc" > "$SRC/pc"
-        mv "$SRC/pc" "$PREFIX/lib/pkgconfig/$pc.pc"
-    done
-}
+GIVE_NEEDS="$(cd "$(dirname "$0")/.." && pwd)/give-needs.sh"
+give_needs() { for pc in "$@"; do bash "$GIVE_NEEDS" "$PREFIX/lib/pkgconfig/$pc.pc"; done; }
 
 echo "::group::Static libraries from MSYS2"
 # Copied without their import libraries, so a link finds only the static ones.
