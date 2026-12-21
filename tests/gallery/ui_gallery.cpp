@@ -13,6 +13,7 @@
 //                     Android TV, tabs at the top)
 //   CJ_GALLERY_PAD    1: a gamepad is connected (its button hints show)
 //   CJ_GALLERY_ONLY   player: only the player's pictures (mock-ups 13 to 17)
+//                     startup: only the first-run screen (mock-ups start-1..3)
 //
 // The interface size is set through a property, so the same file also builds
 // against a version of the app from before the setting existed.
@@ -191,6 +192,28 @@ QImage poster(const QString& title, int seed, int w = 400, int h = 600, bool wit
 class UiGallery : public QObject
 {
     Q_OBJECT
+
+    // The first-run screen: as it opens (on a TV the focus on Play torrents),
+    // scrolled to its buttons when it does not fit, and after "Turn all on".
+    static void startupPictures(QQuickWindow* window, const std::function<void(const QString&)>& shoot)
+    {
+        QQuickItem* screen = window->findChild<QQuickItem*>(QStringLiteral("privacyScreen"));
+        QVERIFY(screen && screen->isVisible());
+        shoot(QStringLiteral("startup"));
+        QQuickItem* allOn = screen->findChild<QQuickItem*>(QStringLiteral("privacyTurnAllOn"));
+        QVERIFY(allOn);
+        QQuickItem* flick = allOn;
+        while (flick && !flick->inherits("QQuickFlickable"))
+            flick = flick->parentItem();
+        QVERIFY(flick);
+        const double end = flick->property("contentHeight").toDouble() - flick->height();
+        if (end > 1) {
+            flick->setProperty("contentY", end);
+            shoot(QStringLiteral("startup-bottom"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(screen, "turnAllOn"));
+        shoot(QStringLiteral("startup-all-on"));
+    }
 
     // The player (mock-ups 13 to 17): a film with chapters and tracks, its
     // cards one by one, then an episode of Tidewater and its Episodes card.
@@ -599,7 +622,9 @@ private slots:
         FakeTarget target;
         core.start(&target, torrents, false);
         core.addons().uninstallDefaults();
-        core.preferences().choosePrivacy(false, false, false, false);
+        const bool startupOnly = qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("startup");
+        if (!startupOnly)
+            core.preferences().choosePrivacy(false, false, false, false);
         core.browser().installAddon(server.base() + QStringLiteral("/g/manifest.json"));
         QTRY_COMPARE(core.browser().addons().size(), 1);
 
@@ -678,6 +703,10 @@ private slots:
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
         QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
+        if (startupOnly) {
+            startupPictures(window, shoot);
+            return;
+        }
         if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("player")) {
             playerPictures(window, core, target, server.base(), shoot, layout);
             return;

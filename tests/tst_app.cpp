@@ -101,6 +101,7 @@ private slots:
         QCOMPARE(R::actionFor(QStringLiteral("browse"), R::LT), QStringLiteral("pageUp"));
         QCOMPARE(R::actionFor(QStringLiteral("browse"), R::RT), QStringLiteral("pageDown"));
         QCOMPARE(R::actionFor(QStringLiteral("browse"), R::Y), QStringLiteral("search"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::Menu), QStringLiteral("menu"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::A), QStringLiteral("playPause"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::X), QStringLiteral("audioSubtitles"));
         QCOMPARE(R::actionFor(QStringLiteral("player"), R::Left), QStringLiteral("barLeft"));

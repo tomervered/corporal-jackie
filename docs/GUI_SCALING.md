@@ -153,6 +153,16 @@ Mock-ups 13 to 17 (`all-windows/{pc,phone,tv}`), built on the same `session` and
 - **Icons**: the full-volume speaker's outer wave stayed past the 24 grid and was cut; it is `M19.5 4q6 8 0 16` now. `tst_ui::iconsStayInsideTheirSquare` draws every icon ten times its size and fails if anything lights up outside its square.
 - `CJ_GALLERY_ONLY=player ui_gallery` shoots only the player: the bar, volume, both track tabs, settings, picture, chapters, stats, and a show with its episodes.
 
+## The startup screen and logo in the Gallery look (PR D, 2026-12-21)
+
+- **First-run screen** (`PrivacyScreen.qml`, mock-ups start-1..3): logo and name, "Before you start" (32 x scale, 34 on a TV, 36 on a phone), then one card per choice: Play torrents first ("Needed to play torrent streams and downloads. Only play media you have the rights to.", `Notices.torrentsStartup`), the built-in add-ons (on), DHT, public trackers, port forwarding, finding streams automatically. Every torrent switch starts off. Uploading to peers is no longer asked here: it stays off and is in Settings only; an install asked again keeps its earlier upload answer. A click anywhere on a card flips its switch.
+- **Turn all on** (`privacyTurnAllOn`), a filled secondary pill, beside "Continue with these choices"; it turns every switch on and does not continue. Under 560 x scale (and on a phone) the two buttons stack full width, Continue at the bottom.
+- **TV**: the focused card turns bright with dark words (1.03 x), as Settings rows; Start on a gamepad continues (`input` action `menu` in the pages). No button hints (docs/CONTROLLERS.md).
+- The screen scrolls when it does not fit (10 to 15 inch, phones, Android TV); it fits whole at 24 inch and up.
+- **Logo**: Tomer's fixed master (blank areas in the face and outline filled black) in `packaging/icons/logo-1024.png`. `make-icons.py` now also makes the Android launcher icons and the logo half of the Android TV banner.
+
+Pictures: `CJ_GALLERY_ONLY=startup tests/gallery/all-sizes.sh <build> <out>` (`startup`, `startup-bottom` when it scrolls, `startup-all-on`).
+
 ## Files touched
 
 | File | Lines (+/-) | Lines with Theme.s() | Commits |
