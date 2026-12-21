@@ -17,6 +17,9 @@ ItemDelegate {
     // makes a binding loop through implicitWidth.
     leftPadding: compact ? Math.round((Theme.s(40) - Theme.s(19)) / 2) : Theme.s(14)
     font.pixelSize: Theme.bodySize
+    // Tab, the arrow keys, a remote and a gamepad reach it; a click does
+    // not keep the focus on it.
+    focusPolicy: Qt.TabFocus
     Accessible.name: text
     contentItem: Row {
         spacing: Theme.s(12)

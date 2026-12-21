@@ -4,6 +4,7 @@
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DeviceScreen.h"
+#include "InputRouter.h"
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
 #include "Downloads.h"
@@ -86,6 +87,7 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     connect(m_graphics.get(), &GraphicsCards::upscalerPicked, this,
             [this](const QString& upscaler) { m_storage->setSetting(kUpscaler, upscaler); });
     m_deviceScreen = std::make_unique<DeviceScreen>();
+    m_input = std::make_unique<InputRouter>();
     m_desktop = std::make_unique<DesktopIntegration>(*m_storage, DesktopIntegration::places());
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
@@ -208,6 +210,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
     context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
     context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
+    // Gamepads, TV remotes, focus mode (docs/CONTROLLERS.md).
+    context->setContextProperty(QStringLiteral("input"), m_input.get());
     // The video is drawn in a window under this one (docs/NATIVE_VIDEO.md).
     context->setContextProperty(QStringLiteral("nativeVideo"), m_nativeVideo);
 }

@@ -20,7 +20,7 @@ target_link_libraries(cj_targets
 if(WIN32)
     # mpv's own video window (docs/NATIVE_VIDEO.md)
     target_sources(cj_targets PRIVATE NativeVideoWindow.cpp NativeVideoWindow.h)
-    target_link_libraries(cj_targets PRIVATE dxgi dwmapi)  # the graphics cards (GraphicsCards.cpp); window borders (NativeVideoWindow.cpp)
+    target_link_libraries(cj_targets PRIVATE dxgi dwmapi ole32 uuid)  # the graphics cards (GraphicsCards.cpp); window borders and the taskbar button (NativeVideoWindow.cpp)
 endif()
 
 if(ANDROID)

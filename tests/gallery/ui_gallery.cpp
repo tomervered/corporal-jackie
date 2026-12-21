@@ -9,6 +9,9 @@
 //                     setting is the Interface size (auto, tv, 100, ...)
 //   QT_SCALE_FACTOR   the screen's display scaling (1.5 for 150%), so the
 //                     pictures have the screen's real pixel count
+//   CJ_GALLERY_LAYOUT desktop (default), phone (an Android phone) or tv (an
+//                     Android TV, tabs at the top)
+//   CJ_GALLERY_PAD    1: a gamepad is connected (its button hints show)
 //
 // The interface size is set through a property, so the same file also builds
 // against a version of the app from before the setting existed.
@@ -17,6 +20,7 @@
 #include "CatalogBrowser.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+#include "InputRouter.h"
 #include "KeyedListModel.h"
 #include "Library.h"
 #include "LibraryDatabase.h"
@@ -280,6 +284,17 @@ private slots:
         QVERIFY(window);
         window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();   // the keyboard focus, for the focus-mode picture
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        const QString layout = qEnvironmentVariable("CJ_GALLERY_LAYOUT", QStringLiteral("desktop"));
+        if (layout == QLatin1String("phone")) {
+            window->setMinimumSize(QSize(0, 0));
+            window->setProperty("phoneLayout", true);
+        }
+        if (layout == QLatin1String("tv"))
+            core.input().setTvDevice(true);
+        if (qEnvironmentVariableIntValue("CJ_GALLERY_PAD") == 1)
+            core.input().setGamepads(1, QStringLiteral("Gamepad"));
         core.preferences().setProperty("interfaceSize", size.at(3));
         window->resize(size.at(1).toInt(), size.at(2).toInt());
         QTRY_COMPARE(window->width(), size.at(1).toInt());
@@ -291,11 +306,22 @@ private slots:
             QVERIFY(window->grabWindow().save(QDir(out).filePath(size.at(0) + QLatin1Char('-') + page + QStringLiteral(".png"))));
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
+        QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
         shoot(QStringLiteral("home"));
         // The side bar folded to its icons.
-        core.preferences().setProperty("sideBarCollapsed", true);
-        shoot(QStringLiteral("home-folded"));
-        core.preferences().setProperty("sideBarCollapsed", false);
+        if (layout == QLatin1String("desktop")) {
+            core.preferences().setProperty("sideBarCollapsed", true);
+            shoot(QStringLiteral("home-folded"));
+            core.preferences().setProperty("sideBarCollapsed", false);
+        }
+        // Focus mode: the D-pad has moved onto the page (a ring shows).
+        core.input().press(InputRouter::Down, true);
+        core.input().press(InputRouter::Down, false);
+        core.input().press(InputRouter::Down, true);
+        core.input().press(InputRouter::Down, false);
+        shoot(QStringLiteral("home-focus"));
+        core.input().setFocusMode(false);
+        window->contentItem()->forceActiveFocus();
         // Home again, scrolled past the hero to the add-on's rows.
         QQuickItem* hero = window->findChild<QQuickItem*>(QStringLiteral("homeHero"));
         QVERIFY(hero);
@@ -313,6 +339,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         shoot(QStringLiteral("settings"));
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
+        // The search page: its field in the header.
+        core.browser().searchAll(QStringLiteral("harbor"), QString());
+        QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("search"))));
+        shoot(QStringLiteral("search"));
+        if (layout == QLatin1String("phone")) {
+            QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("more"))));
+            shoot(QStringLiteral("more"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("library"))));
+        shoot(QStringLiteral("library"));
         // A film's details.
         QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));

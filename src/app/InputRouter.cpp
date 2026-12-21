@@ -1,0 +1,923 @@
+#include "InputRouter.h"
+
+#include "Logging.h"
+
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QQuickItem>
+#include <QQuickWindow>
+
+#include <cmath>
+#include <limits>
+
+#ifdef CJ_HAVE_SDL3
+#include <SDL3/SDL.h>
+#endif
+
+#ifdef Q_OS_ANDROID
+#include <QJniEnvironment>
+#include <QJniObject>
+#endif
+
+namespace cj {
+
+namespace {
+
+// Held buttons repeat after this long, then this often.
+constexpr int kRepeatDelayMs = 400;
+constexpr int kRepeatEveryMs = 110;
+// A stick counts as pushed past this, and let go under the second
+// (hysteresis, so a stick resting near the line does not flicker).
+constexpr double kStickOn = 0.55;
+constexpr double kStickOff = 0.35;
+constexpr double kTriggerOn = 0.5;
+constexpr double kTriggerOff = 0.3;
+
+InputRouter* g_router = nullptr;   // for the Android callbacks
+
+int arrowOf(const QString& direction)
+{
+    if (direction == QLatin1String("up"))
+        return Qt::Key_Up;
+    if (direction == QLatin1String("down"))
+        return Qt::Key_Down;
+    if (direction == QLatin1String("left"))
+        return Qt::Key_Left;
+    return Qt::Key_Right;
+}
+
+QString directionOf(int key)
+{
+    switch (key) {
+    case Qt::Key_Up: return QStringLiteral("up");
+    case Qt::Key_Down: return QStringLiteral("down");
+    case Qt::Key_Left: return QStringLiteral("left");
+    default: return QStringLiteral("right");
+    }
+}
+
+// Shown on screen: itself and every parent visible, none fully see-through.
+bool shown(const QQuickItem* item)
+{
+    if (!item->isVisible() || !item->isEnabled() || item->width() < 2 || item->height() < 2)
+        return false;
+    for (const QQuickItem* p = item; p; p = p->parentItem())
+        if (p->opacity() <= 0.01)
+            return false;
+    return true;
+}
+
+QRectF sceneRect(const QQuickItem* item)
+{
+    return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+}
+
+bool isAncestor(const QQuickItem* ancestor, const QQuickItem* item)
+{
+    for (const QQuickItem* p = item ? item->parentItem() : nullptr; p; p = p->parentItem())
+        if (p == ancestor)
+            return true;
+    return false;
+}
+
+// The control that has the focus: the item itself, or the list or button
+// it is part of (a list's entry has the focus, the list is the control).
+QQuickItem* controlOf(QQuickItem* item)
+{
+    for (QQuickItem* p = item; p; p = p->parentItem())
+        if (p->activeFocusOnTab())
+            return p;
+    return nullptr;
+}
+
+// Focus to a control as Tab gives it (its ring shows). A list with no
+// entry picked yet starts at its first, so something is lit.
+void giveFocus(QQuickItem* item)
+{
+    item->forceActiveFocus(Qt::TabFocusReason);
+    const QVariant index = item->property("currentIndex");
+    if (index.isValid() && index.toInt() < 0 && item->property("count").toInt() > 0)
+        item->setProperty("currentIndex", 0);
+}
+
+void collect(QQuickItem* item, QList<QQuickItem*>& out)
+{
+    if (!item->isVisible())
+        return;
+    if (item->activeFocusOnTab() && shown(item))
+        out.append(item);
+    const auto children = item->childItems();
+    for (QQuickItem* child : children)
+        collect(child, out);
+}
+
+void collectPressables(QQuickItem* item, QList<QQuickItem*>& out)
+{
+    if (!item->isVisible() || item->opacity() <= 0)
+        return;
+    if ((item->inherits("QQuickAbstractButton") || item->inherits("QQuickSlider")) && item->isEnabled()
+        && item->width() > 0) {
+        out.append(item);
+        return;
+    }
+    const auto children = item->childItems();
+    for (QQuickItem* child : children)
+        collectPressables(child, out);
+}
+
+// The control's own spot: a list's current entry, not the whole list.
+QRectF originOf(QQuickItem* item)
+{
+    if (auto* current = item->property("currentItem").value<QQuickItem*>(); current && current->isVisible())
+        return sceneRect(current);
+    return sceneRect(item);
+}
+
+// How far a candidate is that way; infinity when it is not that way at all.
+double score(const QRectF& from, const QRectF& to, const QString& direction)
+{
+    double primary = 0, gapLow = 0, gapHigh = 0;
+    const double slack = 2;
+    if (direction == QLatin1String("down")) {
+        if (to.center().y() <= from.center().y() + slack || to.top() < from.top() + slack)
+            return std::numeric_limits<double>::infinity();
+        primary = std::max(0.0, to.top() - from.bottom());
+        gapLow = from.left() - to.right();
+        gapHigh = to.left() - from.right();
+    } else if (direction == QLatin1String("up")) {
+        if (to.center().y() >= from.center().y() - slack || to.bottom() > from.bottom() - slack)
+            return std::numeric_limits<double>::infinity();
+        primary = std::max(0.0, from.top() - to.bottom());
+        gapLow = from.left() - to.right();
+        gapHigh = to.left() - from.right();
+    } else if (direction == QLatin1String("right")) {
+        if (to.center().x() <= from.center().x() + slack || to.left() < from.left() + slack)
+            return std::numeric_limits<double>::infinity();
+        primary = std::max(0.0, to.left() - from.right());
+        gapLow = from.top() - to.bottom();
+        gapHigh = to.top() - from.bottom();
+    } else {
+        if (to.center().x() >= from.center().x() - slack || to.right() > from.right() - slack)
+            return std::numeric_limits<double>::infinity();
+        primary = std::max(0.0, from.left() - to.right());
+        gapLow = from.top() - to.bottom();
+        gapHigh = to.top() - from.bottom();
+    }
+    const double off = std::max(0.0, std::max(gapLow, gapHigh));   // 0 when side by side
+    const bool vertical = direction == QLatin1String("up") || direction == QLatin1String("down");
+    const double centres = vertical ? std::abs(to.center().x() - from.center().x()) : std::abs(to.center().y() - from.center().y());
+    return primary + off * 3 + centres * 0.05;
+}
+
+} // namespace
+
+// --- SDL3 ---------------------------------------------------------------------
+
+struct InputRouter::Sdl
+{
+#ifdef CJ_HAVE_SDL3
+    QHash<SDL_JoystickID, SDL_Gamepad*> pads;
+#endif
+};
+
+#ifdef CJ_HAVE_SDL3
+namespace {
+bool buttonOf(Uint8 sdl, InputRouter::Button& out)
+{
+    switch (sdl) {
+    case SDL_GAMEPAD_BUTTON_SOUTH: out = InputRouter::A; return true;
+    case SDL_GAMEPAD_BUTTON_EAST: out = InputRouter::B; return true;
+    case SDL_GAMEPAD_BUTTON_WEST: out = InputRouter::X; return true;
+    case SDL_GAMEPAD_BUTTON_NORTH: out = InputRouter::Y; return true;
+    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: out = InputRouter::LB; return true;
+    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: out = InputRouter::RB; return true;
+    case SDL_GAMEPAD_BUTTON_DPAD_UP: out = InputRouter::Up; return true;
+    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: out = InputRouter::Down; return true;
+    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: out = InputRouter::Left; return true;
+    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: out = InputRouter::Right; return true;
+    case SDL_GAMEPAD_BUTTON_BACK: out = InputRouter::View; return true;
+    case SDL_GAMEPAD_BUTTON_START: out = InputRouter::Menu; return true;
+    case SDL_GAMEPAD_BUTTON_LEFT_STICK: out = InputRouter::LeftStick; return true;
+    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: out = InputRouter::RightStick; return true;
+    default: return false;
+    }
+}
+} // namespace
+#endif
+
+// --- Android ------------------------------------------------------------------
+
+#ifdef Q_OS_ANDROID
+namespace {
+// JackieActivity (packaging/android/src) calls these on Android's main thread;
+// they hop to the GUI thread.
+void JNICALL androidButton(JNIEnv*, jclass, jint button, jboolean down)
+{
+    if (!g_router || button < 0 || button >= InputRouter::ButtonCount)
+        return;
+    QMetaObject::invokeMethod(g_router, [button, down] {
+        if (g_router)
+            g_router->press(static_cast<InputRouter::Button>(button), down);
+    }, Qt::QueuedConnection);
+}
+void JNICALL androidAxis(JNIEnv*, jclass, jint axis, jfloat value)
+{
+    if (!g_router || axis < 0 || axis >= InputRouter::AxisCount)
+        return;
+    QMetaObject::invokeMethod(g_router, [axis, value] {
+        if (g_router)
+            g_router->axis(static_cast<InputRouter::Axis>(axis), value);
+    }, Qt::QueuedConnection);
+}
+void JNICALL androidGamepads(JNIEnv* env, jclass, jint count, jstring name)
+{
+    if (!g_router)
+        return;
+    const char* chars = name ? env->GetStringUTFChars(name, nullptr) : nullptr;
+    const QString text = chars ? QString::fromUtf8(chars) : QString();
+    if (chars)
+        env->ReleaseStringUTFChars(name, chars);
+    QMetaObject::invokeMethod(g_router, [count, text] {
+        if (g_router)
+            g_router->setGamepads(count, text);
+    }, Qt::QueuedConnection);
+}
+
+void registerAndroidNatives()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    const JNINativeMethod methods[] = {
+        {"nativeButton", "(IZ)V", reinterpret_cast<void*>(androidButton)},
+        {"nativeAxis", "(IF)V", reinterpret_cast<void*>(androidAxis)},
+        {"nativeGamepads", "(ILjava/lang/String;)V", reinterpret_cast<void*>(androidGamepads)},
+    };
+    QJniEnvironment env;
+    if (!env.registerNativeMethods("com/tomervered/corporaljackie/JackieActivity", methods, 3))
+        qCWarning(lcApp) << "Gamepad hook not found in the APK; gamepads work as keys only";
+    // The activity counts the gamepads already there once the hook is in.
+    QJniObject::callStaticMethod<void>("com/tomervered/corporaljackie/JackieActivity", "nativesReady");
+}
+
+bool androidTv()
+{
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid())
+        return false;
+    // UiModeManager.getCurrentModeType() == UI_MODE_TYPE_TELEVISION, or a
+    // device that says it has the TV home screen (leanback).
+    const QJniObject uiMode = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
+                                                       QJniObject::fromString(QStringLiteral("uimode")).object());
+    if (uiMode.isValid() && uiMode.callMethod<jint>("getCurrentModeType") == 4)
+        return true;
+    const QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
+    return pm.isValid() && pm.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z",
+                                                  QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
+}
+} // namespace
+#endif
+
+// --- The router -------------------------------------------------------------------
+
+InputRouter::InputRouter(QObject* parent) : QObject(parent)
+{
+    g_router = this;
+    m_repeat.setInterval(kRepeatDelayMs);
+    connect(&m_repeat, &QTimer::timeout, this, [this] {
+        if (m_held == ButtonCount)
+            return;
+        m_repeat.setInterval(kRepeatEveryMs);
+        fire(m_held, ++m_heldRepeats);
+    });
+    connect(&m_poll, &QTimer::timeout, this, &InputRouter::pollGamepads);
+    if (qEnvironmentVariableIntValue("CJ_TV_LAYOUT") == 1)
+        m_tvDevice = true;
+#ifdef Q_OS_ANDROID
+    m_tvDevice = m_tvDevice || androidTv();
+    registerAndroidNatives();
+#endif
+}
+
+InputRouter::~InputRouter()
+{
+    if (g_router == this)
+        g_router = nullptr;
+#ifdef CJ_HAVE_SDL3
+    if (m_sdl) {
+        for (SDL_Gamepad* pad : std::as_const(m_sdl->pads))
+            SDL_CloseGamepad(pad);
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        delete m_sdl;
+    }
+#endif
+}
+
+bool InputRouter::gamepadSupport() const
+{
+#if defined(CJ_HAVE_SDL3) || defined(Q_OS_ANDROID)
+    return true;
+#else
+    return false;
+#endif
+}
+
+void InputRouter::attach(QQuickWindow* window)
+{
+    if (m_window)
+        m_window->removeEventFilter(this);
+    m_window = window;
+    m_watched = window;
+    if (window) {
+        window->installEventFilter(this);
+        connect(window, &QObject::destroyed, this, [this] { m_watched = nullptr; });
+    }
+#ifdef CJ_HAVE_SDL3
+    // Tests and the picture tool have no use for gamepads.
+    if (!m_sdl && window && qEnvironmentVariableIntValue("CJ_NO_GAMEPAD") != 1) {
+        // Qt's own message loop serves SDL's Windows input, so SDL needs no
+        // thread or window of its own (a second window showed in the taskbar).
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+            m_sdl = new Sdl;
+            // A pad that was there before the app started sends no "added"
+            // event: open the ones SDL already knows (Tomer, 2026-12-13).
+            int known = 0;
+            if (SDL_JoystickID* ids = SDL_GetGamepads(&known)) {
+                for (int i = 0; i < known; ++i)
+                    if (SDL_Gamepad* pad = SDL_OpenGamepad(ids[i]))
+                        m_sdl->pads.insert(ids[i], pad);
+                SDL_free(ids);
+            }
+            // Four times a second while no pad is there (to see one plugged
+            // in), sixty while one is.
+            m_poll.start(250);
+            pollGamepads();
+        } else {
+            qCWarning(lcApp) << "Gamepads off: SDL said" << SDL_GetError();
+        }
+    }
+#endif
+}
+
+void InputRouter::setFocusMode(bool on)
+{
+    if (m_focusMode == on)
+        return;
+    m_focusMode = on;
+    emit focusModeChanged();
+}
+
+void InputRouter::setTvDevice(bool on)
+{
+    if (m_tvDevice == on)
+        return;
+    m_tvDevice = on;
+    emit tvDeviceChanged();
+}
+
+void InputRouter::setContext(const QString& context)
+{
+    if (m_context == context)
+        return;
+    m_context = context;
+    // A button held across the change does nothing more.
+    m_repeat.stop();
+    m_held = ButtonCount;
+    emit contextChanged();
+}
+
+QQuickItem* InputRouter::focusRoot() const
+{
+    return m_focusRoot;
+}
+
+void InputRouter::setFocusRoot(QQuickItem* item)
+{
+    if (m_focusRoot == item)
+        return;
+    m_focusRoot = item;
+    emit focusRootChanged();
+}
+
+QString InputRouter::actionFor(const QString& context, Button button)
+{
+    if (context == QLatin1String("player")) {
+        switch (button) {
+        case A: return QStringLiteral("playPause");       // and show the bar
+        case B: return QStringLiteral("back");            // hide the bar, then leave
+        case X: return QStringLiteral("audioSubtitles");
+        case Left: return QStringLiteral("barLeft");      // walk the bar's buttons
+        case Right: return QStringLiteral("barRight");    // (the stick jumps the time)
+        case Up: return QStringLiteral("volumeUp");       // D-pad up and down: volume
+        case Down: return QStringLiteral("volumeDown");
+        case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
+        case RT: return QStringLiteral("jumpForward");
+        case LB: return QStringLiteral("prevChapter");
+        case RB: return QStringLiteral("nextChapter");
+        case View: return QStringLiteral("volume");
+        case Menu: return QStringLiteral("playerSettings");
+        case RightStick: return QStringLiteral("stats");
+        default: return {};
+        }
+    }
+    switch (button) {
+    case A: return QStringLiteral("select");
+    case B: return QStringLiteral("back");
+    case Up: return QStringLiteral("up");
+    case Down: return QStringLiteral("down");
+    case Left: return QStringLiteral("left");
+    case Right: return QStringLiteral("right");
+    case LB: return QStringLiteral("prevPage");
+    case RB: return QStringLiteral("nextPage");
+    case LT: return QStringLiteral("pageUp");
+    case RT: return QStringLiteral("pageDown");
+    case Y: return QStringLiteral("search");
+    default: return {};
+    }
+}
+
+bool InputRouter::repeats(Button button)
+{
+    return button == Up || button == Down || button == Left || button == Right || button == LT || button == RT;
+}
+
+void InputRouter::press(Button button, bool down)
+{
+    if (button < 0 || button >= ButtonCount || m_down[button] == down)
+        return;
+    m_down[button] = down;
+    if (!down) {
+        if (m_held == button) {
+            m_repeat.stop();
+            m_held = ButtonCount;
+        }
+        return;
+    }
+    if (m_context != QLatin1String("player"))
+        setFocusMode(true);
+    if (repeats(button)) {
+        m_held = button;
+        m_heldRepeats = 0;
+        m_repeat.setInterval(kRepeatDelayMs);
+        m_repeat.start();
+    }
+    fire(button, 0);
+}
+
+void InputRouter::fire(Button button, int repeat)
+{
+    const QString name = actionFor(m_context, button);
+    if (name.isEmpty())
+        return;
+    if (m_context == QLatin1String("player")) {
+        emit action(name, repeat);
+        return;
+    }
+    // The pages: the D-pad and A, B are keys, so every control that works
+    // with the keyboard works with a gamepad too.
+    if (name == QLatin1String("up") || name == QLatin1String("down") || name == QLatin1String("left")
+        || name == QLatin1String("right")) {
+        if (!m_window)
+            return;
+        QQuickItem* focused = controlOf(m_window->activeFocusItem());
+        if (!focused || !m_focusRoot || !(focused == m_focusRoot.data() || isAncestor(m_focusRoot, focused))) {
+            // Nothing of the pages has the focus yet (the mouse was used, or
+            // the pages just opened): the first press only shows where it is,
+            // unless it lands in a pop-up of the pages.
+            if (focused && m_focusRoot && !isAncestor(m_focusRoot, focused))
+                arrowKey(arrowOf(name), Qt::NoModifier);
+            else
+                focusFirst();
+            return;
+        }
+        arrowKey(arrowOf(name), Qt::NoModifier);
+    } else if (name == QLatin1String("select")) {
+        sendKey(Qt::Key_Return);
+    } else if (name == QLatin1String("back")) {
+        sendKey(Qt::Key_Escape);
+    } else {
+        emit action(name, repeat);
+    }
+}
+
+bool InputRouter::sendKey(int key)
+{
+    if (!m_window)
+        return false;
+    QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+    QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier);
+    m_resending = true;
+    QCoreApplication::sendEvent(m_window, &press);
+    QCoreApplication::sendEvent(m_window, &release);
+    m_resending = false;
+    return press.isAccepted();
+}
+
+// An arrow key for the pages: the focused control takes it first (a list
+// moves along, a field moves its cursor); when it has nowhere to go, the
+// focus moves to the nearest control that way.
+bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
+{
+    if (!m_window)
+        return false;
+    QKeyEvent press(QEvent::KeyPress, key, modifiers);
+    m_resending = true;
+    QCoreApplication::sendEvent(m_window, &press);
+    m_resending = false;
+    if (press.isAccepted()) {
+        if (QQuickItem* focused = m_window->activeFocusItem())
+            reveal(focused);
+        return true;
+    }
+    return moveFocus(directionOf(key));
+}
+
+bool InputRouter::moveFocus(const QString& direction)
+{
+    if (!m_window)
+        return false;
+    QQuickItem* current = controlOf(m_window->activeFocusItem());
+    // Inside an open pop-up the focus stays in it; else in the pages.
+    QQuickItem* scope = m_focusRoot;
+    if (current && m_focusRoot && current != m_focusRoot.data() && !isAncestor(m_focusRoot, current)) {
+        scope = current;
+        while (scope->parentItem() && scope->parentItem() != m_window->contentItem())
+            scope = scope->parentItem();
+    }
+    if (!scope)
+        scope = m_window->contentItem();
+    if (!current)
+        return focusFirst();
+
+    QList<QQuickItem*> candidates;
+    collect(scope, candidates);
+    const QRectF from = originOf(current);
+    QQuickItem* best = nullptr;
+    double bestScore = std::numeric_limits<double>::infinity();
+    for (QQuickItem* item : std::as_const(candidates)) {
+        if (item == current || isAncestor(item, current) || isAncestor(current, item))
+            continue;
+        const double s = score(from, sceneRect(item), direction);
+        if (s < bestScore) {
+            bestScore = s;
+            best = item;
+        }
+    }
+    if (!best)
+        return false;
+    giveFocus(best);
+    reveal(best);
+    return true;
+}
+
+QVariantList InputRouter::pressables(QQuickItem* root) const
+{
+    QList<QQuickItem*> items;
+    if (root)
+        collectPressables(root, items);
+    QVariantList out;
+    out.reserve(items.size());
+    for (QQuickItem* item : std::as_const(items))
+        out.append(QVariant::fromValue(static_cast<QObject*>(item)));
+    return out;
+}
+
+bool InputRouter::focusFirst()
+{
+    if (!m_window || !m_focusRoot)
+        return false;
+    // The page's own first control (Pages.focusPage: Home's Resume, a
+    // grid's first poster), shown with its ring.
+    if (m_focusRoot->metaObject()->indexOfMethod("focusPage()") >= 0) {
+        QMetaObject::invokeMethod(m_focusRoot, "focusPage");
+        QQuickItem* now = controlOf(m_window->activeFocusItem());
+        if (now && isAncestor(m_focusRoot, now) && shown(now)) {
+            giveFocus(now);
+            reveal(now);
+            return true;
+        }
+    }
+    QList<QQuickItem*> candidates;
+    collect(m_focusRoot, candidates);
+    // The top left one on screen: the page's first control. The side bar
+    // comes after the page (the page is where the eye is).
+    const QRectF view(QPointF(0, 0), QSizeF(m_window->width(), m_window->height()));
+    QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(QStringLiteral("sideBar"));
+    QQuickItem* best = nullptr;
+    double bestScore = std::numeric_limits<double>::infinity();
+    for (QQuickItem* item : std::as_const(candidates)) {
+        const QRectF r = sceneRect(item);
+        if (!view.intersects(r))
+            continue;
+        const double s = r.top() * 4 + r.left() + (side && isAncestor(side, item) ? 1e6 : 0);
+        if (s < bestScore) {
+            bestScore = s;
+            best = item;
+        }
+    }
+    if (!best)
+        return false;
+    giveFocus(best);
+    reveal(best);
+    return true;
+}
+
+bool InputRouter::pageMove(int step)
+{
+    if (!m_window || !m_focusRoot)
+        return false;
+    QQuickItem* current = controlOf(m_window->activeFocusItem());
+    if (!current || !isAncestor(m_focusRoot, current))
+        return focusFirst();
+    // The page that scrolls up and down: the nearest such parent.
+    QQuickItem* flick = nullptr;
+    for (QQuickItem* p = current->parentItem(); p && p != m_focusRoot.data(); p = p->parentItem()) {
+        if (p->inherits("QQuickFlickable") && p->property("contentHeight").toDouble() > p->height() + 1
+            && p->property("flickableDirection").toInt() != 1 /* HorizontalFlick */) {
+            flick = p;
+            break;
+        }
+    }
+    const QPointF spot = originOf(current).center();
+    if (!flick) {
+        // Nothing scrolls: a few steps that way.
+        bool moved = false;
+        for (int i = 0; i < 4; ++i)
+            moved = moveFocus(step > 0 ? QStringLiteral("down") : QStringLiteral("up")) || moved;
+        return moved;
+    }
+    const double top = flick->property("originY").toDouble();
+    const double maxY = top + std::max(0.0, flick->property("contentHeight").toDouble() - flick->height());
+    const double y = flick->property("contentY").toDouble();
+    const double want = std::clamp(y + step * flick->height() * 0.85, top, maxY);
+    flick->setProperty("contentY", want);
+    // The control under the same spot now, or nearest it, inside the page.
+    const QRectF view = sceneRect(flick);
+    QList<QQuickItem*> candidates;
+    collect(flick, candidates);
+    QQuickItem* best = nullptr;
+    double bestDistance = std::numeric_limits<double>::infinity();
+    for (QQuickItem* item : std::as_const(candidates)) {
+        const QRectF r = sceneRect(item);
+        if (!view.intersects(r))
+            continue;
+        const QPointF d = r.center() - spot;
+        const double distance = std::abs(d.y()) * 2 + std::abs(d.x());
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = item;
+        }
+    }
+    if (best && best != current) {
+        giveFocus(best);
+        reveal(best);
+    }
+    return want != y;
+}
+
+// Scrolls every list or page the item is in so it shows whole.
+void InputRouter::reveal(QQuickItem* item)
+{
+    if (!item)
+        return;
+    QQuickItem* target = item;
+    if (auto* current = item->property("currentItem").value<QQuickItem*>())
+        target = current;
+    for (QQuickItem* p = target->parentItem(); p; p = p->parentItem()) {
+        if (!p->inherits("QQuickFlickable"))
+            continue;
+        auto* content = p->property("contentItem").value<QQuickItem*>();
+        if (!content)
+            continue;
+        const QRectF r = target->mapRectToItem(content, QRectF(0, 0, target->width(), target->height()));
+        const double margin = 12;
+        const bool vertical = p->property("contentHeight").toDouble() > p->height() + 1;
+        const bool horizontal = p->property("contentWidth").toDouble() > p->width() + 1;
+        if (vertical && !p->property("orientation").isValid()) {
+            const double y = p->property("contentY").toDouble();
+            const double top = p->property("originY").toDouble();
+            const double maxY = top + p->property("contentHeight").toDouble() - p->height();
+            double want = y;
+            if (r.top() < y)
+                want = r.top() - margin;
+            else if (r.bottom() > y + p->height())
+                want = r.bottom() - p->height() + margin;
+            want = std::clamp(want, top, std::max(top, maxY));
+            if (want != y)
+                p->setProperty("contentY", want);
+        }
+        Q_UNUSED(horizontal);
+    }
+}
+
+bool InputRouter::eventFilter(QObject* watched, QEvent* event)
+{
+    if (!m_watched || watched != m_watched || m_resending)
+        return QObject::eventFilter(watched, event);
+    // A TV remote in the player works like a gamepad's D-pad and A (Tomer,
+    // 2026-12-13): left and right walk the bar's buttons, up and down are
+    // the volume, OK presses. The router repeats a held key itself.
+    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_tvDevice
+        && m_context == QLatin1String("player")) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        Button button = ButtonCount;
+        switch (key->key()) {
+        case Qt::Key_Up: button = Up; break;
+        case Qt::Key_Down: button = Down; break;
+        case Qt::Key_Left: button = Left; break;
+        case Qt::Key_Right: button = Right; break;
+        case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
+        default: break;
+        }
+        if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
+            if (!key->isAutoRepeat())
+                press(button, event->type() == QEvent::KeyPress);
+            return true;
+        }
+    }
+    switch (event->type()) {
+    case QEvent::KeyPress: {
+        auto* key = static_cast<QKeyEvent*>(event);
+        switch (key->key()) {
+        case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
+            if (m_context == QLatin1String("player"))
+                break;
+            setFocusMode(true);
+            if (key->modifiers() & ~Qt::KeypadModifier)
+                break;   // Shift+arrows select text, Alt+Left is Back
+            {
+                QQuickItem* item = m_window->activeFocusItem();
+                QQuickItem* focused = controlOf(item);
+                const bool inPages = item && m_focusRoot
+                                     && (item == m_focusRoot.data() || isAncestor(m_focusRoot, item));
+                if (!item || (inPages && (!focused || !isAncestor(m_focusRoot, focused)))) {
+                    focusFirst();
+                    return true;
+                }
+            }
+            arrowKey(key->key(), key->modifiers());
+            return true;
+        case Qt::Key_Tab: case Qt::Key_Backtab:
+            setFocusMode(true);
+            break;
+        case Qt::Key_Select: case Qt::Key_Enter:
+            // A TV remote's middle button: Enter, as on the keyboard.
+            setFocusMode(true);
+            if (key->key() == Qt::Key_Select) {
+                sendKey(Qt::Key_Return);
+                return true;
+            }
+            break;
+        default:
+            break;
+        }
+        break;
+    }
+    case QEvent::MouseMove: {
+        const QPointF pos = static_cast<QMouseEvent*>(event)->scenePosition();
+        // A window opening, or a page moving under a still pointer, sends
+        // moves too; only a real move of a few pixels ends focus mode.
+        if (m_lastMouse.x() >= 0 && (pos - m_lastMouse).manhattanLength() > 4)
+            setFocusMode(false);
+        m_lastMouse = pos;
+        break;
+    }
+    case QEvent::MouseButtonPress:
+    case QEvent::Wheel:
+    case QEvent::TouchBegin:
+        setFocusMode(false);
+        break;
+    default:
+        break;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void InputRouter::axis(Axis which, double value)
+{
+    if (which < 0 || which >= AxisCount)
+        return;
+    m_axes[which] = value;
+    auto stick = [this](double v, Button low, Button high) {
+        const bool lowOn = m_down[low], highOn = m_down[high];
+        if (v <= -kStickOn && !lowOn) {
+            press(high, false);
+            press(low, true);
+        } else if (v >= kStickOn && !highOn) {
+            press(low, false);
+            press(high, true);
+        } else if (std::abs(v) < kStickOff) {
+            if (lowOn) press(low, false);
+            if (highOn) press(high, false);
+        }
+    };
+    switch (which) {
+    case LeftX:
+        // The bigger push wins, so a diagonal moves one way. In the player
+        // the left stick jumps through the video (Tomer, 2026-12-13); the
+        // pages take it as the D-pad.
+        if (std::abs(value) >= std::abs(m_axes[LeftY]) || std::abs(value) < kStickOff) {
+            if (m_context == QLatin1String("player")) {
+                if (value <= -kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekBack"), 0); }
+                else if (value >= kStickOn && !m_stickJump) { m_stickJump = true; emit action(QStringLiteral("seekForward"), 0); }
+                else if (std::abs(value) < kStickOff) m_stickJump = false;
+                // Held: the jumps go on while the stick stays out (every 300 ms).
+                if (m_stickJump && m_stickTimer.isValid() && m_stickTimer.elapsed() > 300 && std::abs(value) >= kStickOn) {
+                    m_stickTimer.restart();
+                    emit action(value < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward"), 1);
+                }
+                if (m_stickJump && !m_stickTimer.isValid()) m_stickTimer.start();
+                if (std::abs(value) < kStickOff) m_stickTimer.invalidate();
+            } else {
+                stick(value, Left, Right);
+            }
+        }
+        break;
+    case LeftY:
+        if (std::abs(value) >= std::abs(m_axes[LeftX]) || std::abs(value) < kStickOff)
+            stick(value, Up, Down);
+        break;
+    case TriggerLeft:
+        if (value >= kTriggerOn) press(LT, true);
+        else if (value < kTriggerOff) press(LT, false);
+        break;
+    case TriggerRight:
+        if (value >= kTriggerOn) press(RT, true);
+        else if (value < kTriggerOff) press(RT, false);
+        break;
+    default:
+        break;
+    }
+}
+
+void InputRouter::setGamepads(int count, const QString& name)
+{
+    if (count == m_gamepads && name == m_gamepadName)
+        return;
+    const bool arrived = count > m_gamepads;
+    m_gamepads = count;
+    m_gamepadName = name;
+    emit gamepadsChanged();
+    if (arrived)
+        qCInfo(lcApp) << "Gamepad connected:" << name;
+}
+
+void InputRouter::pollGamepads()
+{
+#ifdef CJ_HAVE_SDL3
+    if (!m_sdl)
+        return;
+    // Only the app in front reads the pads: a game in another window must
+    // not pause the video here.
+    const bool front = QGuiApplication::applicationState() == Qt::ApplicationActive;
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        switch (e.type) {
+        case SDL_EVENT_GAMEPAD_ADDED:
+            if (SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which))
+                m_sdl->pads.insert(e.gdevice.which, pad);
+            break;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            if (SDL_Gamepad* pad = m_sdl->pads.take(e.gdevice.which))
+                SDL_CloseGamepad(pad);
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+            Button b;
+            if (buttonOf(e.gbutton.button, b))
+                press(b, front && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+            break;
+        }
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+            const double v = front ? e.gaxis.value / 32767.0 : 0;
+            switch (e.gaxis.axis) {
+            case SDL_GAMEPAD_AXIS_LEFTX: axis(LeftX, v); break;
+            case SDL_GAMEPAD_AXIS_LEFTY: axis(LeftY, v); break;
+            case SDL_GAMEPAD_AXIS_RIGHTX: axis(RightX, v); break;
+            case SDL_GAMEPAD_AXIS_RIGHTY: axis(RightY, v); break;
+            case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: axis(TriggerLeft, v); break;
+            case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: axis(TriggerRight, v); break;
+            default: break;
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+    const int count = int(m_sdl->pads.size());
+    QString name;
+    if (count > 0)
+        name = QString::fromUtf8(SDL_GetGamepadName(*m_sdl->pads.cbegin()));
+    setGamepads(count, name);
+    const int every = count > 0 ? 16 : 250;
+    if (m_poll.interval() != every)
+        m_poll.setInterval(every);
+#endif
+}
+
+} // namespace cj

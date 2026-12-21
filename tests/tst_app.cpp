@@ -9,6 +9,7 @@
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
 #include "FakeTarget.h"
+#include "InputRouter.h"
 #include "KeyedListModel.h"
 #include "LocalLibrary.h"
 #include "Preferences.h"
@@ -88,6 +89,74 @@ class TestApp : public QObject
     Q_OBJECT
 
 private slots:
+    // The gamepad maps Tomer picked (2026-12-13), held repeats, and the
+    // sticks and triggers as buttons.
+    void gamepadMaps()
+    {
+        using R = InputRouter;
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::A), QStringLiteral("select"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::B), QStringLiteral("back"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::LB), QStringLiteral("prevPage"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::RB), QStringLiteral("nextPage"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::LT), QStringLiteral("pageUp"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::RT), QStringLiteral("pageDown"));
+        QCOMPARE(R::actionFor(QStringLiteral("browse"), R::Y), QStringLiteral("search"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::A), QStringLiteral("playPause"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::X), QStringLiteral("audioSubtitles"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Left), QStringLiteral("barLeft"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Right), QStringLiteral("barRight"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Up), QStringLiteral("volumeUp"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::RT), QStringLiteral("jumpForward"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::LB), QStringLiteral("prevChapter"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::View), QStringLiteral("volume"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::Menu), QStringLiteral("playerSettings"));
+        QCOMPARE(R::actionFor(QStringLiteral("player"), R::RightStick), QStringLiteral("stats"));
+        QVERIFY(R::actionFor(QStringLiteral("player"), R::Y).isEmpty());
+        QVERIFY(R::repeats(R::Down) && R::repeats(R::LT) && !R::repeats(R::A));
+
+        R router;
+        router.setContext(QStringLiteral("player"));
+        QSignalSpy actions(&router, &R::action);
+        // A press fires once; a held direction repeats until let go.
+        router.press(R::A, true);
+        router.press(R::A, false);
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.at(0).at(0).toString(), QStringLiteral("playPause"));
+        actions.clear();
+        router.press(R::Right, true);
+        QTRY_VERIFY(actions.size() >= 3);
+        router.press(R::Right, false);
+        const qsizetype held = actions.size();
+        QCOMPARE(actions.at(0).at(1).toInt(), 0);
+        QVERIFY(actions.last().at(1).toInt() > 0);
+        QTest::qWait(300);
+        QCOMPARE(actions.size(), held);
+        actions.clear();
+        // The left stick: past 0.55 is a press, back under 0.35 a release,
+        // and nothing in between (no flicker near the line).
+        router.axis(R::LeftX, 0.6);
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.at(0).at(0).toString(), QStringLiteral("seekForward"));
+        router.axis(R::LeftX, 0.45);
+        router.axis(R::LeftX, 0.6);
+        QCOMPARE(actions.size(), 1);
+        router.axis(R::LeftX, 0.1);
+        router.axis(R::LeftX, -0.7);
+        QCOMPARE(actions.size(), 2);
+        QCOMPARE(actions.at(1).at(0).toString(), QStringLiteral("seekBack"));
+        router.axis(R::LeftX, 0);
+        // A trigger past half way: the minute jump.
+        router.axis(R::TriggerLeft, 0.8);
+        QCOMPARE(actions.last().at(0).toString(), QStringLiteral("jumpBack"));
+        router.axis(R::TriggerLeft, 0);
+        // A gamepad plugged in shows; the player never turns focus mode on.
+        QSignalSpy pads(&router, &R::gamepadsChanged);
+        router.setGamepads(1, QStringLiteral("Pad"));
+        QVERIFY(router.gamepadConnected());
+        QCOMPARE(pads.size(), 1);
+        QVERIFY(!router.focusMode());
+    }
+
     void initTestCase()
     {
         QCoreApplication::setApplicationName(QStringLiteral("tst_app"));

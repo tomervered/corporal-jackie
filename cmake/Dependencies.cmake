@@ -83,3 +83,20 @@ if(TARGET SQLite3::SQLite3)          # CMake 4.1 and newer
 else()
     add_library(cj::sqlite ALIAS SQLite::SQLite3)
 endif()
+
+# --- SDL3 (gamepads) -----------------------------------------------------------
+# Gamepads on the desktop come through SDL3 (docs/CONTROLLERS.md). Optional:
+# without it the app builds and runs, with keyboard, mouse and TV remote
+# only. CJ_REQUIRE_SDL3 makes a missing SDL3 an error (the Windows and macOS
+# release builds). Android reads gamepads through its own events instead.
+option(CJ_REQUIRE_SDL3 "Fail unless SDL3 is found (gamepad support)" OFF)
+if(NOT ANDROID)
+    find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
+    if(TARGET SDL3::SDL3)
+        message(STATUS "Gamepads: SDL3 ${SDL3_VERSION}")
+    elseif(CJ_REQUIRE_SDL3)
+        message(FATAL_ERROR "SDL3 not found (gamepads). Install SDL3's development files or set CMAKE_PREFIX_PATH.")
+    else()
+        message(STATUS "Gamepads: off (no SDL3)")
+    endif()
+endif()

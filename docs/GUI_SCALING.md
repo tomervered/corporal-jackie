@@ -94,7 +94,7 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 
 `Main.qml`'s `phoneLayout` is true on Android when the screen's short side is under 500 px. Everything below hangs off it, so desktops and TVs are unchanged; `Theme.s()` sizes are kept throughout.
 
-- **Upright**: no side bar. A bottom tab bar (`tabBar` in `Pages.qml`, 64 x scale): Home, Discover, Library, Downloads, More. More (`MorePage.qml`) holds Add-ons, Local and Settings. Home's Continue Watching hero becomes a tall poster card; Discover's filters move into a bottom sheet behind one Filters button (`filtersButton`), with the chosen filters on one line under it. Inside the sheet `filterRow` wraps (it is a `Flow`); in the page bar `fit()` still shrinks the boxes so they stay on one row.
+- **Upright**: no side bar. A bottom tab bar (`tabBar` in `Pages.qml`, 64 x scale): Home, Discover, Library, Downloads, More. More (`MorePage.qml`) holds Add-ons, Local, Open a link and Open a file; Settings is the gear in the page header (since PR A of the Gallery overhaul). Home's Continue Watching hero becomes a tall poster card; Discover's filters move into a bottom sheet behind one Filters button (`filtersButton`), with the chosen filters on one line under it. Inside the sheet `filterRow` wraps (it is a `Flow`); in the page bar `fit()` still shrinks the boxes so they stay on one row.
 - **Sideways**: the icons-only side bar as a slim rail, no hero and no "Watch Something" box, smaller posters (96 x scale) so more fit on screen.
 - **Player**: plays sideways by default (`DeviceScreen.requestOrientation`), full screen so Android hides its bars. Tap shows the controls; double tap the left or right third seeks 10 s, the middle toggles pause; pinch out crops to the screen, pinch in fits. Big back 10 / play / forward 10 in the middle. The control bar (`phone`) puts the times beside the seek bar, keeps icon-only buttons, drops volume and full screen, and adds Rotate.
 - **Details**: upright, the poster sits centred over the name, and Find Streams and Add to library are full-width buttons (`AppButton.centered`) with the description under them.
@@ -108,6 +108,21 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 - **Subtitles**: on Android mpv keeps them on the picture and sized to the video (`sub-use-margins=no`, `sub-scale-by-window=no`).
 
 `tst_ui`'s `phoneSizesFitTheScreen` checks 412 x 915 and 915 x 412 with `phoneLayout` forced on.
+
+## The app shell in the Gallery look (PR A, 2026-12-13)
+
+The first of four pull requests for the Gallery look Tomer picked on 2026-12-13 (B is the pages, C the player, D the startup screen and logo). PR A changes the frame around the pages and adds gamepad and TV remote control (docs/CONTROLLERS.md). Every new size goes through `Theme.s()`; the scale rules above are unchanged except the Android TV floor below.
+
+- **Desktop side bar** (`Pages.qml` `sideBar`): the same on every page, Settings included. Logo and name with the fold button (the corporal stripes), a search field (`sideSearch`, it searches every add-on), then Home, Discover, Library, Downloads, Add-ons, Local, in that order (Downloads moved up from last). Folded or in a narrow window it is the 64 x scale icon rail as before, with a search icon (`searchNav`) under the logo. The "Settings" entry and the version line at its foot are gone: Settings is the gear (`settingsButton`, 36 x scale, the mock-up's 46 was too big) at the top right of every page, and the version is in Settings. The "Back to video" card at the foot stays (`NowPlayingCard.qml`).
+- **Page header**: Back and the page's name on the left (Home has no name: its hero comes up to the top in PR B), the gear on the right. The search field, the link button and the file button are in the header only on the search page (they were on every page).
+- **Phone** (`phoneLayout`): a big page name, then search, link (Home and Search) and the gear at the top right. More no longer has Settings.
+- **Android TV** (`InputRouter.tvDevice`, `Main.tvLayout`): no side bar. One row of tabs at the top (`tvBar`): search, Home, Discover, Library, Downloads, Add-ons, Local, the gear; the clock at the right; a play button at the left while something plays. The page margin is 48 x scale for the TV's edges. Auto on an Android TV uses the TV size, and its floor is 0.5, not 0.85: an Android TV reports a 1080p screen as 960 x 540 (density 2), so the 1280 x 720 page is shrunk to 0.75 to fit instead of being cut off at 0.85. A PC on a TV keeps its side bar (Tomer: the desktop side bar never turns into tabs).
+- **No button hints**: no controller button pictures on any page; Settings has a "Controller and remote" manual (docs/CONTROLLERS.md).
+- **Focus rings**: a primary button's ring is the text colour (it was the accent, the same as its fill, so it could not be seen). A list that gets the focus from the D-pad lights its first entry.
+
+Pictures at every size: `tests/gallery/all-sizes.sh <build> <out> [1]` (1 renders as if a gamepad were connected) runs `ui_gallery` at the 11 sizes of `interfaceFollowsTheWindow`, an Android TV (960 x 540 at 2x) and a phone both ways. `CJ_GALLERY_LAYOUT=phone|tv` and `CJ_GALLERY_PAD=1` pick the layout and a connected pad for one run.
+
+To undo PR A's shell alone, revert its commits; the C++ link objects (`session`, `browser`, `preferences`, ...) are untouched, `input` is new.
 
 ## Files touched
 

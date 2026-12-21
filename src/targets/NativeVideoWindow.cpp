@@ -17,12 +17,30 @@
 #endif
 #include <windows.h>
 #include <dwmapi.h>
+#include <shobjidl.h>
 
 namespace cj {
 
 namespace {
 
 HWND hwndOf(QWindow* window) { return reinterpret_cast<HWND>(window->winId()); }
+
+// The app window is owned by the video window (so it always stays on top
+// of it), and an owned window gets a taskbar button only through
+// WS_EX_APPWINDOW, which the taskbar reads when a window is shown, not when
+// its style changes. Tomer saw the button vanish (2026-12-13). Ask the
+// taskbar for it outright, each time the video window comes up.
+void keepTaskbarButton(HWND app)
+{
+    ITaskbarList* taskbar = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskbarList,
+                                reinterpret_cast<void**>(&taskbar)))
+        || !taskbar)
+        return;
+    if (SUCCEEDED(taskbar->HrInit()))
+        taskbar->AddTab(app);
+    taskbar->Release();
+}
 
 // A close sent to the video window (a script's CloseMainWindow can reach it;
 // Alt+F4 cannot) closes the app window instead. Once the app window is gone
@@ -171,6 +189,7 @@ NativeVideoWindow::NativeVideoWindow(QQuickWindow* app, MpvPlayer* player)
                           & ~static_cast<LONG_PTR>(WS_EX_LAYERED));
     SetWindowLongPtrW(appHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(video));
     SetWindowLongPtrW(appHwnd, GWL_EXSTYLE, GetWindowLongPtrW(appHwnd, GWL_EXSTYLE) | WS_EX_APPWINDOW);
+    keepTaskbarButton(appHwnd);
     player->setNativeWindow(static_cast<int64_t>(m_video->winId()));
 
     connect(app, &QWindow::xChanged, this, &NativeVideoWindow::follow);
@@ -217,8 +236,11 @@ void NativeVideoWindow::follow()
     if (!m_app || !m_video)
         return;
     const bool shown = m_app->isVisible() && m_app->visibility() != QWindow::Minimized;
-    if (m_video->isVisible() != shown)
+    if (m_video->isVisible() != shown) {
         m_video->setVisible(shown);
+        if (shown)
+            keepTaskbarButton(hwndOf(m_app));
+    }
     if (!shown)
         return;
     const HWND appHwnd = hwndOf(m_app);
