@@ -21,7 +21,7 @@ URL="https://github.com/arvidn/libtorrent/releases/download/v$VERSION/libtorrent
 PATCHES=$(cd "$HERE" && ls 0*.patch)
 PATCH_HASH=$(cat "$HERE"/0*.patch | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-12)
 # Raise the last number when the build options below change.
-STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-2"
+STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-3"
 
 if [ -f "$STAMP" ]; then
     echo "Using the libtorrent build in $PREFIX"
@@ -48,7 +48,7 @@ CMAKE_PREFIX=$PREFIX
 command -v cygpath >/dev/null && CMAKE_PREFIX=$(cygpath -m "$PREFIX")
 EXTRA=()
 # Each function in its own section: the app's link then drops those nothing
-# calls.
+# calls. Not on Windows (below).
 FLAGS="-ffunction-sections -fdata-sections"
 if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null; then
     EXTRA+=(-DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)")
@@ -58,7 +58,10 @@ fi
 # Use Asio's select-based reactor there instead; FD_SETSIZE lifts its default
 # limit of 64 sockets.
 case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) FLAGS+=" -DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024" ;;
+    # No sections there: with them about half the torrents never got a
+    # connection (CI, 2026-12-21, GCC 16; its thread-local data lives in
+    # sections too).
+    MINGW*|MSYS*|CYGWIN*) FLAGS="-DBOOST_ASIO_DISABLE_IOCP -DFD_SETSIZE=1024" ;;
 esac
 # Off: what the app never asks for (the engine's own debug log, I2P).
 rm -rf "$PREFIX/include/libtorrent" "$PREFIX"/lib/libtorrent-rasterbar* "$PREFIX"/lib/cmake/LibtorrentRasterbar

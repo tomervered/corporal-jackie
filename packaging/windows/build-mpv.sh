@@ -34,7 +34,7 @@ HARFBUZZ_VERSION=$(pacman -Q mingw-w64-ucrt-x86_64-harfbuzz | sed 's/.* //; s/-.
 # collect-licenses.sh reads this list.
 STATIC_PACKAGES="dav1d lcms2 uchardet zimg libdovi fribidi libunibreak libiconv"
 PATCHES="$(cd "$(dirname "$0")" && pwd)/mpv-patches"
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-$HARFBUZZ_VERSION-12"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-$HARFBUZZ_VERSION-13"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -45,8 +45,9 @@ SRC=$(mktemp -d)
 JOBS=$(nproc)
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export PATH="$PREFIX/bin:$PATH"
-# Sections let the last link drop single functions.
-SECTIONS="-ffunction-sections -fdata-sections"
+# Sections let the last link drop single functions. Data stays together:
+# GCC's thread-local data on Windows does not go with -fdata-sections.
+SECTIONS="-ffunction-sections"
 CMAKE="cmake -G Ninja -DCMAKE_INSTALL_PREFIX=$(cygpath -m "$PREFIX") -DCMAKE_INSTALL_LIBDIR=lib"
 mkdir -p "$PREFIX/lib/pkgconfig" "$PREFIX/include"
 

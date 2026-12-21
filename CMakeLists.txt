@@ -68,7 +68,9 @@ endif()
 # Qt's headers are system headers, so their warnings do not show.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
-    add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
+    if(NOT MINGW)   # breaks connections there (third_party/libtorrent/build.sh)
+        add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
+    endif()
     if(CJ_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()
