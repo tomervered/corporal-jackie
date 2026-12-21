@@ -16,8 +16,13 @@ set -euo pipefail
 contents=$1/Contents
 temp=$(mktemp -d)
 { find "$contents" -type f ! -name 'libicu*' -exec nm -um {} + 2>/dev/null || true; } \
-    | sed -n 's/.*external \([^ ]*\) (from \(libicu[a-z0-9]*\))/\2 \1/p' | sort -u > "$temp/uses"
-[ -s "$temp/uses" ] || { echo "Nothing in the bundle uses ICU: has Qt changed?" >&2; exit 1; }
+    | sed -n 's/.*external \([^ ]*\) (from \(libicu[a-z0-9]*\)[^)]*)/\2 \1/p' | sort -u > "$temp/uses"
+[ -s "$temp/uses" ] || {
+    echo "Nothing in the bundle uses ICU: has Qt changed?" >&2
+    find "$contents" -name 'libicu*' -o -name 'QtCore' >&2
+    nm -um "$contents/Frameworks/QtCore.framework/Versions/A/QtCore" 2>&1 | grep -i '_u[a-z]*_' | head -5 >&2
+    exit 1
+}
 if grep -vE '^libicu(uc|i18n) _[A-Za-z_]+_[0-9]+$' "$temp/uses"; then
     echo "These ICU symbols have no C function in macOS" >&2
     exit 1
