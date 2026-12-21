@@ -14,7 +14,8 @@ PREFIX=$1
 FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-2"
+SDL_VERSION=release-3.4.22
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-3"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -88,6 +89,19 @@ meson compile -C build
 meson install -C build
 grep -q '^#define HAVE_GPL 0$' build/config.h \
     || { echo "mpv was built as GPL; the package must be LGPL" >&2; exit 1; }
+echo "::endgroup::"
+
+echo "::group::SDL $SDL_VERSION"
+# Gamepads only (docs/CONTROLLERS.md), inside the player: SDL's sound, video,
+# drawing, cameras and dialogs are left out, as in the Windows build.
+git clone --depth 1 --branch "$SDL_VERSION" https://github.com/libsdl-org/SDL.git "$SRC/sdl"
+cd "$SRC/sdl"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+    -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF \
+    -DSDL_AUDIO=OFF -DSDL_VIDEO=OFF -DSDL_GPU=OFF -DSDL_RENDER=OFF -DSDL_CAMERA=OFF \
+    -DSDL_HAPTIC=OFF -DSDL_SENSOR=OFF -DSDL_DIALOG=OFF -DSDL_TRAY=OFF
+cmake --build build
+cmake --install build
 echo "::endgroup::"
 
 touch "$STAMP"

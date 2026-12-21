@@ -277,13 +277,6 @@ jobs:
           WDQ=$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)
           "$WDQ" --release --qmldir src/ui --no-translations \
             --skip-plugin-types qmltooling,generic,networkinformation dist/app/CorporalJackie.exe
-          # The app uses the Basic control style only. windeployqt copies every
-          # style Qt ships (Material, Fluent, Imagine...), about 30 MB never loaded.
-          for style in Material Universal Imagine Fusion FluentWinUI3 Windows; do
-            rm -rf "dist/app/qml/QtQuick/Controls/$style"
-            rm -f dist/app/Qt6QuickControls2${style}.dll dist/app/Qt6QuickControls2${style}StyleImpl.dll
-          done
-          rm -rf dist/app/qml/QtQuick/NativeStyle dist/app/Qt6QuickNativeStyle.dll
           # Image formats: JPEG, GIF, icons, and WebP, which many add-ons'
           # poster servers send. The rest (TIFF, TGA,
           # ICNS...) would pull in libraries nothing uses.
@@ -306,17 +299,10 @@ jobs:
           python3 packaging/windows/prune-unused-libraries.py dist/app
           # Keep debugging symbols in the build used by tests. These two
           # libraries are built here and have no vendor signature to preserve.
-          strip --strip-unneeded dist/app/libmpv-*.dll dist/app/libplacebo-*.dll
-          # ICU's data without the parts Qt never reads (32 MB -> 15 MB, see
-          # packaging/trim-icu-data.py), wrapped in a DLL of the same name.
-          icu=$(ls dist/app/libicudt*.dll)
-          [ "$(echo "$icu" | wc -l)" = 1 ] || { echo "expected one ICU data DLL, found: $icu"; exit 1; }
-          symbol=$(python3 packaging/trim-icu-data.py "$icu" icudata.dat)
-          # The assembler is a Windows program: give it a Windows path.
-          printf '%s\n' '    .section .rdata,"dr"' "    .globl $symbol" '    .balign 16' "$symbol:" \
-            "    .incbin \"$(cygpath -m "$PWD")/icudata.dat\"" '    .section .drectve' "    .ascii \" -export:$symbol,data\"" > icudata.S
-          gcc -shared -s -o "$icu" icudata.S
-          rm icudata.S icudata.dat
+          strip --strip-unneeded dist/app/libmpv-*.dll dist/app/libharfbuzz-0.dll
+          # Windows has ICU built in: small stand-ins lead Qt to it, in place
+          # of 20 MB of our own.
+          python3 packaging/windows/use-windows-icu.py dist/app
           # Point Qt at the bundled plugins and QML modules instead of /ucrt64.
           printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > dist/app/qt.conf
           cp build/launcher/CorporalJackie.exe dist/
@@ -452,7 +438,7 @@ jobs:
         env:
           GALLIUM_DRIVER: llvmpipe
           CJ_MPV_OPTS: gpu-dumb-mode=yes
-          CJ_SMOKE_ICU: "1"  # this package has trimmed ICU data
+          CJ_SMOKE_ICU: "1"  # this package uses Windows' own ICU
         run: |
           $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
           $clip = Resolve-Path tests\data\testsrc-10s.mkv
@@ -666,36 +652,14 @@ jobs:
             if [ ! -f "$plugins/$f.dylib" ]; then echo "imageformats/$f.dylib missing: posters would not load"; exit 1; fi
           done
           ls "$plugins"
-          # Our controls import Basic. Preserve the native macOS dialog
-          # support, including Fusion, which QtQuickControls2Macos links to.
           contents=dist/CorporalJackie.app/Contents
-          for style in Material Universal Imagine FluentWinUI3; do
-            rm -rf "$contents/Resources/qml/QtQuick/Controls/$style"
-            rm -rf "$contents/Frameworks/QtQuickControls2$style.framework" \
-                   "$contents/Frameworks/QtQuickControls2${style}StyleImpl.framework"
-            lower=$(printf '%s' "$style" | tr '[:upper:]' '[:lower:]')
-            rm -f "$contents/PlugIns/quick/libqtquickcontrols2${lower}styleplugin.dylib" \
-                  "$contents/PlugIns/quick/libqtquickcontrols2${lower}styleimplplugin.dylib"
-          done
           find "$contents/Resources/qml" -name '*.qmltypes' -type f -delete
-          # ICU's data without the parts Qt never reads (see
-          # packaging/trim-icu-data.py), as a library with the same name and versions.
-          icu=$(ls "$contents"/Frameworks/libicudata*.dylib)
-          [ "$(echo "$icu" | wc -l | tr -d ' ')" = 1 ] || { echo "expected one ICU data library, found: $icu"; exit 1; }
-          symbol=$(python3 packaging/trim-icu-data.py "$icu" "$PWD/icudata.dat")
-          id=$(otool -D "$icu" | tail -1)
-          versions=$(otool -L "$icu" | sed -n 2p)
-          compat=$(echo "$versions" | sed -E 's/.*compatibility version ([0-9.]+).*/\1/')
-          current=$(echo "$versions" | sed -E 's/.*current version ([0-9.]+).*/\1/')
-          printf '%s\n' '    .section __TEXT,__const' "    .globl _$symbol" '    .p2align 4' "_$symbol:" \
-            "    .incbin \"$PWD/icudata.dat\"" > icudata.S
-          clang -dynamiclib -o icudata.dylib icudata.S -install_name "$id" \
-            -compatibility_version "$compat" -current_version "$current"
-          mv icudata.dylib "$icu"
-          rm icudata.S icudata.dat
+          # macOS has ICU built in: small stand-ins lead Qt to it, in place of
+          # over 30 MB of our own.
+          packaging/macos/use-macos-icu.sh dist/CorporalJackie.app
           codesign --force --sign - dist/CorporalJackie.app
           # The bundle ships only the cocoa platform plugin; the runner has a GUI session.
-          # CJ_SMOKE_ICU: also check sorting, time zones and encodings with the trimmed ICU data.
+          # CJ_SMOKE_ICU: also check sorting, time zones and encodings with macOS' ICU.
           CJ_SMOKE_ICU=1 ./dist/CorporalJackie.app/Contents/MacOS/CorporalJackie --smoke-test
           # The FSR shader on Apple's OpenGL, playing the test clip.
           CJ_SMOKE_UPSCALER=fsr ./dist/CorporalJackie.app/Contents/MacOS/CorporalJackie --smoke-test tests/data/testsrc-10s.mkv

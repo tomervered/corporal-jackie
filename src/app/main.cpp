@@ -48,8 +48,9 @@
 
 namespace {
 
-// The Windows and macOS packages ship a trimmed copy of ICU's data
-// (packaging/trim-icu-data.py). This checks the three things Qt uses it for.
+// The Windows and macOS packages use the system's ICU
+// (packaging/windows/use-windows-icu.py, packaging/macos/use-macos-icu.sh).
+// This checks the three things Qt uses it for.
 // Empty when they all work, else what broke.
 QString icuProblem()
 {
@@ -86,7 +87,7 @@ void setAppIdentity()
     QGuiApplication::setApplicationVersion(QString::fromLatin1(cj::app::kVersion));
     // The taskbar, title bar and Alt+Tab show this: the side bar's badge without its dark outline
     // (that outline vanishes on a dark taskbar and made the icon look smaller than others).
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/CorporalJackie/images/app-icon.png")));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/CorporalJackie/images/logo.png")));
     // No organization name on purpose: it would add a second "Corporal Jackie"
     // folder level to every path (see AppPaths.h).
     QGuiApplication::setOrganizationDomain(QString::fromLatin1(cj::app::kOrgDomain));

@@ -11,8 +11,7 @@ master.save("packaging/icons/corporal-jackie.ico",
             sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
 master.save("packaging/icons/corporal-jackie.icns")
 small = master.resize((256, 256), Image.LANCZOS)
-for name in ("logo.png", "app-icon.png"):
-    small.save("src/ui/images/" + name, optimize=True)
+small.save("src/ui/images/logo.png", optimize=True)
 
 android = "packaging/android/res/"
 for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
