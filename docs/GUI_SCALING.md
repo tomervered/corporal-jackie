@@ -86,6 +86,13 @@ Six changes do more than wrap a number in `Theme.s()`:
 
 The other breakpoint (`controlBar.width > 640` for the player's total time) now compares against a scaled value, so it trips at the same layout, not the same pixel count.
 
+Later (2026-12-21): **a movie's streams have the page's height.** Before, they were a list of their own under the details, with whatever height was left: on a phone about two rows behind the tab bar. Now `DetailPage.qml` picks one of two layouts by the page's width:
+
+- `sideBySide`, from `Theme.s(700)` up (every PC and TV size in the table above, and a phone held sideways): the details take 40% of the width, the streams a panel at the right from 44%, the page's full height. The details scroll by themselves if they are taller than the page.
+- `longPage`, narrower than that (a phone held upright, a window dragged very narrow): the details are the head of the streams' own list (`StreamList.headSlot`), so all of it scrolls as one page. The bar with the count and the sort sticks to the top, the header's strip fills in with the movie's name, and the page runs on under the tab bar (`Pages.bleedFoot`) with room after the last row.
+
+`tst_ui streamsHaveRoom` checks both, with a gamepad and with a swipe. A series keeps its episodes under the details.
+
 Later (PR #43, Windows only): Settings > Picture gains a "Lighter video drawing" switch (`video/nativeWindow`, off by default). It is a plain `SettingSwitch`, so it scales like the others. With it on, the video is drawn by mpv in a window under the app window (`docs/NATIVE_VIDEO.md`); the player's controls, subtitles' size and every scaled size stay as they are, since only the picture moves out of Qt.
 
 One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`, `130`, `150`, `175`, `200`, `250`) in the app's local SQLite settings, next to the player halo. It holds only that choice and never leaves the computer.

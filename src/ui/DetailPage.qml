@@ -8,6 +8,7 @@ import QtQuick.Controls.Basic
 // a movie's streams need only its id, which the poster already had.
 Item {
     id: detailPage
+    objectName: "detailPage"
     required property Item nav   // the Pages: go(), back(), openItem() and the picked types
     readonly property bool isMovie: !browser.detail.isSeries && browser.detail.type !== "series"
     function takeFocus() {
@@ -73,6 +74,18 @@ Item {
     }
 
 
+    // Where a movie's streams go (Tomer, 2026-12-21; before, a small list of
+    // their own under the details, "stuck"). With room, in a panel at the
+    // side, the full height of the page, the details at its left: a TV, a
+    // PC, a phone held sideways. On a narrow page, a phone held upright, all
+    // of it is one long page. A series keeps its episodes under the details.
+    readonly property bool sideBySide: isMovie && width >= Theme.s(700)
+    readonly property bool longPage: isMovie && !sideBySide
+    readonly property real wordsWidth: sideBySide ? Math.round(width * 0.4) : width
+    readonly property string shownKey: browser.detail.key || ""
+    onShownKeyChanged: movieStreams.scrollTo(0)   // another movie starts at its top
+    readonly property real scrolled: longPage ? movieStreams.scroll : 0
+
     // The item's backdrop, with no edges: it runs up behind the page header
     // and out to the window's side, and fades into the page at the left and
     // at the foot (Gallery look, 2026-12-13; before, Tomer's 2026-12-01 pick
@@ -89,7 +102,7 @@ Item {
         id: backdropBox
         objectName: "detailBackdrop"
         x: -nav.bleedSide
-        y: -nav.bleedTop
+        y: -nav.bleedTop - detailPage.scrolled
         width: parent.width + nav.bleedSide * 2
         height: nav.bleedTop + Math.max(detailHeader.height + Theme.s(40), Math.min(detailPage.height * 0.62, width * 9 / 16))
         clip: true
@@ -136,9 +149,27 @@ Item {
     // Streams, as the mock-ups; Library keeps its words (Tomer, 2026-12-15).
     readonly property bool roundButtons: narrow || nav.tv === true
     readonly property bool posterOnTop: narrow && !hasBackdrop
+    // Beside the streams the details scroll by themselves when they are
+    // taller than the page (a phone sideways, a long description).
+    Flickable {
+        id: wordsArea
+        objectName: "detailWords"
+        width: detailPage.wordsWidth
+        height: parent.height
+        visible: detailPage.sideBySide
+        contentHeight: detailHeader.height + Theme.s(16)
+        interactive: contentHeight > height
+        clip: interactive
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+    }
     Grid {
         id: detailHeader
-        width: parent.width
+        objectName: "detailHeader"
+        parent: detailPage.sideBySide ? wordsArea.contentItem
+              : detailPage.longPage && movieStreams.headSlot ? movieStreams.headSlot : detailPage
+        x: parent === movieStreams.headSlot ? Theme.rowLiftRoom : 0
+        width: detailPage.wordsWidth
         topPadding: detailPage.narrow && detailPage.hasBackdrop ? Math.round(width * 0.38) : 0
         columns: detailPage.narrow ? 1 : 2
         columnSpacing: Theme.s(24)
@@ -146,7 +177,7 @@ Item {
         horizontalItemAlignment: Grid.AlignHCenter
         RoundedArtwork {
             id: detailPoster
-            width: detailPage.narrow ? Math.round(detailHeader.width * 0.36) : Theme.s(170)
+            width: detailPage.narrow ? Math.round(detailHeader.width * 0.36) : Theme.s(detailPage.sideBySide ? 120 : 170)
             height: Math.round(width * 1.5)
             // With wide art behind the page, the words have the room
             // (Gallery mock-up); a phone keeps its poster on top.
@@ -278,29 +309,97 @@ Item {
             }
             Muted {
                 width: parent.width
-                visible: detailPage.isMovie && detailPage.streamsAsked && preferences.findStreamsAutomatically
-                text: "Streams are found automatically (Settings, Torrents and copyright). Play only what you have the right to watch."
-            }
-            Muted {
-                width: parent.width
                 visible: text !== ""
                 text: browser.detailLoading ? "Loading details…" : browser.detailError !== "" ? "Details could not be loaded: " + browser.detailError : ""
             }
         }
     }
+    // The panel behind the streams at the side.
+    Rectangle {
+        objectName: "streamPanel"
+        visible: detailPage.sideBySide && detailPage.streamsAsked
+        x: movieStreams.x - Theme.s(18)
+        y: -Theme.s(16)
+        width: movieStreams.width + Theme.s(36)
+        height: parent.height + Theme.s(60)   // its foot is under the window's
+        radius: Theme.s(26)
+        color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.72)
+        border.color: Theme.divider
+    }
     StreamList {
         id: movieStreams
         objectName: "movieStreams"
         nav: detailPage.nav
-        // A TV: the rows 867 wide under the words (TV mock-up 05).
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: nav.tv ? Theme.s(22) : Theme.s(16)
-                  rightMargin: nav.tv ? Math.max(0, parent.width - Theme.s(867)) : 0 }
-        visible: detailPage.isMovie && detailPage.streamsAsked
+        asked: detailPage.streamsAsked
+        pageScroll: detailPage.longPage
+        topRoom: detailPage.longPage ? detailHeader.height + Theme.s(16) : 0
+        footRoom: detailPage.longPage ? Math.max(nav.bleedFoot, Theme.s(16)) : Theme.s(16)
+        x: detailPage.sideBySide ? Math.round(parent.width * 0.44) : 0
+        width: parent.width - x
+        height: parent.height + (detailPage.longPage ? nav.bleedFoot : 0)
+        visible: detailPage.isMovie && (detailPage.streamsAsked || detailPage.longPage)
+    }
+    // A long page goes under the header and the tab bar: the header's strip
+    // fills in as the page goes up, with the movie's name once its own has
+    // gone, and the foot fades out behind the tab bar.
+    Rectangle {
+        objectName: "detailTopStrip"
+        visible: detailPage.longPage && detailPage.scrolled > 0
+        x: -nav.bleedSide
+        y: -nav.bleedTop
+        width: parent.width + nav.bleedSide * 2
+        height: nav.bleedTop
+        color: Theme.background
+        opacity: Math.min(1, detailPage.scrolled / Math.max(Theme.s(60), detailHeader.topPadding * 0.8))
+        // Its lower edge is soft until the streams' bar comes up to it.
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; top: parent.bottom }
+            height: Theme.s(48)
+            opacity: Math.max(0, Math.min(1, (movieStreams.topRoom - detailPage.scrolled) / height - 1))
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.background }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+        Text {
+            textFormat: Text.PlainText
+            x: nav.bleedSide + Theme.s(52)
+            y: nav.headerMiddle - height / 2
+            width: parent.width - x * 2
+            text: browser.detail.name || ""
+            color: Theme.text
+            font.pixelSize: Theme.s(21)
+            font.weight: Font.Bold
+            elide: Text.ElideRight
+            opacity: detailPage.scrolled > detailHeader.topPadding + Theme.s(60) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+        }
+    }
+    Rectangle {
+        visible: detailPage.longPage && nav.bleedFoot > 0
+        x: -nav.bleedSide
+        y: parent.height + nav.bleedFoot - height
+        width: parent.width + nav.bleedSide * 2
+        height: nav.bleedFoot * 1.4
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "transparent" }
+            GradientStop { position: 0.6; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.92) }
+            GradientStop { position: 1.0; color: Theme.background }
+        }
+    }
+    // The keys went back up to the details of a long page: its top shows.
+    Connections {
+        target: detailPage.Window.window
+        enabled: detailPage.longPage && detailPage.visible && !Theme.quietFocus
+        function onActiveFocusItemChanged() {
+            for (let i = detailPage.Window.activeFocusItem; i; i = i.parent)
+                if (i === detailHeader) { movieStreams.scrollTo(0); return }
+        }
     }
     ListView {
         id: episodes
         objectName: "episodeList"
-        anchors { left: parent.left; right: parent.right; top: detailHeader.bottom; bottom: parent.bottom; topMargin: Theme.s(16)
+        anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; topMargin: detailHeader.height + Theme.s(16)
                   leftMargin: -Theme.rowLiftRoom; rightMargin: -Theme.rowLiftRoom }   // room for a TV's grown row
         visible: browser.detail.isSeries === true
         clip: true
