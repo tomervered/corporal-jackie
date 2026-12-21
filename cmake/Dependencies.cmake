@@ -45,7 +45,7 @@ option(CJ_REQUIRE_PATCHED_LIBTORRENT "Fail unless libtorrent is the patched buil
 if(WIN32)
     # OpenSSL inside the player: only libtorrent uses it (Qt uses Windows'
     # own TLS), and the link keeps the part it calls.
-    set(OPENSSL_USE_STATIC_LIBS ON)
+    set(OPENSSL_USE_STATIC_LIBS OFF)   # trial: is it the cause of the lost connections?
 endif()
 find_package(LibtorrentRasterbar 2.0 CONFIG QUIET)
 if(WIN32 AND TARGET OpenSSL::Crypto)
