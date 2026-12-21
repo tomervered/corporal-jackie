@@ -137,7 +137,7 @@ fi
 
 # --- libtorrent ----------------------------------------------------------------
 PATCH_HASH=$(cat "$REPO"/third_party/libtorrent/0*.patch | sha256sum | cut -c1-12)
-LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH-2
+LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH-3
 if [ ! -f "$LT_STAMP" ]; then
     step "libtorrent $LT_VERSION"
     [ -d "$SRC/boost_${BOOST//./_}" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/boost_${BOOST//./_}.tar.bz2" | tar -xj -C "$SRC"
@@ -152,6 +152,7 @@ if [ ! -f "$LT_STAMP" ]; then
         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
         -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
         -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+        "-DCMAKE_CXX_FLAGS_RELEASE=-Os -DNDEBUG" \
         -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
         -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" -DCMAKE_FIND_ROOT_PATH="$SRC/boost_${BOOST//./_}" \
         -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
@@ -215,8 +216,9 @@ zip -q -d "$APK_IN" \
     'lib/arm64-v8a/libplugins_imageformats_qtga_*' 'lib/arm64-v8a/libplugins_imageformats_qwbmp_*' \
     'lib/arm64-v8a/libplugins_imageformats_qpdf_*' 'lib/arm64-v8a/libplugins_imageformats_qmacheif_*' \
     'lib/arm64-v8a/libplugins_platforms_qoffscreen_*' || [ $? -eq 12 ]   # 12: none of them was there
-unzip -l "$APK_IN" | grep -q 'libplugins_platforms_qtforandroid' || { echo "the Android platform plugin is missing" >&2; exit 1; }
-unzip -l "$APK_IN" | grep -q 'libplugins_imageformats_qjpeg' || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
+APK_LIST=$(unzip -l "$APK_IN")   # not into grep -q: it stops early, and pipefail calls that an error
+grep -q 'libplugins_platforms_qtforandroid' <<<"$APK_LIST" || { echo "the Android platform plugin is missing" >&2; exit 1; }
+grep -q 'libplugins_imageformats_qjpeg' <<<"$APK_LIST" || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
 "$BT/zipalign" -f -p 4 "$APK_IN" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:cjtest123 --ks-key-alias cjtest --out "$OUT" "$WORK/aligned.apk"
 rm -f "$WORK/aligned.apk"
