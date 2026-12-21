@@ -45,5 +45,11 @@ function(cj_add_ui_module target)
         RESOURCES ${resources}
         OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/qml/CorporalJackie"
     )
+    # Keep the QML compiled to byte code only, not to C++. The C++ copy made
+    # the program about 2.5 MB larger for no start-up time we could measure;
+    # byte code still skips parsing at start. Set CJ_QML_NATIVE=ON for C++.
+    if(NOT CJ_QML_NATIVE)
+        set_target_properties(${target} PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+    endif()
 endfunction()
 set(CJ_UI_DIR "${CMAKE_CURRENT_LIST_DIR}")

@@ -33,6 +33,7 @@ option(CJ_SANITIZE_THREAD "Build with ThreadSanitizer (data races)" OFF)
 option(CJ_FUZZ "Build the libFuzzer parser target (clang only; implies ASan and UBSan)" OFF)
 
 option(CJ_LTO "Optimize across files when linking (release builds)" ON)
+option(CJ_QML_NATIVE "Compile the QML to C++ too, not only to byte code" OFF)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick)
 
