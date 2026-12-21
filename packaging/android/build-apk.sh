@@ -6,7 +6,7 @@
 # Usage: packaging/android/build-apk.sh <work-dir> [keystore]
 #
 # Needs: JDK 17+, cmake, ninja, meson, pkg-config, nasm, gperf, wget, python3 with
-# pip (for aqtinstall), curl, unzip, git.
+# pip (for aqtinstall), curl, zip, unzip, git.
 #
 # What it builds, and from where:
 #   Android SDK + NDK r27c        dl.google.com (the NDK Qt 6.11 is built with)
@@ -82,6 +82,11 @@ if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
     cd "$WORK/mpv-android/buildscripts"
     sed -i 's/^dep_mpv=.*/dep_mpv=(ffmpeg libass libplacebo)/' include/depinfo.sh
     sed -i 's/--enable-{gpl,version3}/--enable-version3/' scripts/ffmpeg.sh
+    # Only the filters mpv can reach in this app (as in
+    # packaging/windows/build-mpv.sh): FFmpeg adds format, scale and resample
+    # filters to a graph by itself, deinterlacing uses yadif or bwdif.
+    sed -i 's/--disable-{muxers,encoders,devices}/--disable-{muxers,encoders,devices,filters} --enable-filter=format,aformat,scale,aresample,null,anull,yadif,bwdif/' scripts/ffmpeg.sh
+    grep -q -- '--enable-filter=format' scripts/ffmpeg.sh || { echo "mpv-android's ffmpeg.sh changed: the filter list was not applied" >&2; exit 1; }
     sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=disabled -Dgpl=false/' scripts/mpv.sh
     python3 - <<'EOF'
 import re
@@ -167,7 +172,24 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 VERSION=$(sed -n 's/^set(CJ_VERSION_LABEL *"\(.*\)")/\1/p' "$REPO/CMakeLists.txt")
 OUT=$WORK/CorporalJackie-$VERSION-android-arm64-test.apk
-"$BT/zipalign" -f -p 4 "$WORK/build-app/src/app/android-build/corporal-jackie.apk" "$WORK/aligned.apk"
+# Plugins Qt deploys that the app never loads: QML debugging, the control
+# styles other than Basic (only Qt Quick Dialogs' own files mention them),
+# image formats posters never use and the off-screen platform. Each is loaded
+# by name only when asked for, and nothing asks (the desktop packages drop the
+# same ones). The Qt libraries themselves stay: Qt's loader starts them all.
+APK_IN=$WORK/build-app/src/app/android-build/corporal-jackie.apk
+zip -q -d "$APK_IN" \
+    'lib/arm64-v8a/libplugins_qmltooling_*' \
+    'lib/arm64-v8a/libqml_QtQuick_Controls_FluentWinUI3_*' 'lib/arm64-v8a/libqml_QtQuick_Controls_Material_*' \
+    'lib/arm64-v8a/libqml_QtQuick_Controls_Universal_*' 'lib/arm64-v8a/libqml_QtQuick_Controls_Imagine_*' \
+    'lib/arm64-v8a/libqml_QtQuick_Controls_Fusion_*' \
+    'lib/arm64-v8a/libplugins_imageformats_qtiff_*' 'lib/arm64-v8a/libplugins_imageformats_qicns_*' \
+    'lib/arm64-v8a/libplugins_imageformats_qtga_*' 'lib/arm64-v8a/libplugins_imageformats_qwbmp_*' \
+    'lib/arm64-v8a/libplugins_imageformats_qpdf_*' 'lib/arm64-v8a/libplugins_imageformats_qmacheif_*' \
+    'lib/arm64-v8a/libplugins_platforms_qoffscreen_*' || [ $? -eq 12 ]   # 12: none of them was there
+unzip -l "$APK_IN" | grep -q 'libplugins_platforms_qtforandroid' || { echo "the Android platform plugin is missing" >&2; exit 1; }
+unzip -l "$APK_IN" | grep -q 'libplugins_imageformats_qjpeg' || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
+"$BT/zipalign" -f -p 4 "$APK_IN" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:cjtest123 --ks-key-alias cjtest --out "$OUT" "$WORK/aligned.apk"
 rm -f "$WORK/aligned.apk"
 echo "Built $OUT"
