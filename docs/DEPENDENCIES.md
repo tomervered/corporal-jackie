@@ -25,7 +25,7 @@ On Windows the package holds exactly what `ldd` finds; each CI run prints the fu
 | libass, fribidi, libunibreak, HarfBuzz, FreeType; graphite2, Fontconfig, expat on macOS only | mpv (subtitles) | ISC, LGPL-2.1+, zlib License, MIT, FreeType License; LGPL-2.1+ or MPL, MIT-style, MIT |
 | shaderc (with glslang and SPIRV-Tools), SPIRV-Cross (Windows, built by us) | mpv / libplacebo (Direct3D 11 shaders) | Apache-2.0, BSD-3-Clause and others, Apache-2.0, Apache-2.0 |
 | SDL 3, its gamepad part (Windows and macOS, built by us) | the player | zlib License |
-| Little CMS 2, libdovi, zimg, uchardet | mpv / libplacebo (color, Dolby Vision, scaling, subtitle encodings) | MIT, MIT, WTFPL, MPL-1.1 / GPL-2.0+ / LGPL-2.1+ |
+| uchardet | mpv (subtitle encodings) | MPL-1.1 / GPL-2.0+ / LGPL-2.1+ |
 | GLib, PCRE2, libintl (macOS only), libiconv | HarfBuzz / mpv | LGPL-2.1+, BSD-3-Clause, LGPL-2.1+, LGPL-2.1+ |
 | libpng, libjpeg-turbo, zlib, zstd | Qt image plugins, FFmpeg | libpng License, IJG and BSD-3-Clause, zlib License, BSD-3-Clause |
 | libwebp (with libsharpyuv) | Qt image plugin for WebP posters (qt6-imageformats; only the WebP, JPEG, GIF and ICO plugins ship) | BSD-3-Clause |
