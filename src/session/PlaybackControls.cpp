@@ -22,6 +22,21 @@ QString codecName(const QString& codec)
     return names.value(codec.toLower(), codec.toUpper());
 }
 
+// The short line on the right of a track in the player's Audio &
+// subtitles card: "SRT", "5.1 · E-AC-3", "Stereo · AAC".
+QString trackFormat(const Track& t)
+{
+    const QString codec = t.codec.isEmpty() ? QString() : codecName(t.codec);
+    if (t.type != Track::Type::Audio || t.channels <= 0)
+        return codec;
+    const QString layout = t.channels == 1   ? QStringLiteral("Mono")
+                           : t.channels == 2 ? QStringLiteral("Stereo")
+                           : t.channels == 6 ? QStringLiteral("5.1")
+                           : t.channels == 8 ? QStringLiteral("7.1")
+                                             : QStringLiteral("%1 ch").arg(t.channels);
+    return codec.isEmpty() ? layout : layout + QStringLiteral(" · ") + codec;
+}
+
 } // namespace
 
 // --- Tracks ------------------------------------------------------------------
@@ -61,6 +76,7 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
                                 {QStringLiteral("label"), label},
                                 {QStringLiteral("name"), name},
                                 {QStringLiteral("detail"), detail.join(QStringLiteral(" · "))},
+                                {QStringLiteral("format"), trackFormat(t)},
                                 {QStringLiteral("language"), t.language},
                                 {QStringLiteral("codec"), t.codec},
                                 {QStringLiteral("selected"), t.selected}});

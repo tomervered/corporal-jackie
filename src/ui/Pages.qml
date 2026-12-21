@@ -482,19 +482,46 @@ Rectangle {
     Item {
         id: tvBar
         objectName: "tvBar"
+        // Left and Right stop at the row's ends (InputRouter).
+        readonly property bool keepsRow: true
         z: 2   // over the pages' art at the top
         visible: pages.tv
         anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: Theme.s(29) }
         height: visible ? Theme.s(40) : 0
-        IconButton {
-            objectName: "tvBackToVideo"
-            visible: session.hasMedia || session.loading
-            anchors { left: parent.left; leftMargin: Theme.s(47); verticalCenter: parent.verticalCenter }
-            iconName: "play"
-            active: true
-            tip: "Back to video"
+        // Back (a page reached from another one, Tomer 2026-12-15: the
+        // details page had no way back but the remote's key) and the way
+        // back to the video, at the left: discs that turn white when
+        // focused, as the tabs.
+        component TvDisc: IconButton {
+            id: tvDisc
             takesFocus: true
-            onClicked: pages.closeRequested()
+            width: Theme.s(40); height: Theme.s(40)
+            iconSize: Theme.s(19)
+            iconColor: activeFocus ? Theme.canvas : Theme.text
+            scale: activeFocus ? 1.08 : 1
+            Behavior on scale { NumberAnimation { duration: 90 } }
+            background: Rectangle {
+                radius: width / 2
+                color: tvDisc.activeFocus ? Theme.text : tvDisc.down ? Theme.fillPressed : tvDisc.hovered ? Theme.fillHover : Theme.fill
+            }
+        }
+        Row {
+            anchors { left: parent.left; leftMargin: Theme.s(47); verticalCenter: parent.verticalCenter }
+            spacing: Theme.s(12)
+            TvDisc {
+                objectName: "tvBack"
+                visible: pages.history.length > 0 && !pages.settingsOpen
+                iconName: "back"
+                tip: "Back"
+                onClicked: pages.back()
+            }
+            TvDisc {
+                objectName: "tvBackToVideo"
+                visible: session.hasMedia || session.loading
+                iconName: "play"
+                tip: "Back to video"
+                onClicked: pages.closeRequested()
+            }
         }
         Row {
             id: tvTabs
@@ -601,8 +628,8 @@ Rectangle {
                 if (pages.shownPage === "home" && !pages.phone) return ""
                 return pages.titles[pages.shownPage] !== undefined ? pages.titles[pages.shownPage] : ""
             }
-            // A TV has no Back button (B and the remote's Back go back) and
-            // no page names: the header shows only Search's field.
+            // A TV's Back is in its top bar (tvBack), and it has no page
+            // names: the header shows only Search's field.
             visible: !pages.tv || titleText !== "" || searchShown
             // On a phone-narrow page the search field gets a line of its
             // own under the title (Android, 2026-12-07: beside the field the

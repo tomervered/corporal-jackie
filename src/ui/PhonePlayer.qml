@@ -19,6 +19,8 @@ Item {
     function turnSkip(side) { (side < 0 ? backSkip : forwardSkip).turn() }
     // Where the top row ends: the upscaler badge goes under it.
     readonly property real topRowBottom: phoneTopBar.y + phoneTopBar.height
+    // Top of the round Back/Play/Forward row: the buffering note sits above it.
+    readonly property real centerTop: centerControls.y
 
 
     // While pinching: only the name of what letting go picks.
@@ -37,28 +39,42 @@ Item {
             font.pixelSize: Theme.s(14)
         }
     }
-    // A phone's top row: back on the left with the title, subtitles,
-    // settings and Rotate on the right (Netflix and YouTube put them there).
+    // Upright (mock-up 13d): the picture is a 16:9 strip under the top
+    // row, the seek bar, the big buttons and the volume under it.
+    readonly property real uprightVideoTop: topRowBottom + Theme.s(28)
+    readonly property real uprightControlsBottom: uprightVideoTop + Math.round(player.width * 9 / 16) + Theme.s(20)
+                                                  + Theme.s(112) + Theme.s(120)
+    // The top row's buttons, for a gamepad's ring (ControlBar.cornerButtons).
+    readonly property var padButtons: [phoneBack, phoneClose, captionsButton, settingsButton, rotateButton]
+
+    // A round button on a dark disc (mock-up 13).
+    component TopButton: IconButton {
+        onPlayer: true
+        touch: true
+        width: Theme.s(44); height: Theme.s(44)
+        iconSize: Theme.s(22)
+        enabled: player.controlsVisible || phoneTopBar.opening
+        background: Rectangle {
+            radius: width / 2
+            color: parent.down ? Qt.rgba(0, 0, 0, 0.7) : Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, 0.62)
+        }
+    }
+    // A phone's top row: Back, X and the title on the left (with the
+    // episode or chapter under it), subtitles, settings and Rotate on the
+    // right, icons only (Tomer, 2026-12-13).
     Item {
         id: phoneTopBar
         objectName: "phoneTopBar"
         anchors { left: parent.left; right: parent.right; top: parent.top
-                  leftMargin: player.safeLeft + Theme.s(8); rightMargin: player.safeRight + Theme.s(8); topMargin: player.safeTop + Theme.s(8) }
-        height: Theme.s(52)
+                  leftMargin: player.safeLeft + Theme.s(22); rightMargin: player.safeRight + Theme.s(22); topMargin: player.safeTop + Theme.s(16) }
+        height: Theme.s(48)
         // Also while a stream is still opening: Back and X only, in the same
         // place (Tomer, 2026-12-09: the desktop's corner pill sat under the
         // status bar there).
         readonly property bool opening: player.phoneLayout && player.streamOpening && !player.pagesVisible
-        visible: (player.phonePlaying || opening) && opacity > 0 && bar.openPanel === ""
+        visible: (player.phonePlaying || opening) && opacity > 0
         opacity: opening || (player.controlsVisible && !player.tapSeeking) ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        component TopButton: IconButton {
-            onPlayer: true
-            touch: true
-            width: Theme.s(48); height: Theme.s(48)
-            iconSize: Theme.s(24)
-            enabled: player.controlsVisible || phoneTopBar.opening
-        }
         TopButton {
             id: phoneBack
             objectName: "phoneBack"
@@ -70,31 +86,58 @@ Item {
         TopButton {
             id: phoneClose
             objectName: "phoneClose"
-            anchors { left: phoneBack.right; verticalCenter: parent.verticalCenter }
+            anchors { left: phoneBack.right; leftMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             iconName: "close"
             tip: "Close the video"
             onClicked: { bar.closePanel(); session.stop() }
         }
-        Text {
-            anchors { left: phoneClose.right; leftMargin: Theme.s(6); right: phoneTools.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
-            textFormat: Text.PlainText
-            text: session.title
-            color: Theme.pText
-            font.pixelSize: Theme.s(16)
-            font.weight: Font.Medium
-            elide: Text.ElideRight
+        Column {
+            anchors { left: phoneClose.right; leftMargin: Theme.s(14); right: phoneTools.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
+            Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                text: bar.heading
+                color: Theme.pText
+                font.pixelSize: Theme.s(19)
+                font.weight: Font.Bold
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                visible: text !== "" && !player.phoneUpright
+                textFormat: Text.PlainText
+                text: bar.subheading
+                color: Theme.mix(Theme.pText, Theme.pPanel, 0.78)
+                font.pixelSize: Theme.s(13)
+                elide: Text.ElideRight
+            }
         }
         Row {
             id: phoneTools
             visible: session.hasMedia
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-            TopButton { objectName: "phoneCaptions"; iconName: "captions"; tip: "Audio and subtitles"; onClicked: bar.togglePanel("tracks") }
-            TopButton { objectName: "phoneSettingsButton"; iconName: "gear"; tip: "Playback settings"; onClicked: bar.togglePanel("settings") }
+            spacing: Theme.s(12)
             TopButton {
+                id: captionsButton
+                objectName: "phoneCaptions"
+                iconName: "captions"
+                tip: "Audio and subtitles"
+                onClicked: bar.togglePanel("tracks")
+            }
+            TopButton {
+                id: settingsButton
+                objectName: "phoneSettingsButton"
+                iconName: "gear"
+                tip: "Player settings"
+                onClicked: bar.openPanel === "settings" || bar.openPanel === "picture" ? bar.closePanel() : bar.togglePanel("settings")
+            }
+            // Turns with the phone, fixed sideways, fixed upright, and round.
+            TopButton {
+                id: rotateButton
                 objectName: "rotateButton"
-                iconName: player.playWay === "auto" ? "rotate" : "lock"
-                active: player.playWay !== "auto"
-                tip: player.playWay === "auto" ? "Lock the way it is" : "Turn with the phone"
+                iconName: player.playWay === "landscape" ? "phoneLandscape" : player.playWay === "portrait" ? "phonePortrait" : "screenRotation"
+                iconSize: player.playWay === "auto" ? Theme.s(22) : Theme.s(24)
+                tip: player.playWay === "auto" ? "Turns with the phone" : player.playWay === "landscape" ? "Fixed landscape" : "Fixed portrait"
                 onClicked: { bar.closePanel(); player.toggleRotationLock() }
             }
         }
@@ -102,23 +145,30 @@ Item {
     // The big buttons. A double tap's mark is the skip button itself
     // (Tomer, 2026-12-09): while the taps seek, that button alone stays,
     // turns once per tap and shows the seconds so far; a press on it does
-    // the same as a double tap on that side.
+    // the same as a double tap on that side. Play is a dark disc too
+    // (mock-up 13 had it white; Tomer, 2026-12-15: like the skips);
+    // sideways the discs are see-through, upright dark.
     Row {
+        id: centerControls
         objectName: "phoneCenterControls"
-        anchors.centerIn: parent
-        visible: player.phonePlaying && opacity > 0 && bar.openPanel === ""
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: player.phoneUpright ? bar.y + bar.middleTop + (bar.middleRoom - height) / 2 : (parent.height - height) / 2
+        visible: player.phonePlaying && opacity > 0
         opacity: player.controlsVisible || player.tapSeeking ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        spacing: Theme.s(56)
+        spacing: player.phoneUpright ? Theme.s(36) : Theme.s(50)
         component BigButton: IconButton {
             onPlayer: true
             touch: true
             anchors.verticalCenter: parent.verticalCenter
-            width: Theme.s(64); height: Theme.s(64)
-            iconSize: Theme.s(38)
+            width: Theme.s(58); height: Theme.s(58)
+            iconSize: Theme.s(28)
             enabled: player.controlsVisible || player.tapSeeking
             // One even disc on each (a touch can leave a button "hovered").
-            background: Rectangle { radius: width / 2; color: "#73000000" }
+            background: Rectangle {
+                radius: width / 2
+                color: player.phoneUpright ? Theme.mix(Theme.pText, Theme.pCanvas, 0.14) : Qt.rgba(1, 1, 1, 0.2)
+            }
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
         component SkipButton: BigButton {
@@ -137,7 +187,7 @@ Item {
                 textFormat: Text.PlainText
                 text: player.tapTotal
                 color: Theme.pText
-                font.pixelSize: Theme.s(14)
+                font.pixelSize: Theme.s(13)
                 font.weight: Font.Bold
             }
             RotationAnimation on rotation {
@@ -154,13 +204,14 @@ Item {
         SkipButton { id: backSkip; side: -1 }
         BigButton {
             objectName: "phonePlayPause"
-            width: Theme.s(80); height: Theme.s(80)
-            iconSize: Theme.s(40)
+            width: Theme.s(76); height: Theme.s(76)
+            iconSize: Theme.s(34)
             enabled: player.controlsVisible && !player.tapSeeking
             opacity: player.tapSeeking ? 0 : 1
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
             tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
             onClicked: { session.togglePause(); player.showControls() }
+            // A dark disc like the skips, not white (Tomer, 2026-12-15).
         }
         SkipButton { id: forwardSkip; side: 1 }
     }

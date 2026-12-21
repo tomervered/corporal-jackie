@@ -51,13 +51,15 @@ Window {
     Binding { target: Theme; property: "phone"; value: root.phoneLayout }
     Binding { target: Theme; property: "focusMode"; value: typeof input !== "undefined" ? input.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
-    // picture turns with the phone ("auto"), unless the lock button holds it
-    // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
+    // picture turns with the phone ("auto"). The Rotate button goes round:
+    // turns with the phone, fixed sideways, fixed upright (Tomer, 2026-12-13).
     readonly property bool phonePlaying: phoneLayout && session.hasMedia && !pagesVisible
+    // Upright: the picture at the top, the controls under it (mock-up 13d).
+    readonly property bool phoneUpright: phonePlaying && height > width
     property string playWay: "auto"
     function toggleRotationLock() {
-        playWay = playWay !== "auto" ? "auto" : width > height ? "landscape" : "portrait"
-        osd(playWay === "auto" ? "Turns with the phone" : "Locked " + playWay)
+        playWay = playWay === "auto" ? "landscape" : playWay === "landscape" ? "portrait" : "auto"
+        osd(playWay === "auto" ? "Turns with the phone" : playWay === "landscape" ? "Fixed landscape" : "Fixed portrait")
     }
     function applyPlayWay() {
         if (typeof deviceScreen !== "undefined") deviceScreen.requestOrientation(phonePlaying ? playWay : "")
@@ -195,7 +197,8 @@ Window {
     // The pages fill the window when nothing plays, and cover the video on B.
     readonly property bool pagesVisible: browseVisible || settingsVisible || (!session.hasMedia && !session.loading)
     property bool settingsVisible: false
-    property bool episodesVisible: false
+    // The Episodes card is one of the bar's cards (ControlBar.qml).
+    readonly property bool episodesVisible: controlBar.openPanel === "episodes"
     property int windowedVisibility: Window.Windowed
     property string errorText: ""
     property string osdText: ""
@@ -289,9 +292,10 @@ Window {
     }
 
     function toggleEpisodes() {
-        root.episodesVisible = !root.episodesVisible && browser.playingEpisodes.length > 0
-        if (root.episodesVisible) { root.browseVisible = false; controlBar.closePanel() }
-        else inputLayer.forceActiveFocus()
+        if (browser.playingEpisodes.length === 0) { if (root.episodesVisible) controlBar.closePanel(); return }
+        if (!root.episodesVisible) { root.browseVisible = false; root.showControls() }
+        controlBar.togglePanel("episodes")
+        if (!root.episodesVisible) inputLayer.forceActiveFocus()
     }
 
     // Use the same window transition for keyboard, pointer and session events.
@@ -411,12 +415,21 @@ Window {
 
     // --- Video --------------------------------------------------------------
 
+    // A phone held upright: the app's own dark colour around the strip.
+    Rectangle {
+        anchors.fill: parent
+        visible: root.phoneUpright
+        color: Theme.pCanvas
+    }
     VideoSurface {
         objectName: "videoSurface"
         // Keep the render bridge alive after playback, but release the
         // window-sized framebuffer while browsing with no video loaded.
+        // A phone held upright: a 16:9 strip under the top row (mock-up 13d).
+        y: root.phoneUpright ? phonePlayer.uprightVideoTop : 0
         width: session.loading || session.hasMedia ? root.width : 1
-        height: session.loading || session.hasMedia ? root.height : 1
+        height: !(session.loading || session.hasMedia) ? 1
+              : root.phoneUpright ? Math.round(root.width * 9 / 16) : root.height
         covered: root.pagesVisible
         visible: !nativeVideo   // mpv draws in its own window instead
         playbackSession: session  // not "session:", which would bind to itself
@@ -682,7 +695,9 @@ Window {
             case "nextChapter": session.nextChapter(); root.showControls(); break
             case "audioSubtitles": root.showControls(); controlBar.togglePanel("tracks"); break
             case "playerSettings": root.showControls(); controlBar.togglePanel("settings"); break
-            case "volume": root.showControls(); controlBar.togglePanel("volume"); break
+            // A phone and a TV have no volume card: View steps the volume
+            // button instead (muted, 100 %, 150 %).
+            case "volume": root.showControls(); if (controlBar.desktop) controlBar.togglePanel("volume"); else controlBar.cycleVolume(); break
             case "stats": root.statsVisible = !root.statsVisible; break
             // The right stick up and down: the volume, a step at a time, the
             // bar shown (Tomer, 2026-12-14).
@@ -722,25 +737,10 @@ Window {
         }
     }
 
-    // --- Episodes of the series that is playing ---------------------------------
-
-    EpisodesPanel {
-        id: episodesPanel
-        objectName: "episodesPanel"
-        visible: root.episodesVisible && !root.pagesVisible && session.hasMedia
-        anchors { top: parent.top; bottom: parent.bottom; right: parent.right; margins: Theme.s(16) }
-        // Under Back and Close, so they never cover its own ×.
-        anchors.topMargin: corner.y + corner.height + Theme.s(10)
-        // Above the control bar, which stays usable while it is open.
-        anchors.bottomMargin: Theme.s(72)
-        width: Math.min(Theme.s(440), parent.width - Theme.s(32))
-        onCloseRequested: root.toggleEpisodes()
-        onStreamPicked: { root.episodesVisible = false; inputLayer.forceActiveFocus() }
-    }
     // A movie, a file or a link has no episodes.
     Connections {
         target: browser
-        function onPlayingShowChanged() { if (browser.playingEpisodes.length === 0) root.episodesVisible = false }
+        function onPlayingShowChanged() { if (browser.playingEpisodes.length === 0 && root.episodesVisible) controlBar.closePanel() }
     }
 
     // --- Overlays ------------------------------------------------------------
@@ -797,7 +797,11 @@ Window {
     // Buffering. A torrent that stalls mid-play shows here too, even before
     // mpv's own buffer runs out.
     Toast {
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
+        // A phone sideways: above the round Play row, never under it;
+        // upright: in the middle of the picture strip.
+        y: root.phoneUpright ? phonePlayer.uprightVideoTop + (Math.round(root.width * 9 / 16) - height) / 2
+           : root.phonePlaying ? phonePlayer.centerTop - height - Theme.s(14) : (parent.height - height) / 2
         visible: session.hasMedia
                  && (session.buffering || session.streamPhase === Playback.Stalled)
         text: root.streaming ? root.streamText : "Buffering… " + session.bufferPercent + "%"
@@ -826,7 +830,10 @@ Window {
 
     // Over the video only: the pages hide it, and it comes back with the video.
     StatsOverlay {
-        anchors { top: parent.top; left: parent.left; margins: Theme.s(12) }
+        anchors { top: parent.top; left: parent.left }
+        // A phone: under the top row; a TV: in from the corner (mock-up 17).
+        anchors.topMargin: root.phonePlaying ? phonePlayer.topRowBottom + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
+        anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(34) : root.tvLayout ? Theme.s(53) : Theme.s(20)
         visible: root.statsVisible && !root.pagesVisible
         streaming: root.streaming
     }
@@ -847,39 +854,67 @@ Window {
     Rectangle {
         id: corner
         objectName: "playerCorner"
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.s(16); rightMargin: Theme.s(16) }
+        anchors { top: parent.top; right: parent.right }
         // Also while a stream is still opening ("Looking for peers…"), when
         // there is no media yet: that is when a way out matters most.
         readonly property bool opening: !session.hasMedia && (session.loading || root.streaming)
         visible: (session.hasMedia || opening) && !root.pagesVisible
                  && !root.phoneLayout   // a phone has its own top row
+                 // A TV too: B leaves, but a remote without it, or a mouse,
+                 // needs a way out (Tomer, 2026-12-15).
         opacity: root.controlsVisible || opening ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
-        width: cornerRow.implicitWidth + Theme.s(8)
-        height: cornerRow.implicitHeight + Theme.s(8)
+        // A TV: X alone, a disc of the bar's kind, no pill around it
+        // (Tomer, 2026-12-15: the desktop pill looked wrong there).
+        anchors.topMargin: root.tvLayout ? Theme.s(28) : Theme.s(16)
+        anchors.rightMargin: root.tvLayout ? Theme.s(40) : Theme.s(16)
+        width: cornerRow.implicitWidth + (root.tvLayout ? 0 : Theme.s(8))
+        height: cornerRow.implicitHeight + (root.tvLayout ? 0 : Theme.s(8))
         radius: height / 2
-        color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
+        color: root.tvLayout ? "transparent" : Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
+        border.width: root.tvLayout ? 0 : 1
         border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.14)
         HoverHandler { id: cornerHover }
         MouseArea { anchors.fill: parent; enabled: root.controlsVisible || corner.opening }
+        // A TV's corner disc: dark like the bar's; under the remote's ring
+        // it turns white with a dark icon and grows a little.
+        component CornerButton: IconButton {
+            id: cornerButton
+            onPlayer: true
+            readonly property bool tvButton: root.tvLayout
+            readonly property bool ringed: tvButton && controlBar.padItem === cornerButton && controlBar.shown
+            enabled: root.controlsVisible || corner.opening
+            width: root.tvLayout ? Theme.s(46) : implicitWidth
+            height: width
+            iconSize: root.tvLayout ? Theme.s(21) : Theme.s(20)
+            iconColor: ringed ? Theme.pCanvas : Theme.pText
+            scale: ringed ? 1.08 : 1
+            Behavior on scale { NumberAnimation { duration: 110 } }
+            background: Rectangle {
+                radius: width / 2
+                readonly property color dark: Theme.mix(Theme.pText, Theme.pCanvas, 0.14)
+                color: cornerButton.ringed ? Theme.pText
+                     : root.tvLayout ? (cornerButton.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22) : Qt.rgba(dark.r, dark.g, dark.b, 0.92))
+                     : cornerButton.down ? Theme.pPressed : cornerButton.hovered ? Theme.pHover : "transparent"
+            }
+        }
         Row {
             id: cornerRow
             anchors.centerIn: parent
-            spacing: Theme.s(2)
-            IconButton {
-                onPlayer: true
+            spacing: root.tvLayout ? Theme.s(14) : Theme.s(2)
+            CornerButton {
                 id: backToPages
                 objectName: "backToPages"
-                enabled: root.controlsVisible || corner.opening
+                // A TV: X alone (Tomer, 2026-12-15); the remote's Back key
+                // still shows the pages.
+                visible: !root.tvLayout
                 iconName: "arrowLeft"
                 tip: "Main Menu (B)"
                 onClicked: { controlBar.closePanel(); root.toggleBrowse() }
             }
-            IconButton {
-                onPlayer: true
+            CornerButton {
                 id: closeVideo
                 objectName: "closeVideo"
-                enabled: root.controlsVisible || corner.opening
                 iconName: "close"
                 tip: "Close Video (Q)"
                 onClicked: { controlBar.closePanel(); session.stop() }
@@ -901,12 +936,17 @@ Window {
         id: controlBar
         objectName: "controlBar"
         router: typeof input !== "undefined" ? input : null
-        cornerButtons: root.phoneLayout ? [] : [backToPages, closeVideo]
+        cornerButtons: root.phoneLayout ? phonePlayer.padButtons : [backToPages, closeVideo]
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
-                  leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
+                  leftMargin: root.safeLeft; rightMargin: root.safeRight
+                  // Upright, the controls sit under the picture (mock-up 13d).
+                  bottomMargin: root.phoneUpright ? Math.max(root.safeBottom, root.height - phonePlayer.uprightControlsBottom) : root.safeBottom }
+        middleRoom: root.phoneUpright ? Theme.s(120) : 0
         bleedLeft: root.safeLeft
         bleedRight: root.safeRight
-        bleedBottom: root.safeBottom
+        bleedBottom: anchors.bottomMargin
+        // Upright, a sheet rises to the picture's foot and leaves it showing.
+        sheetTop: root.phoneUpright ? phonePlayer.uprightVideoTop + Math.round(root.width * 9 / 16) : 0
         // The pages have their own way back to the video. Faded out it leaves
         // the scene too: its time and seek bar follow the position, and a
         // change to an item still in the scene asks for a new window frame
@@ -922,10 +962,9 @@ Window {
         onAudioFileRequested: audioDialog.open()
         onSettingsRequested: root.toggleSettings()
         onFullScreenRequested: root.toggleFullscreen()
-        onEpisodesRequested: root.toggleEpisodes()
         phone: root.phoneLayout
-        onRotateRequested: root.toggleRotationLock()
-        onOpenPanelChanged: if (openPanel !== "") root.episodesVisible = false
+        tv: root.tvLayout
+        onOpenPanelChanged: if (openPanel !== "") { root.browseVisible = false; root.showControls() }
     }
 
     // --- First run: what may be contacted -----------------------------------

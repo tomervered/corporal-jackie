@@ -50,6 +50,7 @@ struct VideoEntry
     int season = 0;     // 0 when not a series episode
     int episode = 0;
     QString released;
+    QString thumbnail;  // a still of the episode (web images only), or empty
 };
 
 struct MetaDetail

@@ -32,6 +32,7 @@
 #include <QPointer>
 #include <QSet>
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickItem>
@@ -222,6 +223,59 @@ private slots:
         // The built-in add-ons stayed out; only the fake add-on is here.
         QCOMPARE(m_core->browser().addons().size(), 1);
         noWarnings();
+    }
+
+    // Every icon, drawn with its stroke, stays inside its 24 x 24 square:
+    // the full-volume speaker's outer wave ran past the right edge and was
+    // cut off (Tomer, 2026-12-13). Each icon is drawn ten times its size on
+    // black; nothing may light up outside the square (a pixel's slack for
+    // the smoothing).
+    void iconsStayInsideTheirSquare()
+    {
+        QQmlComponent component(m_engine.get());
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Window
+            import "Icons.js" as Icons
+            Window {
+                id: probe
+                width: 400; height: 400; color: "black"; visible: true
+                readonly property var names: Object.keys(Icons.paths)
+                property string name
+                Icon { x: 80; y: 80; size: 240; color: "white"; name: probe.name }
+            }
+        )", QUrl(QStringLiteral("qrc:/CorporalJackie/IconProbe.qml")));
+        std::unique_ptr<QObject> made(component.create());
+        QVERIFY2(made, qPrintable(component.errorString()));
+        auto* probe = qobject_cast<QQuickWindow*>(made.get());
+        QVERIFY(probe);
+        QVERIFY(QTest::qWaitForWindowExposed(probe));
+        const QStringList names = probe->property("names").toStringList();
+        QVERIFY(names.size() > 40);
+        QStringList spill;
+        for (const QString& name : names) {
+            probe->setProperty("name", name);
+            QTest::qWait(20);
+            const QImage image = probe->grabWindow().convertToFormat(QImage::Format_RGB32);
+            QVERIFY(!image.isNull());
+            const qreal ratio = image.width() / 400.0;
+            const QRect inside = QRectF(QPointF(78, 78) * ratio, QSizeF(244, 244) * ratio).toAlignedRect();
+            bool lit = false, out = false;
+            for (int y = 0; y < image.height(); ++y) {
+                const QRgb* line = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+                for (int x = 0; x < image.width(); ++x) {
+                    if (qGray(line[x]) < 96)
+                        continue;
+                    lit = true;
+                    if (!inside.contains(x, y))
+                        out = true;
+                }
+            }
+            QVERIFY2(lit, qPrintable(name + QStringLiteral(" drew nothing")));
+            if (out)
+                spill << name;
+        }
+        QVERIFY2(spill.isEmpty(), qPrintable(QStringLiteral("past the 24 grid: ") + spill.join(u", ")));
     }
 
     // Nothing in the window is mirrored, whatever the system language.
@@ -1093,6 +1147,34 @@ private slots:
             tap(R::Down);
         QVERIFY2(onTab(), "Down from the gear lands on a category tab");
         QCOMPARE(panel->property("current").toInt(), 0);
+        // A remote's Right (as a key, the way Android TV sends it) moves one
+        // tab, then Left comes back (Tomer, 2026-12-15: one press went from
+        // Appearance to Storage).
+        for (int i = 0; i < 3; ++i) {
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QTest::qWait(30);
+            QCOMPARE(panel->property("current").toInt(), i + 1);
+        }
+        for (int i = 3; i > 0; --i) {
+            QTest::keyClick(m_window, Qt::Key_Left);
+            QTest::qWait(30);
+            QCOMPARE(panel->property("current").toInt(), i - 1);
+        }
+        QVERIFY(onTab());
+        // Settings reopened (it starts again at the first tab) after a walk
+        // to the sixth: Right still goes to the second, not on from the sixth.
+        for (int i = 0; i < 6; ++i)
+            tap(R::Right);
+        QCOMPARE(panel->property("current").toInt(), 6);
+        QVERIFY(QMetaObject::invokeMethod(panel, "pick", Q_ARG(QVariant, 0)));
+        QVERIFY(QMetaObject::invokeMethod(panel, "takeFocus"));
+        QTest::qWait(30);
+        QTest::keyClick(m_window, Qt::Key_Right);
+        QTest::qWait(30);
+        QCOMPARE(panel->property("current").toInt(), 1);
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QTest::qWait(30);
+        QCOMPARE(panel->property("current").toInt(), 0);
         const int count = panel->property("groups").toList().size();
         QVERIFY(count >= 6);
         QQuickItem* flick = nullptr;
@@ -1139,6 +1221,74 @@ private slots:
     // An Android TV's palette row (Tomer, 2026-12-15): OK opens the tiles,
     // Down reaches them, OK on one keeps the focus there, and leaving folds
     // the row again.
+    // A TV's Left and Right stay in their row: from Discover's first box,
+    // Left goes to the type chips beside it, not up to the Discover tab
+    // (Tomer, 2026-12-15).
+    void tvLeftStaysInTheRow()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(40); };
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        QVERIFY(QMetaObject::invokeMethod(m_pages, "openDiscover"));
+        QTest::qWait(150);
+        QQuickItem* box = visibleItem(m_window->contentItem(), "addonFilter");
+        if (!box)
+            box = visibleItem(m_window->contentItem(), "catalogPicker");
+        QVERIFY(box);
+        box->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        const double row = box->mapToScene(QPointF(0, box->height() / 2)).y();
+        tap(R::Left);
+        QQuickItem* now = m_window->activeFocusItem();
+        QVERIFY(now && now != box);
+        const QPointF at = now->mapToScene(QPointF(now->width() / 2, now->height() / 2));
+        QVERIFY2(std::abs(at.y() - row) < box->height(), qPrintable(QStringLiteral("Left left the row, to %1").arg(now->objectName())));
+        QVERIFY(at.x() < box->mapToScene(QPointF(0, 0)).x());
+        // The top tabs end at the gear: Right there stays on it, and Left
+        // at the first tab stays there.
+        QQuickItem* gear = visibleItem(m_window->contentItem(), "tvSettings");
+        QVERIFY(gear);
+        gear->forceActiveFocus(Qt::TabFocusReason);
+        tap(R::Right);
+        QCOMPARE(m_window->activeFocusItem(), gear);
+        QQuickItem* search = visibleItem(m_window->contentItem(), "tvSearch");
+        QVERIFY(search);
+        search->forceActiveFocus(Qt::TabFocusReason);
+        tap(R::Left);
+        QCOMPARE(m_window->activeFocusItem(), search);
+    }
+
+    // A TV's Home row ends in a See all tile: Right past the last poster
+    // lights it, OK opens the whole list (Tomer, 2026-12-15).
+    void tvSeeAllTile()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(40); };
+        input.setTvDevice(true);
+        const auto back = qScopeGuard([&] { input.setTvDevice(false); call("goTop", "home"); });
+        call("goTop", "home");
+        QTest::qWait(150);
+        QQuickItem* list = nullptr;
+        QTRY_VERIFY((list = visibleItem(m_window->contentItem(), "posterRowList")) && list->property("count").toInt() > 0);
+        QVERIFY(list->property("seeAllTile").toBool());
+        list->forceActiveFocus(Qt::TabFocusReason);
+        input.setFocusMode(true);
+        const int count = list->property("count").toInt();
+        for (int i = 0; i < count + 2; ++i)
+            tap(R::Right);
+        QVERIFY(list->property("onSeeAll").toBool());
+        QVERIFY(list->hasActiveFocus());
+        tap(R::Left);
+        QVERIFY(!list->property("onSeeAll").toBool());
+        tap(R::Right);
+        QVERIFY(list->property("onSeeAll").toBool());
+        tap(R::A);
+        QTRY_COMPARE(m_pages->property("shownPage").toString(), QStringLiteral("discover"));
+    }
+
     void tvPaletteTilesKeepFocus()
     {
         InputRouter& input = m_core->input();
@@ -1282,8 +1432,12 @@ private slots:
             QQuickItem* save = visibleItem(m_window->contentItem(), "libraryButton");
             QVERIFY(find && save);
             QVERIFY2(rightEdge(find) <= size.w + 1 && rightEdge(save) <= size.w + 1, qPrintable(QStringLiteral("detail buttons to %1 on %2").arg(rightEdge(save)).arg(size.name)));
+            // Library says its words everywhere (Tomer, 2026-12-15); Watched
+            // stays a round eye on a phone.
             if (size.upright) {
-                QCOMPARE(save->width(), save->height());
+                QVERIFY(save->width() > save->height());
+                if (QQuickItem* watched = visibleItem(m_window->contentItem(), "movieWatched"))
+                    QCOMPARE(watched->width(), watched->height());
             }
             // Upright, Discover's filters wait behind a Filters button.
             call("goTop", "discover");
@@ -1312,31 +1466,52 @@ private slots:
         QVERIFY(!visibleItem(m_window->contentItem(), "volumeButton"));
         QVERIFY(!visibleItem(m_window->contentItem(), "playPause"));
         shot(QStringLiteral("phone-player"));
-        // It turns with the phone until locked; the lock holds the way it is.
+        // The volume button: muted, 100% and 150% in turn (mock-up 13c).
+        QQuickItem* phoneVolume = visibleItem(m_window->contentItem(), "phoneVolume");
+        QVERIFY(phoneVolume);
+        session.setVolume(100);
+        QVERIFY(QMetaObject::invokeMethod(phoneVolume, "clicked"));
+        QTRY_COMPARE(session.volume(), 150.0);
+        QVERIFY(QMetaObject::invokeMethod(phoneVolume, "clicked"));
+        QTRY_VERIFY(session.muted());
+        QVERIFY(QMetaObject::invokeMethod(phoneVolume, "clicked"));
+        QTRY_VERIFY(!session.muted());
+        QCOMPARE(session.volume(), 100.0);
+        // Rotate: turns with the phone, then fixed sideways, then fixed
+        // upright, and round again (Tomer, 2026-12-13).
         QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
-        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
-        QCOMPARE(m_window->property("playWay").toString(),
-                 m_window->width() > m_window->height() ? QStringLiteral("landscape") : QStringLiteral("portrait"));
-        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
+        QQuickItem* rotate = visibleItem(m_window->contentItem(), "rotateButton");
+        QVERIFY(QMetaObject::invokeMethod(rotate, "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("landscape"));
+        QVERIFY(QMetaObject::invokeMethod(rotate, "clicked"));
+        QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("portrait"));
+        QVERIFY(QMetaObject::invokeMethod(rotate, "clicked"));
         QCOMPARE(m_window->property("playWay").toString(), QStringLiteral("auto"));
-        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "rotateButton"), "clicked"));
-        // The top row's gear opens the settings as a sheet inside the
-        // screen; More settings swaps it for the full list, and back.
+        // The top row's gear opens the player settings as a sheet inside
+        // the screen: Speed and Picture each on one line, then More picture
+        // settings, which swaps it for the picture's sheet, and back.
         QVERIFY(visibleItem(m_window->contentItem(), "phoneTopBar"));
         QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "phoneSettingsButton"), "clicked"));
         QQuickItem* sheet = nullptr;
-        QTRY_VERIFY((sheet = visibleItem(m_window->contentItem(), "phoneSettings")));
-        QVERIFY(!visibleItem(m_window->contentItem(), "phoneCenterControls"));
+        QTRY_VERIFY((sheet = visibleItem(m_window->contentItem(), "settingsPopup")));
         const QRectF onScreen = sheet->mapRectToScene(QRectF(0, 0, sheet->width(), sheet->height()));
         QVERIFY2(onScreen.left() >= -1 && onScreen.right() <= m_window->width() + 1 && onScreen.top() >= -1
                  && onScreen.bottom() <= m_window->height() + 1, "settings sheet off the screen");
-        shot(QStringLiteral("phone-player-settings"));
-        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "allSettings"), "clicked"));
-        QTRY_VERIFY(visibleItem(m_window->contentItem(), "settingsPopup"));
+        for (const char* chip : {"speedChip", "fitChip"}) {
+            const QList<QQuickItem*> line = visibleItems(sheet, chip);
+            QVERIFY2(line.size() >= 3, chip);
+            for (QQuickItem* item : line) {
+                QCOMPARE(item->mapToScene(QPointF(0, 0)).y(), line.first()->mapToScene(QPointF(0, 0)).y());
+                QVERIFY(rightEdge(item) <= onScreen.right() + 1);
+            }
+        }
         QVERIFY(!visibleItem(m_window->contentItem(), "shortcutsItem"));
-        shot(QStringLiteral("phone-player-more-settings"));
-        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "settingsPopup"), "backRequested"));
-        QTRY_VERIFY(visibleItem(m_window->contentItem(), "phoneSettings"));
+        shot(QStringLiteral("phone-player-settings"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "pictureItem"), "clicked"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "picturePanel"));
+        shot(QStringLiteral("phone-player-picture"));
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "picturePanel"), "backRequested"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "settingsPopup"));
         QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "controlBar"), "closePanel"));
         // A double tap's cue counts the seconds.
         QVERIFY(QMetaObject::invokeMethod(m_window, "seekTap", Q_ARG(QVariant, 1), Q_ARG(QVariant, QPointF(700, 200))));
@@ -1562,6 +1737,13 @@ private slots:
             QVERIFY(ring().isEmpty());
             tap(R::Down);
             QCOMPARE(ring(), QStringLiteral("row"));
+            // The ring sits on the row itself, so it follows it when the
+            // card moves, and takes its shape (Tomer, 2026-12-15).
+            {
+                QQuickItem* padRing = m_window->findChild<QQuickItem*>(QStringLiteral("padRing"));
+                QVERIFY(padRing && padRing->isVisible());
+                QCOMPARE(padRing->parentItem(), bar->property("padItem").value<QQuickItem*>());
+            }
             const double volume = session.volume();
             QCOMPARE(session.volume(), volume);   // in a panel, Down walks it
             tap(R::B);
@@ -1595,11 +1777,21 @@ private slots:
             m_window->setProperty("controlsVisible", true);
             QTest::qWait(250);
             m_target.commands.clear();
+            // A TV's own row (mock-up 13): back 10, play, forward 10, then
+            // the labelled buttons.
             QTest::keyClick(m_window, Qt::Key_Right);
-            QTRY_COMPARE(ring(), QStringLiteral("playPause"));
+            QTRY_COMPARE(ring(), QStringLiteral("tvPlayPause"));
             QVERIFY(!m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_Right))));
+            QVERIFY(visible("tvPlayerTitle"));
             QTest::keyClick(m_window, Qt::Key_Right);
-            QCOMPARE(ring(), QStringLiteral("nextTrack"));
+            QCOMPARE(ring(), QStringLiteral("tvForward10"));
+            QTest::keyClick(m_window, Qt::Key_Right);
+            QCOMPARE(ring(), QStringLiteral("tvTracksButton"));
+            // A TV's corner holds X alone (Tomer, 2026-12-15), and a ringed
+            // control lights up itself: no accent ring anywhere.
+            QVERIFY(!visible("backToPages") && visible("closeVideo"));
+            QVERIFY(!m_window->findChild<QQuickItem*>(QStringLiteral("padRing"))->isVisible());
+            shot("player-tv");
             tap(R::B);
             QVERIFY(ring().isEmpty());
             // With the bar hidden, the remote's left and right jump 10 s
@@ -1661,7 +1853,22 @@ private slots:
         click("optionsButton");
         QTRY_VERIFY(visible("settingsPopup"));
         QVERIFY(!visible("tracksPanel"));
-        click("choice-crop");
+        // Speed and Picture: each one line of choices (mock-up 15).
+        {
+            QQuickItem* gear = m_window->findChild<QQuickItem*>(QStringLiteral("settingsPopup"));
+            for (const char* chip : {"speedChip", "fitChip"}) {
+                const QList<QQuickItem*> line = visibleItems(gear, chip);
+                QVERIFY2(line.size() >= 3, chip);
+                for (QQuickItem* item : line)
+                    QCOMPARE(item->mapToScene(QPointF(0, 0)).y(), line.first()->mapToScene(QPointF(0, 0)).y());
+            }
+            QQuickItem* faster = visibleItems(gear, "speedChip").value(4);   // 1.5x
+            QVERIFY(faster);
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, faster->mapToScene(QPointF(faster->width() / 2, faster->height() / 2)).toPoint());
+            QTRY_COMPARE(session.speed(), 1.5);
+            QVERIFY(faster->property("selected").toBool());
+            session.setSpeed(1);
+        }
         QTest::qWait(50);
         shot("player-settings");
         // White panels: the player's controls turn charcoal (the pages keep white).
@@ -1850,17 +2057,23 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_window, "toggleEpisodes"));
         QTRY_VERIFY(panel->isVisible());
         shot("episodes");
-        // One panel at a time: a bar panel closes the episodes list, and the
-        // list sits under Back and Close.
+        // One panel at a time: the episodes are a card of the bar, over its
+        // Episodes button just left of the speaker (mock-up 16), and another
+        // card of the bar closes it.
         QQuickItem* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
-        QQuickItem* corner = m_window->findChild<QQuickItem*>(QStringLiteral("playerCorner"));
-        QVERIFY(bar && corner);
-        QVERIFY(panel->mapToScene(QPointF(0, 0)).y() >= corner->mapToScene(QPointF(0, corner->height())).y());
+        QQuickItem* button = m_window->findChild<QQuickItem*>(QStringLiteral("episodesButton"));
+        QQuickItem* speaker = m_window->findChild<QQuickItem*>(QStringLiteral("volumeButton"));
+        QVERIFY(bar && button && speaker);
+        QTRY_VERIFY(button->isVisible() && speaker->isVisible());
+        QCOMPARE(bar->property("openPanel").toString(), QStringLiteral("episodes"));
+        QVERIFY(rightEdge(button) <= speaker->mapToScene(QPointF(0, 0)).x() + 1);
+        QVERIFY(panel->mapToScene(QPointF(0, panel->height())).y() <= button->mapToScene(QPointF(0, 0)).y());
+        QVERIFY(rightEdge(panel) <= m_window->width() + 1);
         QVERIFY(QMetaObject::invokeMethod(bar, "togglePanel", Q_ARG(QVariant, QStringLiteral("settings"))));
         QTRY_VERIFY(!panel->isVisible());
         QVERIFY(QMetaObject::invokeMethod(m_window, "toggleEpisodes"));
         QTRY_VERIFY(panel->isVisible());
-        QCOMPARE(bar->property("openPanel").toString(), QString());
+        QCOMPARE(bar->property("openPanel").toString(), QStringLiteral("episodes"));
 
         QVERIFY(QMetaObject::invokeMethod(panel, "pick", Q_ARG(QVariant, 1)));
         QTRY_COMPARE(browser.streamsTitle(), QStringLiteral("A Show 1x02"));
@@ -1887,6 +2100,16 @@ private:
         for (QQuickItem* child : item->childItems())
             n += countItems(child, name);
         return n;
+    }
+    // Every visible item of that name under `item`, delegates included.
+    static QList<QQuickItem*> visibleItems(QQuickItem* item, const char* name)
+    {
+        QList<QQuickItem*> found;
+        if (item->objectName() == QLatin1String(name) && item->isVisible())
+            found << item;
+        for (QQuickItem* child : item->childItems())
+            found += visibleItems(child, name);
+        return found;
     }
     // The first visible item of that name under `item`, delegates included.
     static QQuickItem* findVisible(QQuickItem* item, const char* name)
