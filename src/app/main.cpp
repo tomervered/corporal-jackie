@@ -416,11 +416,15 @@ int main(int argc, char* argv[])
         return 1;
     }
     core.start(player.get(), *transport, transport->registerWith(player->handle()));
-    // Home shows last start's rows at once and refreshes them as the
-    // add-ons answer (not in the smoke test, which starts empty).
+    // Home shows last start's rows soon and refreshes them as the add-ons
+    // answer (not in the smoke test, which starts empty). The add-ons are
+    // asked now: their answers travel while the window is built (Qt's HTTP
+    // runs on its own thread).
     if (!smokeTest) {
         core.browser().setHomeSnapshot(QDir(paths.cache).filePath(QStringLiteral("home-rows.json")));
         core.browser().holdSavedRowsUntilShown();
+        if (core.preferences().privacyChosen())
+            core.browser().loadHome();
     }
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &cj::PlayerApplication::shutDown);
     if (!smokeTest)
