@@ -419,11 +419,12 @@ int main(int argc, char* argv[])
     // Home shows last start's rows soon and refreshes them as the add-ons
     // answer (not in the smoke test, which starts empty). The add-ons are
     // asked now: their answers travel while the window is built (Qt's HTTP
-    // runs on its own thread).
+    // runs on its own thread). Not when the app starts with a file or link:
+    // that plays first.
     if (!smokeTest) {
         core.browser().setHomeSnapshot(QDir(paths.cache).filePath(QStringLiteral("home-rows.json")));
         core.browser().holdSavedRowsUntilShown();
-        if (core.preferences().privacyChosen())
+        if (filesToOpen.isEmpty() && core.preferences().privacyChosen())
             core.browser().loadHome();
     }
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &cj::PlayerApplication::shutDown);
