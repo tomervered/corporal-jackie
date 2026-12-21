@@ -60,8 +60,8 @@ if(WIN32)
 endif()
 
 # Android (phones, tablets and Android TV): one APK. The manifest, launcher
-# icon and TV banner are in packaging/android; libmpv and FFmpeg's shared
-# libraries go into the APK beside the app.
+# icon and TV banner are in packaging/android; libmpv (with FFmpeg
+# inside) goes into the APK beside the app.
 if(ANDROID)
     qt_policy(SET QTP0002 NEW)
     string(REPLACE "." ";" _cj_v "${PROJECT_VERSION}")
@@ -69,8 +69,7 @@ if(ANDROID)
     list(GET _cj_v 1 _cj_minor)
     list(GET _cj_v 2 _cj_patch)
     math(EXPR _cj_version_code "${_cj_major} * 10000 + ${_cj_minor} * 100 + ${_cj_patch}")
-    file(GLOB _cj_mpv_libs "${MPV_LIBRARY_DIRS}/libmpv.so" "${MPV_LIBRARY_DIRS}/libav*.so" "${MPV_LIBRARY_DIRS}/libsw*.so"
-                           "${MPV_LIBRARY_DIRS}/libpostproc.so")
+    set(_cj_mpv_libs "${MPV_LIBRARY_DIRS}/libmpv.so")
     # Qt finds no OpenSSL on Android, and https (add-ons, posters) fails with
     # "TLS initialization failed" without one. CJ_ANDROID_OPENSSL_DIR is a
     # folder with libssl_3.so and libcrypto_3.so (KDAB's android_openssl).

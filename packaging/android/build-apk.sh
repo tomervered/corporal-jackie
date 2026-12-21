@@ -96,6 +96,22 @@ for name in ('lua', 'curl'):
     s = re.sub(r'# %s\nif \[ ! -d %s \]; then.*?\nfi\n' % (name, name), '', s, flags=re.S)
 open(p, 'w').write(s)
 EOF
+    # FFmpeg goes inside libmpv.so, where the link drops what nothing calls:
+    # one library to load at the start in place of seven. Only mpv's API and
+    # FFmpeg's JNI hooks (src/targets/AndroidSupport.cpp) are seen from outside.
+    echo '{ global: mpv_*; av_jni_set_*; local: *; };' > libmpv.map
+    REPO=$REPO python3 - <<'EOF'
+import os
+def change(path, old, new):
+    s = open(path).read()
+    assert s.count(old) == 1, path + ' changed: ' + old
+    open(path, 'w').write(s.replace(old, new))
+change('scripts/ffmpeg.sh', '--disable-static --enable-shared', '--enable-static --disable-shared --enable-pic --ar=llvm-ar --ranlib=llvm-ranlib')
+change('buildall.sh', '\texport AR=', '\texport CFLAGS="-O2 -ffunction-sections -fdata-sections"\n\texport CXXFLAGS="$CFLAGS"\n\texport AR=')
+change('scripts/mpv.sh', 'meson setup ', os.environ['REPO'] + '/packaging/give-needs.sh "$prefix_dir"/lib/pkgconfig/lib{av,sw}*.pc\nmeson setup ')
+change('scripts/mpv.sh', '\t--default-library shared \\\n', '\t--default-library shared \\\n'
+       '\t-Dc_link_args="$LDFLAGS -Wl,--gc-sections -Wl,--version-script=$PWD/../../libmpv.map" \\\n')
+EOF
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"

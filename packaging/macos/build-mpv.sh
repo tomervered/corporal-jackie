@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a playback-only FFmpeg, libplacebo and libmpv for the macOS package,
+# Builds a playback-only libmpv, with FFmpeg and libplacebo inside, for the macOS package,
 # the same versions and the same LGPL licensing as packaging/windows/build-mpv.sh.
 # Homebrew's mpv and FFmpeg are GPL builds (x264, x265 and other GPL parts),
 # so the package uses these instead.
@@ -15,7 +15,7 @@ FFMPEG_VERSION=n7.1.5
 LIBPLACEBO_VERSION=v7.349.0
 MPV_VERSION=v0.41.0
 SDL_VERSION=release-3.4.22
-STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-3"
+STAMP="$PREFIX/.built-$FFMPEG_VERSION-$LIBPLACEBO_VERSION-$MPV_VERSION-4"
 
 if [ -f "$STAMP" ]; then
     echo "Using cached build in $PREFIX"
@@ -26,6 +26,10 @@ SRC=$(mktemp -d)
 JOBS=$(sysctl -n hw.ncpu)
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export PATH="$PREFIX/bin:$PATH"
+
+# FFmpeg and libplacebo go inside libmpv, where the link drops what nothing calls.
+GIVE_NEEDS="$(cd "$(dirname "$0")/.." && pwd)/give-needs.sh"
+give_needs() { for pc in "$@"; do "$GIVE_NEEDS" "$PREFIX/lib/pkgconfig/$pc.pc"; done; }
 
 echo "::group::FFmpeg $FFMPEG_VERSION"
 git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git "$SRC/ffmpeg"
@@ -46,7 +50,7 @@ grep -qF "$DVBSUB_NEW" libavcodec/dvbsub_parser.c
 # LGPL: no --enable-gpl, no --enable-version3. VideoToolbox does the hardware
 # decoding, Secure Transport (Apple's TLS) the HTTPS; OpenSSL would need version3.
 ./configure --prefix="$PREFIX" \
-    --enable-shared --disable-static \
+    --disable-shared --enable-static \
     --disable-programs --disable-doc --disable-debug \
     --disable-avdevice --disable-postproc \
     --disable-encoders --enable-encoder=png,mjpeg,bmp \
@@ -59,25 +63,27 @@ make -j"$JOBS"
 make install
 grep -q '^#define CONFIG_GPL 0$' config.h && grep -q '^#define CONFIG_VERSION3 0$' config.h \
     || { echo "FFmpeg was configured as GPL; the package must be LGPL" >&2; exit 1; }
+give_needs libavcodec libavfilter libavformat libavutil libswresample libswscale
 echo "::endgroup::"
 
 echo "::group::libplacebo $LIBPLACEBO_VERSION"
 git clone --depth 1 --branch "$LIBPLACEBO_VERSION" --recurse-submodules --shallow-submodules \
     https://github.com/haasn/libplacebo.git "$SRC/libplacebo"
 cd "$SRC/libplacebo"
-meson setup build --prefix="$PREFIX" --buildtype=release \
+meson setup build --prefix="$PREFIX" --buildtype=release --default-library=static \
     -Dvulkan=disabled -Dshaderc=disabled -Dglslang=disabled \
     -Dopengl=enabled -Dd3d11=disabled \
     -Dlcms=enabled -Dlibdovi=auto \
     -Ddemos=false -Dtests=false
 meson compile -C build
 meson install -C build
+give_needs libplacebo
 echo "::endgroup::"
 
 echo "::group::mpv $MPV_VERSION"
 git clone --depth 1 --branch "$MPV_VERSION" https://github.com/mpv-player/mpv.git "$SRC/mpv"
 cd "$SRC/mpv"
-meson setup build --prefix="$PREFIX" --buildtype=release \
+LDFLAGS="-Wl,-dead_strip -Wl,-exported_symbol,_mpv_*" meson setup build --prefix="$PREFIX" --buildtype=release \
     -Dlibmpv=true -Dcplayer=false -Dtests=false -Dgpl=false \
     -Dlua=disabled -Djavascript=disabled -Dlibarchive=disabled \
     -Drubberband=disabled -Dlibbluray=disabled -Ddvdnav=disabled -Dcdda=disabled \
