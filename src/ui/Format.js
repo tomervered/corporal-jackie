@@ -47,3 +47,11 @@ function colorName(hex) {
         if (p[0].toLowerCase() === h) return p[1]
     return ""
 }
+
+// A size in bytes in words: "182 GB", "4.1 GB", "880 MB".
+function size(bytes) {
+    const gb = bytes / (1024 * 1024 * 1024)
+    if (gb >= 100) return Math.round(gb) + " GB"
+    if (gb >= 1) return gb.toFixed(1) + " GB"
+    return Math.max(0, Math.round(bytes / (1024 * 1024))) + " MB"
+}

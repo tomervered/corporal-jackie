@@ -31,6 +31,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -182,7 +183,11 @@ private slots:
         QVERIFY2(!out.isEmpty() && size.size() == 4, "set CJ_GALLERY_OUT and CJ_GALLERY_SIZE");
         QDir().mkpath(out);
         PlayerApplication::useLeftToRight();
-        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        // The software renderer by default (no GPU needed). It can leave a
+        // hidden page's icon or a poster's edge on the next picture, so
+        // CJ_GALLERY_GL=1 draws with OpenGL instead (Mesa under Xvfb).
+        if (!qEnvironmentVariableIsSet("CJ_GALLERY_GL"))
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
         qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
         qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));
@@ -202,6 +207,8 @@ private slots:
         const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};
         int seed = 0;
         QHash<QString, QString> posterOf;
+        QHash<QString, QJsonArray> metasOf;
+        QList<QVariantMap> allItems;   // for the Library pictures
         auto addCatalog = [&](const char* type, const char* id, const char* name, const Title* titles, int count) {
             catalogs.append(QJsonObject{{"type", type}, {"id", id}, {"name", name},
                                         {"extra", QJsonArray{QJsonObject{{"name", "search"}}, QJsonObject{{"name", "skip"}},
@@ -217,6 +224,9 @@ private slots:
                 server.set(QStringLiteral("/img/%1.png").arg(itemId), a);
                 const QString url = server.base() + QStringLiteral("/img/%1.png").arg(itemId);
                 posterOf.insert(QString::fromUtf8(titles[i].name), url);
+                allItems.append(QVariantMap{{"adapter", "stremio"}, {"provider", "Example Films"}, {"id", itemId},
+                                            {"type", QString::fromLatin1(type)}, {"name", QString::fromUtf8(titles[i].name)},
+                                            {"poster", url}, {"releaseInfo", QString::fromUtf8(titles[i].year)}});
                 // Wide art for the details page: the poster's scene, no title.
                 const QString wideFile = root.filePath(itemId + QStringLiteral("-wide.png"));
                 // Another title's scene, so it is not the poster again.
@@ -236,10 +246,32 @@ private slots:
             }
             server.setJson(QStringLiteral("/g/catalog/%1/%2.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
                            QJsonDocument(QJsonObject{{"metas", metas}}).toJson(QJsonDocument::Compact));
+            metasOf.insert(QString::fromLatin1(id), metas);
+            // The next page of the list: nothing more (classics fill
+            // Popular's, below).
+            server.setJson(QStringLiteral("/g/catalog/%1/%2/skip=12.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
+                           QByteArrayLiteral("{\"metas\":[]}"));
+            // What a search for "harbor" finds in this list (the search page).
+            QJsonArray found;
+            for (const QJsonValue& m : metas)
+                if (m.toObject().value("name").toString().contains(QLatin1String("Harbor"), Qt::CaseInsensitive)
+                    || m.toObject().value("name").toString().contains(QLatin1String("Tide"), Qt::CaseInsensitive))
+                    found.append(m);
+            server.setJson(QStringLiteral("/g/catalog/%1/%2/search=harbor.json").arg(QString::fromLatin1(type), QString::fromLatin1(id)),
+                           QJsonDocument(QJsonObject{{"metas", found}}).toJson(QJsonDocument::Compact));
         };
         addCatalog("movie", "popular", "Popular", kFilms, 12);
         addCatalog("series", "new", "New series", kSeries, 12);
         addCatalog("movie", "classics", "Classics", kClassics, 12);
+        server.setJson(QStringLiteral("/g/catalog/movie/popular/skip=12.json"),
+                       QJsonDocument(QJsonObject{{"metas", metasOf.value(QStringLiteral("classics"))}}).toJson(QJsonDocument::Compact));
+        // The first film's streams (the details page with its list).
+        server.setJson(QStringLiteral("/g/stream/movie/ex0.json"),
+                       R"({"streams":[
+                           {"name":"Example\n2160p","title":"The.Salt.Road.2160p.HDR.mkv\n💾 14.2 GB 👤 120","infoHash":"0123456789abcdef0123456789abcdef01234567"},
+                           {"name":"Example\n1080p","title":"The.Salt.Road.1080p.mkv\n💾 4.1 GB 👤 64","infoHash":"1123456789abcdef0123456789abcdef01234567"},
+                           {"name":"Example\n1080p","title":"Direct link\n💾 2.3 GB","url":"http:\/\/127.0.0.1:1\/salt-road-1080p.mp4"},
+                           {"name":"Example\n720p","title":"Direct link\n💾 1.1 GB","url":"http:\/\/127.0.0.1:1\/salt-road-720p.mp4"}]})");
         manifest.insert("catalogs", catalogs);
         server.setJson(QStringLiteral("/g/manifest.json"), QJsonDocument(manifest).toJson(QJsonDocument::Compact));
 
@@ -253,6 +285,20 @@ private slots:
         core.preferences().choosePrivacy(false, false, false, false);
         core.browser().installAddon(server.base() + QStringLiteral("/g/manifest.json"));
         QTRY_COMPARE(core.browser().addons().size(), 1);
+
+        // Local: a folder of the person's own with a few videos.
+        {
+            const QString movies = root.filePath(QStringLiteral("Movies"));
+            QVERIFY(QDir().mkpath(movies));
+            for (const char* name : {"Paper Moons (2019).mkv", "orchard_street_1080p.mp4", "Static Hearts.mkv",
+                                     "after-the-rain.webm", "Little Engines.mp4"}) {
+                QFile file(QDir(movies).filePath(QString::fromLatin1(name)));
+                QVERIFY(file.open(QIODevice::WriteOnly));
+                file.write(QByteArray(4096, '\0'));
+            }
+            QVERIFY(core.browser().addFolder(QUrl::fromLocalFile(movies)));
+            QTRY_VERIFY_WITH_TIMEOUT(core.browser().localVideoCount() >= 5, 10000);
+        }
 
         // Continue Watching: three titles part-way through.
         const struct { const char* name; int seedOf; double position, duration; } watching[] = {
@@ -275,6 +321,9 @@ private slots:
             core.storage().record(e);
         }
         QTRY_COMPARE(core.library().continueWatching().size(), 3);
+        // The Library: a mix of saved movies and series.
+        for (int k = 0; k < allItems.size() && k < 30; k += 2)
+            core.library().add(allItems.at(k));
 
         QQmlApplicationEngine engine;
         core.exposeTo(engine.rootContext());
@@ -296,6 +345,11 @@ private slots:
         if (qEnvironmentVariableIntValue("CJ_GALLERY_PAD") == 1)
             core.input().setGamepads(1, QStringLiteral("Gamepad"));
         core.preferences().setProperty("interfaceSize", size.at(3));
+        // CJ_GALLERY_SKY=1: the light Sky palette (Tomer's TV, 2026-12-15).
+        if (qEnvironmentVariableIntValue("CJ_GALLERY_SKY") == 1)
+            core.preferences().setTheme(QStringLiteral("custom"), QVariantMap{{QStringLiteral("custom"), QVariantMap{
+                {QStringLiteral("canvas"), QStringLiteral("#f2f6fa")}, {QStringLiteral("panel"), QStringLiteral("#ffffff")},
+                {QStringLiteral("text"), QStringLiteral("#1f2a36")}, {QStringLiteral("accent"), QStringLiteral("#2f6db3")}}}});
         window->resize(size.at(1).toInt(), size.at(2).toInt());
         QTRY_COMPARE(window->width(), size.at(1).toInt());
         QQuickItem* pages = window->findChild<QQuickItem*>(QStringLiteral("pages"));
@@ -336,6 +390,23 @@ private slots:
         // Discover with its first list open.
         QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
         shoot(QStringLiteral("discover"));
+        // The D-pad on a poster of the grid's second row.
+        if (layout == QLatin1String("tv")) {
+            for (int i = 0; i < 4; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(150);
+            }
+            shoot(QStringLiteral("discover-focus"));
+            // Further down: the grid follows the focus (Tomer, 2026-12-15).
+            for (int i = 0; i < 3; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(200);
+            }
+            shoot(QStringLiteral("discover-deep"));
+            core.input().setFocusMode(false);
+        }
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
         shoot(QStringLiteral("settings"));
         QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
@@ -349,11 +420,55 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("library"))));
         shoot(QStringLiteral("library"));
+        // The other pages (Gallery look, PR B).
+        for (const char* page : {"downloads", "addons", "folders"}) {
+            QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QString::fromLatin1(page))));
+            shoot(QString::fromLatin1(page));
+        }
+        // A category of Settings (a phone opens it from the list).
+        QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QStringLiteral("Subtitles"))));
+        shoot(QStringLiteral("settings-subtitles"));
+        if (layout == QLatin1String("tv")) {
+            // Down the rows: the page follows the focus.
+            for (int i = 0; i < 4; ++i) {
+                core.input().press(InputRouter::Down, true);
+                core.input().press(InputRouter::Down, false);
+                QTest::qWait(150);
+            }
+            shoot(QStringLiteral("settings-subtitles-focus"));
+            for (const char* group : {"Downloads", "Appearance"}) {
+                QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QString::fromLatin1(group))));
+                shoot(QStringLiteral("settings-") + QString::fromLatin1(group).toLower());
+            }
+            core.input().setFocusMode(false);
+        }
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
+        // Open a link.
+        QVERIFY(QMetaObject::invokeMethod(pages, "openLinkRequested"));
+        shoot(QStringLiteral("open-link"));
+        if (QObject* popup = window->findChild<QObject*>(QStringLiteral("linkPopup")))
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+        // Upright on a phone: Discover's Filters sheet.
+        QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
+        if (QObject* sheet = window->findChild<QObject*>(QStringLiteral("filterSheet")); sheet && layout == QLatin1String("phone")
+                && window->height() > window->width()) {
+            QVERIFY(QMetaObject::invokeMethod(sheet, "open"));
+            shoot(QStringLiteral("discover-filters"));
+            QVERIFY(QMetaObject::invokeMethod(sheet, "close"));
+        }
         // A film's details.
         QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
         QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
         QTRY_VERIFY(!core.browser().detailLoading());
         shoot(QStringLiteral("detail"));
+        // Its streams, as Find Streams lists them.
+        if (QQuickItem* find = window->findChild<QQuickItem*>(QStringLiteral("findStreams"))) {
+            QVERIFY(QMetaObject::invokeMethod(find, "clicked"));
+            QTRY_VERIFY(!core.browser().streamsLoading());
+            shoot(QStringLiteral("detail-streams"));
+        }
+        if (qEnvironmentVariableIsSet("CJ_GALLERY_PATHS"))
+            qInfo().noquote() << server.paths().join(QLatin1Char('\n'));
     }
 };
 

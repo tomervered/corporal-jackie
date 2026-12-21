@@ -221,7 +221,7 @@ void Library::resume(const QString& key)
     // The player's episode list, and the subtitle add-ons, as when the
     // stream is picked from the item's page (resuming skipped them).
     if (!e->adapter.isEmpty()) {
-        m_browser.setPlaying(MetaPreview{e->adapter, e->provider, e->itemId, e->itemType, e->itemName, e->poster, {}, {}},
+        m_browser.setPlaying(MetaPreview{e->adapter, e->provider, e->itemId, e->itemType, e->itemName, e->poster, {}, {}, {}},
                              e->videoId);
         m_browser.fetchAddonSubtitles(e->adapter, e->itemType, e->videoId.isEmpty() ? e->itemId : e->videoId);
     }
@@ -398,7 +398,7 @@ void Library::open(const QString& key)
     const auto item = std::find_if(saved.begin(), saved.end(), [&](const LibraryItem& i) { return i.key() == key; });
     if (item != saved.end()) {
         preview = {item->adapter, item->provider, item->itemId, item->type, item->name, item->poster,
-                   item->releaseInfo, {}};
+                   item->releaseInfo, {}, {}};
     } else {
         const QList<HistoryEntry> history = m_storage.history();
         const auto e = std::find_if(history.begin(), history.end(), [&](const HistoryEntry& h) {
@@ -406,7 +406,7 @@ void Library::open(const QString& key)
         });
         if (e == history.end())
             return;
-        preview = {e->adapter, e->provider, e->itemId, e->itemType, e->itemName, e->poster, {}, {}};
+        preview = {e->adapter, e->provider, e->itemId, e->itemType, e->itemName, e->poster, {}, {}, {}};
     }
     m_browser.openPreview(preview);
     emit openRequested();

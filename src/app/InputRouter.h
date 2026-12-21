@@ -135,11 +135,24 @@ private:
     Button m_held = ButtonCount;
     int m_heldRepeats = 0;
     QTimer m_repeat;
+    // OK / A held on the pages (Tomer, 2026-12-14): Menu instead of
+    // Return, for a card's options (Remove from Continue Watching).
+    QTimer m_selectHold;
+    bool m_selectHeld = false;
+    void selectDown();
+    void selectUp();
     // The sticks' and triggers' own "pressed" state, with hysteresis.
     std::array<double, AxisCount> m_axes{};
-    // The player's stick jump: one step per push, then one every 300 ms held.
-    bool m_stickJump = false;
-    QElapsedTimer m_stickTimer;
+    // The player's right stick (Tomer, 2026-12-14): sideways jumps 10 s,
+    // up and down the volume; one step per push, then on while held.
+    QString m_rightAction;
+    int m_rightRepeats = 0;
+    QTimer m_rightRepeat;
+    void rightStick();
+    // The last press came from a TV remote's keys, not a gamepad: in the
+    // player its left and right jump the time while the bar is hidden.
+    bool m_fromRemote = false;
+    bool m_lastFromRemote = false;
 
     // SDL3 (desktop): read on a timer, fast while a gamepad is there.
     struct Sdl;

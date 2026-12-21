@@ -92,6 +92,10 @@ public:
     Q_INVOKABLE void setFolder(const QUrl& folder);
     Q_INVOKABLE void resetFolder();
     Q_INVOKABLE void openFolder() const;
+    // The disk line of the Downloads page (Gallery mock-up 08): bytes the
+    // downloads hold ("used"), and the folder's disk "free" and "total"
+    // (0 when unknown).
+    Q_INVOKABLE QVariantMap disk() const;
     bool normalTorrents() const { return m_normal; }
     void setNormalTorrents(bool on);
 

@@ -47,6 +47,9 @@ Window {
     // the desktop's side bar never turns into tabs). Tests set it.
     readonly property bool tvDevice: typeof input !== "undefined" && input.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
+    Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
+    Binding { target: Theme; property: "phone"; value: root.phoneLayout }
+    Binding { target: Theme; property: "focusMode"; value: typeof input !== "undefined" ? input.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
     // picture turns with the phone ("auto"), unless the lock button holds it
     // the way it is ("landscape" or "portrait"; Tomer, 2026-12-07).
@@ -86,6 +89,7 @@ Window {
         value: ({ mode: preferences.colorMode, edits: preferences.colorEdits })
     }
     Binding { target: Theme; property: "playerHalo"; value: preferences.playerHalo }
+    Binding { target: Theme; property: "vibrate"; value: preferences.vibration }
     // Interface size (docs/GUI_SCALING.md). Auto: 1 in a 1280 x 720 window,
     // the size everything was drawn for; smaller in smaller windows (down to
     // 0.85, below which body text gets under 13 px) and larger in larger ones
@@ -183,6 +187,9 @@ Window {
     title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : "Corporal Jackie"
 
     property bool controlsVisible: true
+    // A TV remote's left and right are jumping the time (see onAction).
+    property bool remoteJumping: false
+    onControlsVisibleChanged: if (!controlsVisible) remoteJumping = false
     property bool statsVisible: false
     property bool browseVisible: false
     // The pages fill the window when nothing plays, and cover the video on B.
@@ -436,8 +443,9 @@ Window {
 
     LinkPopup {
         id: linkPopup
+        objectName: "linkPopup"
         anchors.centerIn: parent
-        width: Math.min(Theme.s(560), root.width - Theme.s(48))
+        width: Math.min(Theme.s(600), root.width - Theme.s(48))
         onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
         onClosed: inputLayer.forceActiveFocus()
     }
@@ -655,6 +663,7 @@ Window {
             case "search": pagesView.focusSearch(); break
             // The player (the full map lands with the new player controls).
             case "playPause":
+                root.remoteJumping = false
                 // A on the bar's ring presses that button; else pause or play.
                 if (root.controlsVisible && controlBar.padPress()) { root.showControls(); break }
                 session.togglePause(); root.showControls(); break
@@ -675,26 +684,41 @@ Window {
             case "playerSettings": root.showControls(); controlBar.togglePanel("settings"); break
             case "volume": root.showControls(); controlBar.togglePanel("volume"); break
             case "stats": root.statsVisible = !root.statsVisible; break
-            // D-pad up and down: the volume, a step each press, the bar shown.
-            // With a panel open (not the volume's) they walk its rows.
+            // The right stick up and down: the volume, a step at a time, the
+            // bar shown (Tomer, 2026-12-14).
             case "volumeUp":
             case "volumeDown":
                 root.showControls()
-                if (controlBar.padPanel) controlBar.padMove(name === "volumeUp" ? "up" : "down")
-                else controlBar.nudgeVolume(name === "volumeUp" ? 1 : -1)
+                controlBar.nudgeVolume(name === "volumeUp" ? 1 : -1)
                 break
-            // D-pad left and right: through the bar's buttons (or a panel's
-            // rows, or a slider's steps). The first press shows the ring.
-            case "barLeft":
-            case "barRight": {
-                const way = name === "barLeft" ? "left" : "right"
-                const wasShown = root.controlsVisible
-                root.showControls()
-                if (!wasShown && !controlBar.padItem) { controlBar.padMove(way); break }
-                if (!controlBar.padSlide(way)) controlBar.padMove(way)
+            // A TV remote's left and right: while the bar is hidden they jump
+            // 10 s (held, 30 s a step); while it shows they move the ring.
+            // A jump shows the bar (with the time jumped); the next presses
+            // jump on until the bar hides again, or up, down or OK.
+            case "remoteLeft":
+            case "remoteRight":
+                if (!root.controlsVisible || root.remoteJumping) {
+                    root.remoteJumping = true
+                    session.seekRelative((repeat > 6 ? 30 : 10) * (name === "remoteLeft" ? -1 : 1))
+                    break
+                }
+                padWalk(name === "remoteLeft" ? "left" : "right")
                 break
+            // The D-pad and the left stick: the ring along the bar's buttons,
+            // up to Back and Close, through an open panel's rows (or a
+            // slider's steps). The first press shows the bar and the ring.
+            case "barLeft": padWalk("left"); break
+            case "barRight": padWalk("right"); break
+            case "barUp": padWalk("up"); break
+            case "barDown": padWalk("down"); break
             }
-            }
+        }
+        function padWalk(way) {
+            root.remoteJumping = false
+            const wasShown = root.controlsVisible
+            root.showControls()
+            if (!wasShown && !controlBar.padItem) { controlBar.padMove(way); return }
+            if (!controlBar.padSlide(way)) controlBar.padMove(way)
         }
     }
 
@@ -844,6 +868,7 @@ Window {
             spacing: Theme.s(2)
             IconButton {
                 onPlayer: true
+                id: backToPages
                 objectName: "backToPages"
                 enabled: root.controlsVisible || corner.opening
                 iconName: "arrowLeft"
@@ -852,6 +877,7 @@ Window {
             }
             IconButton {
                 onPlayer: true
+                id: closeVideo
                 objectName: "closeVideo"
                 enabled: root.controlsVisible || corner.opening
                 iconName: "close"
@@ -875,6 +901,7 @@ Window {
         id: controlBar
         objectName: "controlBar"
         router: typeof input !== "undefined" ? input : null
+        cornerButtons: root.phoneLayout ? [] : [backToPages, closeVideo]
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                   leftMargin: root.safeLeft; rightMargin: root.safeRight; bottomMargin: root.safeBottom }
         bleedLeft: root.safeLeft

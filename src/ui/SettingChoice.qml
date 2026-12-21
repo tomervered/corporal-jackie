@@ -5,6 +5,7 @@ SettingRow {
     property var options: []      // [[value, label], ...]
     property var value
     signal picked(var value)
+    tvValue: { const o = options.find(o => o[0] === value); return o ? o[1] : "" }
     AppCombo {
         width: Theme.s(220)
         enabled: choice.enabledHere

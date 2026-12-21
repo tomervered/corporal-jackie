@@ -13,11 +13,31 @@ QtObject {
     property var selection: ({ mode: "dark", edits: {} })
 
     // Touch feedback, Android only: Main.qml hands over the device helper.
-    // A short buzz, "press" or "tick"; Android plays it only when the
-    // phone's own touch vibration is on (no setting of ours, Tomer
-    // 2026-12-07). Elsewhere `device` stays null and nothing happens.
+    // A short buzz, "press" or "tick", only on a real tap. Android plays it
+    // only when the phone's own touch vibration is on, and our Settings ›
+    // Misc › Vibration switch (`vibrate`, Tomer 2026-12-14) can turn it off.
+    // Elsewhere `device` stays null and nothing happens.
     property var device: null
-    function buzz(kind) { if (device) device.haptic(kind) }
+    property bool vibrate: true
+    // The Android TV layout (Main.tvLayout): Settings rows show their value
+    // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
+    property bool tenFoot: false
+    // A phone's layout (Main.phoneLayout).
+    property bool phone: false
+    // The TV's and the phone's controls and rows are the mock-ups' size
+    // (Gallery mock-ups 2026-12-13: their pills, fields and rows measure
+    // the same in s() units on both).
+    readonly property bool big: tenFoot || phone
+    // The last input was a gamepad, a remote or arrow keys (input.focusMode,
+    // Main.qml). A phone shows no focus marks on its lists otherwise: a
+    // touch screen has no keyboard focus to show (phone mock-ups).
+    property bool focusMode: true
+    readonly property bool quietFocus: phone && !focusMode
+    function buzz(kind) { if (device && vibrate) device.haptic(kind) }
+    // Hover tooltips only where there is a mouse to hover: on Android a tap
+    // leaves "hovered" on, and the tip stayed over the next page (Tomer,
+    // 2026-12-14).
+    readonly property bool tips: Qt.platform.os !== "android" && Qt.platform.os !== "ios"
     readonly property string mode: selection.mode
 
     readonly property var presets: ({
@@ -84,6 +104,12 @@ QtObject {
     readonly property color hover: mix(text, panel, 0.08)
     readonly property color pressed: mix(text, panel, 0.16)
     readonly property color divider: mix(text, panel, 0.16)
+    // Gallery look (2026-12-13): filled pills with no outline, a card a
+    // shade above the page, and the picked pill in the text colour.
+    readonly property color fill: mix(text, canvas, 0.13)
+    readonly property color fillHover: mix(text, canvas, 0.2)
+    readonly property color fillPressed: mix(text, canvas, 0.26)
+    readonly property color card: mix(text, canvas, 0.06)
     readonly property color error: light ? "#a12d22" : "#e09080"
     // Boxes over the video (pop-ups, the episodes list, messages).
     readonly property color overlay: Qt.rgba(panel.r, panel.g, panel.b, 0.94)
@@ -121,16 +147,20 @@ QtObject {
     function s(n) { return Math.round(n * scale) }
 
     // Type
-    readonly property int pageTitleSize: s(30)
+    readonly property int pageTitleSize: s(34)
     readonly property int headingSize: s(19)
     readonly property int bodySize: s(15)
     readonly property int smallSize: s(13)
     // Shapes and spacing (a 4 px grid)
     readonly property int radius: s(6)
-    readonly property int posterRadius: s(10)
+    readonly property int posterRadius: s(12)
     readonly property int posterGlowSpread: s(14)
     readonly property int posterGlowGutter: posterGlowSpread + s(2)
+    // A TV's focused list row grows 2 %: room at its sides so the list's
+    // clip does not cut its round corners square (Tomer, 2026-12-14).
+    readonly property int rowLiftRoom: tenFoot ? s(10) : 0
     readonly property int controlHeight: s(38)
+    readonly property int cardRadius: s(14)
     readonly property int sideBarWidth: s(184)
     readonly property int posterWidth: s(150)
     readonly property int posterGap: s(15)

@@ -44,7 +44,7 @@ ItemDelegate {
     // Its own tooltip, in the app's colours, as IconButton's.
     ToolTip {
         id: tipBox
-        visible: nav.compact && nav.hovered
+        visible: Theme.tips && nav.compact && nav.hovered
         delay: 300
         text: nav.text
         contentItem: Text {

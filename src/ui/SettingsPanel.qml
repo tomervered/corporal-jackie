@@ -12,29 +12,71 @@ Item {
     id: panel
 
     signal closeRequested()
-    // The room a control has inside a settings group (its 16 px margins), and
-    // whether the page is phone-narrow: there, wide controls wrap.
-    readonly property real rowSpace: body.width - Theme.s(32)
+    // The room a control has inside a category, and whether the page is
+    // phone-narrow: there, wide controls wrap.
+    readonly property real rowSpace: body.width - Theme.s(36)
     readonly property bool narrow: body.width < Theme.s(560)
 
-    function takeFocus() { appearanceGroup.focusHeader() }
-    // Opens one group (by its title) and scrolls to it.
+    // Gallery look (Tomer, 2026-12-13): on a wide page the categories are a
+    // column on the left and the picked one's rows are big cards on the
+    // right (as the Marquee mock-up). On a narrow page (a phone) the
+    // categories are a list of cards; one opens over the list, with a way
+    // back at its top.
+    readonly property bool wide: width >= Theme.s(720)
+    // Android TV (TV mock-up 11-settings, 2026-12-13): "Settings" in the
+    // middle, the categories as a row of tabs under it, and the picked
+    // one's rows as one centred column of big rows, each a name and a value.
+    readonly property bool tv: Theme.tenFoot && wide
+    property var groups: []
+    property int current: 0
+    property bool picking: true          // narrow: the list shows, not a category
+    readonly property bool listShown: !wide && picking
+    // A TV and a phone list the categories in the mock-ups' order
+    // (11-settings); the ones they do not show come after.
+    readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Downloads", "Torrents", "Privacy", "Backup"]
+    function listGroups() {
+        const all = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
+        if (!tv && !Theme.phone) return all
+        const rank = g => { const i = tvOrder.indexOf(g.shortTitle); return i < 0 ? tvOrder.length : i }
+        return all.map((g, i) => [g, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0])
+    }
+    Component.onCompleted: {
+        groups = listGroups()
+        pick(0)
+    }
+    onTvChanged: { groups = listGroups(); pick(0) }
+    readonly property bool phoneOrder: Theme.phone
+    onPhoneOrderChanged: { groups = listGroups(); pick(0) }
+    function pick(index) {
+        current = Math.max(0, Math.min(index, groups.length - 1))
+        for (let k = 0; k < groups.length; ++k) groups[k].expanded = k === current
+        flick.contentY = 0
+    }
+    // Opens one category from the list (a click, Enter, A).
+    function enter(index) {
+        pick(index)
+        picking = false
+        Qt.callLater(() => groups[current].focusHeader())
+    }
+    function takeFocus() {
+        if (wide || picking) categoryList.itemAtIndex(current)?.forceActiveFocus()
+        else groups[current]?.focusHeader()
+    }
+    // Opens one category (by its title).
     function openGroup(title) {
-        for (let index = 0; index < body.children.length; ++index) {
-            const group = body.children[index]
-            if (group.title !== title) continue
-            group.expanded = true
-            Qt.callLater(() => {
-                const bottom = Math.max(0, flick.contentHeight - flick.height)
-                flick.contentY = Math.min(group.y, bottom)
-            })
-            return
-        }
+        const index = groups.findIndex(g => g.title === title)
+        if (index < 0) return
+        pick(index)
+        picking = false
     }
 
     // Clicks and scrolls on the page stay here, away from the video below.
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
-    onVisibleChanged: if (visible) { caches.measure(); panel.confirmClear = false; panel.result = ""; panel.importAsks = [] }
+    // Settings opens at its first category (on a phone, at the list).
+    onVisibleChanged: if (visible) {
+        caches.measure(); panel.confirmClear = false; panel.result = ""; panel.importAsks = []
+        if (groups.length > 0) { pick(0); picking = true }
+    }
 
     property bool confirmClear: false
     property string result: ""      // what the last export or import did
@@ -73,15 +115,182 @@ Item {
         }
         preferences.setTheme(entry[2], edits)
     }
+    // The name of the palette in use, for the TV's palette row.
+    function paletteName() {
+        const live = paletteKey(currentColors())
+        for (const p of Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom"]))) {
+            if (p[2] === "custom" ? (Theme.mode === "custom" && paletteKey(p[1]) === live)
+                                  : (Theme.mode === p[2] && !(preferences.colorEdits || {})[p[2]]))
+                return p[0]
+        }
+        return "Custom"
+    }
     function resetColors() {
         const edits = JSON.parse(JSON.stringify(preferences.colorEdits || {}))
         delete edits[Theme.mode]
         preferences.colorEdits = edits
     }
 
+    // --- The categories ------------------------------------------------------
+    component CategoryEntry: ItemDelegate {
+        id: entry
+        required property var modelData
+        required property int index
+        readonly property bool picked: panel.wide && panel.current === index
+        width: ListView.view ? ListView.view.width : Theme.s(240)
+        height: panel.wide ? Theme.s(44) : Theme.s(73)
+        leftPadding: Theme.s(panel.wide ? 14 : 19)
+        rightPadding: Theme.s(panel.wide ? 14 : 17)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: modelData.title
+        Accessible.role: Accessible.Button
+        onClicked: { Theme.buzz("press"); panel.wide ? panel.pick(index) : panel.enter(index) }
+        // Arrows walk the list; on a wide page the right arrow goes into
+        // the picked category's rows.
+        Keys.onRightPressed: event => { if (panel.wide && !panel.tv) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
+        onActiveFocusChanged: if (activeFocus && panel.wide && panel.current !== index) panel.pick(index)
+        contentItem: Item {
+            Icon {
+                id: entryIcon
+                anchors.verticalCenter: parent.verticalCenter
+                name: entry.modelData.iconName
+                size: Theme.s(panel.wide ? 18 : 26)
+                color: entry.picked ? Theme.text : panel.wide ? Theme.muted : Theme.accent
+            }
+            Column {
+                anchors { left: entryIcon.right; leftMargin: Theme.s(panel.wide ? 12 : 18); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
+                spacing: Theme.s(2)
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: entry.modelData.title
+                    color: entry.picked || !panel.wide ? Theme.text : Theme.muted
+                    font.pixelSize: panel.wide ? Theme.bodySize : Theme.s(17)
+                    font.weight: !panel.wide ? Font.Bold : entry.picked ? Font.DemiBold : Font.Medium
+                    elide: Text.ElideRight
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    visible: !panel.wide && text !== ""
+                    text: entry.modelData.summary
+                    color: Theme.muted
+                    font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
+                    elide: Text.ElideRight
+                }
+            }
+            Icon {
+                id: chevron
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                visible: !panel.wide
+                name: "chevronRight"
+                size: Theme.s(panel.wide ? 18 : 22)
+                color: Theme.muted
+            }
+        }
+        background: Rectangle {
+            radius: panel.wide ? Theme.s(10) : Theme.s(15)
+            color: entry.down ? Theme.fillPressed : entry.picked ? Theme.fill : entry.hovered ? Theme.hover
+                 : panel.wide ? "transparent" : Theme.card
+            border.width: entry.visualFocus && !Theme.quietFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
+    }
+    // A TV category tab: the short name in a pill; the picked one is bright.
+    component CategoryTab: ItemDelegate {
+        id: tab
+        required property var modelData
+        required property int index
+        readonly property bool picked: panel.current === index
+        height: Theme.s(31)
+        leftPadding: Theme.s(15); rightPadding: Theme.s(15)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: modelData.title
+        Accessible.role: Accessible.PageTab
+        onClicked: panel.pick(index)
+        // Down goes into the picked category's rows.
+        Keys.onDownPressed: panel.groups[panel.current].focusHeader()
+        onActiveFocusChanged: if (activeFocus && panel.current !== index) panel.pick(index)
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: tab.modelData.shortTitle
+            font.pixelSize: Theme.s(14)
+            font.weight: Font.Medium
+            color: tab.activeFocus ? Theme.canvas : tab.picked ? Theme.accentText : Theme.muted
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: height / 2
+            // The category shown stands out in the accent (as the TV's page
+            // tabs); the focused one is white.
+            color: tab.activeFocus ? Theme.text : tab.picked ? Theme.accent : tab.hovered ? Theme.hover : "transparent"
+        }
+    }
+    Component { id: categoryEntry; CategoryEntry {} }
+    Component { id: categoryTab; CategoryTab {} }
+    Text {
+        id: tvTitle
+        visible: panel.tv
+        textFormat: Text.PlainText
+        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
+        text: "Settings"
+        color: Theme.text
+        font.pixelSize: Theme.s(29)
+        font.weight: Font.ExtraBold
+    }
+    ListView {
+        id: categoryList
+        objectName: "settingsCategories"
+        // Coming back from the rows lands on the category they belong to,
+        // not the one that happens to sit nearest (InputRouter).
+        function focusEntry() { return itemAtIndex(panel.current) }
+        visible: panel.wide || panel.picking
+        orientation: panel.tv ? ListView.Horizontal : ListView.Vertical
+        x: panel.tv ? Math.round((panel.width - width) / 2) : 0
+        y: panel.tv ? tvTitle.height + Theme.s(15) : 0
+        height: panel.tv ? Theme.s(31) : panel.height
+        width: panel.tv ? Math.min(contentWidth, panel.width) : panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
+        spacing: panel.tv ? Theme.s(9) : panel.wide ? Theme.s(2) : Theme.s(9)
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: true
+        model: panel.groups
+        delegate: panel.tv ? categoryTab : categoryEntry
+        bottomMargin: panel.tv ? 0 : Theme.s(16)
+    }
+
+    // A narrow page's way back from a category to the list.
+    ItemDelegate {
+        id: backToList
+        objectName: "settingsBackToList"
+        visible: !panel.wide && !panel.picking
+        anchors { left: parent.left; top: parent.top }
+        height: visible ? Theme.s(40) : 0
+        leftPadding: Theme.s(4); rightPadding: Theme.s(12)
+        focusPolicy: Qt.StrongFocus
+        Accessible.name: "All settings"
+        onClicked: { panel.picking = true; Qt.callLater(panel.takeFocus) }
+        Keys.onBackPressed: clicked()
+        contentItem: Row {
+            spacing: Theme.s(6)
+            Icon { anchors.verticalCenter: parent.verticalCenter; name: "back"; size: Theme.s(18); color: Theme.link }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "All settings"; color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
+        }
+        background: Rectangle {
+            radius: height / 2
+            color: backToList.down ? Theme.fillPressed : backToList.hovered ? Theme.hover : "transparent"
+            border.width: backToList.visualFocus ? Theme.s(2) : 0
+            border.color: Theme.accent
+        }
+    }
+
     Flickable {
         id: flick
-        anchors.fill: parent
+        visible: !panel.listShown
+        anchors { left: panel.wide && !panel.tv ? categoryList.right : parent.left; leftMargin: panel.wide && !panel.tv ? Theme.s(28) : 0
+                  right: parent.right; top: panel.tv ? categoryList.bottom : panel.wide ? parent.top : backToList.bottom
+                  topMargin: panel.tv ? Theme.s(33) : panel.wide ? 0 : Theme.s(8)
+                  bottom: parent.bottom }
         contentHeight: body.implicitHeight + Theme.s(24)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -89,20 +298,23 @@ Item {
 
         Column {
             id: body
-            width: Math.min(Theme.s(920), flick.width - Theme.s(14))
-            spacing: Theme.s(8)
+            width: panel.tv ? Math.min(Theme.s(667), flick.width - Theme.s(40)) : Math.min(Theme.s(920), flick.width - Theme.s(14))
+            x: panel.tv ? (flick.width - width) / 2 : 0
+            topPadding: panel.tv ? Theme.s(6) : 0
+            spacing: 0
 
             // --- Appearance ----------------------------------------------------------
             SettingsGroup {
                 id: appearanceGroup
                 objectName: "settingsAppearance"
                 title: "Appearance"
-                expanded: true
+                iconName: "palette"
+                summary: "Size, colors, player halo"
                 // How big everything is. Auto follows the window's size
                 // (Main.qml, docs/GUI_SCALING.md).
                 SettingChoice {
                     objectName: "interfaceSize"
-                    title: "Interface Scaling"
+                    title: Theme.tenFoot ? "Interface size" : "Interface Scaling"
                     detail: "Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling."
                     options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
                               ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
@@ -114,7 +326,12 @@ Item {
                 // are modes of their own; the rest set the Custom mode.
                 SettingRow {
                     objectName: "colorPalettes"
-                    title: "Color Palettes"
+                    // A TV: "Color palette  ●●●  Olive  ›", OK opens the tiles
+                    // (TV mock-up 11).
+                    tvExpands: true
+                    tvValue: panel.paletteName()
+                    tvDots: [Theme.accent, Theme.canvas, Theme.text]
+                    title: Theme.tenFoot ? "Color palette" : "Color Palettes"
                     detail: "Saved and imported palettes appear here."
                     Flow {
                         id: palettePicker
@@ -142,13 +359,19 @@ Item {
                                 objectName: "palette-" + modelData[0]
                                 width: Theme.s(104); height: Theme.s(58)
                                 hoverEnabled: true
+                                // A TV: the focused tile grows with a white edge
+                                // (Tomer, 2026-12-15: no focus showed on them).
+                                readonly property bool tvLit: Theme.tenFoot && activeFocus
+                                scale: tvLit ? 1.1 : 1
+                                z: tvLit ? 1 : 0
+                                Behavior on scale { NumberAnimation { duration: 120 } }
                                 Accessible.name: modelData[0] + " palette" + (chosen ? ", chosen" : "")
                                 onClicked: panel.usePalette(modelData)
                                 background: Rectangle {
                                     radius: Theme.s(7)
                                     color: paletteButton.colors.canvas
-                                    border.width: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
-                                    border.color: paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
+                                    border.width: paletteButton.tvLit ? Theme.s(3) : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
+                                    border.color: paletteButton.tvLit ? Theme.canvas : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
                                     Rectangle {
                                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(5) }
                                         height: Theme.s(20)
@@ -195,6 +418,7 @@ Item {
                     }
                 }
                 SettingRow {
+                    visible: !Theme.tenFoot   // colour pickers want a mouse
                     title: "Customize"
                     detail: "Adjust the color palette of the interface and player."
                     Grid {
@@ -215,7 +439,7 @@ Item {
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: swatchRow.modelData[1] + " color"
-                                    ToolTip.visible: hovered
+                                    ToolTip.visible: Theme.tips && hovered
                                     ToolTip.text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color"
                                     background: Rectangle {
                                         radius: Theme.s(5)
@@ -248,6 +472,7 @@ Item {
                     }
                 }
                 SettingActions {
+                    visible: !Theme.tenFoot
                     title: "Restore palette's colors"
                     AppButton {
                         text: "Restore defaults"
@@ -257,6 +482,7 @@ Item {
                 }
                 SettingRow {
                     id: saveRow
+                    visible: !Theme.tenFoot
                     title: "Save Palette"
                     detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
@@ -292,6 +518,7 @@ Item {
                 }
                 SettingActions {
                     id: importRow
+                    visible: !Theme.tenFoot
                     title: "Import a Palette"
                     detail: importRow.result !== "" ? importRow.result : "Load a palette file someone shared. It is added to Color Palettes and used."
                     property string result: ""
@@ -303,7 +530,7 @@ Item {
                 }
                 SettingChoice {
                     objectName: "playerHalo"
-                    title: "Player Control Halo"
+                    title: Theme.tenFoot ? "Player control halo" : "Player Control Halo"
                     detail: "Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast."
                     options: [["full", "Full"], ["half", "Half"], ["little", "Just a little"], ["off", "Off"]]
                     value: preferences.playerHalo
@@ -312,38 +539,30 @@ Item {
             }
 
             // --- Picture ------------------------------------------------------------
-            PictureSettings { id: pictureGroup }
+            PictureSettings { id: pictureGroup; iconName: "picture"; summary: "Decoding, upscaling, lighter video drawing" }
 
             // --- Subtitles ------------------------------------------------------------
-            SubtitleSettings { id: subtitlesGroup }
+            SubtitleSettings { id: subtitlesGroup; iconName: "captions"; summary: "Size, color, language" }
 
             // --- Torrents and copyright -----------------------------------------
-            TorrentPermissions { id: torrentsGroup }
+            TorrentPermissions { id: torrentsGroup; iconName: "magnet"; summary: "Play torrents, uploads" }
 
             // --- What may be contacted ------------------------------------------
-            PrivacySettings { id: privacyGroup }
+            PrivacySettings { id: privacyGroup; iconName: "shield"; summary: "Built-in add-ons, DHT, trackers" }
 
             // --- Torrents --------------------------------------------------------
-            TorrentStorageSettings {}
+            TorrentStorageSettings { iconName: "drive"; summary: "Memory or disk" }
 
             // --- Downloads ---------------------------------------------------------
-            DownloadSettings {}
-
-            // --- Controller ------------------------------------------------------
-            // A short manual: no button pictures on the screens (Tomer,
-            // 2026-12-13: people know a controller by now).
-            SettingsGroup {
-                id: controllerGroup
-                title: "Controller and remote"
-                SettingNote { text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
-                SettingNote { text: "Player: A pauses or plays and shows the bar. Left stick: jump 10 seconds, held for more. D-pad Left and Right: move a ring along the bar's buttons, then A presses the ringed one; in an open panel the D-pad moves through its rows. D-pad Up and Down: volume. LT and RT: jump 1 minute. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
-                SettingNote { text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player its arrows and OK work like the D-pad and A." }
-            }
+            DownloadSettings { iconName: "downloads"; summary: "Folder, speed" }
 
             // --- Images ------------------------------------------------------------
             SettingsGroup {
                 id: imagesGroup
                 title: "Posters and images"
+                shortTitle: "Posters"
+                iconName: "picture"
+                summary: "Poster disk space"
                 SettingChoice {
                     title: "Disk space for posters"
                     options: [[100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"]]
@@ -361,6 +580,9 @@ Item {
             SettingsGroup {
                 id: historyGroup
                 title: "History and backup"
+                shortTitle: "Backup"
+                iconName: "history"
+                summary: "Watch history, export, import"
                 SettingSwitch {
                     title: "Save watch history"
                     detail: "When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared."
@@ -414,12 +636,22 @@ Item {
             SettingsGroup {
                 id: miscGroup
                 title: "Misc"
+                iconName: "more"
+                summary: desktop.available ? "Screenshots, Start menu, links, controllers" : Theme.device ? "Screenshots, vibration, controllers" : "Screenshots, controllers"
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
                     detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
                     checked: preferences.screenshots
                     onToggled: on => preferences.screenshots = on
+                }
+                SettingSwitch {
+                    objectName: "vibrationToggle"
+                    visible: Theme.device !== null
+                    title: "Vibration"
+                    detail: "A short buzz when you tap a button or a switch. It also follows your phone's touch vibration setting: when that is off, nothing buzzes."
+                    checked: preferences.vibration
+                    onToggled: on => preferences.vibration = on
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"
@@ -442,6 +674,28 @@ Item {
                     title: "Windows sends these links to another app"
                     detail: "Pick Corporal Jackie for MAGNET and STREMIO in Windows Settings › Default apps."
                     AppButton { text: "Open Default apps"; onClicked: desktop.openWindowsDefaultApps() }
+                }
+                // A short manual: no button pictures on the screens (Tomer,
+                // 2026-12-13: people know a controller by now). Part of Misc,
+                // not a category of its own (Tomer, 2026-12-15). A TV shows
+                // the row; OK opens the manual in place.
+                SettingRow {
+                    id: controllerManual
+                    objectName: "controllerManual"
+                    title: "Controller and remote"
+                    tvExpands: true
+                    tvValue: "Show"
+                    onTvOpenChanged: if (tvOpen) Qt.callLater(() => {
+                        const top = controllerManual.mapToItem(flick.contentItem, 0, 0).y - Theme.s(12)
+                        flick.contentY = Math.max(0, Math.min(top, flick.contentHeight - flick.height))
+                    })
+                    Column {
+                        width: panel.rowSpace - Theme.s(36)
+                        spacing: Theme.s(4)
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
+                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring." }
+                    }
                 }
             }
         }
@@ -469,7 +723,7 @@ Item {
                         width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
                         Accessible.name: modelData[1]
-                        ToolTip.visible: hovered
+                        ToolTip.visible: Theme.tips && hovered
                         ToolTip.text: modelData[1]
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {

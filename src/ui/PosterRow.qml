@@ -19,12 +19,22 @@ Column {
     function takeFocus() { rowList.forceActiveFocus() }
     signal focusedIn()   // the keyboard moved into this row: scroll it into view
     width: parent ? parent.width : Theme.s(400)
-    spacing: Theme.s(12)
+    // A TV: the posters close under the title (their glow's room is above them).
+    spacing: bleed && items.length > 0 ? Theme.s(12) - Theme.posterGlowGutter : Theme.s(12)
 
     // The narrowest a poster may get (smaller on a phone: more of them).
     property real minTileWidth: Theme.s(140)
-    readonly property int columns: Math.max(2, Math.floor((width + Theme.posterGap) / (minTileWidth + Theme.posterGap)))
-    readonly property real tileWidth: Math.floor((width - (columns - 1) * Theme.posterGap) / columns)
+    // A TV's Home (mock-up 2026-12-13): posters of one size, wider apart,
+    // the first one lined up with the words above, the row running out
+    // past the page's right side.
+    property real fixedTileWidth: 0
+    property real gap: Theme.posterGap
+    property bool bleed: false
+    property real bleedSide: 0   // how far past the sides the row may run
+    property real titleSize: Theme.headingSize
+    property bool artOnly: false   // posters without their names (PosterTile)
+    readonly property int columns: Math.max(2, Math.floor((width + gap) / (minTileWidth + gap)))
+    readonly property real tileWidth: fixedTileWidth > 0 ? fixedTileWidth : Math.floor((width - (columns - 1) * gap) / columns)
 
     Item {
         width: parent.width
@@ -33,6 +43,7 @@ Column {
             id: rowTitle
             anchors { left: parent.left; right: seeAllButton.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             text: posterRow.title
+            font.pixelSize: posterRow.titleSize
         }
         ToolButton {
             id: seeAllButton
@@ -58,10 +69,14 @@ Column {
     ListView {
         id: rowList
         visible: posterRow.items.length > 0
-        width: parent.width
-        height: posterRow.tileWidth * 1.5 + Theme.s(68) + Theme.posterGlowGutter
+        x: posterRow.bleed ? -posterRow.bleedSide : 0
+        width: posterRow.bleed ? parent.width + posterRow.bleedSide * 2 + Theme.s(14) : parent.width
+        // Room under the posters for the names, or for a TV's lifted
+        // poster's shadow.
+        height: posterRow.tileWidth * 1.5 + Theme.posterGlowGutter
+                + (posterRow.artOnly ? (Theme.tenFoot ? Theme.s(36) : Theme.s(6)) : Theme.s(posterRow.bleed ? 54 : 68))
         orientation: ListView.Horizontal
-        spacing: Theme.posterGap
+        spacing: posterRow.gap
         clip: true
         activeFocusOnTab: true
         keyNavigationEnabled: true
@@ -70,13 +85,14 @@ Column {
         highlightFollowsCurrentItem: true
         highlightMoveDuration: 120
         reuseItems: true
-        leftMargin: Theme.posterGlowGutter
+        leftMargin: posterRow.bleed ? posterRow.bleedSide : Theme.posterGlowGutter
         rightMargin: Theme.posterGlowGutter
         ScrollBar.horizontal: ScrollBar { policy: rowList.contentWidth > rowList.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         delegate: PosterTile {
             required property var entry
             required property int index
             item: entry
+            artOnly: posterRow.artOnly
             posterWidth: posterRow.tileWidth - Theme.s(2)
             current: ListView.isCurrentItem && rowList.activeFocus
             onActivated: { rowList.currentIndex = index; posterRow.opened(index) }
