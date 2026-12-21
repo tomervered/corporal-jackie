@@ -3,6 +3,7 @@
 #include "AppInfo.h"
 #include "AppPaths.h"
 #include "Caches.h"
+#include "CatalogBrowser.h"
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
 #include "GraphicsCards.h"
@@ -415,6 +416,10 @@ int main(int argc, char* argv[])
         return 1;
     }
     core.start(player.get(), *transport, transport->registerWith(player->handle()));
+    // Ask the add-ons for Home now: their answers travel while the window is
+    // built (Qt's HTTP runs on its own thread). Not in the smoke test.
+    if (!smokeTest && core.preferences().privacyChosen())
+        core.browser().loadHome();
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &cj::PlayerApplication::shutDown);
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);
