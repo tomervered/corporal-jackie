@@ -67,6 +67,13 @@ Mode modeFromName(const QString& name)
 }
 
 bool running(State s) { return s == State::Starting || s == State::Running; }
+bool complete(State s) { return s == State::Done || s == State::Seeding; }
+
+QString cannotWriteFolder() { return Downloads::tr("The download folder can't be written to."); }
+QString cannotWriteFile() { return Downloads::tr("Could not write to the download folder (is the disk full?)."); }
+QString cannotReadLink() { return Downloads::tr("This torrent link can't be read."); }
+QString torrentStopped() { return Downloads::tr("The torrent stopped with an error."); }
+QString isPlaylistLink() { return Downloads::tr("This link is a streaming playlist, which can't be saved as one file."); }
 
 QString sizeText(qint64 bytes)
 {
@@ -152,6 +159,39 @@ struct Downloads::Job
     {
         std::lock_guard lock(mutex);
         this->*field = value;
+    }
+
+    void deletePart()
+    {
+        if (const QString file = text(&Job::part); !file.isEmpty())
+            QFile::remove(file);
+        set(&Job::part, {});
+    }
+
+    // The bytes stopped coming: done, failed (`problem` says why), or
+    // stopped by the person. A paused one keeps its half-written file for a
+    // resume; a finished one gets its final name, `wantedName` when given.
+    void settle(QString problem, const QString& wantedName = {})
+    {
+        if (cancelled && pausing) {
+            state = State::Paused;
+            return;
+        }
+        const bool whole = !cancelled && problem.isEmpty();
+        const QString saved = whole ? downloadFiles::finish(text(&Job::part), wantedName) : QString();
+        if (!saved.isEmpty()) {
+            set(&Job::path, saved);
+            set(&Job::name, QFileInfo(saved).fileName());
+            size = done.load();
+            state = State::Done;
+            return;
+        }
+        if (whole)
+            problem = Downloads::tr("Could not name the finished file.");
+        deletePart();
+        if (!cancelled)
+            set(&Job::error, problem);
+        state = cancelled ? State::Cancelled : State::Failed;
     }
 };
 
@@ -389,12 +429,12 @@ QString Downloads::torrentLink(const PlayableSource& source, QString* uri, int* 
         *uri = url.toString(QUrl::FullyEncoded);
         const std::optional<PlayableSource> resolved = m_torrents->resolve(*uri);
         if (!resolved)
-            return tr("This torrent link can't be read.");
+            return cannotReadLink();
         url = resolved->url;
     }
     *hash = TorrentTransport::infoHashOf(url);
     if (hash->isEmpty())
-        return tr("This torrent link can't be read.");
+        return cannotReadLink();
     if (uri->isEmpty())
         *uri = *hash;
     bool ok = false;
@@ -402,6 +442,16 @@ QString Downloads::torrentLink(const PlayableSource& source, QString* uri, int* 
     if (ok)
         *fileIndex = index;
     return {};
+}
+
+std::shared_ptr<Downloads::Job> Downloads::newJob(const PlayableSource& source, const QString& videoId)
+{
+    auto job = std::make_shared<Job>();
+    job->id = m_nextId++;
+    job->source = source;
+    job->videoId = videoId;
+    job->folder = effectiveFolder();
+    return job;
 }
 
 QString Downloads::startTorrent(const PlayableSource& source, const QString& videoId)
@@ -412,18 +462,14 @@ QString Downloads::startTorrent(const PlayableSource& source, const QString& vid
         return error;
 
     for (const auto& j : m_jobs)
-        if (j->torrent && j->hash == hash && (j->state == State::Starting || j->state == State::Running))
+        if (j->torrent && j->hash == hash && running(j->state))
             return tr("This torrent is already downloading.");
 
-    auto job = std::make_shared<Job>();
-    job->id = m_nextId++;
+    auto job = newJob(source, videoId);
     job->torrent = true;
     job->hash = hash;
     job->name = source.title.isEmpty() ? hash.left(12) : source.title;
     job->sharing = m_preferences.allowUploads();
-    job->source = source;
-    job->videoId = videoId;
-    job->folder = effectiveFolder();
     if (m_normal) {
         const QString error = startNormal(job, uri, fileIndex);
         if (error.isEmpty())
@@ -467,8 +513,8 @@ void Downloads::saveTorrentToFolder(const std::shared_ptr<Job>& job, const OpenR
     if (!handle) {
         fail(error == BrokerError::MetadataTimeout ? tr("Nobody sharing this torrent was found in time.")
              : error == BrokerError::NoSuchFile    ? tr("That file is not in this torrent.")
-             : error == BrokerError::InvalidUri    ? tr("This torrent link can't be read.")
-                                                   : tr("The torrent stopped with an error."));
+             : error == BrokerError::InvalidUri    ? cannotReadLink()
+                                                   : torrentStopped());
         return;
     }
     {
@@ -502,7 +548,7 @@ void Downloads::saveTorrentToFolder(const std::shared_ptr<Job>& job, const OpenR
     if (part.isEmpty())
         part = downloadFiles::begin(folder, name);
     if (part.isEmpty()) {
-        fail(tr("The download folder can't be written to."));
+        fail(cannotWriteFolder());
         handle->close();
         return;
     }
@@ -515,23 +561,7 @@ void Downloads::saveTorrentToFolder(const std::shared_ptr<Job>& job, const OpenR
         std::lock_guard lock(job->mutex);
         job->handle.reset();
     }
-    if (job->cancelled && job->pausing) {
-        job->state = State::Paused;   // the file stays for a resume
-    } else if (job->cancelled || !copyError.isEmpty()) {
-        QFile::remove(part);
-        job->set(&Job::part, {});
-        fail(copyError);
-    } else {
-        const QString path = downloadFiles::finish(part);
-        if (path.isEmpty()) {
-            QFile::remove(part);
-            fail(tr("Could not name the finished file."));
-        } else {
-            job->set(&Job::path, path);
-            job->set(&Job::name, QFileInfo(path).fileName());
-            job->state = State::Done;
-        }
-    }
+    job->settle(copyError);
 }
 
 QString Downloads::copyTorrentBytes(Job& job, StreamHandle& stream, const QString& part, qint64 size, qint64 from)
@@ -562,9 +592,9 @@ QString Downloads::copyTorrentBytes(Job& job, StreamHandle& stream, const QStrin
         }
     }
     if (!written || !out.flush())
-        return tr("Could not write to the download folder (is the disk full?).");
+        return cannotWriteFile();
     if (offset < size)
-        return tr("The torrent stopped with an error.");
+        return torrentStopped();
     return {};
 }
 
@@ -573,13 +603,12 @@ QString Downloads::copyTorrentBytes(Job& job, StreamHandle& stream, const QStrin
 QString Downloads::startNormal(const std::shared_ptr<Job>& job, const QString& uri, int fileIndex)
 {
     job->mode = Mode::Normal;
-    if (!m_normalEngine) {
+    if (!m_normalEngine)
         m_normalEngine = std::make_unique<TorrentDownloader>(m_netSettings);
-    }
     BrokerError error = BrokerError::None;
     job->engineId = m_normalEngine->add(uri, fileIndex, job->folder, job->sharing, &error);
     if (job->engineId == 0)
-        return error == BrokerError::InvalidUri ? tr("This torrent link can't be read.")
+        return error == BrokerError::InvalidUri ? cannotReadLink()
                                                 : tr("This torrent can't be downloaded right now.");
     qCInfo(lcApp) << "Download" << job->id << "started (normal torrent)";
     return {};
@@ -619,7 +648,7 @@ void onWebAnswerStarted(Downloads::Job& job, QNetworkReply& reply)
 {
     const QString type = reply.header(QNetworkRequest::ContentTypeHeader).toString();
     if (isPlaylist(reply.url(), type)) {
-        job.set(&Downloads::Job::error, Downloads::tr("This link is a streaming playlist, which can't be saved as one file."));
+        job.set(&Downloads::Job::error, isPlaylistLink());
         reply.abort();
         return;
     }
@@ -649,7 +678,7 @@ void onWebBytesArrived(Downloads::Job& job, QNetworkReply& reply)
 {
     const QByteArray bytes = reply.readAll();
     if (!job.file || job.file->write(bytes) != bytes.size()) {
-        job.set(&Downloads::Job::error, Downloads::tr("Could not write to the download folder (is the disk full?)."));
+        job.set(&Downloads::Job::error, cannotWriteFile());
         reply.abort();
         return;
     }
@@ -668,7 +697,7 @@ void closeWebFile(Downloads::Job& job, QNetworkReply& reply)
     if (reply.error() == QNetworkReply::NoError) {
         const QByteArray rest = reply.readAll();
         if (job.file->write(rest) != rest.size())
-            job.set(&Downloads::Job::error, Downloads::tr("Could not write to the download folder (is the disk full?)."));
+            job.set(&Downloads::Job::error, cannotWriteFile());
         job.done += rest.size();
     }
     job.file->close();
@@ -687,69 +716,28 @@ QString webFailureMessage(const QNetworkReply& reply)
     return Downloads::tr("The download stopped: %1.").arg(reply.errorString());
 }
 
-// Decides how the download ended: cancelled, failed (the half file is
-// deleted) or done (the half file gets its final name).
-void settleWebJob(Downloads::Job& job, const QNetworkReply& reply)
-{
-    using Job = Downloads::Job;
-    const QString part = job.text(&Job::part);
-    if (job.cancelled && job.pausing) {
-        job.state = State::Paused;   // the file stays for a resume
-        return;
-    }
-    if (job.cancelled) {
-        QFile::remove(part);
-        job.set(&Job::part, {});
-        job.state = State::Cancelled;
-        return;
-    }
-    if (reply.error() != QNetworkReply::NoError || !job.text(&Job::error).isEmpty()) {
-        QFile::remove(part);
-        job.set(&Job::part, {});
-        if (job.text(&Job::error).isEmpty())
-            job.set(&Job::error, webFailureMessage(reply));
-        job.state = State::Failed;
-        return;
-    }
-    const QString path = downloadFiles::finish(part, job.text(&Job::name));
-    if (path.isEmpty()) {
-        QFile::remove(part);
-        job.set(&Job::error, Downloads::tr("Could not name the finished file."));
-        job.state = State::Failed;
-        return;
-    }
-    job.set(&Job::path, path);
-    job.set(&Job::name, QFileInfo(path).fileName());
-    job.size = job.done.load();
-    job.state = State::Done;
-}
-
 } // namespace
 
 // Starts saving a web link to a file. Returns "" or why it could not start.
 QString Downloads::startWeb(const PlayableSource& source, const QString& videoId)
 {
     if (isPlaylist(source.url, {}))
-        return tr("This link is a streaming playlist, which can't be saved as one file.");
+        return isPlaylistLink();
 
     bool nameCameFromLink = false;
     const QString name = webFileName(source, &nameCameFromLink);
     const QString part = downloadFiles::begin(effectiveFolder(), name);
     if (part.isEmpty())
-        return tr("The download folder can't be written to.");
+        return cannotWriteFolder();
 
-    auto job = std::make_shared<Job>();
-    job->id = m_nextId++;
+    auto job = newJob(source, videoId);
     job->name = name;
     job->nameFixed = nameCameFromLink;
     job->part = part;
-    job->source = source;
-    job->videoId = videoId;
-    job->folder = effectiveFolder();
     job->file = std::make_unique<QFile>(part);
     if (!job->file->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         QFile::remove(part);
-        return tr("The download folder can't be written to.");
+        return cannotWriteFolder();
     }
     m_jobs.push_back(job);
     qCInfo(lcApp) << "Download" << job->id << "started (web)";
@@ -780,7 +768,10 @@ void Downloads::beginWebTransfer(const std::shared_ptr<Job>& job, qint64 from)
     connect(reply, &QNetworkReply::finished, this, [this, job, reply] {
         reply->deleteLater();
         closeWebFile(*job, *reply);
-        settleWebJob(*job, *reply);
+        QString problem = job->text(&Job::error);
+        if (problem.isEmpty() && reply->error() != QNetworkReply::NoError)
+            problem = webFailureMessage(*reply);
+        job->settle(problem, job->text(&Job::name));
         finish(job);
     });
 }
@@ -800,11 +791,10 @@ void Downloads::finish(const std::shared_ptr<Job>& job)
     m_storage.flush();
     const State s = job->state;
     qCInfo(lcApp).noquote() << "Download" << job->id << stateName(s);
-    if (s == State::Done || s == State::Seeding) {
+    if (complete(s)) {
         emit notice(tr("Downloaded %1").arg(job->text(&Job::name)), false);
         emit savedFilesChanged();
-    }
-    else if (s == State::Failed)
+    } else if (s == State::Failed)
         emit notice(tr("Download failed: %1").arg(job->text(&Job::error)), true);
     if (job->mode != Mode::Normal)
         refresh();
@@ -815,8 +805,7 @@ void Downloads::refresh()
     bool seeding = false;
     if (m_normalEngine) {
         for (const auto& j : m_jobs) {
-            if (j->mode != Mode::Normal || j->state == State::Done || j->state == State::Failed
-                || j->state == State::Cancelled || j->state == State::Paused || j->engineId == 0)
+            if (j->mode != Mode::Normal || j->engineId == 0 || !(running(j->state) || j->state == State::Seeding))
                 continue;
             const DownloadStatus st = m_normalEngine->status(j->engineId);
             j->peers = st.peers;
@@ -826,7 +815,7 @@ void Downloads::refresh()
             j->size = st.sizeBytes;
             if (!st.name.isEmpty())
                 j->set(&Job::name, st.name);
-            const State before = j->state;
+            const bool wasRunning = running(j->state);
             switch (st.phase) {
             case DownloadStatus::Phase::FindingPeers:
             case DownloadStatus::Phase::FetchingMetadata:
@@ -841,16 +830,14 @@ void Downloads::refresh()
                 break;
             case DownloadStatus::Phase::Failed:
                 j->set(&Job::error, st.error == QLatin1String("no such file") ? tr("That file is not in this torrent.")
-                                                                             : tr("The torrent stopped with an error."));
+                                                                             : torrentStopped());
                 j->state = State::Failed;
                 break;
             case DownloadStatus::Phase::Gone:
                 j->state = State::Done;
                 break;
             }
-            const bool ended = j->state == State::Seeding || j->state == State::Done || j->state == State::Failed;
-            const bool wasRunning = before == State::Starting || before == State::Running;
-            if (ended && wasRunning)
+            if (wasRunning && !running(j->state))
                 finish(j);
             if (j->state == State::Seeding)
                 seeding = true;
@@ -863,11 +850,7 @@ void Downloads::refresh()
 
 int Downloads::activeCount() const
 {
-    int n = 0;
-    for (const auto& j : m_jobs)
-        if (j->state == State::Starting || j->state == State::Running)
-            ++n;
-    return n;
+    return int(std::ranges::count_if(m_jobs, [](const auto& j) { return running(j->state); }));
 }
 
 QVariantMap Downloads::disk() const
@@ -877,7 +860,7 @@ QVariantMap Downloads::disk() const
         if (job->state != State::Cancelled && job->state != State::Failed)
             used += job->done;
     // The folder may not exist yet: its nearest existing parent's disk.
-    QString path = m_folder.isEmpty() ? m_defaultFolder : m_folder;
+    QString path = effectiveFolder();
     for (QString up = QFileInfo(path).absolutePath(); !QFileInfo::exists(path) && up != path; up = QFileInfo(path).absolutePath())
         path = up;
     const QStorageInfo place(path);
@@ -894,6 +877,7 @@ QVariantList Downloads::items() const
         const State s = j.state;
         const qint64 size = j.size, done = j.done;
         const int percent = size > 0 ? int(done * 100 / size) : 0;
+        const QString peersText = j.peers == 1 ? tr(" · 1 peer") : tr(" · %1 peers").arg(j.peers.load());
         QString detail;
         switch (s) {
         case State::Starting:
@@ -905,7 +889,7 @@ QVariantList Downloads::items() const
             if (j.rate > 0)
                 detail += QStringLiteral(" · %1/s").arg(sizeText(j.rate));
             if (j.torrent)
-                detail += j.peers == 1 ? tr(" · 1 peer") : tr(" · %1 peers").arg(j.peers.load());
+                detail += peersText;
             if (j.torrent && j.sharing && j.uploaded > 0)
                 detail += tr(" · %1 sent").arg(sizeText(j.uploaded));
             if (!j.note.isEmpty())
@@ -915,7 +899,7 @@ QVariantList Downloads::items() const
             detail = size > 0 ? tr("Paused · %1 of %2").arg(sizeText(done), sizeText(size)) : tr("Paused");
             break;
         case State::Seeding:
-            detail = tr("Sharing · %1 sent").arg(sizeText(j.uploaded)) + (j.peers == 1 ? tr(" · 1 peer") : tr(" · %1 peers").arg(j.peers.load()));
+            detail = tr("Sharing · %1 sent").arg(sizeText(j.uploaded)) + peersText;
             break;
         case State::Done:
             detail = QDir::toNativeSeparators(j.text(&Job::path));
@@ -927,15 +911,14 @@ QVariantList Downloads::items() const
             detail = tr("Cancelled");
             break;
         }
-        const bool finished = (s == State::Done || s == State::Seeding) && QFileInfo::exists(j.text(&Job::path));
+        const bool finished = complete(s) && QFileInfo::exists(j.text(&Job::path));
         out << QVariantMap{{QStringLiteral("id"), j.id},
                            {QStringLiteral("name"), j.text(&Job::name)},
                            {QStringLiteral("state"), stateName(s)},
                            {QStringLiteral("percent"), s == State::Done ? 100 : percent},
                            {QStringLiteral("canPause"), running(s)},
                            {QStringLiteral("canResume"), s == State::Paused && j.hasSource()},
-                           {QStringLiteral("canRestart"), (s == State::Paused || s == State::Failed || s == State::Cancelled)
-                                                              && j.hasSource()},
+                           {QStringLiteral("canRestart"), !running(s) && !complete(s) && j.hasSource()},
                            {QStringLiteral("canPlay"), finished},
                            {QStringLiteral("detail"), detail},
                            {QStringLiteral("path"), j.text(&Job::path)},
@@ -943,20 +926,15 @@ QVariantList Downloads::items() const
                            {QStringLiteral("mode"), modeName(j.mode)},
                            {QStringLiteral("sharing"), j.sharing.load()},
                            // A streamable download shares only while it runs.
-                           {QStringLiteral("canShare"), j.torrent && (s == State::Starting || s == State::Running
-                                                                      || (j.mode == Mode::Normal && s == State::Seeding))}};
+                           {QStringLiteral("canShare"), j.torrent && (running(s) || (j.mode == Mode::Normal && s == State::Seeding))}};
     }
     return out;
 }
 
 void Downloads::cancel(int id)
 {
-    for (const auto& job : m_jobs) {
-        if (job->id == id) {
-            cancelJob(job);
-            return;
-        }
-    }
+    if (const auto job = find(id))
+        cancelJob(job);
 }
 
 std::shared_ptr<Downloads::Job> Downloads::find(int id) const
@@ -967,45 +945,55 @@ std::shared_ptr<Downloads::Job> Downloads::find(int id) const
     return {};
 }
 
-void Downloads::cancelJob(const std::shared_ptr<Job>& job)
+// Out of the normal engine, with or without what it wrote.
+void Downloads::leaveEngine(Job& job, bool deleteFiles)
 {
-    if (job->state == State::Paused) {
-        // Nothing runs: drop what it wrote. (A normal torrent paused before
-        // the app last closed is no longer in the engine, so its files are
-        // not known here and stay in the folder.)
-        if (job->mode == Mode::Normal && m_normalEngine && job->engineId != 0)
-            m_normalEngine->remove(job->engineId, true);
-        job->engineId = 0;
-        const QString part = job->text(&Job::part);
-        if (!part.isEmpty())
-            QFile::remove(part);
-        job->set(&Job::part, {});
-        job->done = 0;
-        job->state = State::Cancelled;
-        qCInfo(lcApp) << "Download" << job->id << "cancelled";
-        save();
-        emit itemsChanged();
-        return;
-    }
-    if (job->state != State::Starting && job->state != State::Running)
-        return;
-    job->cancelled = true;
+    if (job.mode == Mode::Normal && m_normalEngine && job.engineId != 0)
+        m_normalEngine->remove(job.engineId, deleteFiles);
+    job.engineId = 0;
+}
+
+// Ends the reading of a torrent stream or a web link. The one or the other
+// then settles the job, as paused or cancelled.
+void Downloads::stopReading(Job& job, bool pausing)
+{
+    job.pausing = pausing;
+    job.cancelled = true;
     std::shared_ptr<StreamHandle> handle;
     {
-        std::lock_guard lock(job->mutex);
-        handle = job->handle;
+        std::lock_guard lock(job.mutex);
+        handle = job.handle;
     }
     if (handle)
-        handle->cancel();
-    if (job->reply)
-        job->reply->abort();
-    if (job->mode == Mode::Normal && m_normalEngine) {
-        m_normalEngine->remove(job->engineId, true);
-        job->state = State::Cancelled;
-        qCInfo(lcApp) << "Download" << job->id << "cancelled";
-        save();
-        emit itemsChanged();
-    }
+        handle->cancel();   // the reader's thread ends
+    if (job.reply)
+        job.reply->abort();   // finished at once
+}
+
+void Downloads::listChanged()
+{
+    save();
+    emit itemsChanged();
+}
+
+void Downloads::cancelJob(const std::shared_ptr<Job>& job)
+{
+    const bool paused = job->state == State::Paused;
+    if (!paused && !running(job->state))
+        return;
+    if (!paused)
+        stopReading(*job, false);
+    if (!paused && job->mode != Mode::Normal)
+        return;   // its reader is ending
+    // Nothing reads it now: drop what it wrote. (A normal torrent paused before
+    // the app last closed is no longer in the engine, so its files are
+    // not known here and stay in the folder.)
+    leaveEngine(*job, true);
+    job->deletePart();
+    job->done = 0;
+    job->state = State::Cancelled;
+    qCInfo(lcApp) << "Download" << job->id << "cancelled";
+    listChanged();
 }
 
 void Downloads::pause(int id)
@@ -1018,21 +1006,10 @@ void Downloads::pauseJob(const std::shared_ptr<Job>& job)
 {
     if (!running(job->state))
         return;
-    job->pausing = true;
-    job->cancelled = true;
-    std::shared_ptr<StreamHandle> handle;
-    {
-        std::lock_guard lock(job->mutex);
-        handle = job->handle;
-    }
-    if (handle)
-        handle->cancel();   // the reader's thread ends as paused
-    if (job->reply)
-        job->reply->abort();   // finished at once: settled as paused
-    if (job->mode == Mode::Normal && m_normalEngine) {
-        // Out of the engine; the files stay, and a resume checks them.
-        m_normalEngine->remove(job->engineId, false);
-        job->engineId = 0;
+    stopReading(*job, true);
+    if (job->mode == Mode::Normal) {
+        // The files stay, and a resume checks them.
+        leaveEngine(*job, false);
         job->rate = 0;
         job->peers = 0;
         job->state = State::Paused;
@@ -1065,8 +1042,6 @@ QString Downloads::resume(int id)
             job->pausing = false;
             job->set(&Job::error, {});
             if (job->mode == Mode::Normal) {
-                if (!m_normalEngine)
-                    m_normalEngine = std::make_unique<TorrentDownloader>(m_netSettings);
                 error = startNormal(job, uri, fileIndex);
                 if (error.isEmpty())
                     job->state = State::Starting;
@@ -1082,13 +1057,13 @@ QString Downloads::resume(int id)
         if (part.isEmpty() || !QFileInfo::exists(part))
             part = downloadFiles::begin(job->folder, job->text(&Job::name));
         if (part.isEmpty())
-            return tr("The download folder can't be written to.");
+            return cannotWriteFolder();
         job->set(&Job::part, part);
         const qint64 from = QFileInfo(part).size();
         job->file = std::make_unique<QFile>(part);
         if (!job->file->open(from > 0 ? QIODevice::Append : QIODevice::WriteOnly | QIODevice::Truncate)) {
             job->file.reset();
-            return tr("The download folder can't be written to.");
+            return cannotWriteFolder();
         }
         job->cancelled = false;
         job->pausing = false;
@@ -1106,18 +1081,12 @@ QString Downloads::resume(int id)
 QString Downloads::restart(int id)
 {
     const auto job = find(id);
-    const bool ended = job && (job->state == State::Paused || job->state == State::Failed || job->state == State::Cancelled);
-    if (!ended || !job->hasSource())
+    if (!job || running(job->state) || complete(job->state) || !job->hasSource())
         return tr("This one can't be restarted.");
     if (job->thread.joinable())
         job->thread.join();
-    if (job->mode == Mode::Normal && m_normalEngine && job->engineId != 0)
-        m_normalEngine->remove(job->engineId, false);   // a failed one may still be in the engine
-    job->engineId = 0;
-    const QString part = job->text(&Job::part);
-    if (!part.isEmpty())
-        QFile::remove(part);
-    job->set(&Job::part, {});
+    leaveEngine(*job, false);   // a failed one may still be in it
+    job->deletePart();
     job->done = 0;
     // A new row from zero, in place of this one.
     const auto at = std::find(m_jobs.begin(), m_jobs.end(), job);
@@ -1126,15 +1095,14 @@ QString Downloads::restart(int id)
     const QString error = start(job->source, job->videoId);
     if (!error.isEmpty())
         m_jobs.insert(m_jobs.begin() + index, job);
-    save();
-    emit itemsChanged();
+    listChanged();
     return error;
 }
 
 bool Downloads::play(int id)
 {
     const auto job = find(id);
-    if (!job || !m_session || (job->state != State::Done && job->state != State::Seeding))
+    if (!job || !m_session || !complete(job->state))
         return false;
     const QString path = job->text(&Job::path);
     if (!QFileInfo::exists(path))
@@ -1146,7 +1114,7 @@ bool Downloads::play(int id)
 QString Downloads::moveToTrash(int id)
 {
     const auto job = find(id);
-    if (!job || (job->state != State::Done && job->state != State::Seeding))
+    if (!job || !complete(job->state))
         return tr("Only a finished download can be deleted.");
     const QString path = job->text(&Job::path);
 #ifdef Q_OS_MACOS
@@ -1155,9 +1123,8 @@ QString Downloads::moveToTrash(int id)
     const QString bin = tr("the Recycle Bin");
 #endif
     // A shared one stops sharing first, so nothing holds the file.
-    if (job->mode == Mode::Normal && m_normalEngine && job->state == State::Seeding) {
-        m_normalEngine->remove(job->engineId, false);
-        job->engineId = 0;
+    if (job->state == State::Seeding) {
+        leaveEngine(*job, false);
         job->sharing = false;
         job->state = State::Done;
     }
@@ -1166,8 +1133,7 @@ QString Downloads::moveToTrash(int id)
             .arg(QFileInfo(path).fileName(), bin);
     std::erase(m_jobs, job);
     qCInfo(lcApp) << "Download" << job->id << "moved to the bin";
-    save();
-    emit itemsChanged();
+    listChanged();
     emit savedFilesChanged();
     return {};
 }
@@ -1178,7 +1144,7 @@ QString Downloads::downloadedFile(const QString& videoId) const
         return {};
     for (auto it = m_jobs.rbegin(); it != m_jobs.rend(); ++it) {
         const Job& j = **it;
-        if (j.videoId != videoId || (j.state != State::Done && j.state != State::Seeding))
+        if (j.videoId != videoId || !complete(j.state))
             continue;
         const QString path = j.text(&Job::path);
         if (QFileInfo::exists(path))
@@ -1189,21 +1155,19 @@ QString Downloads::downloadedFile(const QString& videoId) const
 
 void Downloads::setSharing(int id, bool on)
 {
-    for (const auto& j : m_jobs) {
-        if (j->id != id || !j->torrent || j->sharing == on)
-            continue;
-        if (j->mode == Mode::Stream && (j->state == State::Starting || j->state == State::Running)) {
-            j->sharing = on;
-            m_torrents->broker().setSharing(j->hash, on);
-        } else if (j->mode == Mode::Normal && m_normalEngine
-                   && (j->state == State::Starting || j->state == State::Running || j->state == State::Seeding)) {
-            j->sharing = on;
-            m_normalEngine->setSharing(j->engineId, on);
-            if (!on && j->state == State::Seeding)
-                j->state = State::Done;
-        }
-        emit itemsChanged();
+    const auto job = find(id);
+    if (!job || !job->torrent || job->sharing == on)
+        return;
+    if (job->mode == Mode::Stream && running(job->state)) {
+        job->sharing = on;
+        m_torrents->broker().setSharing(job->hash, on);
+    } else if (job->mode == Mode::Normal && m_normalEngine && (running(job->state) || job->state == State::Seeding)) {
+        job->sharing = on;
+        m_normalEngine->setSharing(job->engineId, on);
+        if (!on && job->state == State::Seeding)
+            job->state = State::Done;
     }
+    emit itemsChanged();
 }
 
 void Downloads::clearFinished()
@@ -1211,8 +1175,7 @@ void Downloads::clearFinished()
     std::erase_if(m_jobs, [](const std::shared_ptr<Job>& j) {
         return j->state == State::Done || j->state == State::Failed || j->state == State::Cancelled;
     });
-    save();
-    emit itemsChanged();
+    listChanged();
 }
 
 void Downloads::stop()

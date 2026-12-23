@@ -36,47 +36,6 @@
 namespace cj {
 namespace {
 
-// Ids for observed properties, so events can be matched without string compares.
-enum PropertyId : uint64_t {
-    PropPause = 1,
-    PropTimePos,
-    PropDuration,
-    PropVolume,
-    PropMute,
-    PropEof,
-    PropTitle,
-    PropTracks,
-    PropChapters,
-    PropPausedForCache,
-    PropCacheState,
-    PropHwdecCurrent,
-    PropVideoCodec,
-    PropWidth,
-    PropHeight,
-    PropOutWidth,
-    PropOutHeight,
-    PropFps,
-    PropDropped,
-    PropDecoderDropped,
-    PropDelayed,
-    PropMistimed,
-    // Settings mpv's own keys change; passed on as settingChanged.
-    PropSpeed,
-    PropSubDelay,
-    PropAudioDelay,
-    PropSubScale,
-    PropAbLoopA,
-    PropAbLoopB,
-    PropAspect,
-    PropBrightness,
-    PropContrast,
-    PropSaturation,
-    PropGamma,
-    PropHue,
-    PropHwdec,
-    PropFullscreen,
-};
-
 QString stringOf(const mpv_event_property* p)
 {
     return (p->format == MPV_FORMAT_STRING && p->data) ? QString::fromUtf8(*static_cast<char**>(p->data))
@@ -93,6 +52,10 @@ int64_t intOf(const mpv_event_property* p)
 bool flagOf(const mpv_event_property* p)
 {
     return p->format == MPV_FORMAT_FLAG && p->data && *static_cast<int*>(p->data);
+}
+const mpv_node* nodeOf(const mpv_event_property* p)
+{
+    return p->format == MPV_FORMAT_NODE ? static_cast<const mpv_node*>(p->data) : nullptr;
 }
 
 // Reads one key of an mpv map node.
@@ -141,6 +104,13 @@ QByteArray number(double v) { return QByteArray::number(v, 'f', 3); }
 // fragments, MP4 references). No file, no pipe, no network-share access.
 constexpr const char* kLavfProtocolWhitelist = "protocol_whitelist=[http,https,tls,tcp,crypto,data]";
 
+// A web link, or one ScopedHttp fetches. `target` is in lower case.
+bool isWebTarget(const QByteArray& target)
+{
+    return target.startsWith("http://") || target.startsWith("https://") || target.startsWith("cjhttp://")
+        || target.startsWith("cjhttps://");
+}
+
 // The id of the on_load hook (see MpvPlayer::onLoadHook).
 constexpr uint64_t kOnLoadHook = 1;
 constexpr uint64_t kOnPreloadedHook = 2;
@@ -168,6 +138,25 @@ constexpr const char* kHwdecOn = "mediacodec-copy";
 #else
 constexpr const char* kHwdecOn = "auto-safe";
 #endif
+
+// As the status lines and the statistics name it.
+QString upscalerName(Upscaler u)
+{
+    switch (u) {
+    case Upscaler::Off:       break;
+    case Upscaler::Fsr:       return QStringLiteral("AMD FSR 1");
+    case Upscaler::Sgsr:      return QStringLiteral("Snapdragon GSR");
+    case Upscaler::Cas:       return QStringLiteral("AMD CAS");
+    case Upscaler::Anime4k:   return QStringLiteral("Anime4K");
+    case Upscaler::NvidiaVsr: return QStringLiteral("NVIDIA VSR");
+    case Upscaler::IntelVsr:  return QStringLiteral("Intel VSR");
+    case Upscaler::MetalFx:   return QStringLiteral("Apple MetalFX");
+    }
+    return {};
+}
+
+// A picture adjustment as mpv takes it.
+int toMpv(int value) { return qRound(value * MpvPlayer::kEqualizerScale); }
 
 bool isVsr(Upscaler u) { return u == Upscaler::NvidiaVsr || u == Upscaler::IntelVsr; }
 // The upscalers that are mpv shader files (any GPU).
@@ -219,24 +208,10 @@ QString MpvPlayer::vsrFilter(Upscaler upscaler, int videoHeight, int targetHeigh
     return filter;
 }
 
-namespace {
-QString upscalerName(Upscaler u)
-{
-    switch (u) {
-    case Upscaler::Fsr:       return QStringLiteral("AMD FSR 1");
-    case Upscaler::Sgsr:      return QStringLiteral("Snapdragon GSR");
-    case Upscaler::Cas:       return QStringLiteral("AMD CAS");
-    case Upscaler::Anime4k:   return QStringLiteral("Anime4K");
-    case Upscaler::NvidiaVsr: return QStringLiteral("NVIDIA VSR");
-    case Upscaler::IntelVsr:  return QStringLiteral("Intel VSR");
-    default:                  return {};
-    }
-}
-} // namespace
-
 QString MpvPlayer::upscalerStatus(Upscaler upscaler, int videoHeight, int target, int outHeight, bool filterSet)
 {
-    const QString name = upscalerName(upscaler);
+    // MetalFX runs in the video surface, which says nothing about it.
+    const QString name = upscaler == Upscaler::MetalFx ? QString() : upscalerName(upscaler);
     if (name.isEmpty() || videoHeight <= 0)
         return {};
     if (target > 0 && target <= videoHeight)
@@ -424,14 +399,6 @@ bool MpvPlayer::vsrPausedOnBattery() const
     return m_upscaler == Upscaler::NvidiaVsr && m_onBattery;
 }
 
-void MpvPlayer::prepareBatteryShader()
-{
-    if (!vsrPausedOnBattery())
-        m_batteryShader.reset();
-    else if (!m_batteryShader)
-        m_batteryShader = writeShader(Upscaler::Fsr, m_upscaleHeight);
-}
-
 // The charger went in or out while NVIDIA VSR is picked.
 void MpvPlayer::followPower()
 {
@@ -440,10 +407,7 @@ void MpvPlayer::followPower()
         return;
     qCInfo(lcTargets) << (onBattery ? "On battery: NVIDIA VSR paused (NVIDIA's driver turns it off), AMD FSR instead"
                                     : "On the charger: NVIDIA VSR back on");
-    std::unique_ptr<QTemporaryFile> old = std::move(m_batteryShader);
-    prepareBatteryShader();
     applyShaders();
-    old.reset();
     applyVsrFilter();
     updateUpscalerStatus();
 }
@@ -534,50 +498,20 @@ void MpvPlayer::startMpvLog()
     mpv_request_log_messages(m_mpv, mpvLog.isEmpty() ? "info" : mpvLog.constData());
 }
 
+struct MpvPlayer::ObservedProperty
+{
+    const char* name;
+    mpv_format format;
+    void (*changed)(MpvPlayer&, const mpv_event_property*);
+};
+
 // Asks mpv to tell us whenever one of these properties changes; each change
-// arrives in handleProperty().
+// runs its line in observedProperties().
 void MpvPlayer::observeProperties()
 {
-    struct { PropertyId id; const char* name; mpv_format format; } observed[] = {
-        {PropPause,          "pause",                  MPV_FORMAT_FLAG},
-        {PropTimePos,        "time-pos",               MPV_FORMAT_DOUBLE},
-        {PropDuration,       "duration",               MPV_FORMAT_DOUBLE},
-        {PropVolume,         "volume",                 MPV_FORMAT_DOUBLE},
-        {PropMute,           "mute",                   MPV_FORMAT_FLAG},
-        {PropEof,            "eof-reached",            MPV_FORMAT_FLAG},
-        {PropTitle,          "media-title",            MPV_FORMAT_STRING},
-        {PropTracks,         "track-list",             MPV_FORMAT_NODE},
-        {PropChapters,       "chapter-list",           MPV_FORMAT_NODE},
-        {PropPausedForCache, "paused-for-cache",       MPV_FORMAT_FLAG},
-        {PropCacheState,     "cache-buffering-state",  MPV_FORMAT_INT64},
-        {PropHwdecCurrent,   "hwdec-current",          MPV_FORMAT_STRING},
-        {PropVideoCodec,     "video-codec",            MPV_FORMAT_STRING},
-        {PropWidth,          "width",                  MPV_FORMAT_INT64},
-        {PropHeight,         "height",                 MPV_FORMAT_INT64},
-        {PropOutWidth,       "video-out-params/w",     MPV_FORMAT_INT64},
-        {PropOutHeight,      "video-out-params/h",     MPV_FORMAT_INT64},
-        {PropFps,            "estimated-vf-fps",       MPV_FORMAT_DOUBLE},
-        {PropDropped,        "frame-drop-count",       MPV_FORMAT_INT64},
-        {PropDecoderDropped, "decoder-frame-drop-count", MPV_FORMAT_INT64},
-        {PropDelayed,        "vo-delayed-frame-count", MPV_FORMAT_INT64},
-        {PropMistimed,       "mistimed-frame-count",   MPV_FORMAT_INT64},
-        {PropSpeed,          "speed",                  MPV_FORMAT_DOUBLE},
-        {PropSubDelay,       "sub-delay",              MPV_FORMAT_DOUBLE},
-        {PropAudioDelay,     "audio-delay",            MPV_FORMAT_DOUBLE},
-        {PropSubScale,       "sub-scale",              MPV_FORMAT_DOUBLE},
-        {PropAbLoopA,        "ab-loop-a",              MPV_FORMAT_DOUBLE},
-        {PropAbLoopB,        "ab-loop-b",              MPV_FORMAT_DOUBLE},
-        {PropAspect,         "video-aspect-override",  MPV_FORMAT_STRING},
-        {PropBrightness,     "brightness",             MPV_FORMAT_INT64},
-        {PropContrast,       "contrast",               MPV_FORMAT_INT64},
-        {PropSaturation,     "saturation",             MPV_FORMAT_INT64},
-        {PropGamma,          "gamma",                  MPV_FORMAT_INT64},
-        {PropHue,            "hue",                    MPV_FORMAT_INT64},
-        {PropHwdec,          "hwdec",                  MPV_FORMAT_STRING},
-        {PropFullscreen,     "fullscreen",             MPV_FORMAT_FLAG},
-    };
-    for (const auto& o : observed)
-        mpv_observe_property(m_mpv, o.id, o.name, o.format);
+    const auto observed = observedProperties();
+    for (size_t i = 0; i < observed.size(); ++i)
+        mpv_observe_property(m_mpv, i, observed[i].name, observed[i].format);
 }
 
 MpvPlayer::~MpvPlayer()
@@ -704,8 +638,7 @@ void MpvPlayer::applyLoadPolicy(const QByteArray& target)
 {
     static const QList<QByteArray> kListSuffixes = {".m3u", ".m3u8", ".pls", ".cue", ".edl"};
     const QByteArray lower = target.toLower();
-    m_webLoad = lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("cjhttp://")
-             || lower.startsWith("cjhttps://");
+    m_webLoad = isWebTarget(lower);
     const bool localList = !lower.contains("://")
         && std::any_of(kListSuffixes.begin(), kListSuffixes.end(), [&](const QByteArray& s) { return lower.endsWith(s); });
     mpv_set_property_string(m_mpv, "access-references", m_webLoad || localList ? "yes" : "no");
@@ -727,9 +660,7 @@ void MpvPlayer::onLoadHook(uint64_t hookId)
         char* name = mpv_get_property_string(m_mpv, "stream-open-filename");
         const QByteArray entry = name ? QByteArray(name).toLower() : QByteArray();
         mpv_free(name);
-        const bool web = entry.startsWith("http://") || entry.startsWith("https://")
-                      || entry.startsWith("cjhttp://") || entry.startsWith("cjhttps://");
-        if (!web) {
+        if (!isWebTarget(entry)) {
             qCWarning(lcTargets) << "Refusing a playlist entry that is not a web link";
             // A protocol nobody registered: mpv fails this entry and goes on.
             mpv_set_property_string(m_mpv, "stream-open-filename", "cj-refused://");
@@ -960,22 +891,17 @@ void MpvPlayer::applyCrop()
     setProperty("video-crop", crop);
 }
 
-namespace {
-int toMpv(int value) { return qRound(value * MpvPlayer::kEqualizerScale); }
-}
-
 void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
 {
-    const bool colorChanged = eq.saturation != m_eq.saturation || eq.hue != m_eq.hue;
-    m_eq = eq;
+    const VideoEqualizer before = std::exchange(m_eq, eq);
     setProperty("brightness", QByteArray::number(toMpv(eq.brightness)));
     setProperty("contrast",   QByteArray::number(toMpv(eq.contrast)));
     setProperty("gamma",      QByteArray::number(toMpv(eq.gamma)));
     // mpv's own stay at 0: the shader does these two (see colorShader).
     setProperty("saturation", "0");
     setProperty("hue",        "0");
-    if (colorChanged)
-        applyColorShader();
+    if (eq.saturation != before.saturation || eq.hue != before.hue)
+        applyShaders();
 }
 
 QByteArray MpvPlayer::colorShader(int saturation, int hue)
@@ -1021,34 +947,31 @@ QByteArray MpvPlayer::colorShader(int saturation, int hue)
            "}\n";
 }
 
-void MpvPlayer::applyColorShader()
+// Gives mpv the shaders the picture needs now: an upscaler's, then the
+// saturation and hue one. mpv reads shaders from files and keeps each by its
+// name, so one that did not change keeps its file. False when one could not
+// be written: the picture then goes without it.
+bool MpvPlayer::applyShaders()
 {
-    const QByteArray text = colorShader(m_eq.saturation, m_eq.hue);
-    std::unique_ptr<QTemporaryFile> file;
-    if (!text.isEmpty()) {
-        file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/cj-color-XXXXXX.glsl"));
-        if (!file->open() || file->write(text) != text.size() || !file->flush()) {
-            qCWarning(lcTargets) << "Could not write the saturation and hue shader";
-            file.reset();
-        } else {
-            file->close();
-        }
-    }
-    // The old file is kept until mpv has the new list.
-    std::unique_ptr<QTemporaryFile> old = std::move(m_colorShaderFile);
-    m_colorShaderFile = std::move(file);
-    applyShaders();
-}
-
-void MpvPlayer::applyShaders()
-{
+    const Upscaler upscaler = vsrPausedOnBattery() ? Upscaler::Fsr : m_upscaler;
+    std::vector<Shader> shaders;
+    bool written = true;
     command({"change-list", "glsl-shaders", "clr", ""});
-    if (m_shaderFile && isShader(m_upscaler))
-        command({"change-list", "glsl-shaders", "append", m_shaderFile->fileName().toUtf8().constData()});
-    if (m_batteryShader && vsrPausedOnBattery())
-        command({"change-list", "glsl-shaders", "append", m_batteryShader->fileName().toUtf8().constData()});
-    if (m_colorShaderFile)
-        command({"change-list", "glsl-shaders", "append", m_colorShaderFile->fileName().toUtf8().constData()});
+    for (const QByteArray& text : {upscalerShader(upscaler, m_upscaleHeight), colorShader(m_eq.saturation, m_eq.hue)}) {
+        if (text.isEmpty())
+            continue;
+        const auto old = std::ranges::find(m_shaders, text, &Shader::text);
+        std::unique_ptr<QTemporaryFile> file = old != m_shaders.end() ? std::move(old->file) : writeShader(text);
+        if (!file) {
+            qCWarning(lcTargets) << "Could not write a shader for the picture";
+            written = false;
+            continue;
+        }
+        command({"change-list", "glsl-shaders", "append", file->fileName().toUtf8().constData()});
+        shaders.push_back({text, std::move(file)});
+    }
+    m_shaders = std::move(shaders);   // the files no longer used go now, not before mpv has the new list
+    return written;
 }
 
 void MpvPlayer::setHardwareDecoding(bool enabled)
@@ -1059,17 +982,27 @@ void MpvPlayer::setHardwareDecoding(bool enabled)
     emitStats();
 }
 
-// An upscaler's shader (FSR, SGSR, CAS or Anime4K), sized for 'targetHeight' (0 = the size
-// the video is shown at), as an mpv shader file. Null if it cannot be written.
-std::unique_ptr<QTemporaryFile> MpvPlayer::writeShader(Upscaler upscaler, int targetHeight)
+std::unique_ptr<QTemporaryFile> MpvPlayer::writeShader(const QByteArray& text)
 {
-    const QString name = upscaler == Upscaler::Sgsr    ? QStringLiteral("sgsr1")
-                       : upscaler == Upscaler::Cas     ? QStringLiteral("cas")
-                       : upscaler == Upscaler::Anime4k ? QStringLiteral("anime4k_upscale_s")
-                                                       : QStringLiteral("fsr1");
-    QFile source(QStringLiteral(":/cj/shaders/%1.glsl").arg(name));
-    if (!source.open(QIODevice::ReadOnly))
+    auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/cj-shader-XXXXXX.glsl"));
+    if (!file->open() || file->write(text) != text.size() || !file->flush())
         return nullptr;
+    file->close();  // the file stays until the object goes
+    return file;
+}
+
+// An upscaler's shader, sized for `targetHeight` (0 = the size the video is
+// shown at). Empty for an upscaler that is not a shader.
+QByteArray MpvPlayer::upscalerShader(Upscaler upscaler, int targetHeight)
+{
+    if (!isShader(upscaler))
+        return {};
+    QFile source(upscaler == Upscaler::Sgsr      ? QStringLiteral(":/cj/shaders/sgsr1.glsl")
+                 : upscaler == Upscaler::Cas     ? QStringLiteral(":/cj/shaders/cas.glsl")
+                 : upscaler == Upscaler::Anime4k ? QStringLiteral(":/cj/shaders/anime4k_upscale_s.glsl")
+                                                 : QStringLiteral(":/cj/shaders/fsr1.glsl"));
+    if (!source.open(QIODevice::ReadOnly))
+        return {};
     // mpv reads "//!" lines up to '\n'; a '\r' from a Windows checkout would
     // end up inside the size expressions.
     QByteArray text = source.readAll().replace("\r\n", "\n");
@@ -1089,13 +1022,7 @@ std::unique_ptr<QTemporaryFile> MpvPlayer::writeShader(Upscaler upscaler, int ta
         when = targetHeight <= 0 ? QByteArray("OUTPUT.w MAIN.w / 1.200 > OUTPUT.h MAIN.h / 1.200 > *")
                                  : QByteArray::number(targetHeight) + " MAIN.h / 1.200 >";
     }
-    text.replace("@WHEN@", when).replace("@WIDTH@", width).replace("@HEIGHT@", height);
-
-    auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/cj-%1-XXXXXX.glsl").arg(name));
-    if (!file->open() || file->write(text) != text.size() || !file->flush())
-        return nullptr;
-    file->close();  // the file stays until the object goes
-    return file;
+    return text.replace("@WHEN@", when).replace("@WIDTH@", width).replace("@HEIGHT@", height);
 }
 
 // The filter is set again at once when Intel VSR is the one running.
@@ -1113,39 +1040,23 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
     if (upscaler == m_upscaler && targetHeight == m_upscaleHeight)
         return;
     const bool wasVsr = isVsr(m_upscaler);
-    // Kept until mpv has the new list (applyShaders below).
-    std::unique_ptr<QTemporaryFile> oldShader = std::move(m_shaderFile);
-    m_upscaler = Upscaler::Off;
-    m_upscaleHeight = targetHeight;
-    if (isShader(upscaler)) {
-        std::unique_ptr<QTemporaryFile> file = writeShader(upscaler, targetHeight);
-        if (file) {
-            m_shaderFile = std::move(file);
-            m_upscaler = upscaler;
-        } else {
-            qCWarning(lcTargets) << "Could not write the upscaler's shader; upscaling stays off";
-        }
-    } else if (isVsr(upscaler) && m_vsrCaps.testFlag(upscaler == Upscaler::NvidiaVsr ? Capability::UpscaleNvidiaVsr
-                                                                                      : Capability::UpscaleIntelVsr)) {
-        m_upscaler = upscaler;
-    } else if (upscaler == Upscaler::MetalFx && m_vsrCaps.testFlag(Capability::UpscaleMetalFx)) {
-        m_upscaler = upscaler;  // the video surface does the work (MpvVideoItem)
-    } else if (upscaler != Upscaler::Off) {
+    const bool available = isShader(upscaler)                     ? true
+                         : upscaler == Upscaler::NvidiaVsr ? m_vsrCaps.testFlag(Capability::UpscaleNvidiaVsr)
+                         : upscaler == Upscaler::IntelVsr  ? m_vsrCaps.testFlag(Capability::UpscaleIntelVsr)
+                         : upscaler == Upscaler::MetalFx   ? m_vsrCaps.testFlag(Capability::UpscaleMetalFx)   // drawn by MpvVideoItem
+                                                           : true;
+    if (!available)
         qCWarning(lcTargets) << "Upscaler" << int(upscaler) << "is not available here";
-    }
-    if (!isShader(m_upscaler))
-        m_shaderFile.reset();
-    std::unique_ptr<QTemporaryFile> oldBatteryShader = std::move(m_batteryShader);
+    m_upscaler = available ? upscaler : Upscaler::Off;
+    m_upscaleHeight = targetHeight;
     if (m_upscaler == Upscaler::NvidiaVsr) {
         m_onBattery = GraphicsCards::onBattery();
         m_powerTimer->start();
     } else {
         m_powerTimer->stop();
     }
-    prepareBatteryShader();
-    applyShaders();
-    oldShader.reset();
-    oldBatteryShader.reset();
+    if (!applyShaders() && isShader(m_upscaler))
+        m_upscaler = Upscaler::Off;
 
     // VSR decodes into Direct3D 11 frames, so the filter can work on them.
     if (isVsr(m_upscaler) != wasVsr && m_hwdecEnabled)
@@ -1222,7 +1133,7 @@ void MpvPlayer::processEvents()
         case MPV_EVENT_NONE:
             return;  // nothing left to read
         case MPV_EVENT_PROPERTY_CHANGE:
-            handleProperty(event->reply_userdata, static_cast<mpv_event_property*>(event->data));
+            observedProperties()[event->reply_userdata].changed(*this, static_cast<mpv_event_property*>(event->data));
             break;
         case MPV_EVENT_START_FILE:
             onFileStarting();
@@ -1302,8 +1213,7 @@ void MpvPlayer::onFileEnded(const mpv_event_end_file* end)
     const bool stopped = end->reason == MPV_END_FILE_REASON_STOP || end->reason == MPV_END_FILE_REASON_QUIT;
     if (m_fileLoaded)
         qCInfo(lcTiming).noquote() << "Playback ended: decoder"
-                                   << (m_hwdecCurrent.isEmpty() || m_hwdecCurrent == QLatin1String("no")
-                                           ? QStringLiteral("software") : m_hwdecCurrent)
+                                   << (decodesInHardware() ? m_hwdecCurrent : QStringLiteral("software"))
                                    << "| dropped" << m_dropped << "drawing," << m_decoderDropped << "decoding";
     if (!failed && !stopped)
         return;  // the end of the file or a redirect: nothing to do here
@@ -1374,196 +1284,147 @@ void MpvPlayer::onMpvLog(const mpv_event_log_message* message)
         turnUpscalerOff(QStringLiteral("Video Super Resolution failed on this graphics card"));
 }
 
-void MpvPlayer::handleProperty(uint64_t id, const mpv_event_property* p)
+// Every mpv property the app follows, and what a change of it does. Most
+// become unavailable (format NONE) when nothing is loaded; the helpers above
+// return 0, "" or empty lists in that case.
+std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
 {
-    // Most properties become unavailable (format NONE) when nothing is loaded;
-    // the helpers above return 0, "" or empty lists in that case.
-    switch (static_cast<PropertyId>(id)) {
-    case PropPause:
-        m_paused = flagOf(p);
-        updateState();
-        break;
-    case PropEof:
-        m_eof = flagOf(p);
-        updateState();
-        break;
-    case PropTimePos:
-        emit positionChanged(doubleOf(p));
-        break;
-    case PropDuration:
-        emit durationChanged(doubleOf(p));
-        break;
-    case PropVolume:
-        if (p->format == MPV_FORMAT_DOUBLE) {
-            m_volume = doubleOf(p);
-            emit volumeChanged(m_volume, m_muted);
-        }
-        break;
-    case PropMute:
-        m_muted = flagOf(p);
-        emit volumeChanged(m_volume, m_muted);
-        break;
-    case PropTitle: {
-        // Without a title tag mpv falls back to the file name; the PlaybackSession
-        // already has a better name for that case, so only pass real titles.
-        const QString title = stringOf(p);
-        char* filename = mpv_get_property_string(m_mpv, "filename");
-        const bool isFileName = filename && title == QString::fromUtf8(filename);
-        mpv_free(filename);
-        if (!isFileName)
-            emit titleChanged(title);
-        break;
-    }
-    case PropTracks:
-        emit tracksChanged(p->format == MPV_FORMAT_NODE ? parseTracks(static_cast<mpv_node*>(p->data)) : QList<Track>{});
-        break;
-    case PropChapters:
-        emit chaptersChanged(p->format == MPV_FORMAT_NODE ? parseChapters(static_cast<mpv_node*>(p->data)) : QList<Chapter>{});
-        break;
-    case PropPausedForCache:
-        m_pausedForCache = flagOf(p);
-        emit bufferingChanged(m_pausedForCache, m_cachePercent);
-        break;
-    case PropCacheState:
-        m_cachePercent = int(intOf(p));
-        if (m_pausedForCache)
-            emit bufferingChanged(true, m_cachePercent);
-        break;
-    case PropHwdecCurrent:
-        m_hwdecCurrent = stringOf(p);
-        if (!m_hwdecCurrent.isEmpty() && m_hwdecCurrent != QLatin1String("no"))
-            qCInfo(lcTargets).noquote() << "Active decoder:" << m_hwdecCurrent;
-        emitStats();
-        break;
-    case PropVideoCodec:
-        m_videoCodec = stringOf(p);
-        emitStats();
-        break;
-    case PropWidth:
-        m_videoWidth = int(intOf(p));
-        applyCrop();
-        emitStats();
-        break;
-    case PropHeight:
-        m_videoHeight = int(intOf(p));
-        m_outWidth = 0;   // the next file's filtered size is not known yet
-        m_outHeight = 0;
-        applyCrop();
-        applyVsrFilter();
-        updateUpscalerStatus();
-        emitStats();
-        break;
-    case PropOutWidth:
-        m_outWidth = int(intOf(p));
-        applyCrop();
-        break;
-    case PropOutHeight:
-        m_outHeight = int(intOf(p));
-        applyCrop();
-        updateUpscalerStatus();
-        break;
-    case PropFps:
-        m_fps = doubleOf(p);
-        emitStats();
-        break;
-    case PropDropped:
-        m_dropped = intOf(p);
-        emitStats();
-        break;
-    case PropDecoderDropped:
-        m_decoderDropped = intOf(p);
-        emitStats();
-        break;
-    case PropDelayed:
-        m_delayed = intOf(p);
-        emitStats();
-        break;
-    case PropMistimed:
-        m_mistimed = intOf(p);
-        emitStats();
-        break;
-    case PropSpeed:
-        if (p->format == MPV_FORMAT_DOUBLE) emit settingChanged(QStringLiteral("speed"), doubleOf(p));
-        break;
-    case PropSubDelay:
-        if (p->format == MPV_FORMAT_DOUBLE) emit settingChanged(QStringLiteral("subtitleDelay"), doubleOf(p));
-        break;
-    case PropAudioDelay:
-        if (p->format == MPV_FORMAT_DOUBLE) emit settingChanged(QStringLiteral("audioDelay"), doubleOf(p));
-        break;
-    case PropSubScale:
-        if (p->format == MPV_FORMAT_DOUBLE) emit settingChanged(QStringLiteral("subtitleScale"), doubleOf(p));
-        break;
-    case PropAbLoopA:
-    case PropAbLoopB: {
+    using P = MpvPlayer;
+    using Value = const mpv_event_property*;
+    static const ObservedProperty observed[] = {
+        {"pause", MPV_FORMAT_FLAG, [](P& p, Value v) { p.m_paused = flagOf(v); p.updateState(); }},
+        {"eof-reached", MPV_FORMAT_FLAG, [](P& p, Value v) { p.m_eof = flagOf(v); p.updateState(); }},
+        {"time-pos", MPV_FORMAT_DOUBLE, [](P& p, Value v) { emit p.positionChanged(doubleOf(v)); }},
+        {"duration", MPV_FORMAT_DOUBLE, [](P& p, Value v) { emit p.durationChanged(doubleOf(v)); }},
+        {"volume", MPV_FORMAT_DOUBLE, [](P& p, Value v) {
+             if (v->format != MPV_FORMAT_DOUBLE)
+                 return;
+             p.m_volume = doubleOf(v);
+             emit p.volumeChanged(p.m_volume, p.m_muted);
+         }},
+        {"mute", MPV_FORMAT_FLAG, [](P& p, Value v) { p.m_muted = flagOf(v); emit p.volumeChanged(p.m_volume, p.m_muted); }},
+        {"media-title", MPV_FORMAT_STRING, [](P& p, Value v) {
+             // Without a title tag mpv falls back to the file name; the PlaybackSession
+             // already has a better name for that case, so only pass real titles.
+             const QString title = stringOf(v);
+             char* filename = mpv_get_property_string(p.m_mpv, "filename");
+             const bool isFileName = filename && title == QString::fromUtf8(filename);
+             mpv_free(filename);
+             if (!isFileName)
+                 emit p.titleChanged(title);
+         }},
+        {"track-list", MPV_FORMAT_NODE, [](P& p, Value v) { emit p.tracksChanged(parseTracks(nodeOf(v))); }},
+        {"chapter-list", MPV_FORMAT_NODE, [](P& p, Value v) { emit p.chaptersChanged(parseChapters(nodeOf(v))); }},
+        {"paused-for-cache", MPV_FORMAT_FLAG, [](P& p, Value v) {
+             p.m_pausedForCache = flagOf(v);
+             emit p.bufferingChanged(p.m_pausedForCache, p.m_cachePercent);
+         }},
+        {"cache-buffering-state", MPV_FORMAT_INT64, [](P& p, Value v) {
+             p.m_cachePercent = int(intOf(v));
+             if (p.m_pausedForCache)
+                 emit p.bufferingChanged(true, p.m_cachePercent);
+         }},
+        // The statistics card.
+        {"hwdec-current", MPV_FORMAT_STRING, [](P& p, Value v) {
+             p.m_hwdecCurrent = stringOf(v);
+             if (p.decodesInHardware())
+                 qCInfo(lcTargets).noquote() << "Active decoder:" << p.m_hwdecCurrent;
+             p.emitStats();
+         }},
+        {"video-codec", MPV_FORMAT_STRING, [](P& p, Value v) { p.m_videoCodec = stringOf(v); p.emitStats(); }},
+        {"estimated-vf-fps", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.m_fps = doubleOf(v); p.emitStats(); }},
+        {"frame-drop-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_dropped = intOf(v); p.emitStats(); }},
+        {"decoder-frame-drop-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_decoderDropped = intOf(v); p.emitStats(); }},
+        {"vo-delayed-frame-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_delayed = intOf(v); p.emitStats(); }},
+        {"mistimed-frame-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_mistimed = intOf(v); p.emitStats(); }},
+        // The picture's size: before the video filters, then after them.
+        {"width", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_videoWidth = int(intOf(v)); p.applyCrop(); p.emitStats(); }},
+        {"height", MPV_FORMAT_INT64, [](P& p, Value v) {
+             p.m_videoHeight = int(intOf(v));
+             p.m_outWidth = 0;   // the next file's filtered size is not known yet
+             p.m_outHeight = 0;
+             p.applyCrop();
+             p.applyVsrFilter();
+             p.updateUpscalerStatus();
+             p.emitStats();
+         }},
+        {"video-out-params/w", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_outWidth = int(intOf(v)); p.applyCrop(); }},
+        {"video-out-params/h", MPV_FORMAT_INT64, [](P& p, Value v) {
+             p.m_outHeight = int(intOf(v));
+             p.applyCrop();
+             p.updateUpscalerStatus();
+         }},
+        // Settings mpv's own keys change; passed on as settingChanged.
+        {"speed", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("speed", v); }},
+        {"sub-delay", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("subtitleDelay", v); }},
+        {"audio-delay", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("audioDelay", v); }},
+        {"sub-scale", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("subtitleScale", v); }},
         // "no" (unset) has no number: format NONE.
-        const double v = p->format == MPV_FORMAT_DOUBLE ? doubleOf(p) : -1.0;
-        emit settingChanged(id == PropAbLoopA ? QStringLiteral("abLoopA") : QStringLiteral("abLoopB"), v < 0 ? -1.0 : v);
-        break;
-    }
-    case PropAspect:
+        {"ab-loop-a", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("abLoopA", v, -1); }},
+        {"ab-loop-b", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("abLoopB", v, -1); }},
         // "16:9", "1.777778", or "-1"/"no" for the file's own.
-        emit settingChanged(QStringLiteral("aspectRatio"), qMax(0.0, parseRatio(stringOf(p))));
-        break;
-    // mpv reports its own values (40% of the app's). The value the app
-    // set comes back as it was set; one mpv's keys changed is scaled up.
-    case PropBrightness:
-    case PropContrast:
-    case PropGamma: {
-        int& field = id == PropBrightness ? m_eq.brightness : id == PropContrast ? m_eq.contrast : m_eq.gamma;
-        const int mpvValue = int(intOf(p));
-        if (toMpv(field) != mpvValue)
-            field = qBound(-100, qRound(mpvValue / kEqualizerScale), 100);
-        emit settingChanged(id == PropBrightness ? QStringLiteral("brightness")
-                            : id == PropContrast ? QStringLiteral("contrast") : QStringLiteral("gamma"), field);
-        break;
-    }
-    // mpv's own stay at 0; its keys (7 and 8 for saturation) move them by
-    // one: that becomes a step of 5 in the shader, and mpv's goes back to 0.
-    case PropSaturation:
-    case PropHue: {
-        const int step = int(intOf(p));
-        if (step == 0)
-            break;
-        int& field = id == PropSaturation ? m_eq.saturation : m_eq.hue;
-        field = qBound(-100, field + (step > 0 ? 5 : -5), 100);
-        setProperty(id == PropSaturation ? "saturation" : "hue", "0");
-        applyColorShader();
-        emit settingChanged(id == PropSaturation ? QStringLiteral("saturation") : QStringLiteral("hue"), field);
-        break;
-    }
-    case PropHwdec: {
-        const QString hwdec = stringOf(p);
-        if (hwdec.isEmpty())
-            break;
-        const bool enabled = hwdec != QLatin1String("no");
-        if (enabled != m_hwdecEnabled) {
-            m_hwdecEnabled = enabled;
-            emitStats();
-        }
-        emit settingChanged(QStringLiteral("hardwareDecoding"), enabled);
-        break;
-    }
-    case PropFullscreen:
-        emit settingChanged(QStringLiteral("fullScreen"), flagOf(p));
-        break;
-    }
+        {"video-aspect-override", MPV_FORMAT_STRING, [](P& p, Value v) {
+             emit p.settingChanged(QStringLiteral("aspectRatio"), qMax(0.0, parseRatio(stringOf(v))));
+         }},
+        {"brightness", MPV_FORMAT_INT64, [](P& p, Value v) { p.equalizerReported("brightness", p.m_eq.brightness, v); }},
+        {"contrast", MPV_FORMAT_INT64, [](P& p, Value v) { p.equalizerReported("contrast", p.m_eq.contrast, v); }},
+        {"gamma", MPV_FORMAT_INT64, [](P& p, Value v) { p.equalizerReported("gamma", p.m_eq.gamma, v); }},
+        {"saturation", MPV_FORMAT_INT64, [](P& p, Value v) { p.colorKeyPressed("saturation", p.m_eq.saturation, v); }},
+        {"hue", MPV_FORMAT_INT64, [](P& p, Value v) { p.colorKeyPressed("hue", p.m_eq.hue, v); }},
+        {"hwdec", MPV_FORMAT_STRING, [](P& p, Value v) {
+             const QString hwdec = stringOf(v);
+             if (hwdec.isEmpty())
+                 return;
+             if (assign(p.m_hwdecEnabled, hwdec != QLatin1String("no")))
+                 p.emitStats();
+             emit p.settingChanged(QStringLiteral("hardwareDecoding"), p.m_hwdecEnabled);
+         }},
+        {"fullscreen", MPV_FORMAT_FLAG, [](P& p, Value v) { emit p.settingChanged(QStringLiteral("fullScreen"), flagOf(v)); }},
+    };
+    return observed;
 }
+
+// A number mpv changed, passed on under the app's name for it. `unset` stands
+// for a value mpv does not have; nothing is passed on without one.
+void MpvPlayer::passOn(const char* setting, const mpv_event_property* p, std::optional<double> unset)
+{
+    if (p->format == MPV_FORMAT_DOUBLE)
+        emit settingChanged(QLatin1String(setting), unset ? qMax(*unset, doubleOf(p)) : doubleOf(p));
+    else if (unset)
+        emit settingChanged(QLatin1String(setting), *unset);
+}
+
+// mpv reports its own values (40% of the app's). The value the app set comes
+// back as it was set; one mpv's keys changed is scaled up.
+void MpvPlayer::equalizerReported(const char* setting, int& value, const mpv_event_property* p)
+{
+    const int mpvValue = int(intOf(p));
+    if (toMpv(value) != mpvValue)
+        value = qBound(-100, qRound(mpvValue / kEqualizerScale), 100);
+    emit settingChanged(QLatin1String(setting), value);
+}
+
+// mpv's own saturation and hue stay at 0; its keys (7 and 8 for saturation)
+// move them by one: that becomes a step of 5 in the shader, and mpv's goes
+// back to 0.
+void MpvPlayer::colorKeyPressed(const char* setting, int& value, const mpv_event_property* p)
+{
+    const int step = int(intOf(p));
+    if (step == 0)
+        return;
+    value = qBound(-100, value + (step > 0 ? 5 : -5), 100);
+    setProperty(setting, "0");
+    applyShaders();
+    emit settingChanged(QLatin1String(setting), value);
+}
+
+bool MpvPlayer::decodesInHardware() const { return !m_hwdecCurrent.isEmpty() && m_hwdecCurrent != QLatin1String("no"); }
 
 QString MpvPlayer::upscalerLabel() const
 {
-    QString name;
-    switch (m_upscaler) {
-    case Upscaler::Off:       return QStringLiteral("off");
-    case Upscaler::Fsr:       name = QStringLiteral("AMD FSR 1"); break;
-    case Upscaler::Sgsr:      name = QStringLiteral("Snapdragon GSR"); break;
-    case Upscaler::Cas:       name = QStringLiteral("AMD CAS"); break;
-    case Upscaler::Anime4k:   name = QStringLiteral("Anime4K"); break;
-    case Upscaler::NvidiaVsr: name = QStringLiteral("NVIDIA VSR"); break;
-    case Upscaler::IntelVsr:  name = QStringLiteral("Intel VSR"); break;
-    case Upscaler::MetalFx:   name = QStringLiteral("Apple MetalFX"); break;
-    }
-    return name + (m_upscaleHeight > 0 ? QStringLiteral(" to %1p").arg(m_upscaleHeight) : QStringLiteral(" to window size"));
+    if (m_upscaler == Upscaler::Off)
+        return QStringLiteral("off");
+    return upscalerName(m_upscaler) + (m_upscaleHeight > 0 ? QStringLiteral(" to %1p").arg(m_upscaleHeight) : QStringLiteral(" to window size"));
 }
 
 void MpvPlayer::reportPresentationGap(uint64_t epoch, qint64 milliseconds)
@@ -1578,9 +1439,8 @@ void MpvPlayer::reportPresentationGap(uint64_t epoch, qint64 milliseconds)
 
 void MpvPlayer::emitStats()
 {
-    const bool hw = !m_hwdecCurrent.isEmpty() && m_hwdecCurrent != QLatin1String("no");
     emit statsChanged({
-        {QStringLiteral("Decoder"), hw ? m_hwdecCurrent + QStringLiteral(" (hardware)") : QStringLiteral("software")},
+        {QStringLiteral("Decoder"), decodesInHardware() ? m_hwdecCurrent + QStringLiteral(" (hardware)") : QStringLiteral("software")},
         {QStringLiteral("HW decoding"), m_hwdecEnabled ? QStringLiteral("allowed") : QStringLiteral("off")},
         {QStringLiteral("Codec"), m_videoCodec.isEmpty() ? QStringLiteral("-") : m_videoCodec},
         {QStringLiteral("Resolution"), m_videoWidth > 0 ? QStringLiteral("%1×%2").arg(m_videoWidth).arg(m_videoHeight) : QStringLiteral("-")},
