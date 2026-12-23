@@ -12,7 +12,7 @@
 #   Android SDK + NDK r27c        dl.google.com (the NDK Qt 6.11 is built with)
 #   Qt 6.11.3 for Android + host  download.qt.io, through aqtinstall
 #   libmpv + FFmpeg               mpv-android's build scripts at a pinned commit,
-#                                 changed to build LGPL only: FFmpeg without
+#                                 with mpv-android.patch, to build LGPL only: FFmpeg without
 #                                 --enable-gpl, mpv with -Dgpl=false, no Lua
 #                                 and no libcurl (the app uses neither)
 #   libtorrent 2.1.2              with our patch (third_party/libtorrent),
@@ -71,49 +71,28 @@ if [ ! -d "$QT/android_arm64_v8a" ]; then
 fi
 
 # --- libmpv and FFmpeg (LGPL) ------------------------------------------------
-if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
+export PACKAGING=$REPO/packaging
+export FFMPEG_FILTERS=$(sed -n 's/^FFMPEG_FILTERS=//p' "$PACKAGING/player-parts.sh")
+MPV_STAMP=$MPV_PREFIX/.built-$( (echo "$MPV_ANDROID_COMMIT $FFMPEG_FILTERS"; cat "$PACKAGING/android/mpv-android.patch") | sha256sum | cut -c1-12)
+if [ ! -f "$MPV_STAMP" ]; then
     step "libmpv and FFmpeg"
-    if [ ! -d "$WORK/mpv-android" ]; then
-        git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"
-        git -C "$WORK/mpv-android" checkout -q "$MPV_ANDROID_COMMIT"
-    fi
-    cd "$WORK/mpv-android/buildscripts"
-    sed -i 's/^dep_mpv=.*/dep_mpv=(ffmpeg libass libplacebo)/' include/depinfo.sh
-    sed -i 's/--enable-{gpl,version3}/--enable-version3/' scripts/ffmpeg.sh
-    # Only the filters mpv can reach in this app (packaging/player-parts.sh).
-    FILTERS=$(sed -n 's/^FFMPEG_FILTERS=//p' "$REPO/packaging/player-parts.sh")
-    sed -i "s/--disable-{muxers,encoders,devices}/--disable-{muxers,encoders,devices,filters} --enable-filter=$FILTERS/" scripts/ffmpeg.sh
-    grep -q -- '--enable-filter=format' scripts/ffmpeg.sh || { echo "mpv-android's ffmpeg.sh changed: the filter list was not applied" >&2; exit 1; }
-    sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=disabled -Dgpl=false/' scripts/mpv.sh
-    python3 - <<'EOF'
-import re
-p = 'include/download-deps.sh'
-s = open(p).read()
-for name in ('lua', 'curl'):
-    s = re.sub(r'# %s\nif \[ ! -d %s \]; then.*?\nfi\n' % (name, name), '', s, flags=re.S)
-open(p, 'w').write(s)
-EOF
-    # FFmpeg goes inside libmpv.so, where the link drops what nothing calls:
-    # one library to load at the start in place of seven. Only mpv's API and
+    # A CI cache brings back only what was built, not the scripts.
+    [ -d "$WORK/mpv-android/.git" ] || { rm -rf "$WORK/mpv-android"; git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"; }
+    cd "$WORK/mpv-android"
+    git checkout -q -f "$MPV_ANDROID_COMMIT"
+    git clean -fdq
+    # Our choices: LGPL, no Lua and curl, only the filters mpv can reach, and
+    # FFmpeg inside libmpv.so, where the link drops what nothing calls (one
+    # library to load at the start in place of seven). Only mpv's API and
     # FFmpeg's JNI hooks (src/targets/AndroidSupport.cpp) are seen from outside.
-    echo '{ global: mpv_*; av_jni_set_*; local: *; };' > libmpv.map
-    REPO=$REPO python3 - <<'EOF'
-import os
-def change(path, old, new):
-    s = open(path).read()
-    assert s.count(old) == 1, path + ' changed: ' + old
-    open(path, 'w').write(s.replace(old, new))
-change('scripts/ffmpeg.sh', '--disable-static --enable-shared', '--enable-static --disable-shared --enable-pic --ar=llvm-ar --ranlib=llvm-ranlib')
-change('buildall.sh', '\texport AR=', '\texport CFLAGS="-O2 -ffunction-sections -fdata-sections"\n\texport CXXFLAGS="$CFLAGS"\n\texport AR=')
-change('scripts/mpv.sh', 'meson setup ', os.environ['REPO'] + '/packaging/give-needs.sh "$prefix_dir"/lib/pkgconfig/lib{av,sw}*.pc\nmeson setup ')
-change('scripts/mpv.sh', '\t--default-library shared \\\n', '\t--default-library shared \\\n'
-       '\t-Dc_link_args="$LDFLAGS -Wl,--gc-sections -Wl,--version-script=$PWD/../../libmpv.map" \\\n')
-EOF
+    git apply "$PACKAGING/android/mpv-android.patch"
+    cd buildscripts
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
-    ./buildall.sh --arch arm64 mpv
+    ./buildall.sh --clean --arch arm64 mpv
     grep -q 'FFMPEG_LICENSE "LGPL' deps/ffmpeg/_build_arm64/config.h || { echo "FFmpeg is not LGPL" >&2; exit 1; }
+    touch "$MPV_STAMP"
 fi
 
 # --- libtorrent ----------------------------------------------------------------
