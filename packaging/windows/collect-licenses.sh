@@ -34,7 +34,7 @@ for doc in COPYRIGHT_POLICY THIRD_PARTY_CONTENT COPYRIGHT_COMPLAINTS; do
 done
 
 # --- Libraries we build: license files from their sources at the same tags.
-version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh"; }
+version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh" "$HERE/../player-parts.sh"; }
 FFMPEG_VERSION=$(version FFMPEG_VERSION)
 LIBPLACEBO_VERSION=$(version LIBPLACEBO_VERSION)
 MPV_VERSION=$(version MPV_VERSION)
@@ -108,7 +108,8 @@ done
     echo "Corporal Jackie (GPL-3.0-or-later), the exact source of this build:"
     echo "  $REPO_URL/tree/$COMMIT"
     echo
-    echo "Built from unmodified upstream source by $REPO_URL/blob/$COMMIT/packaging/windows/build-mpv.sh:"
+    echo "Built by $REPO_URL/blob/$COMMIT/packaging/windows/build-mpv.sh"
+    echo "(FFmpeg with one security fix and mpv with our patches, both under packaging/; the rest unmodified):"
     printf '  %-20s %s\n' "FFmpeg $FFMPEG_VERSION" "https://github.com/FFmpeg/FFmpeg/tree/$FFMPEG_VERSION" \
         "libplacebo $LIBPLACEBO_VERSION" "https://github.com/haasn/libplacebo/tree/$LIBPLACEBO_VERSION" \
         "mpv $MPV_VERSION" "https://github.com/mpv-player/mpv/tree/$MPV_VERSION" \

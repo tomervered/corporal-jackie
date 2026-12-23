@@ -15,6 +15,7 @@
 #include "Logging.h"
 #include "MemoryStorage.h"
 #include "UploadGuard.h"
+#include "WriteFile.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -23,7 +24,6 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStorageInfo>
 
 #include <libtorrent/alert_types.hpp>
@@ -95,6 +95,16 @@ constexpr const char* kPublicTrackers[] = {
 bool isHomeNetworkUrl(const std::string& url);
 // Takes them out of `atp`'s trackers (and tiers) and web seeds; returns how many.
 int dropHomeNetworkHosts(lt::add_torrent_params& atp);
+
+// The person's network choices (DHT, local discovery, port mapping), as
+// libtorrent settings. `open` false: all off.
+void setNetworkChoices(lt::settings_pack& pack, const BrokerSettings& s, bool open = true);
+// What the player's session and the downloads' session start with.
+lt::settings_pack sessionPack(const BrokerSettings& s, bool uploads);
+
+// A magnet link, an info hash or a .torrent file as libtorrent's add
+// parameters. False (and a line in the log) if it is none of them.
+bool parseRequest(const QString& uri, lt::add_torrent_params& atp);
 
 constexpr auto kReannounceAfter = std::chrono::seconds(15); // no peers: ask trackers and DHT again
 // Waiting for metadata with no connection at all, not even one being made:

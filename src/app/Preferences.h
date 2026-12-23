@@ -16,6 +16,7 @@
 namespace cj {
 
 class LibraryDatabase;
+struct Choice;
 
 class Preferences : public QObject
 {
@@ -184,7 +185,6 @@ signals:
     void privacyChanged();
     // The catalog add-on went from off to on or back: install or remove it.
     void catalogAddonChoiceChanged(bool on);
-    void appearanceChanged();
     void themeChanged();
     void upscalerBadgeChanged();
     void screenshotsChanged();
@@ -200,6 +200,9 @@ signals:
     void subtitleLanguagesChanged();
 
 private:
+    template <typename T>
+    void change(T& field, const T& value, const QString& key, void (Preferences::*changed)());
+    void change(QString& field, const QString& word, const Choice& choice, void (Preferences::*changed)());
     void save();
     void savePrivacy(bool catalogBefore);
     QString effectiveFolder() const;

@@ -82,10 +82,9 @@ public:
     void axis(Axis axis, double value);
     void setGamepads(int count, const QString& name);
 
-    // Moves the focus to the nearest control in a direction ("up", "down",
-    // "left", "right") inside focusRoot, or inside the open pop-up. Returns
+    // Moves the focus to the nearest control the way of an arrow key, inside focusRoot, or inside the open pop-up. Returns
     // false when there is none that way.
-    Q_INVOKABLE bool moveFocus(const QString& direction);
+    bool moveFocus(int arrow);
     // Gives the focus to the first control of focusRoot when nothing there
     // has it (a gamepad picked up after the mouse).
     Q_INVOKABLE bool focusFirst();
@@ -114,7 +113,9 @@ private:
     void fire(Button button, int repeat);
     bool sendKey(int key);
     bool arrowKey(int key, Qt::KeyboardModifiers modifiers);
+    void light(QQuickItem* item);
     void reveal(QQuickItem* item);
+    bool inPlayer() const { return m_context == QLatin1String("player"); }
     void pollGamepads();
 
     QPointer<QQuickWindow> m_window;

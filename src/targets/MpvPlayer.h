@@ -7,6 +7,9 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
+#include <vector>
 
 class QTemporaryFile;
 class QTimer;
@@ -145,11 +148,17 @@ private:
     void startMpvLog();
     void observeProperties();
 
+    struct ObservedProperty;
+    static std::span<const ObservedProperty> observedProperties();
+    void passOn(const char* setting, const ::mpv_event_property* p, std::optional<double> unset = {});
+    void equalizerReported(const char* setting, int& value, const ::mpv_event_property* p);
+    void colorKeyPressed(const char* setting, int& value, const ::mpv_event_property* p);
+    bool decodesInHardware() const;
+
     void queueEventDrain();
     // Reads what mpv reported since the last call, a few events at a time.
     void processEvents();
     // One handler for each kind of event processEvents() cares about.
-    void handleProperty(uint64_t id, const ::mpv_event_property* prop);
     void onFileStarting();
     void onFileLoaded();
     void onFileEnded(const ::mpv_event_end_file* end);
@@ -172,13 +181,11 @@ private:
     void applyVsrFilter();
     void turnUpscalerOff(const QString& why);
     void updateUpscalerStatus();
-    static std::unique_ptr<QTemporaryFile> writeShader(Upscaler upscaler, int targetHeight);
-    // Sends mpv the shader list: the upscaler's, then the colour one.
-    void applyShaders();
+    static QByteArray upscalerShader(Upscaler upscaler, int targetHeight);
+    static std::unique_ptr<QTemporaryFile> writeShader(const QByteArray& text);
+    bool applyShaders();
     bool vsrPausedOnBattery() const;
     void followPower();
-    void prepareBatteryShader();
-    void applyColorShader();
     static QList<Track> parseTracks(const ::mpv_node* node);
     static QList<Chapter> parseChapters(const ::mpv_node* node);
 
@@ -215,20 +222,19 @@ private:
     QByteArray m_appliedCrop;     // the video-crop last sent to mpv
     QString m_upscalerStatus;     // the line last sent by upscalerStatusChanged
     QTimer* m_vsrTimer = nullptr; // re-sizes the filter once a resize settles
-    // The upscaler's shader (FSR, SGSR, CAS or Anime4K) with its sizes filled in, written
-    // out when it is picked and removed when it is turned off: mpv loads shaders from files
-    // (and caches them by name, so each size gets a new file).
-    std::unique_ptr<QTemporaryFile> m_shaderFile;
+    // The shaders mpv has now (see applyShaders).
+    struct Shader {
+        QByteArray text;
+        std::unique_ptr<QTemporaryFile> file;
+    };
+    std::vector<Shader> m_shaders;
     // NVIDIA VSR on a laptop on battery: NVIDIA's driver does plain scaling
     // then while still saying VSR is on, so the app pauses it and upscales
-    // with AMD FSR (this shader) until the charger is back.
+    // with AMD FSR until the charger is back.
     bool m_onBattery = false;
-    std::unique_ptr<QTemporaryFile> m_batteryShader;
     QTimer* m_powerTimer = nullptr;
-    // The picture adjustments as the app gave them (-100..100), and the
-    // saturation and hue shader written from them.
+    // The picture adjustments as the app gave them (-100..100).
     VideoEqualizer m_eq;
-    std::unique_ptr<QTemporaryFile> m_colorShaderFile;
     bool m_pausedForCache = false;
     int m_cachePercent = 100;
     QString m_cropRatio;

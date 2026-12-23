@@ -1,13 +1,14 @@
 #include "Preferences.h"
 
+#include "Assign.h"
 #include "Logging.h"
 #include "LibraryDatabase.h"
 #include "SubtitleLanguages.h"
+#include "WriteFile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QUrl>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -15,6 +16,13 @@
 #include <QRegularExpression>
 
 namespace cj {
+
+// A preference that is one of a few words; the first is the default.
+struct Choice
+{
+    QString key;
+    QStringList words;
+};
 
 namespace {
 
@@ -27,6 +35,9 @@ QStringList knownLanguages(const QStringList& codes)
             out << l.code;
     return out;
 }
+
+QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
+
 const QString kInMemory = QStringLiteral("torrents/inMemory");
 // Bumped when a storage default changes, so installs that saved the old one
 // move to the new one once. 2: disk instead of RAM only (2026-11-14).
@@ -48,36 +59,30 @@ const QString kUploads = QStringLiteral("privacy/uploads");
 // 2: playing torrents and uploading (2026-11-15).
 const QString kPrivacyVersion = QStringLiteral("privacy/version");
 constexpr int kPrivacyScreenVersion = 2;
-const QString kColorMode = QStringLiteral("ui/colorMode");
+const Choice kColorMode = {QStringLiteral("ui/colorMode"),
+                           {QStringLiteral("dark"), QStringLiteral("oled"), QStringLiteral("bright"), QStringLiteral("custom")}};
 const QString kUpscalerBadge = QStringLiteral("ui/showUpscalerBadge");
 const QString kScreenshots = QStringLiteral("ui/screenshots");
-const QString kPlayerHalo = QStringLiteral("ui/playerHalo");
-const QStringList kHaloLevels = {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")};
-const QString kInterfaceSize = QStringLiteral("ui/interfaceSize");
-const QStringList kInterfaceSizes = {QStringLiteral("auto"), QStringLiteral("tv"), QStringLiteral("90"),
-                                     QStringLiteral("100"), QStringLiteral("115"), QStringLiteral("130"),
-                                     QStringLiteral("150"), QStringLiteral("175"), QStringLiteral("200"),
-                                     QStringLiteral("250")};
+const Choice kPlayerHalo = {QStringLiteral("ui/playerHalo"),
+                            {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")}};
+const Choice kInterfaceSize = {QStringLiteral("ui/interfaceSize"),
+                               {QStringLiteral("auto"), QStringLiteral("tv"), QStringLiteral("90"),
+                                QStringLiteral("100"), QStringLiteral("115"), QStringLiteral("130"),
+                                QStringLiteral("150"), QStringLiteral("175"), QStringLiteral("200"),
+                                QStringLiteral("250")}};
 const QString kSavedPalettes = QStringLiteral("ui/savedPalettes");   // JSON text
 const QString kFindStreams = QStringLiteral("streams/findAutomatically");
 const QString kVibration = QStringLiteral("interface/vibration");
 const QString kNativeVideo = QStringLiteral("video/nativeWindow");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
-const QString kLibrarySort = QStringLiteral("ui/librarySort");
-const QStringList kLibrarySorts = {QStringLiteral("added"), QStringLiteral("name"), QStringLiteral("watched")};
-const QString kLibraryType = QStringLiteral("ui/libraryType");
-const QStringList kLibraryTypes = {QString(), QStringLiteral("movie"), QStringLiteral("series")};
+const Choice kLibrarySort = {QStringLiteral("ui/librarySort"),
+                             {QStringLiteral("added"), QStringLiteral("name"), QStringLiteral("watched")}};
+const Choice kLibraryType = {QStringLiteral("ui/libraryType"), {QString(), QStringLiteral("movie"), QStringLiteral("series")}};
 const QString kSubtitleLanguages = QStringLiteral("subtitles/languages");
 constexpr int kMaxPalettes = 50;
 constexpr int kMaxPaletteName = 40;
 const QString kColorEdits = QStringLiteral("ui/colorEdits");   // JSON text
-
-bool knownMode(const QString& mode)
-{
-    return mode == QLatin1String("dark") || mode == QLatin1String("oled") || mode == QLatin1String("bright")
-        || mode == QLatin1String("custom");
-}
 
 // A colour file: {"corporalJackieColors": 1, "accent": "#rrggbb", ...}.
 const QLatin1String kColorFileMark("corporalJackieColors");
@@ -89,7 +94,7 @@ QVariantMap cleanEdits(const QVariantMap& edits)
     static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
     QVariantMap out;
     for (auto mode = edits.begin(); mode != edits.end(); ++mode) {
-        if (!knownMode(mode.key()))
+        if (!kColorMode.words.contains(mode.key()))
             continue;
         QVariantMap colors;
         const QVariantMap given = mode.value().toMap();
@@ -124,6 +129,11 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     , m_defaultFolder(defaultCacheFolder)
 {
     const auto value = [&](const QString& key, const QVariant& fallback) { return storage.setting(key, fallback); };
+    const auto chosen = [&](const Choice& choice) {
+        const QString word = value(choice.key, {}).toString();
+        return choice.words.contains(word) ? word : choice.words.first();
+    };
+    const auto agreed = [&](const QString& key) { return m_privacyChosen && value(key, false).toBool(); };
     m_inMemory = value(kInMemory, false).toBool();
     if (value(kStorageDefaults, 1).toInt() < kStorageDefaultsVersion) {
         // RAM only was the default and held up to its whole cap (1 GB) on top
@@ -148,14 +158,13 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_privacyChosen = value(kPrivacyChosen, false).toBool()
         && value(kPrivacyVersion, 1).toInt() >= kPrivacyScreenVersion;
     // Off unless the person said yes: a missing answer is a no.
-    m_catalogAddon = m_privacyChosen && value(kCatalogAddon, false).toBool();
-    m_dht = m_privacyChosen && value(kDht, false).toBool();
-    m_publicTrackers = m_privacyChosen && value(kTrackers, false).toBool();
-    m_portMapping = m_privacyChosen && value(kPortMapping, false).toBool();
-    m_torrents = m_privacyChosen && value(kTorrents, false).toBool();
-    m_uploads = m_privacyChosen && value(kUploads, false).toBool();
-    const QString mode = value(kColorMode, QStringLiteral("dark")).toString();
-    m_colorMode = knownMode(mode) ? mode : QStringLiteral("dark");
+    m_catalogAddon = agreed(kCatalogAddon);
+    m_dht = agreed(kDht);
+    m_publicTrackers = agreed(kTrackers);
+    m_portMapping = agreed(kPortMapping);
+    m_torrents = agreed(kTorrents);
+    m_uploads = agreed(kUploads);
+    m_colorMode = chosen(kColorMode);
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
@@ -163,25 +172,15 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
-    {
-        const QString sort = value(kLibrarySort, QStringLiteral("added")).toString();
-        m_librarySort = kLibrarySorts.contains(sort) ? sort : QStringLiteral("added");
-        const QString type = value(kLibraryType, QString()).toString();
-        m_libraryType = kLibraryTypes.contains(type) ? type : QString();
-    }
+    m_librarySort = chosen(kLibrarySort);
+    m_libraryType = chosen(kLibraryType);
+    m_playerHalo = chosen(kPlayerHalo);
+    m_interfaceSize = chosen(kInterfaceSize);
     {
         // Never set: WikiMaze's languages. Set to none: none.
         const QVariant stored = value(kSubtitleLanguages, QVariant());
         m_subtitleLanguages = knownLanguages(stored.isNull() ? subtitleLanguages::defaults()
                                                              : stored.toString().split(QLatin1Char(','), Qt::SkipEmptyParts));
-    }
-    {
-        const QString halo = value(kPlayerHalo, QStringLiteral("full")).toString();
-        m_playerHalo = kHaloLevels.contains(halo) ? halo : QStringLiteral("full");
-    }
-    {
-        const QString size = value(kInterfaceSize, QStringLiteral("auto")).toString();
-        m_interfaceSize = kInterfaceSizes.contains(size) ? size : QStringLiteral("auto");
     }
     for (const QJsonValue& v : QJsonDocument::fromJson(value(kSavedPalettes, QString()).toString().toUtf8()).array()) {
         const QVariantMap given = v.toObject().toVariantMap();
@@ -196,6 +195,22 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_started = {m_inMemory, m_memoryCapMB, m_diskCacheGB, effectiveFolder()};
 }
 
+// Sets one preference, saves it and tells the screens, if it is new.
+template <typename T>
+void Preferences::change(T& field, const T& value, const QString& key, void (Preferences::*changed)())
+{
+    if (!assign(field, value))
+        return;
+    m_storage.setSetting(key, value);
+    emit (this->*changed)();
+}
+
+void Preferences::change(QString& field, const QString& word, const Choice& choice, void (Preferences::*changed)())
+{
+    if (choice.words.contains(word))
+        change(field, word, choice.key, changed);
+}
+
 QString Preferences::effectiveFolder() const { return m_cacheFolder.isEmpty() ? m_defaultFolder : m_cacheFolder; }
 
 QString Preferences::cacheFolder() const { return QDir::toNativeSeparators(effectiveFolder()); }
@@ -206,79 +221,15 @@ bool Preferences::restartNeeded() const
         || m_diskCacheGB != m_started.diskCacheGB || effectiveFolder() != m_started.folder;
 }
 
-void Preferences::setTorrentsInMemory(bool on)
-{
-    if (on == m_inMemory)
-        return;
-    m_inMemory = on;
-    save();
-}
-
-void Preferences::setMemoryCapMB(int mb)
-{
-    mb = qBound(256, mb, 16384);
-    if (mb == m_memoryCapMB)
-        return;
-    m_memoryCapMB = mb;
-    save();
-}
-
-void Preferences::setDiskCacheGB(int gb)
-{
-    gb = qBound(1, gb, 1000);
-    if (gb == m_diskCacheGB)
-        return;
-    m_diskCacheGB = gb;
-    save();
-}
-
-void Preferences::setUseCatalogAddon(bool on)
-{
-    if (on == m_catalogAddon)
-        return;
-    m_catalogAddon = on;
-    savePrivacy(!on);
-}
-
-void Preferences::setUseDht(bool on)
-{
-    if (on == m_dht)
-        return;
-    m_dht = on;
-    savePrivacy(m_catalogAddon);
-}
-
-void Preferences::setUsePublicTrackers(bool on)
-{
-    if (on == m_publicTrackers)
-        return;
-    m_publicTrackers = on;
-    savePrivacy(m_catalogAddon);
-}
-
-void Preferences::setUsePortMapping(bool on)
-{
-    if (on == m_portMapping)
-        return;
-    m_portMapping = on;
-    savePrivacy(m_catalogAddon);
-}
-
-void Preferences::setUseTorrents(bool on)
-{
-    if (on == m_torrents)
-        return;
-    m_torrents = on;
-    savePrivacy(m_catalogAddon);
-}
-
-void Preferences::setAllowUploads(bool on)
-{
-    if (on == m_uploads)
-        return;
-    m_uploads = on;
-    savePrivacy(m_catalogAddon);
-}
+void Preferences::setTorrentsInMemory(bool on) { if (assign(m_inMemory, on)) save(); }
+void Preferences::setMemoryCapMB(int mb) { if (assign(m_memoryCapMB, qBound(256, mb, 16384))) save(); }
+void Preferences::setDiskCacheGB(int gb) { if (assign(m_diskCacheGB, qBound(1, gb, 1000))) save(); }
+void Preferences::setUseCatalogAddon(bool on) { if (assign(m_catalogAddon, on)) savePrivacy(!on); }
+void Preferences::setUseDht(bool on) { if (assign(m_dht, on)) savePrivacy(m_catalogAddon); }
+void Preferences::setUsePublicTrackers(bool on) { if (assign(m_publicTrackers, on)) savePrivacy(m_catalogAddon); }
+void Preferences::setUsePortMapping(bool on) { if (assign(m_portMapping, on)) savePrivacy(m_catalogAddon); }
+void Preferences::setUseTorrents(bool on) { if (assign(m_torrents, on)) savePrivacy(m_catalogAddon); }
+void Preferences::setAllowUploads(bool on) { if (assign(m_uploads, on)) savePrivacy(m_catalogAddon); }
 
 void Preferences::choosePrivacy(bool catalogAddon, bool dht, bool publicTrackers, bool portMapping, bool torrents,
                                 bool uploads)
@@ -358,84 +309,20 @@ void Preferences::setColorMode(const QString& mode)
     setTheme(mode, m_colorEdits);
 }
 
-void Preferences::setScreenshots(bool on)
-{
-    if (on == m_screenshots)
-        return;
-    m_screenshots = on;
-    m_storage.setSetting(kScreenshots, on);
-    emit screenshotsChanged();
-}
-
-void Preferences::setSubtitleLanguagesFirst(bool on)
-{
-    if (on == m_subtitleLanguagesFirst)
-        return;
-    m_subtitleLanguagesFirst = on;
-    m_storage.setSetting(kSubtitleLanguagesFirst, on);
-    emit subtitleLanguagesFirstChanged();
-}
-
-void Preferences::setSideBarCollapsed(bool on)
-{
-    if (on == m_sideBarCollapsed)
-        return;
-    m_sideBarCollapsed = on;
-    m_storage.setSetting(kSideBarCollapsed, on);
-    emit sideBarCollapsedChanged();
-}
-
-void Preferences::setLibrarySort(const QString& sort)
-{
-    if (sort == m_librarySort || !kLibrarySorts.contains(sort))
-        return;
-    m_librarySort = sort;
-    m_storage.setSetting(kLibrarySort, sort);
-    emit libraryViewChanged();
-}
-
-void Preferences::setLibraryType(const QString& type)
-{
-    if (type == m_libraryType || !kLibraryTypes.contains(type))
-        return;
-    m_libraryType = type;
-    m_storage.setSetting(kLibraryType, type);
-    emit libraryViewChanged();
-}
-
-void Preferences::setFindStreamsAutomatically(bool on)
-{
-    if (on == m_findStreams)
-        return;
-    m_findStreams = on;
-    m_storage.setSetting(kFindStreams, on);
-    emit findStreamsAutomaticallyChanged();
-}
-
-void Preferences::setVibration(bool on)
-{
-    if (on == m_vibration)
-        return;
-    m_vibration = on;
-    m_storage.setSetting(kVibration, on);
-    emit vibrationChanged();
-}
-
-void Preferences::setNativeVideo(bool on)
-{
-    if (on == m_nativeVideo)
-        return;
-    m_nativeVideo = on;
-    m_storage.setSetting(kNativeVideo, on);
-    emit nativeVideoChanged();
-}
+void Preferences::setScreenshots(bool on) { change(m_screenshots, on, kScreenshots, &Preferences::screenshotsChanged); }
+void Preferences::setSubtitleLanguagesFirst(bool on) { change(m_subtitleLanguagesFirst, on, kSubtitleLanguagesFirst, &Preferences::subtitleLanguagesFirstChanged); }
+void Preferences::setSideBarCollapsed(bool on) { change(m_sideBarCollapsed, on, kSideBarCollapsed, &Preferences::sideBarCollapsedChanged); }
+void Preferences::setLibrarySort(const QString& sort) { change(m_librarySort, sort, kLibrarySort, &Preferences::libraryViewChanged); }
+void Preferences::setLibraryType(const QString& type) { change(m_libraryType, type, kLibraryType, &Preferences::libraryViewChanged); }
+void Preferences::setFindStreamsAutomatically(bool on) { change(m_findStreams, on, kFindStreams, &Preferences::findStreamsAutomaticallyChanged); }
+void Preferences::setVibration(bool on) { change(m_vibration, on, kVibration, &Preferences::vibrationChanged); }
+void Preferences::setNativeVideo(bool on) { change(m_nativeVideo, on, kNativeVideo, &Preferences::nativeVideoChanged); }
 
 void Preferences::setSubtitleLanguages(const QStringList& codes)
 {
     const QStringList known = knownLanguages(codes);
-    if (known == m_subtitleLanguages)
+    if (!assign(m_subtitleLanguages, known))
         return;
-    m_subtitleLanguages = known;
     m_storage.setSetting(kSubtitleLanguages, known.join(QLatin1Char(',')));
     emit subtitleLanguagesChanged();
 }
@@ -457,15 +344,7 @@ QVariantList Preferences::subtitleLanguageChoices() const
     return out;
 }
 
-void Preferences::setShowUpscalerBadge(bool on)
-{
-    if (on == m_upscalerBadge)
-        return;
-    m_upscalerBadge = on;
-    m_storage.setSetting(kUpscalerBadge, on);
-    emit upscalerBadgeChanged();
-    emit appearanceChanged();
-}
+void Preferences::setShowUpscalerBadge(bool on) { change(m_upscalerBadge, on, kUpscalerBadge, &Preferences::upscalerBadgeChanged); }
 
 void Preferences::setColorEdits(const QVariantMap& edits)
 {
@@ -474,47 +353,25 @@ void Preferences::setColorEdits(const QVariantMap& edits)
 
 void Preferences::setTheme(const QString& mode, const QVariantMap& edits)
 {
-    if (!knownMode(mode))
+    if (!kColorMode.words.contains(mode))
         return;
     const QVariantMap clean = cleanEdits(edits);
     if (mode == m_colorMode && clean == m_colorEdits)
         return;
-    if (clean != m_colorEdits) {
-        m_colorEdits = clean;
-        m_storage.setSetting(kColorEdits, QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(clean)).toJson(QJsonDocument::Compact)));
-    }
-    if (mode != m_colorMode) {
-        m_colorMode = mode;
-        m_storage.setSetting(kColorMode, mode);
-    }
+    if (assign(m_colorEdits, clean))
+        m_storage.setSetting(kColorEdits, compactJson(QJsonDocument(QJsonObject::fromVariantMap(clean))));
+    if (assign(m_colorMode, mode))
+        m_storage.setSetting(kColorMode.key, mode);
     emit themeChanged();
-    emit appearanceChanged();
 }
 
-void Preferences::setPlayerHalo(const QString& level)
-{
-    if (!kHaloLevels.contains(level) || level == m_playerHalo)
-        return;
-    m_playerHalo = level;
-    m_storage.setSetting(kPlayerHalo, level);
-    emit playerHaloChanged();
-    emit appearanceChanged();
-}
-
-void Preferences::setInterfaceSize(const QString& size)
-{
-    if (!kInterfaceSizes.contains(size) || size == m_interfaceSize)
-        return;
-    m_interfaceSize = size;
-    m_storage.setSetting(kInterfaceSize, size);
-    emit interfaceSizeChanged();
-}
+void Preferences::setPlayerHalo(const QString& level) { change(m_playerHalo, level, kPlayerHalo, &Preferences::playerHaloChanged); }
+void Preferences::setInterfaceSize(const QString& size) { change(m_interfaceSize, size, kInterfaceSize, &Preferences::interfaceSizeChanged); }
 
 void Preferences::storePalettes()
 {
-    m_storage.setSetting(kSavedPalettes, QString::fromUtf8(QJsonDocument(QJsonArray::fromVariantList(m_savedPalettes)).toJson(QJsonDocument::Compact)));
+    m_storage.setSetting(kSavedPalettes, compactJson(QJsonDocument(QJsonArray::fromVariantList(m_savedPalettes))));
     emit savedPalettesChanged();
-    emit appearanceChanged();
 }
 
 QString Preferences::savePalette(const QString& name, const QVariantMap& colors)
@@ -563,8 +420,7 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(QStringLiteral("name"), cleanedName);
-    QSaveFile f(file.toLocalFile());
-    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(out).toJson()) < 0 || !f.commit())
+    if (!writeFile(file.toLocalFile(), QJsonDocument(out).toJson()).isEmpty())
         return QStringLiteral("Could not write ") + file.fileName() + QStringLiteral(".");
     return {};
 }

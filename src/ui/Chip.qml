@@ -45,7 +45,7 @@ AbstractButton {
         color: chip.onPlayer ? (chip.selected ? Theme.accent : chip.down ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
              : chip.tvFocus ? Theme.text : chip.selected ? Theme.accent : chip.down ? Theme.fillPressed : chip.hovered ? Theme.fillHover : Theme.fill
         border.width: chip.onPlayer && !chip.selected ? 1 : 0
-        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.3)
+        border.color: Theme.fade(Theme.pText, 0.3)
         // The focus ring, a little outside the pill so it shows on the
         // picked (white) chip too (Tomer, 2026-12-15: none showed there).
         Rectangle {

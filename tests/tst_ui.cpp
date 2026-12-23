@@ -500,7 +500,7 @@ private slots:
         QCOMPARE(library.progress(ep1), -1.0);
 
         QTRY_VERIFY(countItems(m_pages, "episodeWatched") == 2);
-        QQuickItem* toggle = findVisible(m_pages, "episodeWatched");
+        QQuickItem* toggle = visibleItem(m_pages, "episodeWatched");
         QVERIFY(toggle);
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_COMPARE(library.progress(ep1), 1.0);
@@ -526,7 +526,7 @@ private slots:
         QTRY_VERIFY(!browser.detailLoading());
         QTRY_COMPARE(episodeList->property("currentIndex").toInt(), 1);
 
-        QQuickItem* season = findVisible(m_pages, "seasonWatched");
+        QQuickItem* season = visibleItem(m_pages, "seasonWatched");
         QVERIFY(season);
         QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
         QTRY_COMPARE(library.progress(ep2), 1.0);
@@ -651,8 +651,8 @@ private slots:
     // Downloads in the side bar, and its settings group.
     void downloadsPage()
     {
-        QQuickItem* nav = m_window->findChild<QQuickItem*>(QStringLiteral("downloadsNav"));
-        QVERIFY(nav && nav->isVisible());
+        QQuickItem* nav = visibleItem(m_window->contentItem(), "downloadsNav");
+        QVERIFY(nav);
         QVERIFY(QMetaObject::invokeMethod(nav, "clicked"));
         QCOMPARE(page(), QStringLiteral("downloads"));
         const auto downloadList = [this] { return m_window->findChild<QQuickItem*>(QStringLiteral("downloadList")); };
@@ -1774,13 +1774,12 @@ private slots:
         QTRY_COMPARE(m_target.last(), QStringLiteral("chapter 1"));
         shot("player");
         auto click = [this](const char* name) {
-            QQuickItem* item = m_window->findChild<QQuickItem*>(QString::fromLatin1(name));
-            QVERIFY2(item && item->isVisible(), name);
+            QQuickItem* item = visibleItem(m_window->contentItem(), name);
+            QVERIFY2(item, name);
             QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
         auto visible = [this](const char* name) {
-            QQuickItem* item = m_window->findChild<QQuickItem*>(QString::fromLatin1(name));
-            return item && item->isVisible();
+            return visibleItem(m_window->contentItem(), name) != nullptr;
         };
 
         m_window->setProperty("controlsVisible", true);
@@ -2203,16 +2202,6 @@ private:
             found += visibleItems(child, name);
         return found;
     }
-    // The first visible item of that name under `item`, delegates included.
-    static QQuickItem* findVisible(QQuickItem* item, const char* name)
-    {
-        if (item->objectName() == QLatin1String(name) && item->isVisible())
-            return item;
-        for (QQuickItem* child : item->childItems())
-            if (QQuickItem* found = findVisible(child, name))
-                return found;
-        return nullptr;
-    }
     // How many columns the palette tiles in Settings > Appearance sit in.
     static double rightEdge(QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x(); }
     double paletteRightEdge() const
@@ -2239,6 +2228,7 @@ private:
         }
         return columns.size();
     }
+    // The first visible item of that name under `item`, delegates included.
     static QQuickItem* visibleItem(QQuickItem* item, const char* name)
     {
         if (item->objectName() == QLatin1String(name) && item->isVisible())

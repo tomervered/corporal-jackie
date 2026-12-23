@@ -49,6 +49,12 @@ struct Manifest
     bool serves(const QString& resource, const QString& type, const QString& id) const;
 };
 
+// The parts of a manifest and of its lists that Stremio's and Jackie's
+// protocols (JspProtocol.h) write the same way.
+QStringList stringList(const QJsonValue& v);
+Manifest readNames(const QJsonObject& json);
+Catalog readCatalogNames(const QJsonObject& json);
+
 std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error);
 
 // "stremio://host/path/manifest.json" -> "https://host/path/manifest.json".

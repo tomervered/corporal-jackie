@@ -54,7 +54,7 @@ Each Qt image plugin is a parser for files from the internet. Both packages keep
 
 ## FFmpeg version
 
-The Windows package builds FFmpeg n7.1.5 in `packaging/windows/build-mpv.sh`. That tag still has CVE-2026-70628, an overflow in the DVB subtitle parser (`dvbsub_parser.c`) that a crafted subtitle stream in a torrent can reach. The script applies the upstream one-line fix after cloning and stops the build if the line it patches has changed, so a version bump cannot drop the fix unnoticed. Remove the patch when FFmpeg moves past the fix.
+The Windows and macOS packages build FFmpeg n7.1.5 with `packaging/player-parts.sh`. That tag still has CVE-2026-70628, an overflow in the DVB subtitle parser (`dvbsub_parser.c`) that a crafted subtitle stream in a torrent can reach. The script applies the upstream one-line fix (`packaging/ffmpeg-dvbsub-overflow.patch`) and stops the build if the patch no longer fits, so a version bump cannot drop the fix unnoticed. Remove the patch when FFmpeg moves past the fix.
 
 The macOS package bundles Homebrew's current mpv and FFmpeg. The player logs `mpv-version` and `ffmpeg-version` when it starts, and `SOURCE.txt` in the package lists the Homebrew versions. Building mpv and FFmpeg ourselves on macOS, as on Windows, is still to do.
 

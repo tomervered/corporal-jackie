@@ -1,4 +1,5 @@
 #pragma once
+#include "Assign.h"
 #include "PlaybackTarget.h"
 
 #include <QElapsedTimer>
@@ -11,6 +12,7 @@
 
 #include <functional>
 #include <optional>
+#include <type_traits>
 
 namespace cj {
 
@@ -271,6 +273,19 @@ signals:
 private:
     bool startPlayback(const PlayableSource& source, double startSeconds, const std::function<void()>& onAccepted);
     bool require(Capability c, const char* what) const;
+    // Keeps a new value of a setting, and tells the target and the UI.
+    template <typename T, typename Command>
+    void send(T& field, const T& value, Command command, void (PlaybackSession::*changed)())
+    {
+        if constexpr (std::is_same_v<T, double>)
+            if (qFuzzyCompare(1 + field, 1 + value))
+                return;
+        if (!assign(field, value))
+            return;
+        (m_target->*command)(value);
+        emit (this->*changed)();
+    }
+    void setEqualizer(const VideoEqualizer& eq);
     void emitResumePoint();
     void setState(PlaybackState s);
     void notifyPosition();

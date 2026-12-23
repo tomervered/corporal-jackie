@@ -13,6 +13,20 @@ extern "C" {
 namespace cj {
 namespace {
 constexpr jint kFlagKeepScreenOn = 0x00000080;  // WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+
+// Runs `use(activity, window)` on Android's main thread, if there is a window.
+template <typename Use>
+void withWindow(Use use)
+{
+    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([use] {
+        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+        if (!activity.isValid())
+            return;
+        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
+        if (window.isValid())
+            use(activity, window);
+    });
+}
 } // namespace
 
 void prepareMpvForAndroid()
@@ -38,30 +52,18 @@ void prepareMpvForAndroid()
 
 void keepAndroidScreenOn(bool on)
 {
-    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([on] {
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (!activity.isValid())
-            return;
-        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
-        if (!window.isValid())
-            return;
+    withWindow([on](const QJniObject&, const QJniObject& window) {
         window.callMethod<void>(on ? "addFlags" : "clearFlags", "(I)V", kFlagKeepScreenOn);
     });
 }
 
 void requestAndroidOrientation(int orientation)
 {
-    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([orientation] {
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (!activity.isValid())
-            return;
+    withWindow([orientation](const QJniObject& activity, const QJniObject& window) {
         activity.callMethod<void>("setRequestedOrientation", "(I)V", orientation);
         // Draw into the camera cut-out's edge too (LAYOUT_IN_DISPLAY_CUTOUT_MODE
         // _SHORT_EDGES): otherwise a phone held sideways leaves a black strip
         // beside the video. The pages keep out of it through the safe margins.
-        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
-        if (!window.isValid())
-            return;
         QJniObject attrs = window.callObjectMethod("getAttributes", "()Landroid/view/WindowManager$LayoutParams;");
         if (!attrs.isValid() || attrs.getField<jint>("layoutInDisplayCutoutMode") == 1)
             return;
@@ -72,13 +74,7 @@ void requestAndroidOrientation(int orientation)
 
 void performAndroidHaptic(int feedback)
 {
-    QNativeInterface::QAndroidApplication::runOnAndroidMainThread([feedback] {
-        const QJniObject activity = QNativeInterface::QAndroidApplication::context();
-        if (!activity.isValid())
-            return;
-        const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
-        if (!window.isValid())
-            return;
+    withWindow([feedback](const QJniObject&, const QJniObject& window) {
         const QJniObject view = window.callObjectMethod("getDecorView", "()Landroid/view/View;");
         if (view.isValid())
             view.callMethod<jboolean>("performHapticFeedback", "(I)Z", feedback);

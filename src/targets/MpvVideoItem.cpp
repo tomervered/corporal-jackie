@@ -1,5 +1,6 @@
 #include "MpvVideoItem.h"
 
+#include "Assign.h"
 #include "Logging.h"
 #include "MpvPlayer.h"
 #include "PlaybackSession.h"
@@ -137,20 +138,24 @@ public:
         if (!m_metalFx)
             m_upscaler.reset();  // off: give back its textures
 #endif
-        mpv_opengl_fbo fbo{static_cast<int>(target->handle()), target->width(), target->height(), 0};
+        draw(int(target->handle()), target->size());
+    }
+
+private:
+    // mpv expects default GL state, and Qt Quick expects its own back.
+    void draw(int framebuffer, QSize size)
+    {
+        mpv_opengl_fbo fbo{framebuffer, size.width(), size.height(), 0};
         int flipY = 0;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
             {MPV_RENDER_PARAM_INVALID, nullptr},
         };
-        // mpv expects default GL state, and Qt Quick expects its own back.
         QQuickOpenGLUtils::resetOpenGLState();
         mpv_render_context_render(m_ctx, params);
         QQuickOpenGLUtils::resetOpenGLState();
     }
-
-private:
     void releaseContext()
     {
 #ifdef Q_OS_MACOS
@@ -203,15 +208,7 @@ private:
             m_upscaler = std::make_unique<MetalFxUpscaler>();
         bool ok = m_upscaler->prepare(drawn, made);
         if (ok) {
-            mpv_opengl_fbo fbo{static_cast<int>(m_upscaler->inputFramebuffer()), drawn.width(), drawn.height(), 0};
-            int flipY = 0;
-            mpv_render_param params[] = {
-                {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
-                {MPV_RENDER_PARAM_FLIP_Y, &flipY},
-                {MPV_RENDER_PARAM_INVALID, nullptr},
-            };
-            QQuickOpenGLUtils::resetOpenGLState();
-            mpv_render_context_render(m_ctx, params);
+            draw(int(m_upscaler->inputFramebuffer()), drawn);
             ok = m_upscaler->upscaleInto(target->handle(), out);
             QQuickOpenGLUtils::resetOpenGLState();
         }
@@ -298,9 +295,8 @@ void MpvVideoItem::setSession(PlaybackSession* session)
 
 void MpvVideoItem::setCovered(bool covered)
 {
-    if (m_covered == covered)
+    if (!assign(m_covered, covered))
         return;
-    m_covered = covered;
     emit coveredChanged();
     update();
 }

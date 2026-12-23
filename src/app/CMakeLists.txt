@@ -85,11 +85,12 @@ if(ANDROID)
         QT_ANDROID_TARGET_SDK_VERSION  36
         QT_ANDROID_VERSION_NAME        "${CJ_VERSION_LABEL}"
         QT_ANDROID_VERSION_CODE        ${_cj_version_code}
-        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}"
-        # Native libraries compressed in the APK (Android unpacks them when
-        # it installs the app): the APK is about 60% smaller to download
-        # (111 -> 45 MB), the installed app about 35 MB larger.
-        QT_ANDROID_LEGACY_PACKAGING    ON)
+        QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}")
+    # Plugins the app never loads: QML debugging, image formats posters never
+    # use and the off-screen platform (the desktop packages leave out the same).
+    qt_import_plugins(corporal-jackie
+        EXCLUDE Qt::QICNSPlugin Qt::QTgaPlugin Qt::QTiffPlugin Qt::QWbmpPlugin Qt::QOffscreenIntegrationPlugin
+        EXCLUDE_BY_TYPE qmltooling)
 endif()
 
 install(TARGETS corporal-jackie

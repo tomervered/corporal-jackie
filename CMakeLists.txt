@@ -40,7 +40,6 @@ else()
     set(_cj_lto_default ON)
 endif()
 option(CJ_LTO "Optimize across files when linking (release builds)" ${_cj_lto_default})
-option(CJ_QML_NATIVE "Compile the QML to C++ too, not only to byte code" OFF)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick)
 
@@ -56,15 +55,11 @@ if(CJ_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CJ_SANITIZE AND NOT CJ
         message(STATUS "No link-time optimization: ${_cj_lto_why}")
     endif()
 endif()
-# The player's own code is made small rather than fast: it waits for the
-# network, the screen and the person. The heavy work (video, torrents,
-# drawing) is in libraries with their own settings.
-# -O2 on MinGW: -Os there needs a std::string function that its libstdc++
-# does not export (GCC 16).
-if(MINGW)
-    string(REPLACE "-O3" "-O2" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
-else()
-    string(REGEX REPLACE "-O[23]" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+# The player's own code is built small: the heavy work (video, torrents,
+# drawing) is in libraries with their own settings. Not on Windows, where
+# MSYS2's C++ library lacks a function that -Os calls.
+if(NOT MINGW)
+    string(REPLACE "-O3" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
 endif()
 include(Dependencies)   # libmpv, libtorrent-rasterbar, SQLite
 

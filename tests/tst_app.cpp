@@ -301,7 +301,7 @@ private slots:
             Run run(m_root->path());
             Preferences& p = run.core.preferences();
             QCOMPARE(p.colorMode(), QStringLiteral("dark"));
-            QSignalSpy changed(&p, &Preferences::appearanceChanged);
+            QSignalSpy changed(&p, &Preferences::themeChanged);
             p.setColorMode(QStringLiteral("bright"));
             p.setColorMode(QStringLiteral("neon"));   // not a mode
             QCOMPARE(p.colorMode(), QStringLiteral("bright"));

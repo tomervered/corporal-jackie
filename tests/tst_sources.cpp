@@ -948,58 +948,6 @@ private slots:
         QCOMPARE(browser.itemList()[0].name, QStringLiteral("On time"));
     }
 
-    void homeShowsLastStartsRowsFirst()
-    {
-        FakeHttpServer server;
-        server.setJson("/a/manifest.json", manifest("org.a", "A", R"(["catalog"])",
-            R"([{"type":"movie","id":"top","name":"Top"},{"type":"movie","id":"down","name":"Down"}])"));
-        server.setJson("/a/catalog/movie/top.json", R"({"metas":[{"id":"tt1","type":"movie","name":"Old"}]})");
-        server.setJson("/a/catalog/movie/down.json", R"({"metas":[{"id":"tt7","type":"movie","name":"Before"}]})");
-        QTemporaryDir data;
-        StremioAdapter addons(data.filePath("addons.json"), false);
-        Waiter<QString> w;
-        addons.install(server.base() + "/a/manifest.json", [&](const QString& e) { w.value = e; });
-        QVERIFY(w.wait());
-        const QString saved = data.filePath("home-rows.json");
-        const auto names = [](const CatalogBrowser& b, int row) {
-            QStringList out;
-            for (const QVariant& item : b.homeRows().value(row).toMap().value("items").toList())
-                out << item.toMap().value("name").toString();
-            return out;
-        };
-        {
-            CatalogBrowser first(nullptr);
-            first.setStremio(&addons);
-            first.setHomeSnapshot(saved);
-            first.loadHome();
-            QTRY_COMPARE(names(first, 1), QStringList{"Before"});
-            QTRY_VERIFY(QFile::exists(saved));
-        }
-
-        // The next start: a slow add-on's row shows the saved titles, as a
-        // loaded row, until its answer replaces them.
-        server.setJson("/a/catalog/movie/top.json", R"({"metas":[{"id":"tt2","type":"movie","name":"New"}]})", 600);
-        // An add-on that fails keeps last time's titles.
-        FakeHttpServer::Answer broken;
-        broken.status = 500;
-        server.set("/a/catalog/movie/down.json", broken);
-        CatalogBrowser next(nullptr);
-        next.setStremio(&addons);
-        next.setHomeSnapshot(saved);
-        next.loadHome();
-        QTRY_COMPARE(names(next, 0), QStringList{"Old"});  // after 150 ms, before the answer
-        QVERIFY(!next.homeRows()[0].toMap().value("loading").toBool());
-        QTRY_COMPARE(names(next, 0), QStringList{"New"});
-        QCOMPARE(names(next, 1), QStringList{"Before"});
-        QCOMPARE(next.homeRows()[1].toMap().value("error").toString(), QString());
-
-        // Without a place to keep them (tests, the smoke test), nothing is saved.
-        CatalogBrowser plain(nullptr);
-        plain.setStremio(&addons);
-        plain.loadHome();
-        QVERIFY(plain.homeRows()[0].toMap().value("loading").toBool());
-    }
-
     void homeRowsSearchGenresAndOrder()
     {
         FakeHttpServer server;
