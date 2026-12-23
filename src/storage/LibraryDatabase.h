@@ -235,8 +235,6 @@ private:
     void setWriteError(const QString& cause);
     void trimHistory();
     void trimLibrary();
-    void keepInMemory(const HistoryEntry& e);
-    void keepInMemory(const LibraryItem& i);
     // Brings the watched sets in line with these history entries (their
     // series' records only), and writes the records that changed.
     void noteWatched(const QList<HistoryEntry>& entries);

@@ -1,5 +1,6 @@
 #include "WikiMazeSearch.h"
 
+#include "Assign.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -55,9 +56,8 @@ void WikiMazeSearch::reset()
 
 void WikiMazeSearch::setBase(const QString& base)
 {
-    if (base == m_base)
+    if (!assign(m_base, base))
         return;
-    m_base = base;
     reset();
     m_filtersAsked = false;
     m_filterFetcher.abortAll();

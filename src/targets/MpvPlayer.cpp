@@ -1,5 +1,6 @@
 #include "MpvPlayer.h"
 
+#include "Assign.h"
 #include "GraphicsCards.h"
 #include "Logging.h"
 #include "ScopedHttp.h"
@@ -435,9 +436,8 @@ void MpvPlayer::prepareBatteryShader()
 void MpvPlayer::followPower()
 {
     const bool onBattery = GraphicsCards::onBattery();
-    if (onBattery == m_onBattery)
+    if (!assign(m_onBattery, onBattery))
         return;
-    m_onBattery = onBattery;
     qCInfo(lcTargets) << (onBattery ? "On battery: NVIDIA VSR paused (NVIDIA's driver turns it off), AMD FSR instead"
                                     : "On the charger: NVIDIA VSR back on");
     std::unique_ptr<QTemporaryFile> old = std::move(m_batteryShader);
@@ -623,9 +623,8 @@ void MpvPlayer::setProperty(const char* name, const QByteArray& value)
 
 void MpvPlayer::setState(PlaybackState s)
 {
-    if (s == m_state)
+    if (!assign(m_state, s))
         return;
-    m_state = s;
     ++m_presentationEpoch;
     emit stateChanged(s);
 }
@@ -956,9 +955,8 @@ void MpvPlayer::applyCrop()
     }
     // Setting it again with the same value changes nothing, and mpv reports
     // the size again after a crop: do not go round in circles.
-    if (crop == m_appliedCrop)
+    if (!assign(m_appliedCrop, crop))
         return;
-    m_appliedCrop = crop;
     setProperty("video-crop", crop);
 }
 
@@ -1103,9 +1101,8 @@ std::unique_ptr<QTemporaryFile> MpvPlayer::writeShader(Upscaler upscaler, int ta
 // The filter is set again at once when Intel VSR is the one running.
 void MpvPlayer::setIntelVsrCopyback(bool on)
 {
-    if (on == m_intelCopyback)
+    if (!assign(m_intelCopyback, on))
         return;
-    m_intelCopyback = on;
     if (m_upscaler == Upscaler::IntelVsr)
         applyVsrFilter();
 }
@@ -1165,9 +1162,8 @@ void MpvPlayer::applyVsrFilter()
 {
     const QString filter = vsrFilter(vsrPausedOnBattery() ? Upscaler::Off : m_upscaler, m_videoHeight,
                                      m_upscaleHeight, m_shownHeight, m_intelCopyback);
-    if (filter == m_vsrFilter)
+    if (!assign(m_vsrFilter, filter))
         return;
-    m_vsrFilter = filter;
     setProperty("vf", filter.toUtf8());
     if (!filter.isEmpty())
         qCInfo(lcTargets).noquote() << "Video filter:" << filter;
@@ -1198,9 +1194,8 @@ void MpvPlayer::updateUpscalerStatus()
         const QString standIn = upscalerStatus(Upscaler::Fsr, m_videoHeight, target, m_outHeight, false);
         status = QStringLiteral("NVIDIA VSR paused on battery · %1").arg(standIn);
     }
-    if (status == m_upscalerStatus)
+    if (!assign(m_upscalerStatus, status))
         return;
-    m_upscalerStatus = status;
     if (!status.isEmpty())
         qCInfo(lcTargets).noquote() << "Upscaler status:" << status;
     emit upscalerStatusChanged(status, false);

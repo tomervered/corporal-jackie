@@ -1,5 +1,6 @@
 #include "DesktopIntegration.h"
 
+#include "Assign.h"
 #include "LibraryDatabase.h"
 #include "Logging.h"
 
@@ -81,9 +82,8 @@ bool DesktopIntegration::available() const
 
 void DesktopIntegration::setStartMenuShortcut(bool on)
 {
-    if (on == m_startMenu)
+    if (!assign(m_startMenu, on))
         return;
-    m_startMenu = on;
     m_storage.setSetting(kStartMenuSetting, on);
     if (on)
         writeShortcut();
@@ -94,9 +94,8 @@ void DesktopIntegration::setStartMenuShortcut(bool on)
 
 void DesktopIntegration::setOpenLinks(bool on)
 {
-    if (on == m_openLinks)
+    if (!assign(m_openLinks, on))
         return;
-    m_openLinks = on;
     m_storage.setSetting(kOpenLinksSetting, on);
     if (on)
         registerLinks();

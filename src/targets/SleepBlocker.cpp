@@ -1,5 +1,6 @@
 #include "SleepBlocker.h"
 
+#include "Assign.h"
 #include "Logging.h"
 
 #if defined(_WIN32)
@@ -14,9 +15,8 @@ namespace cj {
 
 void SleepBlocker::setActive(bool active)
 {
-    if (active == m_active)
+    if (!assign(m_active, active))
         return;
-    m_active = active;
 
 #if defined(_WIN32)
     SetThreadExecutionState(active ? (ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)

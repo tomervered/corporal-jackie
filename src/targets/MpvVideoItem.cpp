@@ -1,5 +1,6 @@
 #include "MpvVideoItem.h"
 
+#include "Assign.h"
 #include "Logging.h"
 #include "MpvPlayer.h"
 #include "PlaybackSession.h"
@@ -298,9 +299,8 @@ void MpvVideoItem::setSession(PlaybackSession* session)
 
 void MpvVideoItem::setCovered(bool covered)
 {
-    if (m_covered == covered)
+    if (!assign(m_covered, covered))
         return;
-    m_covered = covered;
     emit coveredChanged();
     update();
 }

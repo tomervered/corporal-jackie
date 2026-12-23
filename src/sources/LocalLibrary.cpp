@@ -1,5 +1,6 @@
 #include "LocalLibrary.h"
 
+#include "Assign.h"
 #include "Logging.h"
 #include "StreamRanking.h"
 
@@ -112,9 +113,8 @@ bool LocalLibrary::addFolder(const QString& path)
 void LocalLibrary::setDownloadFolder(const QString& path)
 {
     const QString folder = path.isEmpty() ? QString() : clean(path);
-    if (folder == m_downloadFolder)
+    if (!assign(m_downloadFolder, folder))
         return;
-    m_downloadFolder = folder;
     emit foldersChanged();
     rescan();
 }

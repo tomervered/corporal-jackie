@@ -1,5 +1,6 @@
 #include "Downloads.h"
 
+#include "Assign.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DownloadFiles.h"
@@ -300,9 +301,8 @@ void Downloads::resetFolder()
 
 void Downloads::setNormalTorrents(bool on)
 {
-    if (on == m_normal)
+    if (!assign(m_normal, on))
         return;
-    m_normal = on;
     m_storage.setSetting(QString::fromLatin1(kNormalKey), on);
     emit normalTorrentsChanged();
 }

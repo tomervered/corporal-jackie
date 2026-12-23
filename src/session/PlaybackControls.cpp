@@ -124,52 +124,31 @@ void PlaybackSession::addExternalAudio(const QUrl& url)
 
 void PlaybackSession::setVolume(double volume)
 {
-    volume = qBound(0.0, volume, PlaybackTarget::kMaxVolume);
-    if (qFuzzyCompare(volume, m_volume))
-        return;
-    m_volume = volume;
-    m_target->setVolume(volume);
-    emit volumeChanged();
+    send(m_volume, qBound(0.0, volume, PlaybackTarget::kMaxVolume), &PlaybackTarget::setVolume, &PlaybackSession::volumeChanged);
 }
 
 void PlaybackSession::setMuted(bool muted)
 {
-    if (muted == m_muted)
-        return;
-    m_muted = muted;
-    m_target->setMuted(muted);
-    emit volumeChanged();
+    send(m_muted, muted, &PlaybackTarget::setMuted, &PlaybackSession::volumeChanged);
 }
 
 void PlaybackSession::setSpeed(double factor)
 {
-    factor = qBound(0.25, factor, 4.0);
-    if (qFuzzyCompare(factor, m_speed))
-        return;
-    m_speed = factor;
-    m_target->setSpeed(factor);
-    emit speedChanged();
+    send(m_speed, qBound(0.25, factor, 4.0), &PlaybackTarget::setSpeed, &PlaybackSession::speedChanged);
 }
 
 // --- Optional features ---------------------------------------------------------
 
 void PlaybackSession::setSubtitleDelay(double seconds)
 {
-    if (!require(Capability::SubtitleDelay, "Subtitle delay") || qFuzzyCompare(1 + seconds, 1 + m_subtitleDelay))
-        return;
-    m_subtitleDelay = seconds;
-    m_target->setSubtitleDelay(seconds);
-    emit subtitleDelayChanged();
+    if (require(Capability::SubtitleDelay, "Subtitle delay"))
+        send(m_subtitleDelay, seconds, &PlaybackTarget::setSubtitleDelay, &PlaybackSession::subtitleDelayChanged);
 }
 
 void PlaybackSession::setSubtitleScale(double factor)
 {
-    factor = qBound(0.3, factor, 3.0);
-    if (!require(Capability::SubtitleStyle, "Subtitle size") || qFuzzyCompare(factor, m_subtitleScale))
-        return;
-    m_subtitleScale = factor;
-    m_target->setSubtitleScale(factor);
-    emit subtitleScaleChanged();
+    if (require(Capability::SubtitleStyle, "Subtitle size"))
+        send(m_subtitleScale, qBound(0.3, factor, 3.0), &PlaybackTarget::setSubtitleScale, &PlaybackSession::subtitleScaleChanged);
 }
 
 void PlaybackSession::setSubtitleStyle(const SubtitleStyle& style)
@@ -180,20 +159,14 @@ void PlaybackSession::setSubtitleStyle(const SubtitleStyle& style)
     static const QRegularExpression rgb(QStringLiteral("^#[0-9A-Fa-f]{6}$"));
     if (!rgb.match(s.color).hasMatch())
         s.color = SubtitleStyle().color;
-    if (!require(Capability::SubtitleStyle, "Subtitle style") || s == m_subtitleStyle)
-        return;
-    m_subtitleStyle = s;
-    m_target->setSubtitleStyle(s);
-    emit subtitleStyleChanged();
+    if (require(Capability::SubtitleStyle, "Subtitle style"))
+        send(m_subtitleStyle, s, &PlaybackTarget::setSubtitleStyle, &PlaybackSession::subtitleStyleChanged);
 }
 
 void PlaybackSession::setAudioDelay(double seconds)
 {
-    if (!require(Capability::AudioDelay, "Audio delay") || qFuzzyCompare(1 + seconds, 1 + m_audioDelay))
-        return;
-    m_audioDelay = seconds;
-    m_target->setAudioDelay(seconds);
-    emit audioDelayChanged();
+    if (require(Capability::AudioDelay, "Audio delay"))
+        send(m_audioDelay, seconds, &PlaybackTarget::setAudioDelay, &PlaybackSession::audioDelayChanged);
 }
 
 QVariantList PlaybackSession::chapters() const
@@ -213,31 +186,22 @@ int PlaybackSession::currentChapter() const
     return current;
 }
 
-void PlaybackSession::nextChapter()
-{
-    if (!require(Capability::Chapters, "Chapters") || m_chapters.isEmpty())
-        return;
-    if (const int next = currentChapter() + 1; next < m_chapters.size())
-        m_target->seekChapter(next);
-}
+void PlaybackSession::nextChapter() { goToChapter(currentChapter() + 1); }
 
 void PlaybackSession::goToChapter(int index)
 {
-    if (!require(Capability::Chapters, "Chapters") || index < 0 || index >= m_chapters.size())
-        return;
-    m_target->seekChapter(index);
+    if (require(Capability::Chapters, "Chapters") && index >= 0 && index < m_chapters.size())
+        m_target->seekChapter(index);
 }
 
 void PlaybackSession::previousChapter()
 {
-    if (!require(Capability::Chapters, "Chapters") || m_chapters.isEmpty())
-        return;
     // Like a CD player: go to the start of this chapter, or the previous one
     // if we are already within its first 3 seconds.
     int index = currentChapter();
     if (index > 0 && m_position - m_chapters.at(index).start < 3)
         --index;
-    m_target->seekChapter(qMax(0, index));
+    goToChapter(qMax(0, index));
 }
 
 void PlaybackSession::frameStep(bool forward)
