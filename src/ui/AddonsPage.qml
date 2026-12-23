@@ -129,7 +129,7 @@ Column {
         model: browser.addons
         spacing: Theme.s(6)
         ScrollBar.vertical: ScrollBar {}
-        delegate: Rectangle {
+        delegate: ListCard {
             id: addonCard
             required property var modelData
             required property int index
@@ -138,14 +138,8 @@ Column {
             property bool open: false
             height: Math.max(addonsPage.brief ? Theme.s(76) : 0, addonText.implicitHeight + Theme.s(28))
             TapHandler { enabled: addonsPage.narrow; onTapped: addonCard.open = !addonCard.open }
-            radius: Theme.big ? Theme.s(15) : Theme.cardRadius
-            // A TV (mock-up 09): the card with the focus turns white.
             function holds(item) { for (let i = item; i; i = i.parent) if (i === addonCard) return true; return false }
-            readonly property bool lit: Theme.tenFoot && holds(addonCard.Window.activeFocusItem)
-            readonly property color ink: lit ? Theme.canvas : Theme.text
-            scale: lit ? 1.02 : 1
-            z: lit ? 1 : 0
-            color: lit ? Theme.text : Theme.card
+            lit: Theme.tenFoot && holds(addonCard.Window.activeFocusItem)
             // The add-on's two letters (Gallery mock-ups 09).
             Rectangle {
                 id: addonBadge
@@ -179,9 +173,9 @@ Column {
                     font.weight: addonsPage.brief ? Font.Bold : Font.DemiBold
                     elide: Text.ElideRight
                 }
-                Muted { width: parent.width; text: modelData.description; visible: text !== ""; maximumLineCount: 2; elide: Text.ElideRight; color: addonCard.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
-                Muted { width: parent.width; visible: !addonsPage.brief || addonCard.open; text: "Protocol: " + modelData.protocol; color: addonCard.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted }
-                Muted { width: parent.width; visible: !addonsPage.brief || addonCard.open || !modelData.enabled; text: modelData.enabled ? "Offers: " + modelData.offers : "Switched off: gives no lists, details or streams"; color: addonCard.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted }
+                Muted { width: parent.width; text: modelData.description; visible: text !== ""; maximumLineCount: 2; elide: Text.ElideRight; color: addonCard.dim; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
+                Muted { width: parent.width; visible: !addonsPage.brief || addonCard.open; text: "Protocol: " + modelData.protocol; color: addonCard.dim }
+                Muted { width: parent.width; visible: !addonsPage.brief || addonCard.open || !modelData.enabled; text: modelData.enabled ? "Offers: " + modelData.offers : "Switched off: gives no lists, details or streams"; color: addonCard.dim }
                 Muted { width: parent.width; visible: modelData.error !== ""; color: Theme.error; text: "Last request failed: " + modelData.error }
                 Muted { width: parent.width; visible: modelData.cached === true; text: "Showing cached results (" + modelData.cachedIn + "): this source did not answer." }
                 // Which of its lists show up in Home, Discover and search.

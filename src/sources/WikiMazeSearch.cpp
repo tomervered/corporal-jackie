@@ -15,15 +15,6 @@ namespace {
 constexpr auto kAdapter = "stremio";
 constexpr auto kProvider = "community.wikimaze";
 
-QVariantMap previewMap(const MetaPreview& m)
-{
-    return {{"id", m.id},           {"name", m.name},
-            {"type", m.type},       {"poster", m.poster},
-            {"releaseInfo", m.releaseInfo}, {"description", m.description},
-            {"adapter", m.adapter}, {"provider", m.provider},
-            {"key", m.adapter + QLatin1Char(':') + m.id}};
-}
-
 } // namespace
 
 WikiMazeSearch::WikiMazeSearch(QObject* parent)
@@ -74,7 +65,7 @@ QVariantList WikiMazeSearch::results() const
 {
     QVariantList out;
     for (const MetaPreview& m : m_items)
-        out << previewMap(m);
+        out << toMap(m);
     return out;
 }
 

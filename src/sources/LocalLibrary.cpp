@@ -2,6 +2,7 @@
 
 #include "Assign.h"
 #include "Logging.h"
+#include "WriteFile.h"
 #include "StreamRanking.h"
 
 #include <QDir>
@@ -13,7 +14,6 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
@@ -84,11 +84,9 @@ void LocalLibrary::save() const
     if (m_storeFile.isEmpty())
         return;
     QDir().mkpath(QFileInfo(m_storeFile).absolutePath());
-    QSaveFile file(m_storeFile);
-    if (!file.open(QIODevice::WriteOnly)
-        || file.write(QJsonDocument(QJsonObject{{"version", 1}, {"folders", QJsonArray::fromStringList(m_folders)}}).toJson()) < 0
-        || !file.commit())
-        qCWarning(lcSources).noquote() << "Could not save" << m_storeFile << file.errorString();
+    const QJsonObject json{{"version", 1}, {"folders", QJsonArray::fromStringList(m_folders)}};
+    if (const QString error = writeFile(m_storeFile, QJsonDocument(json).toJson()); !error.isEmpty())
+        qCWarning(lcSources).noquote() << "Could not save" << m_storeFile << error;
 }
 
 bool LocalLibrary::addFolder(const QString& path)

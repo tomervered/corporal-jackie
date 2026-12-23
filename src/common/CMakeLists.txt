@@ -6,6 +6,7 @@ add_library(cj_common STATIC
     DependencyInfo.cpp DependencyInfo.h
     LinkRules.cpp      LinkRules.h
     Logging.cpp        Logging.h
+    WriteFile.cpp      WriteFile.h
     CrashHandler.cpp   CrashHandler.h
 )
 target_include_directories(cj_common PUBLIC

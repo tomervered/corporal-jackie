@@ -32,15 +32,6 @@ QString artGuessOf(const MetaPreview& m)
 
 constexpr int kMetaCacheSize = 64;
 
-QVariantMap previewMap(const MetaPreview& m)
-{
-    return {{"id", m.id},           {"name", m.name},
-            {"type", m.type},       {"poster", m.poster},
-            {"releaseInfo", m.releaseInfo}, {"description", m.description},
-            {"adapter", m.adapter}, {"provider", m.provider},
-            {"key", m.adapter + QLatin1Char(':') + m.id}};
-}
-
 } // namespace
 
 CatalogBrowser::CatalogBrowser(PlaybackSession* session, QObject* parent)
@@ -280,7 +271,7 @@ QVariantList CatalogBrowser::items() const
 {
     QVariantList out;
     for (const MetaPreview& m : m_items)
-        out << previewMap(m);
+        out << toMap(m);
     return out;
 }
 
@@ -303,7 +294,7 @@ QVariantList CatalogBrowser::rowsMap(const QList<Row>& rows)
     for (const Row& r : rows) {
         QVariantList items;
         for (const MetaPreview& m : r.items)
-            items << previewMap(m);
+            items << toMap(m);
         out << QVariantMap{{"catalog", r.catalog}, {"name", r.name}, {"type", r.type}, {"items", items},
                            {"loading", r.loading}, {"error", r.error}};
     }
@@ -533,7 +524,7 @@ QVariantMap CatalogBrowser::detail() const
 {
     if (!m_detail)
         return {};
-    QVariantMap out = previewMap(m_detail->preview);
+    QVariantMap out = toMap(m_detail->preview);
     out.insert("background", m_detail->background);
     out.insert("runtime", m_detail->runtime);
     out.insert("genres", m_detail->genres.join(QStringLiteral(", ")));

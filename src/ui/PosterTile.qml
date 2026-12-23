@@ -31,78 +31,28 @@ Item {
     readonly property bool lit: (tile.current && !Theme.quietFocus) || tileHover.hovered
     readonly property bool lift: Theme.tenFoot && tile.current
     z: lift ? 2 : 0
-    Loader {
-        id: glow
-        readonly property real spread: Theme.tenFoot ? Theme.s(26) : Theme.posterGlowSpread
-        // Even all round: the shader leaves the poster's own rectangle in
-        // the middle clear, so a shadow pushed down left a bare strip under
-        // the poster, a pale box over the name on light pages (Tomer,
-        // 2026-12-15).
-        anchors { fill: art; margins: -spread }
-        scale: art.scale
-        opacity: tile.lit ? 1 : 0
-        active: !art.software && (tile.lit || opacity > 0)
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        sourceComponent: ShaderEffect {
-            property size artSize: Qt.size(art.width, art.height)
-            property real cornerRadius: art.radius
-            property real spread: glow.spread
-            // A light palette: a fainter shadow (Tomer, 2026-12-15: a dark
-            // one read as a grey box on light pages).
-            property color accent: !Theme.tenFoot ? Theme.accent
-                                 : Theme.canvas.hslLightness > 0.5 ? "#50000000" : "#ff000000"
-            fragmentShader: "shaders/poster-glow.frag.qsb"
-        }
+    TileGlow {
+        art: art
+        shown: tile.lit
+        spread: Theme.tenFoot ? Theme.s(26) : Theme.posterGlowSpread
+        // A light palette: a fainter shadow (Tomer, 2026-12-15: a dark
+        // one read as a grey box on light pages).
+        accent: !Theme.tenFoot ? Theme.accent : Theme.canvas.hslLightness > 0.5 ? "#50000000" : "#ff000000"
     }
-    RoundedArtwork {
+    TileArt {
         id: art
+        name: tile.item.name || ""
+        lit: tile.lit
+        lift: tile.lift
         y: tile.topInset
         width: parent.width
         height: parent.width * 1.5
-        color: Theme.raised
-        backdrop: Theme.canvas
         source: tile.item.poster || ""
         progress: tile.progress
         scale: tile.lift ? 1.08 : 1
-        Behavior on scale { NumberAnimation { duration: 140 } }
         highlight: tileHover.hovered && !Theme.tenFoot ? 0.08 : 0
         Behavior on highlight { NumberAnimation { duration: 120 } }
         onStatusChanged: if (status === Image.Error && tile.attempt < 4) retry.start()
-        Text {
-            textFormat: Text.PlainText
-            anchors { fill: parent; margins: Theme.s(12) }
-            visible: art.status !== Image.Ready
-            text: tile.item.name || ""
-            color: Theme.text
-            font.pixelSize: Theme.bodySize
-            font.weight: Font.DemiBold
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-        // The outline shows focus or hover on the same rounded edge.
-        Rectangle {
-            anchors.fill: parent
-            z: 2
-            radius: art.radius
-            color: "transparent"
-            border.width: Theme.s(2)
-            border.color: Theme.accent
-            opacity: tile.lit && !Theme.tenFoot ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-        }
-        // A TV: light falls on the lifted poster from the top left.
-        Rectangle {
-            anchors.fill: parent
-            z: 2
-            radius: art.radius
-            visible: tile.lift
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: "#38ffffff" }
-                GradientStop { position: 0.45; color: "#00ffffff" }
-            }
-        }
         Timer {
             id: retry
             interval: 2000 * Math.pow(2, tile.attempt) + Math.random() * 1000

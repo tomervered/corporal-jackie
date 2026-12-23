@@ -8,6 +8,7 @@
 #include <QString>
 #include <QUrl>
 #include <QStringList>
+#include <QVariantMap>
 
 namespace cj {
 
@@ -41,6 +42,16 @@ struct MetaPreview
     QString description;
     QString background; // wide art, when the catalog sends it; may be empty
 };
+
+// For QML; `key` tells one item from another.
+inline QVariantMap toMap(const MetaPreview& m)
+{
+    return {{"id", m.id},           {"name", m.name},
+            {"type", m.type},       {"poster", m.poster},
+            {"releaseInfo", m.releaseInfo}, {"description", m.description},
+            {"adapter", m.adapter}, {"provider", m.provider},
+            {"key", m.adapter + QLatin1Char(':') + m.id}};
+}
 
 // An episode of a series, or the single "video" of a movie.
 struct VideoEntry

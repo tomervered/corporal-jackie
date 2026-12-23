@@ -7,7 +7,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
 
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -27,32 +26,9 @@ namespace downloader_detail {
 
 using broker_detail::idOf;
 using broker_detail::kPublicTrackers;
+using broker_detail::parseRequest;
 using broker_detail::UploadGuard;
 using Clock = std::chrono::steady_clock;
-
-namespace {
-
-bool parse(const QString& uri, lt::add_torrent_params& atp)
-{
-    lt::error_code ec;
-    static const QRegularExpression hex40(QStringLiteral("^[0-9a-fA-F]{40}$"));
-    if (uri.startsWith(QLatin1String("magnet:"), Qt::CaseInsensitive)) {
-        atp = lt::parse_magnet_uri(uri.toStdString(), ec);
-    } else if (hex40.match(uri).hasMatch()) {
-        atp = lt::parse_magnet_uri("magnet:?xt=urn:btih:" + uri.toStdString(), ec);
-    } else if (QFileInfo(uri).isFile()) {
-        try {
-            atp = lt::load_torrent_file(QFile::encodeName(uri).toStdString());
-        } catch (const lt::system_error& e) {
-            ec = e.code();
-        }
-    } else {
-        ec = lt::errors::make_error_code(lt::errors::unsupported_url_protocol);
-    }
-    return !ec;
-}
-
-} // namespace
 
 struct Item
 {
@@ -94,7 +70,7 @@ public:
     int add(const QString& uri, int fileIndex, const QString& folder, bool share, BrokerError* error)
     {
         lt::add_torrent_params atp;
-        if (!parse(uri.trimmed(), atp)) {
+        if (!parseRequest(uri.trimmed(), atp)) {
             *error = BrokerError::InvalidUri;
             return 0;
         }
@@ -198,10 +174,7 @@ public:
         if (!m_session || m_settings.loopbackOnly)
             return;
         lt::settings_pack pack;
-        pack.set_bool(lt::settings_pack::enable_dht, s.dht);
-        pack.set_bool(lt::settings_pack::enable_lsd, s.localDiscovery);
-        pack.set_bool(lt::settings_pack::enable_upnp, s.portMapping);
-        pack.set_bool(lt::settings_pack::enable_natpmp, s.portMapping);
+        broker_detail::setNetworkChoices(pack, s);
         m_session->apply_settings(std::move(pack));
     }
 
@@ -211,24 +184,9 @@ private:
     {
         if (m_session)
             return;
-        lt::settings_pack pack;
-        pack.set_str(lt::settings_pack::user_agent, "CorporalJackie/0.1 libtorrent/" LIBTORRENT_VERSION);
-        const std::string port = std::to_string(m_settings.listenPort);
-        pack.set_str(lt::settings_pack::listen_interfaces,
-                     m_settings.loopbackOnly ? "127.0.0.1:" + port : "0.0.0.0:" + port + ",[::]:" + port);
-        const bool open = !m_settings.loopbackOnly;
-        pack.set_bool(lt::settings_pack::enable_dht, open && m_settings.dht);
-        pack.set_bool(lt::settings_pack::enable_lsd, open && m_settings.localDiscovery);
-        pack.set_bool(lt::settings_pack::enable_upnp, open && m_settings.portMapping);
-        pack.set_bool(lt::settings_pack::enable_natpmp, open && m_settings.portMapping);
-        pack.set_bool(lt::settings_pack::enable_outgoing_utp, false);
-        pack.set_bool(lt::settings_pack::enable_incoming_utp, m_settings.utp);
-        pack.set_int(lt::settings_pack::connections_limit, m_settings.connectionsLimit);
-        pack.set_int(lt::settings_pack::download_rate_limit, m_settings.downloadLimit);
-        pack.set_int(lt::settings_pack::upload_rate_limit, m_settings.uploadLimit);
         // Unchoke slots are always there; the guard lets only the downloads
         // the person shares send anything.
-        UploadGuard::apply(pack, true);
+        lt::settings_pack pack = broker_detail::sessionPack(m_settings, true);
         // Until the file list comes and the chosen file is turned on, every
         // file is off, so libtorrent calls the torrent finished and by
         // default drops its connections to seeders. The next announce, a

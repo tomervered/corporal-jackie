@@ -8,6 +8,13 @@ function time(seconds) {
     return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : m + ":" + pad(s)
 }
 
+// What is left of a video that was started.
+function remaining(item) {
+    const left = Math.max(0, item.duration - item.position)
+    return left >= 3600 ? Math.floor(left / 3600) + " h " + Math.round((left % 3600) / 60) + " min left"
+                        : Math.max(1, Math.round(left / 60)) + " min left"
+}
+
 function rate(bytesPerSecond) {
     const mb = bytesPerSecond / (1024 * 1024)
     return mb >= 1 ? mb.toFixed(1) + " MB/s" : Math.round(bytesPerSecond / 1024) + " KB/s"

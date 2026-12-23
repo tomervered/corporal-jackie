@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import CorporalJackie.Player   // KeyedList
+import "Format.js" as Format
 
 // Home: the film to go on with, large; the rest of Continue Watching; and a
 // row from each list of every add-on and folder, each with See all. With
@@ -24,15 +25,6 @@ Item {
     z: -1
 
     readonly property var latest: library.continueWatching.length > 0 ? library.continueWatching[0] : null
-    function remaining(item) {
-        const left = Math.max(0, item.duration - item.position)
-        return left >= 3600 ? Math.floor(left / 3600) + " h " + Math.round((left % 3600) / 60) + " min left"
-                            : Math.max(1, Math.round(left / 60)) + " min left"
-    }
-    function clock(seconds) {
-        const s = Math.floor(seconds), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
-        return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(r).padStart(2, "0")
-    }
     function resumeLatest() {
         if (!homePage.latest) return
         if (homePage.latest.upNext) { library.openNext(homePage.latest.itemKey, homePage.latest.videoId); return }
@@ -97,10 +89,10 @@ Item {
             visible: !nav.tv
             gradient: Gradient {
                 orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.94) }
-                GradientStop { position: 0.3; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.78) }
-                GradientStop { position: 0.6; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.25) }
-                GradientStop { position: 1.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.05) }
+                GradientStop { position: 0.0; color: Theme.fade(Theme.canvas, 0.94) }
+                GradientStop { position: 0.3; color: Theme.fade(Theme.canvas, 0.78) }
+                GradientStop { position: 0.6; color: Theme.fade(Theme.canvas, 0.25) }
+                GradientStop { position: 1.0; color: Theme.fade(Theme.canvas, 0.05) }
             }
         }
         // A TV: the page's colour from the foot up to a third of the way
@@ -109,8 +101,8 @@ Item {
             anchors.fill: parent
             visible: nav.tv
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.55) }
-                GradientStop { position: 0.35; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
+                GradientStop { position: 0.0; color: Theme.fade(Theme.canvas, 0.55) }
+                GradientStop { position: 0.35; color: Theme.fade(Theme.canvas, 0.35) }
                 GradientStop { position: 0.7; color: Theme.canvas }
                 GradientStop { position: 1.0; color: Theme.canvas }
             }
@@ -119,9 +111,9 @@ Item {
             anchors.fill: parent
             visible: !nav.tv
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.35) }
-                GradientStop { position: 0.2; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0) }
-                GradientStop { position: 0.62; color: Qt.rgba(Theme.canvas.r, Theme.canvas.g, Theme.canvas.b, 0.15) }
+                GradientStop { position: 0.0; color: Theme.fade(Theme.canvas, 0.35) }
+                GradientStop { position: 0.2; color: Theme.fade(Theme.canvas, 0) }
+                GradientStop { position: 0.62; color: Theme.fade(Theme.canvas, 0.15) }
                 GradientStop { position: 1.0; color: Theme.canvas }
             }
         }
@@ -195,8 +187,8 @@ Item {
                     width: parent.width
                     text: !homePage.latest ? ""
                         : homePage.latest.upNext ? homePage.latest.subtitle
-                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + homePage.clock(homePage.latest.position) + " · ")
-                          + homePage.remaining(homePage.latest)
+                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + Format.time(homePage.latest.position) + " · ")
+                          + Format.remaining(homePage.latest)
                     color: Theme.muted
                     font.pixelSize: nav.tv ? Theme.s(15) : Theme.s(16)
                     elide: Text.ElideRight
@@ -284,7 +276,7 @@ Item {
                         textFormat: Text.PlainText
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: !homePage.latest ? ""
-                            : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + homePage.remaining(homePage.latest)
+                            : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + Format.remaining(homePage.latest)
                         color: "#e6ffffff"
                         font.pixelSize: Theme.s(16)
                         elide: Text.ElideRight

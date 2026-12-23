@@ -20,11 +20,18 @@ Window {
     // wider than a phone in portrait and cut the pages off on the right
     // (2026-12-07).
     readonly property bool onAndroid: Qt.platform.os === "android"
+    // The gamepad and remote, and Android's screen; the tests have neither.
+    readonly property var pad: typeof input !== "undefined" ? input : null
+    readonly property var phoneScreen: typeof deviceScreen !== "undefined" ? deviceScreen : null
     Component.onCompleted: {
         // Gamepads, TV remotes and focus mode (docs/CONTROLLERS.md).
-        if (typeof input !== "undefined") input.attach(root)
-        if (onAndroid && typeof deviceScreen !== "undefined") Theme.device = deviceScreen
-        if (onAndroid) { showMaximized(); settleScale(); return }
+        pad?.attach(root)
+        if (onAndroid) {
+            Theme.device = phoneScreen
+            showMaximized()
+            settleScale()
+            return
+        }
         const freeWidth = Math.min(Screen.desktopAvailableWidth, Screen.width)
         const freeHeight = Math.min(Screen.desktopAvailableHeight, Screen.height)
         if (freeWidth <= 0 || freeHeight <= 0) return   // no screen known (tests)
@@ -43,11 +50,11 @@ Window {
     // An Android TV: the pages get tabs at the top (the Gallery look picked
     // 2026-12-13) and the TV size. A PC on a TV keeps its side bar (Tomer:
     // the desktop's side bar never turns into tabs). Tests set it.
-    readonly property bool tvDevice: typeof input !== "undefined" && input.tvDevice
+    readonly property bool tvDevice: pad !== null && pad.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
     Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
     Binding { target: Theme; property: "phone"; value: root.phoneLayout }
-    Binding { target: Theme; property: "focusMode"; value: typeof input !== "undefined" ? input.focusMode : true }
+    Binding { target: Theme; property: "focusMode"; value: root.pad ? root.pad.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
     // picture turns with the phone ("auto"). The Rotate button goes round:
     // turns with the phone, fixed sideways, fixed upright (Tomer, 2026-12-13).
@@ -60,7 +67,7 @@ Window {
         osd(playWay === "auto" ? "Turns with the phone" : playWay === "landscape" ? "Fixed landscape" : "Fixed portrait")
     }
     function applyPlayWay() {
-        if (typeof deviceScreen !== "undefined") deviceScreen.requestOrientation(phonePlaying ? playWay : "")
+        phoneScreen?.requestOrientation(phonePlaying ? playWay : "")
     }
     onPhonePlayingChanged: { session.fullScreen = phonePlaying; applyPlayWay() }
     onPlayWayChanged: applyPlayWay()
@@ -335,22 +342,20 @@ Window {
 
     // --- Session events ---------------------------------------------------
 
+    readonly property var errorWords: ({
+        [Playback.UnsupportedFile]: "This file isn't a video or audio format the player understands.",
+        [Playback.LoadFailed]: "The file couldn't be opened. It may have moved, or it may be damaged.",
+        [Playback.TargetUnavailable]: "The playback device stopped responding.",
+        [Playback.NoPeers]: "Nobody sharing this torrent was found. Try again later, or pick another source.",
+        [Playback.StreamFailed]: "The torrent stopped with an error (a full disk, maybe). The log has details.",
+        [Playback.TorrentsOff]: Notices.torrentsOff
+    })
+
     Connections {
         target: session
         function onErrorOccurred(error, message) {
-            root.errorText = error === Playback.UnsupportedFile
-                ? "This file isn't a video or audio format the player understands."
-                : error === Playback.LoadFailed
-                    ? "The file couldn't be opened. It may have moved, or it may be damaged."
-                    : error === Playback.TargetUnavailable
-                        ? "The playback device stopped responding."
-                    : error === Playback.NoPeers
-                        ? "Nobody sharing this torrent was found. Try again later, or pick another source."
-                    : error === Playback.StreamFailed
-                        ? "The torrent stopped with an error (a full disk, maybe). The log has details."
-                    : error === Playback.TorrentsOff
-                        ? Notices.torrentsOff
-                        : "Something went wrong inside the player (" + message + "). The log has details."
+            root.errorText = root.errorWords[error]
+                || "Something went wrong inside the player (" + message + "). The log has details."
             errorTimer.restart()
         }
         function onStateChanged() {
@@ -642,19 +647,19 @@ Window {
     // (and moves the focus to the nearest control when a list ends); the
     // rest arrives here as actions. In the player every button is an action.
     Binding {
-        when: typeof input !== "undefined"
-        target: typeof input !== "undefined" ? input : null
+        when: root.pad !== null
+        target: root.pad
         property: "context"
         value: root.pagesVisible ? "browse" : "player"
     }
     Binding {
-        when: typeof input !== "undefined"
-        target: typeof input !== "undefined" ? input : null
+        when: root.pad !== null
+        target: root.pad
         property: "focusRoot"
         value: pagesView
     }
     Connections {
-        target: typeof input !== "undefined" ? input : null
+        target: root.pad
         function onAction(name, repeat) {
             // The first-run screen covers everything: Start continues
             // (mock-up start-1), the page actions wait for the answer.
@@ -666,10 +671,10 @@ Window {
             // The pages.
             case "nextPage": pagesView.cyclePage(1); break
             case "prevPage": pagesView.cyclePage(-1); break
-            case "pageDown": input.pageMove(1); break
-            case "pageUp": input.pageMove(-1); break
+            case "pageDown": root.pad.pageMove(1); break
+            case "pageUp": root.pad.pageMove(-1); break
             case "search": pagesView.focusSearch(); break
-            // The player (the full map lands with the new player controls).
+            // The player.
             case "playPause":
                 root.remoteJumping = false
                 // A on the bar's ring presses that button; else pause or play.
@@ -717,10 +722,9 @@ Window {
             // The D-pad and the left stick: the ring along the bar's buttons,
             // up to Back and Close, through an open panel's rows (or a
             // slider's steps). The first press shows the bar and the ring.
-            case "barLeft": padWalk("left"); break
-            case "barRight": padWalk("right"); break
-            case "barUp": padWalk("up"); break
-            case "barDown": padWalk("down"); break
+            case "barLeft": case "barRight": case "barUp": case "barDown":
+                padWalk(name.slice(3).toLowerCase())
+                break
             }
         }
         function padWalk(way) {
@@ -873,9 +877,9 @@ Window {
         width: cornerRow.implicitWidth + (root.tvLayout ? 0 : Theme.s(8))
         height: cornerRow.implicitHeight + (root.tvLayout ? 0 : Theme.s(8))
         radius: height / 2
-        color: root.tvLayout ? "transparent" : Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.86)
+        color: root.tvLayout ? "transparent" : Theme.fade(Theme.pPanel, 0.86)
         border.width: root.tvLayout ? 0 : 1
-        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.14)
+        border.color: Theme.fade(Theme.pText, 0.14)
         HoverHandler { id: cornerHover }
         MouseArea { anchors.fill: parent; enabled: root.controlsVisible || corner.opening }
         // A TV's corner disc: dark like the bar's; under the remote's ring
@@ -894,9 +898,8 @@ Window {
             Behavior on scale { NumberAnimation { duration: 110 } }
             background: Rectangle {
                 radius: width / 2
-                readonly property color dark: Theme.mix(Theme.pText, Theme.pCanvas, 0.14)
                 color: cornerButton.ringed ? Theme.pText
-                     : root.tvLayout ? (cornerButton.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22) : Qt.rgba(dark.r, dark.g, dark.b, 0.92))
+                     : root.tvLayout ? (cornerButton.hovered ? Theme.pDiscHover : Theme.pDisc)
                      : cornerButton.down ? Theme.pPressed : cornerButton.hovered ? Theme.pHover : "transparent"
             }
         }
@@ -959,7 +962,7 @@ Window {
             ControlBar {
                 id: controlBar
                 objectName: "controlBar"
-                router: typeof input !== "undefined" ? input : null
+                router: root.pad
                 cornerButtons: root.phoneLayout ? (phonePlayer?.padButtons ?? []) : [backToPages, closeVideo]
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                           leftMargin: root.safeLeft; rightMargin: root.safeRight

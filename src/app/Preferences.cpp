@@ -4,11 +4,11 @@
 #include "Logging.h"
 #include "LibraryDatabase.h"
 #include "SubtitleLanguages.h"
+#include "WriteFile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QUrl>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -420,8 +420,7 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(QStringLiteral("name"), cleanedName);
-    QSaveFile f(file.toLocalFile());
-    if (!f.open(QIODevice::WriteOnly) || f.write(QJsonDocument(out).toJson()) < 0 || !f.commit())
+    if (!writeFile(file.toLocalFile(), QJsonDocument(out).toJson()).isEmpty())
         return QStringLiteral("Could not write ") + file.fileName() + QStringLiteral(".");
     return {};
 }

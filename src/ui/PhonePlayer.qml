@@ -28,7 +28,7 @@ Item {
         visible: player.pinchHandler.active && player.pinchHandler.zone !== 0
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: player.safeTop + Theme.s(18) }
         width: pinchText.implicitWidth + Theme.s(32); height: Theme.s(36); radius: height / 2
-        color: Qt.rgba(Theme.pPanel.r, Theme.pPanel.g, Theme.pPanel.b, 0.92)
+        color: Theme.fade(Theme.pPanel, 0.92)
         Text {
             id: pinchText
             anchors.centerIn: parent
@@ -55,7 +55,7 @@ Item {
         enabled: player.controlsVisible || phoneTopBar.opening
         background: Rectangle {
             radius: width / 2
-            color: parent.down ? Qt.rgba(0, 0, 0, 0.7) : Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, 0.62)
+            color: parent.down ? Qt.rgba(0, 0, 0, 0.7) : Theme.fade(Theme.pCanvas, 0.62)
         }
     }
     // A phone's top row: Back, X and the title on the left (with the
@@ -166,7 +166,7 @@ Item {
             // One even disc on each (a touch can leave a button "hovered").
             background: Rectangle {
                 radius: width / 2
-                color: player.phoneUpright ? Theme.mix(Theme.pText, Theme.pCanvas, 0.14) : Qt.rgba(1, 1, 1, 0.2)
+                color: player.phoneUpright ? Theme.pDiscSolid : Qt.rgba(1, 1, 1, 0.2)
             }
             Behavior on opacity { NumberAnimation { duration: 150 } }
         }
@@ -207,8 +207,9 @@ Item {
             iconSize: Theme.s(34)
             enabled: player.controlsVisible && !player.tapSeeking
             opacity: player.tapSeeking ? 0 : 1
-            iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            readonly property bool stopped: session.paused || session.state === Playback.Ended
+            iconName: stopped ? "play" : "pause"
+            tip: stopped ? "Play" : "Pause"
             onClicked: { session.togglePause(); player.showControls() }
             // A dark disc like the skips, not white (Tomer, 2026-12-15).
         }
