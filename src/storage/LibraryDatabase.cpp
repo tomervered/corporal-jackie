@@ -78,7 +78,7 @@ public:
     {
         if (sqlite3_prepare_v2(db, sql, -1, &m_s, nullptr) != SQLITE_OK)
             noteError(db);
-        int index = 0;
+        [[maybe_unused]] int index = 0;
         (bind(++index, values), ...);
     }
     ~Statement() { sqlite3_finalize(m_s); }
