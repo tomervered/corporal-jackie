@@ -276,16 +276,13 @@ jobs:
           strip --strip-unneeded dist/app/CorporalJackie.exe
           WDQ=$(command -v windeployqt6 || command -v windeployqt-qt6 || command -v windeployqt)
           "$WDQ" --release --qmldir src/ui --no-translations \
-            --skip-plugin-types qmltooling,generic,networkinformation dist/app/CorporalJackie.exe
+            --skip-plugin-types qmltooling,generic,networkinformation \
+            --exclude-plugins qicns,qtga,qtiff,qwbmp dist/app/CorporalJackie.exe
           # Image formats: JPEG, GIF, icons, and WebP, which many add-ons'
-          # poster servers send. The rest (TIFF, TGA,
-          # ICNS...) would pull in libraries nothing uses.
-          for f in dist/app/imageformats/*.dll; do
-            case "$(basename "$f")" in qjpeg.dll|qgif.dll|qico.dll|qwebp.dll) ;; *) rm -f "$f" ;; esac
-          done
-          for f in qjpeg qwebp; do
-            if [ ! -f "dist/app/imageformats/$f.dll" ]; then echo "imageformats/$f.dll missing: posters would not load"; exit 1; fi
-          done
+          # poster servers send. A new one in Qt would bring its libraries
+          # and a parser for files from the internet: decide, then list it.
+          formats=$(cd dist/app/imageformats && echo *.dll)
+          if [ "$formats" != "qgif.dll qico.dll qjpeg.dll qwebp.dll" ]; then echo "Image formats changed: $formats"; exit 1; fi
           # Copy every DLL the app and its Qt plugins need: our mpv build, and
           # MSYS2's Qt, libtorrent and the rest.
           for f in dist/app/CorporalJackie.exe $(find dist/app -name '*.dll'); do
@@ -294,14 +291,11 @@ jobs:
           # Type descriptions serve Qt Creator and qmllint. The player uses
           # qmldir, the QML files and their plugins.
           find dist/app/qml -name '*.qmltypes' -type f -delete
-          # Libraries left by the plugins removed above (TIFF's, for one):
-          # nothing in the package loads them.
-          python3 packaging/windows/prune-unused-libraries.py dist/app
           # Keep debugging symbols in the build used by tests. These two
           # libraries are built here and have no vendor signature to preserve.
           strip --strip-unneeded dist/app/libmpv-*.dll dist/app/libharfbuzz-0.dll
-          # Windows has ICU built in: small stand-ins lead Qt to it, in place
-          # of 20 MB of our own.
+          # Windows has ICU built in: Qt is led to it, in place of 37 MB of
+          # our own.
           python3 packaging/windows/use-windows-icu.py dist/app
           # Point Qt at the bundled plugins and QML modules instead of /ucrt64.
           printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > dist/app/qt.conf

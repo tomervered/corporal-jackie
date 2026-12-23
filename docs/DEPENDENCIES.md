@@ -19,7 +19,7 @@ On Windows the package holds exactly what `ldd` finds; each CI run prints the fu
 
 | Name | Comes with | License |
 | --- | --- | --- |
-| FFmpeg 7.1.5 (avcodec, avformat, avfilter, avutil, swscale), decoders only, built by us on Windows and macOS with the upstream fix for CVE-2026-70628 applied (`build-mpv.sh`, `docs/SECURITY.md`) | mpv | LGPL-2.1-or-later (built without `--enable-gpl`; both `build-mpv.sh` scripts stop if it is GPL) |
+| FFmpeg 7.1.5 (avcodec, avformat, avfilter, avutil, swscale), decoders only, built by us on Windows and macOS with the upstream fix for CVE-2026-70628 applied (`packaging/player-parts.sh`, `docs/SECURITY.md`) | mpv | LGPL-2.1-or-later (built without `--enable-gpl`; both `build-mpv.sh` scripts stop if it is GPL) |
 | libplacebo 7.349, built by us on Windows | mpv | LGPL-2.1-or-later |
 | dav1d (AV1 decoder) | FFmpeg | BSD-2-Clause |
 | libass, fribidi, libunibreak, HarfBuzz, FreeType; graphite2, Fontconfig, expat on macOS only | mpv (subtitles) | ISC, LGPL-2.1+, zlib License, MIT, FreeType License; LGPL-2.1+ or MPL, MIT-style, MIT |
@@ -37,15 +37,15 @@ The small `CorporalJackie.exe` launcher on Windows is plain C, linked statically
 
 Not used, though the build plan named it: KDE MpvQt. Step 1 wrote its own bridge on mpv's render API instead, so it is not a dependency.
 
-ICU, which Qt uses for sorting, time zones and old text encodings, is not in the packages: Windows (1703 or newer) and macOS have their own. Small stand-ins pass Qt's calls on to it (`packaging/windows/use-windows-icu.py`, `packaging/macos/use-macos-icu.sh`); `--smoke-test` checks the three uses.
+ICU, which Qt uses for sorting, time zones and old text encodings, is not in the packages: Windows (1703 or newer) and macOS have their own. Small libraries under ICU's names pass Qt's calls on to it: on Windows a list of forwards, on macOS one jump for each function (`packaging/windows/use-windows-icu.py`, `packaging/macos/use-macos-icu.sh`); `--smoke-test` checks the three uses.
 
 ## Notices in the packages
 
-CI adds three things to each package, in its `Legal & Privacy` folder: `THIRD_PARTY_NOTICES.txt` (from `packaging/`), a `licenses` folder with the license files of every library in the package, and `SOURCE.txt` with the exact versions and where to get their source. `packaging/windows/collect-licenses.sh` finds the MSYS2 package behind each shipped DLL and fetches the license files of FFmpeg, libplacebo and mpv at the tags `build-mpv.sh` builds. `packaging/macos/collect-licenses.sh` does the same for the Homebrew formulae behind each bundled library. A few packages ship no license file (such as Homebrew's Qt and GLib); `packaging/licenses` holds theirs, taken from upstream. The Package step fails when a shipped library has no license file at all. When a dependency with a new license joins, add it to `THIRD_PARTY_NOTICES.txt` too.
+CI adds three things to each package, in its `Legal & Privacy` folder: `THIRD_PARTY_NOTICES.txt` (from `packaging/`), a `licenses` folder with the license files of every library in the package, and `SOURCE.txt` with the exact versions and where to get their source. `packaging/windows/collect-licenses.sh` finds the MSYS2 package behind each shipped DLL and fetches the license files of FFmpeg, libplacebo and mpv at the tags we build. `packaging/macos/collect-licenses.sh` does the same for the Homebrew formulae behind each bundled library. A few packages ship no license file (such as Homebrew's Qt and GLib); `packaging/licenses` holds theirs, taken from upstream. The Package step fails when a shipped library has no license file at all. When a dependency with a new license joins, add it to `THIRD_PARTY_NOTICES.txt` too.
 
 ## Version pinning
 
-The Windows mpv, FFmpeg and libplacebo versions are fixed in `packaging/windows/build-mpv.sh`. Everything else takes the package manager's current version, which keeps CI simple while nothing depends on exact versions. The app logs the version of each library it actually loaded at startup, and CI prints them, so any change shows up in the logs.
+The mpv, FFmpeg, libplacebo and SDL versions for Windows and macOS are fixed in `packaging/player-parts.sh`, with the options and build steps both share. Everything else takes the package manager's current version, which keeps CI simple while nothing depends on exact versions. The app logs the version of each library it actually loaded at startup, and CI prints them, so any change shows up in the logs.
 
 Before the first public release (Step 9), pin the rest: a fixed Qt, fixed libmpv builds on macOS, and fixed libtorrent and SQLite versions.
 

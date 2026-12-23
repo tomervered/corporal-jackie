@@ -4,7 +4,8 @@
 # MSYS2 UCRT64 (Windows). Needs cmake, ninja, a C++ compiler, curl, tar,
 # Boost headers and OpenSSL development files.
 #
-# Usage: build.sh <prefix> [source-tarball]   (skips if already built)
+# Usage: build.sh <prefix> [cmake option...]   (skips if already built;
+# the Android build passes its compiler and Boost as options)
 #
 # Point the app's build at it with -DCMAKE_PREFIX_PATH=<prefix>. The patch
 # (0001-sequential-peer-departure.patch) is what keeps playback from stalling
@@ -12,6 +13,7 @@
 set -euo pipefail
 
 PREFIX=$1
+shift
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 # The release tarball includes the bundled dependencies (unlike a git tag).
@@ -21,7 +23,7 @@ URL="https://github.com/arvidn/libtorrent/releases/download/v$VERSION/libtorrent
 PATCHES=$(cd "$HERE" && ls 0*.patch)
 PATCH_HASH=$(cat "$HERE"/0*.patch | (sha256sum 2>/dev/null || shasum -a 256) | cut -c1-12)
 # Raise the last number when the build options below change.
-STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-3"
+STAMP="$PREFIX/share/corporal-jackie/libtorrent-$VERSION-$PATCH_HASH-4"
 
 if [ -f "$STAMP" ]; then
     echo "Using the libtorrent build in $PREFIX"
@@ -30,8 +32,8 @@ fi
 
 SRC=$(mktemp -d)
 trap 'rm -rf "$SRC"' EXIT
-TARBALL=${2:-$SRC/libtorrent.tar.gz}
-[ -f "$TARBALL" ] || curl -fsSL --retry 3 -o "$TARBALL" "$URL"
+TARBALL=$SRC/libtorrent.tar.gz
+curl -fsSL --retry 3 -o "$TARBALL" "$URL"
 sum=$( (sha256sum "$TARBALL" 2>/dev/null || shasum -a 256 "$TARBALL") | cut -d' ' -f1)
 if [ "$sum" != "$SHA256" ]; then
     echo "libtorrent tarball checksum mismatch: $sum" >&2
@@ -71,7 +73,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     "-DCMAKE_CXX_FLAGS=$FLAGS" \
     -Dwebtorrent=OFF -Dlogging=OFF -Di2p=OFF \
     -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
-    ${EXTRA[@]+"${EXTRA[@]}"}
+    ${EXTRA[@]+"${EXTRA[@]}"} "$@"
 cmake --build build
 cmake --install build
 

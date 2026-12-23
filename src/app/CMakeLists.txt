@@ -86,6 +86,11 @@ if(ANDROID)
         QT_ANDROID_VERSION_NAME        "${CJ_VERSION_LABEL}"
         QT_ANDROID_VERSION_CODE        ${_cj_version_code}
         QT_ANDROID_EXTRA_LIBS          "${_cj_mpv_libs}")
+    # Plugins the app never loads: QML debugging, image formats posters never
+    # use and the off-screen platform (the desktop packages leave out the same).
+    qt_import_plugins(corporal-jackie
+        EXCLUDE Qt::QICNSPlugin Qt::QTgaPlugin Qt::QTiffPlugin Qt::QWbmpPlugin Qt::QOffscreenIntegrationPlugin
+        EXCLUDE_BY_TYPE qmltooling)
 endif()
 
 install(TARGETS corporal-jackie
