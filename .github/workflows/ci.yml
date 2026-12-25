@@ -1161,3 +1161,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OLD: ${{ inputs.unpublish_tag }}
         run: gh release edit "$OLD" --repo "$GITHUB_REPOSITORY" --draft=true
+
+  # TEMPORARY, for the test build Tomer asked for (2026-12-25): this branch's
+  # Windows and macOS builds on a public pre-release. Remove before merging.
+  desktop-test:
+    if: github.head_ref == 'claude/project-thread-8x4mk2'
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: CorporalJackie-windows-x64
+          path: windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: CorporalJackie-macos-arm64
+          path: macos
+      - name: Publish on the desktop-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          (cd windows && 7z a -t7z -m0=lzma2 -mx=9 -ms=on ../CorporalJackie-windows-x64.7z .)
+          (cd windows && 7z a -tzip -mm=Deflate -mx=9 ../CorporalJackie-windows-x64.zip .)
+          gh release delete desktop-test --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create desktop-test CorporalJackie-windows-x64.7z CorporalJackie-windows-x64.zip macos/CorporalJackie-macos-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" --prerelease --target "$HEAD" --title "Windows and macOS test build" \
+            --notes "Test build from ${HEAD::7}. Not a release, not code-signed. Android and Android TV: the android-test page."
