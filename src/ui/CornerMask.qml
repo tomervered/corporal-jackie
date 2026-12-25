@@ -10,10 +10,19 @@ Shape {
     property real radius: Theme.s(10)
     property color color: Theme.canvas
     readonly property bool usesCurveRenderer: "preferredRendererType" in mask
-    Component.onCompleted: if (usesCurveRenderer) mask.preferredRendererType = Shape.CurveRenderer
+    // OpenGL ES 2 (the Mi Box S's Mali-450) draws nothing with the curve
+    // renderer and may have no multisampling: plain geometry there.
+    readonly property bool weakGpu: GraphicsInfo.api === GraphicsInfo.OpenGL
+        && GraphicsInfo.renderableType === GraphicsInfo.SurfaceFormatOpenGLES && GraphicsInfo.majorVersion < 3
+    // (A Binding element with a target: Qt 6.4 has no such property.)
+    Binding {
+        target: mask.usesCurveRenderer ? mask : null
+        property: "preferredRendererType"
+        value: mask.weakGpu ? Shape.GeometryRenderer : Shape.CurveRenderer
+    }
     // Qt 6.4 uses multisampling on the GPU. Recent Qt can draw the corners
     // directly, avoiding a full-card texture even on the large home header.
-    layer.enabled: !usesCurveRenderer && GraphicsInfo.api !== GraphicsInfo.Software
+    layer.enabled: !usesCurveRenderer && !weakGpu && GraphicsInfo.api !== GraphicsInfo.Software
     layer.samples: 4
     layer.smooth: true
     layer.textureSize: Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))

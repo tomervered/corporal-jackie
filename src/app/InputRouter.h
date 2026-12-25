@@ -64,6 +64,9 @@ public:
     void setFocusMode(bool on);
     bool tvDevice() const { return m_tvDevice; }
     void setTvDevice(bool on);
+    // Android's Back (a TV remote's Back button, a phone's back gesture) goes
+    // back in the app, as a gamepad's B does (Preferences::remoteBack).
+    void setRemoteBack(bool on) { m_remoteBack = on; }
     QString context() const { return m_context; }
     void setContext(const QString& context);
     QQuickItem* focusRoot() const;
@@ -128,6 +131,7 @@ private:
     int m_gamepads = 0;
     bool m_focusMode = false;
     bool m_tvDevice = false;
+    bool m_remoteBack = true;
     bool m_resending = false;
     QPointF m_lastMouse{-1, -1};
 

@@ -645,6 +645,22 @@ Item {
                     onToggled: on => preferences.vibration = on
                 }
                 SettingSwitch {
+                    objectName: "remoteBackToggle"
+                    visible: Theme.device !== null
+                    title: "Back button goes back in the app"
+                    detail: "The remote's Back button (a phone's back gesture) closes the open panel, the player's bar, then the video, and goes to the page before. Off: Android's own Back."
+                    checked: preferences.remoteBack
+                    onToggled: on => preferences.remoteBack = on
+                }
+                SettingSwitch {
+                    objectName: "upToSeekBarToggle"
+                    visible: Theme.device !== null || (typeof input !== "undefined" && input.tvDevice)
+                    title: "Up in the player stops at the time bar"
+                    detail: "With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons."
+                    checked: preferences.upToSeekBar
+                    onToggled: on => preferences.upToSeekBar = on
+                }
+                SettingSwitch {
                     objectName: "startMenuToggle"
                     visible: desktop.available
                     title: "Show in the Start menu"

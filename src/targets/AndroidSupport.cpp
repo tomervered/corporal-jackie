@@ -81,4 +81,60 @@ void performAndroidHaptic(int feedback)
     });
 }
 
+namespace {
+std::function<void(const QString&, int)> g_textEdited;
+std::function<void(const QString&, bool)> g_textDone;
+
+QString fromJava(JNIEnv* env, jstring text)
+{
+    const char* chars = text ? env->GetStringUTFChars(text, nullptr) : nullptr;
+    const QString out = chars ? QString::fromUtf8(chars) : QString();
+    if (chars)
+        env->ReleaseStringUTFChars(text, chars);
+    return out;
+}
+
+void JNICALL textEdited(JNIEnv* env, jclass, jstring text, jint cursor)
+{
+    QMetaObject::invokeMethod(qApp, [t = fromJava(env, text), cursor] {
+        if (g_textEdited)
+            g_textEdited(t, cursor);
+    }, Qt::QueuedConnection);
+}
+
+void JNICALL textDone(JNIEnv* env, jclass, jstring text, jboolean accepted)
+{
+    QMetaObject::invokeMethod(qApp, [t = fromJava(env, text), accepted] {
+        auto done = std::move(g_textDone);
+        g_textDone = nullptr;
+        g_textEdited = nullptr;
+        if (done)
+            done(t, accepted);
+    }, Qt::QueuedConnection);
+}
+} // namespace
+
+void editAndroidText(const QString& text, const QString& hint, const QRect& rect, double textPx, bool search,
+                     std::function<void(const QString&, int)> edited, std::function<void(const QString&, bool)> done)
+{
+    static bool registered = false;
+    if (!registered) {
+        registered = true;
+        const JNINativeMethod methods[] = {
+            {"nativeTextEdited", "(Ljava/lang/String;I)V", reinterpret_cast<void*>(textEdited)},
+            {"nativeTextDone", "(Ljava/lang/String;Z)V", reinterpret_cast<void*>(textDone)},
+        };
+        QJniEnvironment env;
+        if (!env.registerNativeMethods("com/tomervered/corporaljackie/JackieActivity", methods, 2))
+            qCWarning(lcTargets) << "TV text box not found in the APK";
+    }
+    g_textEdited = std::move(edited);
+    g_textDone = std::move(done);
+    QJniObject::callStaticMethod<void>("com/tomervered/corporaljackie/JackieActivity", "editText",
+                                       "(Ljava/lang/String;Ljava/lang/String;IIIIFZ)V",
+                                       QJniObject::fromString(text).object<jstring>(),
+                                       QJniObject::fromString(hint).object<jstring>(), jint(rect.x()), jint(rect.y()),
+                                       jint(rect.width()), jint(rect.height()), jfloat(textPx), jboolean(search));
+}
+
 } // namespace cj

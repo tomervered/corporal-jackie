@@ -5,9 +5,12 @@ name: Android test APK
 # phone. Runs on pushes to the Android branch, or by hand from the Actions tab.
 # By hand with release_tag (on main, after ci.yml made that release), the APK
 # goes on that release instead (Tomer, 2026-12-13: Android ships with 0.4.3c).
+# Two APKs: arm64 for phones and newer TV boxes, armv7 (32-bit) for TV boxes
+# such as the Mi Box S, whose Android takes only 32-bit apps (Tomer,
+# 2026-12-25).
 on:
   push:
-    branches: [claude/project-thread-phyaq1]
+    branches: [claude/project-thread-phyaq1, claude/project-thread-8x4mk2]
     paths-ignore: ['**.md', 'docs/**', 'LICENSE']
   workflow_dispatch:
     inputs:
@@ -27,8 +30,18 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { abi: arm64-v8a, tag: arm64, mpv: arm64 }
+          - { abi: armeabi-v7a, tag: armv7, mpv: armv7l }
     env:
       WORK: /home/runner/android-work
+      CJ_ANDROID_ABI: ${{ matrix.abi }}
+      # Maven Central answers 429 (too many requests) at busy times
+      # (2026-12-25): Gradle waits and asks again, more times than its default 3.
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.max.retries=8 -Dorg.gradle.internal.repository.initial.backoff=3000
     steps:
       - uses: actions/checkout@v4
 
@@ -56,11 +69,22 @@ jobs:
           path: |
             ${{ env.WORK }}/sdk
             ${{ env.WORK }}/qt
-            ${{ env.WORK }}/prefix
-            ${{ env.WORK }}/mpv-android/buildscripts/prefix
+            ${{ env.WORK }}/prefix-${{ matrix.tag }}
+            ${{ env.WORK }}/mpv-android/buildscripts/prefix/${{ matrix.mpv }}
             ${{ env.WORK }}/android_openssl
             ${{ env.WORK }}/src/boost_1_92_0/boost
-          key: android-deps-${{ hashFiles('packaging/android/build-apk.sh', 'third_party/libtorrent/*.patch') }}
+          key: android-deps-${{ matrix.tag }}-${{ hashFiles('packaging/android/build-apk.sh', 'third_party/libtorrent/*.patch') }}
+
+      # Gradle's downloads (the Android Gradle plugin and its libraries), so a
+      # build asks Maven Central for them only when they change.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-gradle-${{ matrix.tag }}-${{ hashFiles('packaging/android/build-apk.sh') }}
+          restore-keys: android-gradle-${{ matrix.tag }}-
 
       - name: Signing key
         env:
@@ -78,9 +102,20 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-test-apk
-          path: ${{ env.WORK }}/CorporalJackie-*-android-arm64-test.apk
+          name: android-test-apk-${{ matrix.tag }}
+          path: ${{ env.WORK }}/CorporalJackie-*-android-${{ matrix.tag }}-test.apk
           if-no-files-found: error
+
+  # One job puts both APKs on the release, so the two builds never race.
+  publish:
+    needs: apk
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: android-test-apk-*
+          merge-multiple: true
+          path: apks
 
       - name: Put the APK on the release
         if: inputs.release_tag != ''
@@ -88,17 +123,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
         run: |
-          APK=$(ls "$WORK"/CorporalJackie-*-android-arm64-test.apk)
-          cp "$APK" "CorporalJackie-${TAG#v}-android-arm64.apk"
-          gh release upload "$TAG" "CorporalJackie-${TAG#v}-android-arm64.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          for t in arm64 armv7; do
+            cp apks/CorporalJackie-*-android-$t-test.apk "CorporalJackie-${TAG#v}-android-$t.apk"
+            gh release upload "$TAG" "CorporalJackie-${TAG#v}-android-$t.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          done
 
       - name: Publish on the android-test pre-release
         if: inputs.release_tag == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK=$(ls "$WORK"/CorporalJackie-*-android-arm64-test.apk)
-          gh release delete android-test --cleanup-tag --yes || true
-          gh release create android-test "$APK" --prerelease --target "$GITHUB_SHA" \
+          gh release delete android-test --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create android-test apks/*.apk --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" \
             --title "Android test build" \
-            --notes "Test APK for Android phones, tablets and Android TV (arm64), built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}. Not a release. On the phone: open this page, tap the .apk under Assets, then allow installing from your browser."
+            --notes "Test APK for Android phones, tablets and Android TV, built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}. Not a release. Phones and most TV boxes: the arm64 APK. Xiaomi Mi Box S and other boxes that take only 32-bit apps: the armv7 APK. On the device: open this page, tap the .apk under Assets, then allow installing from your browser."

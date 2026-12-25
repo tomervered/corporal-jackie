@@ -1411,6 +1411,7 @@ Item {
     // A press while the bar is still fading in (it counts as hidden until
     // its opacity leaves 0) lands once it shows.
     property string padPending: ""
+    property Item padSeekReturn: null   // the button Up left for the time bar
     onVisibleChanged: if (visible && padPending !== "") { const way = padPending; padPending = ""; padMove(way) }
     function padMove(direction) {
         const root = padPanel
@@ -1419,6 +1420,24 @@ Item {
                 : barButtons.filter(b => b.visible && b.enabled && b.width > 0)
                   .concat(cornerButtons.filter(b => b && b.visible && b.enabled && b.width > 0))
         if (targets.length === 0) return false
+        // A TV: Up from the bar's buttons stops on the time bar, where left
+        // and right jump (padSlide); Down goes back to the same button
+        // (Tomer, 2026-12-25; Settings › Misc can turn it off).
+        if (!root && tv && preferences.upToSeekBar && seek.visible) {
+            if (direction === "up" && barButtons.indexOf(padItem) >= 0) {
+                padSeekReturn = padItem
+                padSet(seek)
+                return true
+            }
+            if (padItem === seek) {
+                if (direction === "down") {
+                    padSet(padSeekReturn && padSeekReturn.visible ? padSeekReturn
+                           : targets.find(t => t.objectName === "tvPlayPause") || targets[0])
+                    return true
+                }
+                targets.push(seek)
+            }
+        }
         if (!padItem || targets.indexOf(padItem) < 0) {
             padSet(root ? targets[0]
                     : targets.find(t => t.objectName === "playPause" || t.objectName === "tvPlayPause") || targets[0])
@@ -1486,6 +1505,11 @@ Item {
     function padSlide(direction) {
         if (!(padItem instanceof Slider) || (direction !== "left" && direction !== "right")) return false
         if (padItem.orientation === Qt.Vertical) return false
+        // The time bar: 10 seconds a press, as the remote does with the bar hidden.
+        if (padItem === seek) {
+            session.seekRelative(direction === "left" ? -10 : 10)
+            return true
+        }
         if (direction === "left") padItem.decrease(); else padItem.increase()
         padItem.moved()
         return true

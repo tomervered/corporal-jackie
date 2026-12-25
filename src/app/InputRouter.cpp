@@ -852,6 +852,24 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
 {
     if (!m_watched || watched != m_watched || m_resending)
         return QObject::eventFilter(watched, event);
+    // Android's Back: B in the player (the panel, the ring, the bar, then the
+    // video), Escape on the pages (a menu, Settings, the page before). Left
+    // alone it went to mpv in the player (Tomer, 2026-12-25, Mi Box).
+    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_remoteBack
+        && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->isAutoRepeat())
+            return true;
+        if (inPlayer()) {
+            m_fromRemote = true;
+            press(B, event->type() == QEvent::KeyPress);
+            m_fromRemote = false;
+        } else if (event->type() == QEvent::KeyPress) {
+            setFocusMode(true);
+            sendKey(Qt::Key_Escape);
+        }
+        return true;
+    }
     // A TV remote in the player works like a gamepad's D-pad and A (Tomer,
     // 2026-12-13): left and right walk the bar's buttons, up and down are
     // the volume, OK presses. The router repeats a held key itself.
