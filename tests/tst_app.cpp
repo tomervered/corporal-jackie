@@ -387,8 +387,8 @@ private slots:
             QVERIFY(p.vibration());   // on until switched off in Settings > Misc (Android)
             p.setVibration(false);
             // Off on a TV box until switched on.
-            QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && !p.tvPictureEffects());
-            p.setTvPictureEffects(true);
+            QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && !p.tvUpscaling());
+            p.setTvUpscaling(true);
         }
         Run run(m_root->path());
         const Preferences& p = run.core.preferences();
@@ -398,7 +398,7 @@ private slots:
         QVERIFY(!p.showUpscalerBadge());
         QVERIFY(!p.screenshots());
         QVERIFY(!p.vibration());
-        QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && p.tvPictureEffects());
+        QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && p.tvUpscaling());
     }
 
     // Subtitle languages: WikiMaze's 11 at first; a choice is kept, none

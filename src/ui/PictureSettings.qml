@@ -38,7 +38,7 @@ SettingsGroup {
         id: upscalerChoice
         // An upscaler only the other card has: picked, the app moves there.
         property string pickedElsewhere: ""
-        visible: Theme.pictureEffects && session.upscalers.length + graphics.otherCardUpscalers.length > 1
+        visible: Theme.upscaling && session.upscalers.length + graphics.otherCardUpscalers.length > 1
         title: "Upscaling"
         detail: session.upscaler === "off"
               ? "Sharpens videos smaller than your screen. Snapdragon GSR and AMD CAS are the lightest, for weak graphics chips; AMD FSR is sharper; Anime4K is for cartoons and anime. Off uses no extra memory or graphics power."
@@ -64,7 +64,7 @@ SettingsGroup {
         AppButton { objectName: "restartForCard"; text: "Restart now"; onClicked: graphics.restartApp() }
     }
     SettingSwitch {
-        visible: Theme.pictureEffects && session.upscalers.indexOf("intel") >= 0
+        visible: Theme.upscaling && session.upscalers.indexOf("intel") >= 0
         objectName: "intelVsrCopybackToggle"
         title: "Intel VSR compatibility mode"
         detail: "Prevents tearing and visual artifacts on some displays at the cost of performance. Enabled by default. If upscaling causes stuttering, disable this option or switch to AMD FSR."
@@ -72,14 +72,14 @@ SettingsGroup {
         onToggled: on => session.intelVsrCopyback = on
     }
     SettingChoice {
-        visible: Theme.pictureEffects && session.upscaler !== "off"
+        visible: Theme.upscaling && session.upscaler !== "off"
         title: "Upscale Resolution"
         options: Format.upscaleTargets
         value: session.upscaleHeight
         onPicked: v => session.upscaleHeight = v
     }
     SettingSwitch {
-        visible: Theme.pictureEffects && session.upscalers.length > 1
+        visible: Theme.upscaling && session.upscalers.length > 1
         objectName: "upscalerBadgeToggle"
         title: "Show upscaling indicator."
         detail: "Display upscaling status in the top-left corner of the video."

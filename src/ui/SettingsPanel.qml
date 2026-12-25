@@ -679,12 +679,12 @@ Item {
                     onToggled: on => preferences.tvPosterEffects = on
                 }
                 SettingSwitch {
-                    objectName: "tvPictureEffectsToggle"
+                    objectName: "tvUpscalingToggle"
                     visible: panel.tvChoices
-                    title: "Picture effects"
-                    detail: "Upscaling, colour adjustments and crop in the player. While one is in use the graphics chip draws the video, which most TV boxes are too slow for in 4K."
-                    checked: preferences.tvPictureEffects
-                    onToggled: on => preferences.tvPictureEffects = on
+                    title: "Upscaling"
+                    detail: "Sharpens videos smaller than the screen. It takes a strong graphics chip: most TV boxes stutter with it."
+                    checked: preferences.tvUpscaling
+                    onToggled: on => preferences.tvUpscaling = on
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"

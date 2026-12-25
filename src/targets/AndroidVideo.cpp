@@ -80,6 +80,11 @@ QString AndroidVideo::subtitle() const
     return m_player->drawsDirectly() ? m_text : QString();
 }
 
+bool AndroidVideo::pictureFixed() const
+{
+    return m_player->tooBigToDraw();
+}
+
 bool AndroidVideo::pictureSubtitleHidden() const
 {
     return m_player->drawsDirectly();

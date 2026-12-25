@@ -69,7 +69,7 @@ const QString kRemoteBack = QStringLiteral("input/remoteBack");
 const QString kUpToSeekBar = QStringLiteral("input/upToSeekBar");
 const QString kTvAnimations = QStringLiteral("tv/animations");
 const QString kTvPosterEffects = QStringLiteral("tv/posterEffects");
-const QString kTvPictureEffects = QStringLiteral("tv/pictureEffects");
+const QString kTvUpscaling = QStringLiteral("tv/upscaling");
 const Choice kPlayerHalo = {QStringLiteral("ui/playerHalo"),
                             {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")}};
 const Choice kInterfaceSize = {QStringLiteral("ui/interfaceSize"),
@@ -178,7 +178,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_upToSeekBar = value(kUpToSeekBar, true).toBool();
     m_tvAnimations = value(kTvAnimations, false).toBool();
     m_tvPosterEffects = value(kTvPosterEffects, false).toBool();
-    m_tvPictureEffects = value(kTvPictureEffects, false).toBool();
+    m_tvUpscaling = value(kTvUpscaling, false).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
     m_vibration = value(kVibration, true).toBool();
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
@@ -326,7 +326,7 @@ void Preferences::setRemoteBack(bool on) { change(m_remoteBack, on, kRemoteBack,
 void Preferences::setUpToSeekBar(bool on) { change(m_upToSeekBar, on, kUpToSeekBar, &Preferences::remoteChanged); }
 void Preferences::setTvAnimations(bool on) { change(m_tvAnimations, on, kTvAnimations, &Preferences::tvEffectsChanged); }
 void Preferences::setTvPosterEffects(bool on) { change(m_tvPosterEffects, on, kTvPosterEffects, &Preferences::tvEffectsChanged); }
-void Preferences::setTvPictureEffects(bool on) { change(m_tvPictureEffects, on, kTvPictureEffects, &Preferences::tvEffectsChanged); }
+void Preferences::setTvUpscaling(bool on) { change(m_tvUpscaling, on, kTvUpscaling, &Preferences::tvEffectsChanged); }
 void Preferences::setSubtitleLanguagesFirst(bool on) { change(m_subtitleLanguagesFirst, on, kSubtitleLanguagesFirst, &Preferences::subtitleLanguagesFirstChanged); }
 void Preferences::setSideBarCollapsed(bool on) { change(m_sideBarCollapsed, on, kSideBarCollapsed, &Preferences::sideBarCollapsedChanged); }
 void Preferences::setLibrarySort(const QString& sort) { change(m_librarySort, sort, kLibrarySort, &Preferences::libraryViewChanged); }

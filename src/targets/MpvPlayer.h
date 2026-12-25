@@ -68,7 +68,7 @@ public:
     QString screenFit() const { return m_screenFit; }
     // Upscalers, colour adjustments, crop and careful scaling. A TV box has
     // little power for them: off, what was picked waits, unused.
-    void setPictureEffects(bool on);
+    void allowUpscaling(bool on);
     bool usesNativeWindow() const { return m_mode == Mode::NativeWindow; }
     // Stops playback and waits (handling window messages) until mpv has
     // closed its video output, which lives in a window of this thread.
@@ -81,6 +81,7 @@ public:
     Upscaler upscaler() const { return m_upscaler; }
     int upscaleHeight() const { return m_upscaleHeight; }
     int videoWidth() const { return m_videoWidth; }
+    bool tooBigToDraw() const;
     int videoHeight() const { return m_videoHeight; }
     double videoFps() const { return m_fps; }
     uint64_t presentationEpoch() const { return m_presentationEpoch; }
@@ -263,10 +264,8 @@ private:
     int m_displayWidth = 0;          // the picture as shown: aspect ratio and rotation applied
     int m_displayHeight = 0;
     QString m_screenFit;
-    bool m_pictureEffects = true;
-    // As asked; used while m_pictureEffects.
-    VideoEqualizer m_askedEq;
-    QString m_askedCrop;
+    bool m_upscalingAllowed = true;
+    // As asked; used while m_upscalingAllowed.
     Upscaler m_askedUpscaler = Upscaler::Off;
     int m_askedUpscaleHeight = 0;
     QHash<QByteArray, QByteArray> m_carefulScaling;   // mpv's own values, while fast scaling is on

@@ -426,12 +426,12 @@ int main(int argc, char* argv[])
 #ifdef Q_OS_ANDROID
     // What a TV box has little power for: a switch, off at first.
     if (nativeVideo) {
-        const auto pictureEffects = [&core, &player] {
-            player->setPictureEffects(!cj::lightVersion()
-                                      && (!cj::isAndroidTv() || core.preferences().tvPictureEffects()));
+        const auto upscaling = [&core, &player] {
+            player->allowUpscaling(!cj::lightVersion()
+                                      && (!cj::isAndroidTv() || core.preferences().tvUpscaling()));
         };
-        pictureEffects();
-        QObject::connect(&core.preferences(), &cj::Preferences::tvEffectsChanged, player.get(), pictureEffects);
+        upscaling();
+        QObject::connect(&core.preferences(), &cj::Preferences::tvEffectsChanged, player.get(), upscaling);
     }
 #endif
     core.start(player.get(), *transport, transport->registerWith(player->handle()));

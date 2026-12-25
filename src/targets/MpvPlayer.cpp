@@ -445,13 +445,20 @@ void MpvPlayer::setSurface(int64_t surface, QSize size)
     qCInfo(lcTargets) << "Video layer" << (surface != 0 ? "ready" : "gone");
 }
 
+// Drawing 4K is more than the light version's boxes can do. It plays, straight
+// from the decoder, without picture subtitles, crop and colours.
+bool MpvPlayer::tooBigToDraw() const
+{
+    return lightVersion() && m_videoWidth > 1920;
+}
+
 bool MpvPlayer::needsRenderer() const
 {
-    // Drawing 4K is more than the light version's boxes can do, so there
-    // picture subtitles stay off a video that size; it plays.
-    const bool tooBig = lightVersion() && m_videoWidth > 1920;
-    return m_rendererForFile || !m_hwdecEnabled || (m_pictureSubtitle && !tooBig)
-        || (m_styledSubtitle && !lightVersion())
+    if (m_rendererForFile || !m_hwdecEnabled)
+        return true;
+    if (tooBigToDraw())
+        return false;
+    return m_pictureSubtitle || (m_styledSubtitle && !lightVersion())
         || m_upscaler != Upscaler::Off || !m_cropRatio.isEmpty() || m_eq != VideoEqualizer{};
 }
 
@@ -501,13 +508,11 @@ bool MpvPlayer::refuseTooHeavy(int width)
     return true;
 }
 
-void MpvPlayer::setPictureEffects(bool on)
+void MpvPlayer::allowUpscaling(bool on)
 {
-    if (!assign(m_pictureEffects, on))
+    if (!assign(m_upscalingAllowed, on))
         return;
     useFastScaling(!on);
-    setCrop(m_askedCrop);
-    setVideoEqualizer(m_askedEq);
     setUpscaler(m_askedUpscaler, m_askedUpscaleHeight);
 }
 
@@ -869,6 +874,9 @@ void MpvPlayer::prepareVideoOutput()
         const mpv_node& track = tracks.u.list->values[i];
         if (nodeString(track, "type") != QLatin1String("video") || nodeFlag(track, "image"))
             continue;
+        // needsRenderer() asks before the first frame tells.
+        if (const int width = int(nodeInt(track, "demux-w")); width > 0)
+            m_videoWidth = width;
         const bool chip = androidChipDecodes(nodeString(track, "codec").toUtf8());
         if (!chip && refuseTooHeavy(int(nodeInt(track, "demux-w"))))
             break;
@@ -1064,8 +1072,7 @@ void MpvPlayer::setScreenFit(const QString& fit)
 
 void MpvPlayer::setCrop(const QString& ratio)
 {
-    m_askedCrop = ratio;
-    m_cropRatio = m_pictureEffects ? ratio : QString();
+    m_cropRatio = ratio;
     applyCrop();
     chooseSurfaceOutput();
 }
@@ -1097,10 +1104,8 @@ void MpvPlayer::applyCrop()
     setProperty("video-crop", crop);
 }
 
-void MpvPlayer::setVideoEqualizer(const VideoEqualizer& asked)
+void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
 {
-    m_askedEq = asked;
-    const VideoEqualizer eq = m_pictureEffects ? asked : VideoEqualizer{};
     const VideoEqualizer before = std::exchange(m_eq, eq);
     setProperty("brightness", QByteArray::number(toMpv(eq.brightness)));
     setProperty("contrast",   QByteArray::number(toMpv(eq.contrast)));
@@ -1249,7 +1254,7 @@ void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
 {
     m_askedUpscaler = upscaler;
     m_askedUpscaleHeight = targetHeight;
-    if (!m_pictureEffects)
+    if (!m_upscalingAllowed)
         upscaler = Upscaler::Off;
     if (upscaler == m_upscaler && targetHeight == m_upscaleHeight)
         return;

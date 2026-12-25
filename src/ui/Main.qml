@@ -62,7 +62,7 @@ Window {
     Binding { target: Theme; property: "lightVersion"; value: root.light }
     Binding { target: Theme; property: "animations"; value: !root.light && (!root.tvDevice || preferences.tvAnimations) }
     Binding { target: Theme; property: "posterEffects"; value: !root.light && (!root.tvDevice || preferences.tvPosterEffects) }
-    Binding { target: Theme; property: "pictureEffects"; value: !root.light && (!root.tvDevice || preferences.tvPictureEffects) }
+    Binding { target: Theme; property: "upscaling"; value: !root.light && (!root.tvDevice || preferences.tvUpscaling) }
     Binding { target: Theme; property: "phone"; value: root.phoneLayout }
     Binding { target: Theme; property: "focusMode"; value: root.pad ? root.pad.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the

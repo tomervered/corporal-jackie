@@ -27,7 +27,7 @@ QtObject {
     // any other Android TV, on everywhere else. Main.qml sets them.
     property bool animations: true
     property bool posterEffects: true    // round corners, glow, light
-    property bool pictureEffects: true   // upscalers, colours, crop
+    property bool upscaling: true   // the upscalers in the player and Settings
     property bool lightVersion: false
     // A TV: the player control under the remote's ring (ControlBar sets
     // it). Every player control lights up the same way there: white with

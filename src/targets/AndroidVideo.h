@@ -24,6 +24,8 @@ class AndroidVideo : public QObject
     // The subtitle for the app to draw; empty while mpv draws them itself.
     Q_PROPERTY(QString subtitle READ subtitle NOTIFY subtitleChanged)
     // A picture subtitle is picked that only mpv could draw, and it does not.
+    // The video is shown as it is: crop and colours cannot change it.
+    Q_PROPERTY(bool pictureFixed READ pictureFixed NOTIFY pictureChanged)
     Q_PROPERTY(bool pictureSubtitleHidden READ pictureSubtitleHidden NOTIFY pictureChanged)
 
 public:
@@ -36,6 +38,7 @@ public:
     bool showing() const { return m_showing; }
     QRectF picture() const { return m_picture; }
     QString subtitle() const;
+    bool pictureFixed() const;
     bool pictureSubtitleHidden() const;
 
     QRectF area() const { return m_area; }

@@ -33,6 +33,8 @@ Item {
     property real middleRoom: 0
     readonly property real middleTop: phonePlayed.y + phonePlayed.height + Theme.s(12)
     readonly property bool desktop: !phone && !tv
+    // The video goes to the screen untouched (AndroidVideo).
+    readonly property bool pictureFixed: typeof androidVideo !== "undefined" && androidVideo.pictureFixed
     // "", "chapters", "volume", "tracks", "settings", "picture",
     // "episodes" or "shortcuts".
     property string openPanel: ""
@@ -1175,7 +1177,7 @@ Item {
             key: "upscaler"
             label: "Upscaler"
             chevron: false
-            visible: Theme.pictureEffects && session.upscalers.length > 1
+            visible: Theme.upscaling && session.upscalers.length > 1
             options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
             current: session.upscaler
             onPicked: v => session.upscaler = v
@@ -1305,8 +1307,7 @@ Item {
         BarChoices {
             key: "crop"
             label: "Crop"
-            visible: Theme.pictureEffects
-            enabled: session.supports("Crop")
+            enabled: session.supports("Crop") && !controlBar.pictureFixed
             options: session.crops.map(r => [r, r === "" ? "None" : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
@@ -1314,17 +1315,30 @@ Item {
         BarChoices {
             key: "upscaleTo"
             label: "Upscale Resolution"
-            visible: Theme.pictureEffects && session.upscalers.length > 1
+            visible: Theme.upscaling && session.upscalers.length > 1
             enabled: session.upscaler !== "off"
             options: Format.upscaleTargets
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
-        CardLine { visible: Theme.pictureEffects }
+        CardLine {}
+        Text {
+            objectName: "pictureFixedNote"
+            visible: controlBar.pictureFixed
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This device shows a 4K video as it is. Crop and colours work up to 1080p."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
         Column {
             width: parent.width
-            visible: Theme.pictureEffects
-            enabled: session.supports("VideoEqualizer")
+            enabled: session.supports("VideoEqualizer") && !controlBar.pictureFixed
             opacity: enabled ? 1 : 0.45
             PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
             PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }

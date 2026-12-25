@@ -58,7 +58,7 @@ class Preferences : public QObject
     // TV unless switched on; the light version has none of it.
     Q_PROPERTY(bool tvAnimations READ tvAnimations WRITE setTvAnimations NOTIFY tvEffectsChanged)
     Q_PROPERTY(bool tvPosterEffects READ tvPosterEffects WRITE setTvPosterEffects NOTIFY tvEffectsChanged)
-    Q_PROPERTY(bool tvPictureEffects READ tvPictureEffects WRITE setTvPictureEffects NOTIFY tvEffectsChanged)
+    Q_PROPERTY(bool tvUpscaling READ tvUpscaling WRITE setTvUpscaling NOTIFY tvEffectsChanged)
     Q_PROPERTY(bool showUpscalerBadge READ showUpscalerBadge WRITE setShowUpscalerBadge NOTIFY upscalerBadgeChanged)
     // With white or near-white panels the player's controls turn charcoal,
     // unless this is on.
@@ -144,8 +144,8 @@ public:
     void setTvAnimations(bool on);
     bool tvPosterEffects() const { return m_tvPosterEffects; }
     void setTvPosterEffects(bool on);
-    bool tvPictureEffects() const { return m_tvPictureEffects; }
-    void setTvPictureEffects(bool on);
+    bool tvUpscaling() const { return m_tvUpscaling; }
+    void setTvUpscaling(bool on);
     bool showUpscalerBadge() const { return m_upscalerBadge; }
     void setShowUpscalerBadge(bool on);
     // How strong the fade behind the player's controls is: full, half, little or off.
@@ -254,7 +254,7 @@ private:
     bool m_upToSeekBar = true;
     bool m_tvAnimations = false;
     bool m_tvPosterEffects = false;
-    bool m_tvPictureEffects = false;
+    bool m_tvUpscaling = false;
     QString m_playerHalo = QStringLiteral("full");
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;
