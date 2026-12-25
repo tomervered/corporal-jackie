@@ -776,8 +776,7 @@ Window {
                 color: session.upscalerProblem ? "#f0a030"
                      : session.upscalerStatus.indexOf(" on · ") >= 0 ? "#40c060" : "#909090"
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 text: session.upscalerStatus
                 color: Theme.pText
                 font.pixelSize: Theme.s(14)
@@ -812,8 +811,7 @@ Window {
         radius: Theme.s(8)
         color: "#cc3b2a2a"
         border.color: "#e06c5a"
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             id: errorLabel
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.width - Theme.s(64))

@@ -16,8 +16,7 @@ PlayerCard {
         open: card.bar.openChoice === key
         onToggled: card.bar.openChoice = open ? "" : key
     }
-    component CardLabel: Text {
-        textFormat: Text.PlainText
+    component CardLabel: PlainText {
         leftPadding: Theme.s(4)
         topPadding: Theme.s(4)
         bottomPadding: Theme.s(7)

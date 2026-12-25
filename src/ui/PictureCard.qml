@@ -29,15 +29,13 @@ PlayerCard {
         // A TV: the ringed slider's row turns white (Theme.playerFocus).
         readonly property bool lit: Theme.playerFocus === pictureSlider
         Rectangle { anchors.fill: parent; radius: Theme.s(7); color: Theme.pText; visible: pictureRow.lit }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: pictureRow.label
             color: pictureRow.lit ? Theme.pCanvas : Theme.pText
             font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
             color: pictureRow.lit ? Theme.pCanvas : pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted

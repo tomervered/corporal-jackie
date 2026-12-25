@@ -111,10 +111,9 @@ Slider {
         height: bubbleText.implicitHeight + Theme.s(8)
         radius: Theme.s(6)
         color: Theme.pText
-        Text {
+        PlainText {
             id: bubbleText
             anchors.centerIn: parent
-            textFormat: Text.PlainText
             text: bar.playedTime
             color: Theme.pCanvas
             font.pixelSize: Theme.s(16)
@@ -131,9 +130,8 @@ Slider {
         radius: Theme.s(4)
         color: Theme.pPanel
         border.color: Theme.pLine
-        Text {
+        PlainText {
             id: hoverText
-            textFormat: Text.PlainText
             anchors.centerIn: parent
             text: {
                 const i = seek.chapterAt(seek.hoverTime)

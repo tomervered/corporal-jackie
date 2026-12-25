@@ -67,8 +67,7 @@ Item {
         HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tile.activated() }
     }
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         id: tileName
         visible: !tile.artOnly
         // Moves down as the focused poster grows, so the poster never
@@ -84,8 +83,7 @@ Item {
         elide: Text.ElideRight
         lineHeight: 0.95
     }
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         anchors { top: tileName.bottom; topMargin: Theme.s(2) }
         visible: !tile.artOnly
         width: parent.width

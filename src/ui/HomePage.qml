@@ -169,8 +169,7 @@ Item {
                 y: nav.tv ? Theme.s(33) : parent.height - height - Theme.s(10)
                 width: nav.tv ? Theme.s(547) : Math.min(parent.width * 0.62, Theme.s(640))
                 spacing: nav.tv ? Theme.s(10) : Theme.s(6)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: homePage.latest ? homePage.latest.name : ""
                     color: Theme.text
@@ -182,8 +181,7 @@ Item {
                     elide: Text.ElideRight
                     lineHeight: nav.tv ? 1 : 0.95
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: !homePage.latest ? ""
                         : homePage.latest.upNext ? homePage.latest.subtitle
@@ -193,8 +191,7 @@ Item {
                     font.pixelSize: nav.tv ? Theme.s(15) : Theme.s(16)
                     elide: Text.ElideRight
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     visible: text !== ""
                     text: homePage.latest && homePage.latest.description ? homePage.latest.description : ""
@@ -260,8 +257,7 @@ Item {
                 Column {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(21); bottomMargin: Theme.s(19) }
                     spacing: Theme.s(3)
-                    Text {
-                        textFormat: Text.PlainText
+                    PlainText {
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: homePage.latest ? homePage.latest.name : ""
                         color: "white"
@@ -272,8 +268,7 @@ Item {
                         elide: Text.ElideRight
                         lineHeight: 0.95
                     }
-                    Text {
-                        textFormat: Text.PlainText
+                    PlainText {
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: !homePage.latest ? ""
                             : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + Format.remaining(homePage.latest)
@@ -328,7 +323,7 @@ Item {
                 id: openColumn
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(30) }
                 spacing: Theme.s(6)
-                Text { textFormat: Text.PlainText; text: "Watch Something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
+                PlainText { text: "Watch Something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
                 Muted {
                     width: parent.width
                     // Phones and TVs have no drag and drop.

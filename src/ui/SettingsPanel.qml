@@ -155,8 +155,7 @@ Item {
             Column {
                 anchors { left: entryIcon.right; leftMargin: Theme.s(panel.wide ? 12 : 18); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
                 spacing: Theme.s(2)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: entry.modelData.title
                     color: entry.picked || !panel.wide ? Theme.text : Theme.muted
@@ -164,8 +163,7 @@ Item {
                     font.weight: !panel.wide ? Font.Bold : entry.picked ? Font.DemiBold : Font.Medium
                     elide: Text.ElideRight
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     visible: !panel.wide && text !== ""
                     text: entry.modelData.summary
@@ -206,8 +204,7 @@ Item {
         // Down goes into the picked category's rows.
         Keys.onDownPressed: panel.groups[panel.current].focusHeader()
         onActiveFocusChanged: if (activeFocus && panel.current !== index) panel.pick(index)
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: tab.modelData.shortTitle
             font.pixelSize: Theme.s(14)
             font.weight: Font.Medium
@@ -223,10 +220,9 @@ Item {
     }
     Component { id: categoryEntry; CategoryEntry {} }
     Component { id: categoryTab; CategoryTab {} }
-    Text {
+    PlainText {
         id: tvTitle
         visible: panel.tv
-        textFormat: Text.PlainText
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
         text: "Settings"
         color: Theme.text
@@ -269,7 +265,7 @@ Item {
         contentItem: Row {
             spacing: Theme.s(6)
             Icon { anchors.verticalCenter: parent.verticalCenter; name: "back"; size: Theme.s(18); color: Theme.link }
-            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "All settings"; color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
+            PlainText { anchors.verticalCenter: parent.verticalCenter; text: "All settings"; color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
         }
         background: Rectangle {
             radius: height / 2
@@ -381,8 +377,7 @@ Item {
                                             color: paletteButton.colors.text
                                         }
                                     }
-                                    Text {
-                                        textFormat: Text.PlainText
+                                    PlainText {
                                         anchors { left: parent.left; right: parent.right; leftMargin: Theme.s(8); rightMargin: Theme.s(6); bottom: parent.bottom; bottomMargin: Theme.s(4) }
                                         text: paletteButton.modelData[0]
                                         color: paletteButton.colors.text
@@ -440,16 +435,14 @@ Item {
                                     }
                                     onClicked: { colorPopup.key = swatchRow.modelData[0]; colorPopup.parent = swatch; colorPopup.open() }
                                 }
-                                Text {
-                                    textFormat: Text.PlainText
+                                PlainText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Theme.s(86)
                                     text: swatchRow.modelData[1]
                                     color: Theme.text
                                     font.pixelSize: Theme.smallSize + 1
                                 }
-                                Text {
-                                    textFormat: Text.PlainText
+                                PlainText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     readonly property string presetName: Format.colorName(Theme[swatchRow.modelData[0]])
                                     text: presetName !== "" ? presetName : Theme[swatchRow.modelData[0]].toString().toUpperCase()

@@ -15,9 +15,8 @@ Rectangle {
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     WheelHandler { onWheel: event => bar.nudgeVolume(event.angleDelta.y) }
 
-    Text {
+    PlainText {
         id: volumeValue
-        textFormat: Text.PlainText
         anchors { top: parent.top; topMargin: Theme.s(11); horizontalCenter: parent.horizontalCenter }
         text: Math.round(volumeSlider.pressed ? volumeSlider.value : bar.shownVolume) + "%"
         color: Theme.pText

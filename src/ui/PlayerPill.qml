@@ -30,9 +30,8 @@ AbstractButton {
     scale: down ? 0.96 : 1
     Behavior on scale { NumberAnimation { duration: 80 } }
 
-    contentItem: Text {
+    contentItem: PlainText {
         id: label
-        textFormat: Text.PlainText
         text: pill.text
         font.pixelSize: pill.fontSize
         font.weight: pill.selected ? Font.DemiBold : Font.Medium

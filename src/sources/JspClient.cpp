@@ -154,14 +154,18 @@ void JspClient::fail(const std::shared_ptr<Attempt>& attempt, const QString& err
     complete(attempt, {}, error, false);
 }
 
+// Answered already, or its source changed meanwhile: save nothing then.
+bool JspClient::isOver(const std::shared_ptr<Attempt>& attempt)
+{
+    if (!attempt->finished && attempt->generation != m_generation.value(attempt->sourceId))
+        complete(attempt, {}, QStringLiteral("cancelled"), false);
+    return attempt->finished;
+}
+
 void JspClient::start(const std::shared_ptr<Attempt>& attempt)
 {
-    if (attempt->finished)
+    if (isOver(attempt))
         return;
-    if (attempt->generation != m_generation.value(attempt->sourceId)) {
-        complete(attempt, {}, QStringLiteral("cancelled"), false);
-        return;
-    }
     // An address that asked for quiet (429) is not asked again until then.
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     while (attempt->next < attempt->order.size()) {
@@ -202,12 +206,8 @@ void JspClient::start(const std::shared_ptr<Attempt>& attempt)
 void JspClient::handle(const std::shared_ptr<Attempt>& attempt, const QString& base, const JsonFetcher::Reply& reply)
 {
     --attempt->pending;
-    if (attempt->finished)
+    if (isOver(attempt))
         return;
-    if (attempt->generation != m_generation.value(attempt->sourceId)) {
-        complete(attempt, {}, QStringLiteral("cancelled"), false);   // the source changed meanwhile: save nothing
-        return;
-    }
     QString problem = reply.error;
     if (problem.isEmpty()) {
         jsp::Envelope e;

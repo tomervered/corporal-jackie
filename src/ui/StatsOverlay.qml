@@ -62,11 +62,10 @@ Rectangle {
         rowSpacing: Theme.s(3)
         Repeater {
             model: overlay.rows.length * 2
-            Text {
+            PlainText {
                 required property int index
                 readonly property var row: overlay.rows[Math.floor(index / 2)] || ["", ""]
                 readonly property bool isName: index % 2 === 0
-                textFormat: Text.PlainText
                 text: isName ? row[0] : row[1]
                 width: isName ? implicitWidth : Math.max(implicitWidth, overlay.valueWidth)
                 onImplicitWidthChanged: if (!isName && implicitWidth > overlay.valueWidth) overlay.valueWidth = implicitWidth

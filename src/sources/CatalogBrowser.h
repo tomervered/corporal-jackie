@@ -217,7 +217,8 @@ private:
     // One list on the home page or in search results.
     struct Row
     {
-        int catalog = -1;   // index in m_catalogs
+        Row(int index, const CatalogRef& c) : catalog(index), name(c.name), type(c.type) {}
+        int catalog;   // index in m_catalogs
         QString name;
         QString type;
         QList<MetaPreview> items;

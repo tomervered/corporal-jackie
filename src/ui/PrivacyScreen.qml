@@ -84,8 +84,8 @@ Rectangle {
             id: texts
             anchors { left: parent.left; leftMargin: option.pad; right: sw.left; rightMargin: Theme.s(16); verticalCenter: parent.verticalCenter }
             spacing: Theme.s(2)
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: option.lit ? Theme.canvas : Theme.text; font.pixelSize: Theme.s(Theme.tenFoot ? 17 : Theme.big ? 18 : 15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: option.lit ? Theme.mix(Theme.canvas, Theme.text, 0.7) : Theme.muted; font.pixelSize: Theme.s(Theme.tenFoot ? 13 : Theme.big ? 14 : 12); wrapMode: Text.WordWrap; lineHeight: 1.1 }
+            PlainText { width: parent.width; text: option.title; color: option.lit ? Theme.canvas : Theme.text; font.pixelSize: Theme.s(Theme.tenFoot ? 17 : Theme.big ? 18 : 15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+            PlainText { width: parent.width; text: option.detail; color: option.lit ? Theme.mix(Theme.canvas, Theme.text, 0.7) : Theme.muted; font.pixelSize: Theme.s(Theme.tenFoot ? 13 : Theme.big ? 14 : 12); wrapMode: Text.WordWrap; lineHeight: 1.1 }
         }
         AppSwitch {
             id: sw
@@ -132,8 +132,7 @@ Rectangle {
                     smooth: true; mipmap: true
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     text: "Corporal Jackie"
                     color: Theme.text
                     font.pixelSize: Theme.s(screen.narrow ? 22 : 17)
@@ -141,8 +140,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: "Before you start"
                 color: Theme.text
@@ -150,8 +148,7 @@ Rectangle {
                 font.weight: Font.Bold
                 wrapMode: Text.WordWrap
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: "Corporal Jackie needs no account and sends no telemetry. Nothing below connects until you continue. You can change these later in Settings."
                 color: Theme.mix(Theme.text, Theme.canvas, 0.85)
@@ -202,8 +199,7 @@ Rectangle {
             }
 
             Item { width: 1; height: Theme.s(2) }
-            component SmallPrint: Text {
-                textFormat: Text.PlainText
+            component SmallPrint: PlainText {
                 width: parent.width
                 color: Theme.muted
                 font.pixelSize: Theme.s(Theme.tenFoot ? 12 : Theme.big ? 14 : 12)

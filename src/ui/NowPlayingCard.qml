@@ -15,15 +15,13 @@ Rectangle {
         id: nowColumn
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(10) }
         spacing: Theme.s(8)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             width: parent.width
             text: session.loading && !session.hasMedia ? "Opening…" : session.paused ? "Paused" : "Playing"
             color: Theme.muted
             font.pixelSize: Theme.s(12)
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             width: parent.width
             text: session.title
             visible: text !== ""
@@ -52,8 +50,7 @@ Rectangle {
                     color: Theme.accent
                 }
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: Format.time(session.position) + " / " + Format.time(session.duration)
                 color: Theme.muted

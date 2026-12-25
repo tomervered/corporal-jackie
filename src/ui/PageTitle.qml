@@ -1,8 +1,7 @@
 import QtQuick
 
 // The title at the top of a page.
-Text {
-    textFormat: Text.PlainText
+PlainText {
     color: Theme.text
     font.pixelSize: Theme.pageTitleSize
     font.weight: Font.Bold

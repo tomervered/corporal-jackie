@@ -236,15 +236,13 @@ Item {
                 leftPadding: Theme.s(8)
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Played " + Format.time(session.position) + " of " + Format.time(session.duration)
-                Text {
+                PlainText {
                     id: playedText
-                    textFormat: Text.PlainText
                     text: controlBar.playedTime
                     color: Theme.pText
                     font.pixelSize: Theme.smallSize + 1
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     visible: controlBar.width > Theme.s(640)
                     text: " / " + Format.time(session.duration)
                     color: Theme.pMuted
@@ -269,20 +267,18 @@ Item {
         visible: controlBar.tv
         anchors { left: seek.left; right: seek.right; bottom: seek.top; bottomMargin: Theme.s(30) }
         spacing: Theme.s(2)
-        Text {
+        PlainText {
             objectName: "tvPlayerTitle"
             width: parent.width
-            textFormat: Text.PlainText
             text: controlBar.heading
             color: Theme.pText
             font.pixelSize: Theme.s(30)
             font.weight: Font.Bold
             elide: Text.ElideRight
         }
-        Text {
+        PlainText {
             width: parent.width
             visible: text !== ""
-            textFormat: Text.PlainText
             text: controlBar.subheading
             color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
             font.pixelSize: Theme.s(15)
@@ -308,11 +304,10 @@ Item {
     }
 
     // A TV: the time left, under the right end of the seek bar.
-    Text {
+    PlainText {
         id: tvRemaining
         visible: controlBar.tv
         anchors { right: seek.right; bottom: tvButtons.top; bottomMargin: Theme.s(14) }
-        textFormat: Text.PlainText
         text: controlBar.remainingText
         color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
         font.pixelSize: Theme.s(15)
@@ -320,12 +315,11 @@ Item {
 
     // --- A phone's times, at either end of the seek bar ----------------------------
 
-    Text {
+    PlainText {
         id: phonePlayed
         objectName: "phonePlayed"
         visible: controlBar.phone
         anchors { left: parent.left; leftMargin: Theme.s(34); bottom: phoneButtons.top; bottomMargin: Theme.s(16) + controlBar.middleRoom }
-        textFormat: Text.PlainText
         text: controlBar.playedTime
         color: Theme.pText
         font.pixelSize: Theme.s(15)
@@ -336,12 +330,11 @@ Item {
             text: controlBar.jumpCue
         }
     }
-    Text {
+    PlainText {
         id: phoneRemaining
         objectName: "phoneRemaining"
         visible: controlBar.phone
         anchors { right: parent.right; rightMargin: Theme.s(34); verticalCenter: phonePlayed.verticalCenter }
-        textFormat: Text.PlainText
         text: controlBar.remainingText
         color: Theme.pText
         font.pixelSize: Theme.s(15)
@@ -401,9 +394,8 @@ Item {
                 size: Theme.s(19)
                 color: labelled.ringed ? Theme.pCanvas : labelled.active ? Theme.accent : Theme.pText
             }
-            Text {
+            PlainText {
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
                 text: labelled.text
                 color: labelled.ringed ? Theme.pCanvas : Theme.pText
                 font.pixelSize: Theme.s(15)

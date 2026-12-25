@@ -21,8 +21,7 @@ Column {
         onClicked: Theme.buzz("press")   // on a real tap, not when a scroll starts here
         contentItem: Item {
             Icon { id: entryIcon; anchors.verticalCenter: parent.verticalCenter; name: entry.iconName; size: Theme.s(30); color: Theme.accent }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 anchors { left: entryIcon.right; leftMargin: Theme.s(17); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
                 text: entry.text
                 color: Theme.text

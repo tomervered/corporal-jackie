@@ -360,8 +360,7 @@ Item {
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             x: nav.bleedSide + Theme.s(52)
             y: nav.headerMiddle - height / 2
             width: parent.width - x * 2

@@ -144,7 +144,7 @@ Column {
                 Column {
                     anchors { left: thumb.right; leftMargin: Theme.s(14); right: playIcon.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.s(2)
-                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: card.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
+                    PlainText { width: parent.width; text: video.modelData.title; color: card.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
                     Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1; color: card.dim; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
                 }
                 Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(Theme.big ? 21 : 18); color: card.ink }

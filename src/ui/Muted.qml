@@ -1,8 +1,7 @@
 import QtQuick
 
 // Secondary text: hints, counts, messages.
-Text {
-    textFormat: Text.PlainText
+PlainText {
     color: Theme.muted
     font.pixelSize: Theme.smallSize + 1
     wrapMode: Text.WordWrap

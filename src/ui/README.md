@@ -6,7 +6,7 @@ Owns pages, controls and user input. Never calls mpv, libtorrent or the network 
 - Player: `ControlBar` (one row of icons, the chapters card, and where everything on the bar goes), `SeekBar`, the cards it opens (`TracksCard`, `PlaybackSettingsCard`, `PictureCard`, `VolumeCard`; `PlayerCard` is what all but the volume's share, `CardLine` and `SliderKnob` their small parts), `PlayerPanel` and `PanelRow` (a panel and its rows), `EpisodesPanel` (the episodes of the series that plays), `LinkPopup`, `Toast`, `StatsOverlay`, `ShortcutsOverlay`, and `Format.js` for times and rates.
 - `Pages.qml`: the side bar, the header with the search of every add-on, page history and shared keys. Each page is its own file (`HomePage`, `SearchPage`, `DiscoverPage`, `DetailPage`, `StreamsPage`, `LibraryPage`, `AddonsPage`, `FoldersPage` (shown as Local), `DownloadsPage`, `SettingsPanel`) and has `takeFocus()`.
 - `ContinueWatching.qml`.
-- Pieces: `Theme` (the three looks, their colours, type sizes and spacing; a singleton that Main.qml points at the saved look), `Icon` with `Icons.js` (line icons drawn with Qt Quick Shapes from SVG path data), `IconButton`, `AppButton`, `AppField`, `AppCombo`, `AppSwitch`, `Muted`, `Heading`, `PageTitle`, `SectionLabel`, `RowItem`, `PosterTile`, `PosterRow`, `NavButton`, `Chip`. `images/logo.png` is the side bar's badge.
+- Pieces: `Theme` (the three looks, their colours, type sizes and spacing; a singleton that Main.qml points at the saved look), `Icon` with `Icons.js` (line icons drawn with Qt Quick Shapes from SVG path data), `IconButton`, `AppButton`, `AppField`, `AppCombo`, `AppSwitch`, `PlainText`, `Muted`, `Heading`, `PageTitle`, `SectionLabel`, `RowItem`, `PosterTile`, `PosterRow`, `NavButton`, `Chip`. `images/logo.png` is the side bar's badge.
 
 - Bare controls: `AbstractButton`, `ItemDelegate`, `Popup`, `Slider`, `ScrollBar`, `ScrollIndicator` size themselves and draw nothing (or a thumb); `Tip`, `AppMenu` with `AppMenuItem`, and `ColorPicker` are finished. They stand on `QtQuick.Templates`, which holds a control's behaviour without a look.
 
@@ -18,7 +18,7 @@ The file list is in `QmlFiles.cmake`, used by the app and by `tests/tst_ui`, whi
 
 ## Text is plain text
 
-Every `Text` sets `textFormat: Text.PlainText`, and the controls draw their own words that way too. Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. A new `Text`, or a control that shows outside text, follows the same rule.
+Every text is a `PlainText` (`Text` with `textFormat: Text.PlainText`), and the controls draw their own words that way too. Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. Use `PlainText` for a new text, and in a control that shows outside text.
 
 ## Every size goes through Theme.s()
 

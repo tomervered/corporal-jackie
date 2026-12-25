@@ -82,8 +82,7 @@ Column {
             x: Theme.s(12); y: Theme.s(12)
             width: parent.width - Theme.s(24)
             spacing: Theme.s(10)
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: Notices.addonConsent(addonsPage.siteOf(addonsPage.pendingLink))
                 color: Theme.text
@@ -141,8 +140,7 @@ Column {
                 width: Theme.s(Theme.big ? 50 : 44); height: width
                 radius: Theme.s(13)
                 color: Theme.mix(Theme.accent, addonCard.lit ? Theme.text : Theme.canvas, 0.25)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     anchors.centerIn: parent
                     text: Format.initials(addonCard.modelData.name) || "?"
                     color: addonCard.ink
@@ -157,8 +155,7 @@ Column {
                 anchors { left: addonBadge.visible ? addonBadge.right : parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: Theme.s(14)
                           leftMargin: addonBadge.visible ? Theme.s(16) : Theme.s(14) }
                 spacing: Theme.s(3)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: addonsPage.brief && !addonCard.open ? modelData.name : modelData.name + "  " + modelData.version
                     color: addonCard.ink
@@ -172,13 +169,12 @@ Column {
                 Muted { width: parent.width; visible: modelData.error !== ""; color: Theme.error; text: "Last request failed: " + modelData.error }
                 Muted { width: parent.width; visible: modelData.cached === true; text: "Showing cached results (" + modelData.cachedIn + "): this source did not answer." }
                 // Which of its lists show up in Home, Discover and search.
-                Text {
+                PlainText {
                     id: listsToggle
                     objectName: "listsToggle-" + modelData.id
                     visible: modelData.enabled && modelData.catalogs.length > 1 && (!addonsPage.brief || addonCard.open)
                     property bool expanded: false
                     readonly property int shown: modelData.catalogs.filter(c => c.enabled).length
-                    textFormat: Text.PlainText
                     text: (expanded ? "Hide the list of lists" : "Lists shown: " + shown + " of " + modelData.catalogs.length + "  ·  choose")
                     color: Theme.link
                     font.underline: true

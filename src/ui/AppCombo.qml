@@ -38,9 +38,8 @@ T.ComboBox {
     contentItem: Item {
         implicitWidth: (labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0) + valueText.implicitWidth
         implicitHeight: valueText.implicitHeight
-        Text {
+        PlainText {
             id: labelText
-            textFormat: Text.PlainText
             visible: control.label !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: control.label
@@ -48,9 +47,8 @@ T.ComboBox {
             color: control.tvFocus ? Theme.canvas : Theme.muted
             opacity: control.tvFocus ? 0.7 : 1
         }
-        Text {
+        PlainText {
             id: valueText
-            textFormat: Text.PlainText
             x: labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0
             width: parent.width - x
             anchors.verticalCenter: parent.verticalCenter
@@ -82,8 +80,7 @@ T.ComboBox {
         required property int index
         width: ListView.view ? ListView.view.width : implicitWidth
         highlighted: control.highlightedIndex === index
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: Array.isArray(control.model) ? entry.modelData : (control.textRole ? entry.modelData[control.textRole] : entry.modelData)
             font: control.font
             color: control.currentIndex === entry.index ? Theme.link : Theme.text

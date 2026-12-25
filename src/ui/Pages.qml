@@ -363,8 +363,7 @@ Rectangle {
                     smooth: true
                     mipmap: true
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     anchors.verticalCenter: parent.verticalCenter
                     // Room on the right for the fold button.
                     width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
@@ -475,11 +474,10 @@ Rectangle {
                 size: Theme.s(17)
                 color: tab.ink
             }
-            Text {
+            PlainText {
                 id: label
                 anchors.centerIn: parent
                 visible: tab.iconName === ""
-                textFormat: Text.PlainText
                 text: tab.text
                 font: tab.font
                 color: tab.ink
@@ -569,10 +567,9 @@ Rectangle {
                 onClicked: pages.settingsRequested()
             }
         }
-        Text {
+        PlainText {
             id: tvClock
             objectName: "tvClock"
-            textFormat: Text.PlainText
             anchors { right: parent.right; rightMargin: Theme.s(67); verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.s(10) }
             color: Theme.muted
             font.pixelSize: Theme.s(16)
@@ -797,8 +794,7 @@ Rectangle {
                 size: Theme.s(28)
                 color: tab.selected ? Theme.accent : Theme.muted
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: tab.availableWidth
                 horizontalAlignment: Text.AlignHCenter
                 text: tab.text

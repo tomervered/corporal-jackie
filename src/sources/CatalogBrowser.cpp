@@ -360,11 +360,7 @@ void CatalogBrowser::loadHome()
         const CatalogRef& c = m_catalogs[i];
         if (c.searchOnly)
             continue;
-        Row row;
-        row.catalog = i;
-        row.name = c.name;
-        row.type = c.type;
-        m_homeRows << row;
+        m_homeRows << Row(i, c);
     }
     fetchRows(&m_homeRows, &m_homeGen, {}, &CatalogBrowser::homeChanged);
 }
@@ -385,11 +381,7 @@ void CatalogBrowser::searchAll(const QString& text, const QString& type)
                 continue;
             if (wikimazeRow && c.provider.startsWith(QLatin1String("community.wikimaze")))
                 continue;
-            Row row;
-            row.catalog = i;
-            row.name = c.name;
-            row.type = c.type;
-            m_searchRows << row;
+            m_searchRows << Row(i, c);
         }
     }
     fetchRows(&m_searchRows, &m_searchGen, m_searchAllText, &CatalogBrowser::searchRowsChanged);

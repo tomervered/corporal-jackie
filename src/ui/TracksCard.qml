@@ -40,10 +40,9 @@ PlayerCard {
             }
         }
     }
-    Text {
+    PlainText {
         objectName: "pictureSubtitleNote"
         visible: card.style && session.pictureSubtitle
-        textFormat: Text.PlainText
         width: parent ? parent.width : implicitWidth
         leftPadding: Theme.s(10)
         rightPadding: Theme.s(10)
@@ -142,8 +141,7 @@ PlayerCard {
         x: Theme.s(16)
         y: Theme.s(9)
         spacing: Theme.s(8)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             text: timing.forAudio ? "Audio Timing" : "Subtitle Timing"
             color: Theme.pText
             font.pixelSize: Theme.big ? Theme.s(15) : Theme.s(13)
@@ -159,8 +157,7 @@ PlayerCard {
                 else session.subtitleDelay = v
             }
             PlayerPill { objectName: "timingEarlier"; text: "Earlier"; onClicked: timingRow.shift(-0.1) }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 objectName: timing.forAudio ? "audioDelayValue" : "subtitleDelayValue"
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.s(58)

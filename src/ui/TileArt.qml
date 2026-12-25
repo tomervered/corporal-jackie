@@ -12,8 +12,7 @@ RoundedArtwork {
     color: Theme.raised
     backdrop: Theme.canvas
     Behavior on scale { NumberAnimation { duration: 140 } }
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         anchors { fill: parent; margins: Theme.s(12) }
         visible: art.status !== Image.Ready
         text: art.name

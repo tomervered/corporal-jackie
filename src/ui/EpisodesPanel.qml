@@ -77,9 +77,8 @@ PlayerPanel {
         Accessible.name: "Season: " + panel.seasonName
         contentItem: Row {
             spacing: Theme.s(4)
-            Text {
+            PlainText {
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
                 text: panel.seasonName
                 color: seasonButton.tvLit ? Theme.pCanvas : seasonButton.hovered ? Theme.pText : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
                 font.pixelSize: Theme.s(15)
@@ -144,10 +143,9 @@ PlayerPanel {
                 height: Math.round(width * 9 / 16)
                 radius: Theme.s(6)
                 color: Theme.mix(Theme.pText, Theme.pPanel, 0.12)
-                Text {
+                PlainText {
                     anchors.centerIn: parent
                     visible: !row.entry.thumbnail
-                    textFormat: Text.PlainText
                     text: row.entry.episode > 0 ? row.entry.episode : ""
                     color: Theme.pMuted
                     font.pixelSize: Theme.s(18)
@@ -163,19 +161,17 @@ PlayerPanel {
             Column {
                 anchors { left: still.right; leftMargin: Theme.s(12); right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: Theme.s(1)
-                Text {
+                PlainText {
                     width: parent.width
-                    textFormat: Text.PlainText
                     text: row.entry.label
                     color: row.words
                     font.pixelSize: panel.sheet ? Theme.s(17) : Theme.s(14)
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
                 }
-                Text {
+                PlainText {
                     width: parent.width
                     visible: text !== ""
-                    textFormat: Text.PlainText
                     text: row.playing ? (panel.sheet ? "Playing" : "Playing · " + row.minutesLeft) : row.length
                     color: row.ringed ? Theme.mix(Theme.pCanvas, Theme.pText, 0.7) : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
                     font.pixelSize: panel.sheet ? Theme.s(14) : Theme.s(12)

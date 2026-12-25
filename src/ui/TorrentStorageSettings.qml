@@ -43,8 +43,7 @@ SettingsGroup {
         radius: Theme.s(6)
         color: Theme.raised
         border.color: Theme.accent
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             id: restartNote
             anchors { fill: parent; margins: Theme.s(8) }
             text: "Changes to torrent storage take effect after restarting Corporal Jackie."

@@ -112,8 +112,7 @@ SettingsGroup {
                                     color: Theme.accentText
                                 }
                             }
-                            Text {
-                                textFormat: Text.PlainText
+                            PlainText {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: languageEntry.modelData.name
                                 color: Theme.text

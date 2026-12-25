@@ -64,8 +64,7 @@ Popup {
 
     Column {
         spacing: Theme.s(14)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             text: "Pick a color"
             color: Theme.text
             font.pixelSize: Theme.s(18)

@@ -33,8 +33,7 @@ AbstractButton {
         Column {
             anchors { left: parent.left; right: endRow.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
             spacing: 1
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: row.label
                 color: row.tvLit ? Theme.pCanvas : Theme.pText
@@ -43,8 +42,7 @@ AbstractButton {
                 elide: Text.ElideRight
                 opacity: row.enabled ? 1 : 0.45
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 visible: row.detail !== ""
                 width: parent.width
                 text: row.detail
@@ -57,8 +55,7 @@ AbstractButton {
             id: endRow
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: Theme.s(6)
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
                 text: row.value

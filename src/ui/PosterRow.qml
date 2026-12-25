@@ -53,7 +53,7 @@ Column {
             Accessible.name: "See all of " + posterRow.title
             contentItem: Row {
                 spacing: Theme.s(2)
-                Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "See all"; color: Theme.link; font.pixelSize: Theme.smallSize + 1; font.weight: Font.DemiBold }
+                PlainText { anchors.verticalCenter: parent.verticalCenter; text: "See all"; color: Theme.link; font.pixelSize: Theme.smallSize + 1; font.weight: Font.DemiBold }
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: Theme.s(14); color: Theme.link }
             }
             background: Rectangle { radius: Theme.radius; color: seeAllButton.hovered ? Theme.hover : "transparent" }
@@ -147,9 +147,8 @@ Column {
                         color: seeAllTile.lit ? Theme.canvas : Theme.fillHover
                         Icon { anchors.centerIn: parent; name: "chevronRight"; size: Theme.s(22); color: seeAllTile.lit ? Theme.text : Theme.text }
                     }
-                    Text {
+                    PlainText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        textFormat: Text.PlainText
                         text: "See all"
                         color: seeAllTile.lit ? Theme.canvas : Theme.text
                         font.pixelSize: Theme.s(16)

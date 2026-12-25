@@ -219,8 +219,7 @@ Item {
                 anchors { right: parent.right; rightMargin: (streamRow.canSave ? Theme.s(64) : Theme.s(12)) + Theme.s(8); verticalCenter: parent.verticalCenter }
                 spacing: Theme.s(8)
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: "play"; size: Theme.s(Theme.tenFoot ? 20 : 18); color: streamRow.ink }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "Play"
                     color: streamRow.inkMuted

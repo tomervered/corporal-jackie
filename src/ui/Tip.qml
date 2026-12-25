@@ -23,8 +23,7 @@ Loader {
         margins: 6
         padding: 6
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent | T.Popup.CloseOnReleaseOutsideParent
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: tip.text
             color: tip.onPlayer ? Theme.pText : Theme.text
             font.pixelSize: Theme.s(12)
