@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Builds a test APK of Corporal Jackie for Android phones, tablets and
-# Android TV (arm64-v8a only), on Linux x86_64. Every step skips work that is
-# already done, so a second run only rebuilds the app.
+# Android TV, on Linux x86_64. Every step skips work that is already done, so
+# a second run only rebuilds the app.
 #
-# Usage: packaging/android/build-apk.sh <work-dir> [keystore]
+# Usage: [CJ_ANDROID_ABI=armeabi-v7a] packaging/android/build-apk.sh <work-dir> [keystore]
+#
+# CJ_ANDROID_ABI picks the processor: arm64-v8a (default: phones and newer
+# TV boxes) or armeabi-v7a (32-bit: TV boxes such as the Xiaomi Mi Box S,
+# whose Android runs only 32-bit apps even on a 64-bit chip). One APK holds
+# one of them; both can be built into the same work dir.
 #
 # Needs: JDK 17+, cmake, ninja, meson, pkg-config, nasm, gperf, wget, python3 with
 # pip (for aqtinstall), curl, zip, unzip, git.
@@ -39,11 +44,19 @@ SQLITE=sqlite-amalgamation-3500400
 SQLITE_URL=https://www.sqlite.org/2025/$SQLITE.zip
 OPENSSL_COMMIT=b71f1470962019bd89534a2919f5925f93bc5779
 
+ABI=${CJ_ANDROID_ABI:-arm64-v8a}
+case $ABI in
+    # Qt's folder, mpv-android's --arch, the NDK compiler's name, the APK's name
+    arm64-v8a)   QT_ABI=android_arm64_v8a MPV_ARCH=arm64  CLANG=aarch64-linux-android28-clang     TAG=arm64 ;;
+    armeabi-v7a) QT_ABI=android_armv7     MPV_ARCH=armv7l CLANG=armv7a-linux-androideabi28-clang TAG=armv7 ;;
+    *) echo "unknown CJ_ANDROID_ABI: $ABI" >&2; exit 1 ;;
+esac
+
 SDK=$WORK/sdk
 NDK=$SDK/ndk/$NDK_VERSION
 QT=$WORK/qt/$QT_VERSION
-PREFIX=$WORK/prefix                       # libtorrent, SQLite
-MPV_PREFIX=$WORK/mpv-android/buildscripts/prefix/arm64
+PREFIX=$WORK/prefix-$TAG                  # libtorrent, SQLite
+MPV_PREFIX=$WORK/mpv-android/buildscripts/prefix/$MPV_ARCH
 SRC=$WORK/src
 mkdir -p "$SRC" "$PREFIX/lib" "$PREFIX/include"
 
@@ -63,11 +76,13 @@ if [ ! -d "$NDK" ]; then
 fi
 
 # --- Qt ------------------------------------------------------------------------
-if [ ! -d "$QT/android_arm64_v8a" ]; then
+if [ ! -d "$QT/$QT_ABI" ]; then
     step "Qt $QT_VERSION"
     python3 -m pip install -q aqtinstall
-    aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$WORK/qt" -m qtimageformats qtshadertools
-    aqt install-qt all_os android "$QT_VERSION" android_arm64_v8a -O "$WORK/qt" -m qtimageformats qtshadertools
+    [ -d "$QT/gcc_64" ] || aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O "$WORK/qt" -m qtimageformats qtshadertools
+    aqt install-qt all_os android "$QT_VERSION" "$QT_ABI" -O "$WORK/qt" -m qtimageformats qtshadertools
+    # The armv7 archive comes without the execute bit on its scripts.
+    chmod +x "$QT/$QT_ABI/bin/"qt-cmake*
 fi
 
 # --- libmpv and FFmpeg (LGPL) ------------------------------------------------
@@ -90,8 +105,8 @@ if [ ! -f "$MPV_STAMP" ]; then
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
-    ./buildall.sh --clean --arch arm64 mpv
-    grep -q 'FFMPEG_LICENSE "LGPL' deps/ffmpeg/_build_arm64/config.h || { echo "FFmpeg is not LGPL" >&2; exit 1; }
+    ./buildall.sh --clean --arch "$MPV_ARCH" mpv
+    grep -q 'FFMPEG_LICENSE "LGPL' "deps/ffmpeg/_build_$MPV_ARCH/config.h" || { echo "FFmpeg is not LGPL" >&2; exit 1; }
     touch "$MPV_STAMP"
 fi
 
@@ -101,7 +116,7 @@ BOOST_DIR=$SRC/boost_${BOOST//./_}
 [ -d "$BOOST_DIR" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/$(basename "$BOOST_DIR").tar.bz2" | tar -xj -C "$SRC"
 "$REPO/third_party/libtorrent/build.sh" "$PREFIX" \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+    -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-28 \
     -DBoost_INCLUDE_DIR="$BOOST_DIR" -DCMAKE_FIND_ROOT_PATH="$BOOST_DIR" \
     -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
 
@@ -111,14 +126,14 @@ if [ ! -f "$PREFIX/lib/libsqlite3.a" ]; then
     curl -fsSL -o "$SRC/sqlite.zip" "$SQLITE_URL"
     unzip -qo "$SRC/sqlite.zip" -d "$SRC"
     TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-    "$TC/aarch64-linux-android28-clang" -O2 -fPIC -DSQLITE_THREADSAFE=1 -DSQLITE_DQS=0 \
+    "$TC/$CLANG" -O2 -fPIC -DSQLITE_THREADSAFE=1 -DSQLITE_DQS=0 \
         -c "$SRC/$SQLITE/sqlite3.c" -o "$SRC/sqlite3.o"
     "$TC/llvm-ar" rcs "$PREFIX/lib/libsqlite3.a" "$SRC/sqlite3.o"
     cp "$SRC/$SQLITE/sqlite3.h" "$SRC/$SQLITE/sqlite3ext.h" "$PREFIX/include/"
 fi
 
 # --- OpenSSL -------------------------------------------------------------------
-if [ ! -f "$WORK/android_openssl/ssl_3/arm64-v8a/libssl_3.so" ]; then
+if [ ! -f "$WORK/android_openssl/ssl_3/$ABI/libssl_3.so" ]; then
     step "OpenSSL"
     rm -rf "$WORK/android_openssl"
     git clone -q https://github.com/KDAB/android_openssl "$WORK/android_openssl"
@@ -129,14 +144,14 @@ fi
 step "Corporal Jackie"
 export ANDROID_SDK_ROOT=$SDK ANDROID_NDK_ROOT=$NDK
 export PKG_CONFIG_SYSROOT_DIR=$MPV_PREFIX PKG_CONFIG_LIBDIR=$MPV_PREFIX/lib/pkgconfig
-"$QT/android_arm64_v8a/bin/qt-cmake" -S "$REPO" -B "$WORK/build-app" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+"$QT/$QT_ABI/bin/qt-cmake" -S "$REPO" -B "$WORK/build-app-$TAG" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DQT_HOST_PATH="$QT/gcc_64" -DANDROID_SDK_ROOT="$SDK" -DANDROID_NDK_ROOT="$NDK" \
     -DCJ_BUILD_TESTS=OFF -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON \
     -DLibtorrentRasterbar_DIR="$PREFIX/lib/cmake/LibtorrentRasterbar" \
     -DSQLite3_INCLUDE_DIR="$PREFIX/include" -DSQLite3_LIBRARY="$PREFIX/lib/libsqlite3.a" \
     -DBoost_INCLUDE_DIR="$BOOST_DIR" \
-    -DCJ_ANDROID_OPENSSL_DIR="$WORK/android_openssl/ssl_3/arm64-v8a"
-cmake --build "$WORK/build-app" --target apk
+    -DCJ_ANDROID_OPENSSL_DIR="$WORK/android_openssl/ssl_3/$ABI"
+cmake --build "$WORK/build-app-$TAG" --target apk
 
 # --- Sign ----------------------------------------------------------------------
 step "Signing"
@@ -146,8 +161,8 @@ if [ ! -f "$KEYSTORE" ]; then
         -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Corporal Jackie test build"
 fi
 VERSION=$(sed -n 's/^set(CJ_VERSION_LABEL *"\(.*\)")/\1/p' "$REPO/CMakeLists.txt")
-OUT=$WORK/CorporalJackie-$VERSION-android-arm64-test.apk
-APK_IN=$WORK/build-app/src/app/android-build/corporal-jackie.apk
+OUT=$WORK/CorporalJackie-$VERSION-android-$TAG-test.apk
+APK_IN=$WORK/build-app-$TAG/src/app/android-build/corporal-jackie.apk
 APK_LIST=$(unzip -l "$APK_IN")   # not into grep -q: it stops early, and pipefail calls that an error
 grep -q 'libplugins_platforms_qtforandroid' <<<"$APK_LIST" || { echo "the Android platform plugin is missing" >&2; exit 1; }
 grep -q 'libplugins_imageformats_qjpeg' <<<"$APK_LIST" || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
