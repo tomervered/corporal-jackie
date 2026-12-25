@@ -11,61 +11,72 @@ T.TextField {
     verticalAlignment: TextInput.AlignVCenter
     property bool search: false
     property string iconName: search ? "search" : ""
-    // A TV (Tomer, 2026-12-14): landing on a field does not open the
-    // on-screen keyboard; OK on it (or a click) does. A physical keyboard
-    // types into the focused field all the same.
+    // A TV (Tomer, 2026-12-14 and 2026-12-25): landing on a field opens no
+    // keyboard; only OK on it (or a click) does. A physical keyboard types
+    // into the focused field all the same.
+    // On Android TV the system keyboard walks its keys with the remote only
+    // for a real Android text box, so OK hands the typing to one over the
+    // field (DeviceScreen.editText); the field shows what is typed.
+    readonly property bool androidTv: Theme.tenFoot && Theme.device !== null
     property bool keyboardAsked: false
+    property bool editing: false
+    property bool typed: false   // on a physical keyboard: Enter then sends
     onActiveFocusChanged: {
         if (!Theme.tenFoot) return
-        if (!activeFocus) { keyboardAsked = false; return }
+        if (!activeFocus) { keyboardAsked = false; typed = false; return }
         Qt.callLater(() => { if (control.activeFocus && !control.keyboardAsked) Qt.inputMethod.hide() })
     }
-    onPressed: keyboardAsked = true
+    onPressed: { keyboardAsked = true; if (androidTv) Qt.callLater(editOnTv) }
+    // Android brought its keyboard up by itself when the D-pad landed on a
+    // field (Tomer, 2026-12-25: only OK may open it). Close it again then.
+    Connections {
+        target: Qt.inputMethod
+        enabled: Theme.tenFoot && control.activeFocus && (control.androidTv || !control.keyboardAsked)
+        function onVisibleChanged() { if (Qt.inputMethod.visible) Qt.inputMethod.hide() }
+    }
+    Connections {
+        target: control.editing ? Theme.device : null
+        function onTextEdited(text, cursor) {
+            control.text = text
+            control.cursorPosition = Math.min(cursor, control.length)
+        }
+        function onTextDone(text, accepted) {
+            control.editing = false
+            control.text = text
+            control.forceActiveFocus()
+            if (accepted) control.accepted()
+        }
+    }
+    function editOnTv() {
+        if (editing || readOnly) return
+        editing = true
+        Qt.inputMethod.hide()
+        const at = control.mapToItem(null, 0, 0)
+        Theme.device.editText(control.text, control.placeholderText, at.x + control.leftPadding, at.y,
+                              control.width - control.leftPadding - control.rightPadding, control.height,
+                              control.font.pixelSize, control.search)
+    }
     // Typing on a physical keyboard: Enter then sends, as everywhere.
-    Keys.onPressed: event => { if (event.text !== "" && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) keyboardAsked = true; event.accepted = false }
-    // A TV remote's OK reaches Qt on Android as Enter (KEYCODE_DPAD_CENTER),
-    // not Return: with only Return handled here, OK on a field never asked
-    // for the keyboard (Tomer, 2026-12-25).
-    // While Android's on-screen keyboard is up, the arrows stay with it: the
-    // first Down moved the focus to the button below, which closed the
-    // keyboard (Tomer, 2026-12-25, Android TV emulator). Back closes it.
-    readonly property bool keyboardUp: Theme.device !== null && Qt.inputMethod.visible
-    Keys.onUpPressed: event => event.accepted = keyboardUp
-    Keys.onDownPressed: event => event.accepted = keyboardUp
-    Keys.onLeftPressed: event => { event.accepted = keyboardUp; if (keyboardUp && cursorPosition > 0) cursorPosition-- }
-    Keys.onRightPressed: event => { event.accepted = keyboardUp; if (keyboardUp && cursorPosition < length) cursorPosition++ }
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Select) { okPressed(event); return }
+        if (event.text !== "" && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) { keyboardAsked = true; typed = true }
+        event.accepted = false
+    }
+    // A TV remote's OK reaches Qt on Android as Enter (KEYCODE_DPAD_CENTER)
+    // or Select, a keyboard's as Return.
     Keys.onReturnPressed: event => okPressed(event)
     Keys.onEnterPressed: event => okPressed(event)
     function okPressed(event) {
-        if (Theme.tenFoot && !Qt.inputMethod.visible) {
+        if (androidTv && !typed) {
             keyboardAsked = true
-            askKeyboard()
+            editOnTv()
+            event.accepted = true
+        } else if (Theme.tenFoot && !androidTv && !keyboardAsked && !Qt.inputMethod.visible) {
+            keyboardAsked = true
+            Qt.inputMethod.show()
             event.accepted = true
         } else {
             event.accepted = false
-        }
-    }
-    // Android TV (Tomer, 2026-12-25, Mi Box S and others): one
-    // Qt.inputMethod.show() opened no keyboard. Qt moves Android's focus to
-    // its own text editor on Android's thread first, then asks; the keyboard
-    // may also come up only on a second ask. So ask again while it stays
-    // hidden: Qt, then Android's InputMethodManager on the focused editor,
-    // a few times, a little apart.
-    function askKeyboard() {
-        Qt.inputMethod.show()
-        keyboardRetry.tries = 0
-        keyboardRetry.restart()
-    }
-    Timer {
-        id: keyboardRetry
-        property int tries: 0
-        interval: 250
-        repeat: true
-        onTriggered: {
-            if (!control.activeFocus || Qt.inputMethod.visible || tries >= 4) { stop(); return }
-            ++tries
-            Qt.inputMethod.show()
-            if (Theme.device) Theme.device.showKeyboard()
         }
     }
     font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
