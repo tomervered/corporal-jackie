@@ -699,6 +699,73 @@ private slots:
         QCOMPARE(again.catalogs().size(), 1);
     }
 
+    // The streams list's order and hidden add-ons.
+    void streamsInEachOrder()
+    {
+        FakeHttpServer server;
+        server.setJson("/a/manifest.json", manifest("org.a", "Alpha", R"(["catalog","stream"])",
+            R"([{"type":"series","id":"pop","name":"Popular"}])"));
+        server.setJson("/b/manifest.json", manifest("org.b", "Beta", R"(["stream"])"));
+        server.setJson("/a/catalog/series/pop.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show"}]})");
+        server.setJson("/a/stream/series/tt1.json", R"({"streams":[
+            {"name":"1080p","title":"a1\n👤 5 💾 2 GB","infoHash":"0123456789abcdef0123456789abcdef01234561","fileIdx":0},
+            {"name":"1080p","title":"a2\n👤 50 💾 1 GB","infoHash":"0123456789abcdef0123456789abcdef01234562","fileIdx":0},
+            {"name":"1080p","title":"a3\n👤 5","infoHash":"0123456789abcdef0123456789abcdef01234563","fileIdx":0}]})");
+        server.setJson("/b/stream/series/tt1.json", R"({"streams":[
+            {"name":"1080p","title":"b1\n👤 20 💾 4 GB","infoHash":"0123456789abcdef0123456789abcdef01234564","fileIdx":0}]})");
+        QTemporaryDir data;
+        StremioAdapter addons(data.filePath("addons.json"), false);
+        for (const char* name : {"a", "b"}) {
+            Waiter<QString> w;
+            addons.install(server.base() + "/" + name + "/manifest.json", [&](const QString& e) { w.value = e; });
+            QVERIFY(w.wait());
+            QCOMPARE(*w.value, QString());
+        }
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        browser.setStremio(&addons);
+        browser.openCatalog(0);
+        QTRY_COMPARE(browser.itemList().size(), 1);
+        browser.openItem(0);
+        QTRY_VERIFY(!browser.detailLoading());
+        browser.openVideo(-1);
+        QTRY_VERIFY(!browser.streamsLoading());
+        QCOMPARE(browser.streamCount(), 4);
+
+        const QList<StreamOption> all = browser.streamList();
+        const auto shown = [&](const char* order, const QStringList& hidden = {}) {
+            QList<int> out;
+            for (const QVariant& row : browser.sortedStreams(QLatin1String(order), hidden))
+                out << row.toMap().value("index").toInt();
+            return out;
+        };
+        // Each order as a list of rows into streams(), best first; ties keep it.
+        const auto expected = [&](auto comesFirst) {
+            QList<int> rows{0, 1, 2, 3};
+            std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return comesFirst(all[a], all[b]); });
+            return rows;
+        };
+        const auto size = [&](int row) { return all[row].sizeBytes; };
+        QCOMPARE(shown("best"), (QList<int>{0, 1, 2, 3}));
+        QCOMPARE(browser.sortedStreams({}, {}), browser.streams());
+        QCOMPARE(shown("seeders"), expected([](auto& a, auto& b) { return a.seeders > b.seeders; }));
+        QCOMPARE(all[shown("seeders").first()].seeders, 50);
+        const QList<int> largest = shown("largest");
+        QVERIFY(size(largest[0]) > size(largest[1]) && size(largest[1]) > size(largest[2]));
+        QVERIFY(size(largest[3]) <= 0);
+        // Smallest first, the unknown size still last.
+        QCOMPARE(shown("smallest"), (QList<int>{largest[2], largest[1], largest[0], largest[3]}));
+
+        QCOMPARE(browser.streamProviders().size(), 2);
+        for (const QVariant& p : browser.streamProviders())
+            QCOMPARE(p.toMap().value("count").toInt(), p.toMap().value("name") == QLatin1String("Alpha") ? 3 : 1);
+        QCOMPARE(shown("largest", {"Beta"}).size(), 3);
+        for (const int row : shown("best", {"Alpha"}))
+            QCOMPARE(all[row].providerName, QStringLiteral("Beta"));
+        QVERIFY(shown("best", {"Alpha", "Beta"}).isEmpty());
+    }
+
     void asksTheRightAddonsAndSurvivesBadOnes()
     {
         FakeHttpServer server;

@@ -3,12 +3,14 @@
 Owns pages, controls and user input. Never calls mpv, libtorrent or the network directly: it binds only to the context properties the app gives it (`session`, `browser`, `library`, `preferences`, `caches`).
 
 - `Main.qml`: the window: video, keyboard and mouse, overlays, and where the parts below go.
-- Player: `ControlBar` (one row of icons, and the panels it opens: chapters, volume, audio and subtitles, playback settings), `PlayerPanel` and `PanelRow` (a panel and its rows), `EpisodesPanel` (the episodes of the series that plays), `LinkPopup`, `Toast`, `StatsOverlay`, `ShortcutsOverlay`, and `Format.js` for times and rates.
+- Player: `ControlBar` (one row of icons, the chapters card, and where everything on the bar goes), `SeekBar`, the cards it opens (`TracksCard`, `PlaybackSettingsCard`, `PictureCard`, `VolumeCard`; `PlayerCard` is what all but the volume's share, `CardLine` and `SliderKnob` their small parts), `PlayerPanel` and `PanelRow` (a panel and its rows), `EpisodesPanel` (the episodes of the series that plays), `LinkPopup`, `Toast`, `StatsOverlay`, `ShortcutsOverlay`, and `Format.js` for times and rates.
 - `Pages.qml`: the side bar, the header with the search of every add-on, page history and shared keys. Each page is its own file (`HomePage`, `SearchPage`, `DiscoverPage`, `DetailPage`, `StreamsPage`, `LibraryPage`, `AddonsPage`, `FoldersPage` (shown as Local), `DownloadsPage`, `SettingsPanel`) and has `takeFocus()`.
 - `ContinueWatching.qml`.
 - Pieces: `Theme` (the three looks, their colours, type sizes and spacing; a singleton that Main.qml points at the saved look), `Icon` with `Icons.js` (line icons drawn with Qt Quick Shapes from SVG path data), `IconButton`, `AppButton`, `AppField`, `AppCombo`, `AppSwitch`, `Muted`, `Heading`, `PageTitle`, `SectionLabel`, `RowItem`, `PosterTile`, `PosterRow`, `NavButton`, `Chip`. `images/logo.png` is the side bar's badge.
 
 - Bare controls: `AbstractButton`, `ItemDelegate`, `Popup`, `Slider`, `ScrollBar`, `ScrollIndicator` size themselves and draw nothing (or a thumb); `Tip`, `AppMenu` with `AppMenuItem`, and `ColorPicker` are finished. They stand on `QtQuick.Templates`, which holds a control's behaviour without a look.
+
+What a page shows is QML; how it is worked out is C++. The streams' and the Library's order and filters (`browser.sortedStreams`, `library.sortedItems`) and a gamepad's way over the player's bar (`PlayerRing`, src/app) are C++, with their own tests.
 
 Do not import `QtQuick.Controls` or `QtQuick.Dialogs`: they bring every Qt style and their own dialogs into the package (about 13 MB) and into every start. File and folder dialogs are the system's, through `FilePicker` (src/app). Use the App* controls: they take the look's colours, and AppCombo shows its entries as plain text. A Theme property must not be named on<Something> (QML reads that as a change handler).
 
