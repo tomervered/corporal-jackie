@@ -2143,6 +2143,37 @@ private slots:
         QTRY_VERIFY(visible("tracksPanel"));
         QTRY_VERIFY(visible("subtitleDelayValue"));
         shot("player-tracks");
+        // A remote going down from the left tab stops on every row. The rows
+        // are as wide as the card, and it used to fly past them to Earlier,
+        // so "Load subtitle file" could not be reached.
+        {
+            QQuickItem* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
+            QQuickItem* tab = visibleItem(m_window->contentItem(), "subtitlesTab");
+            QVERIFY(bar && tab);
+            const auto go = [bar](const char* way) {
+                QVariant moved;
+                QMetaObject::invokeMethod(bar, "padMove", Q_RETURN_ARG(QVariant, moved), Q_ARG(QVariant, QString::fromLatin1(way)));
+            };
+            const auto at = [bar] {
+                auto* item = bar->property("padItem").value<QQuickItem*>();
+                return !item ? QString() : item->objectName().isEmpty() ? item->property("label").toString() : item->objectName();
+            };
+            QMetaObject::invokeMethod(bar, "padSet", Q_ARG(QVariant, QVariant::fromValue(tab)));
+            go("right");
+            QCOMPARE(at(), QStringLiteral("styleTab"));
+            go("left");
+            QCOMPARE(at(), QStringLiteral("subtitlesTab"));
+            go("down");
+            QCOMPARE(at(), QStringLiteral("Off"));
+            go("down");
+            go("down");
+            QCOMPARE(at(), QStringLiteral("loadSubtitle"));
+            go("down");
+            QVERIFY(at().startsWith(QLatin1String("timing")));
+            go("up");
+            QCOMPARE(at(), QStringLiteral("loadSubtitle"));
+            QMetaObject::invokeMethod(bar, "padClear");
+        }
         // Style: how subtitles look, changed from the player.
         click("styleTab");
         QTRY_VERIFY(visible("choice-subOutline"));

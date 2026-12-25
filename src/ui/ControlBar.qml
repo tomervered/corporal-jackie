@@ -1439,6 +1439,9 @@ Item {
         : phone ? [phoneEpisodesButton, phoneChaptersButton, phoneNextButton, phoneVolumeButton]
         : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
     // The nearest target that way, its sideways offset counted three times.
+    // Up and down, that offset is the gap between the two: a card's rows are
+    // as wide as the card, so all of a row is under a tab above it, wherever
+    // its middle is. The middles only choose between equals.
     // A press while the bar is still fading in (it counts as hidden until
     // its opacity leaves 0) lands once it shows.
     property string padPending: ""
@@ -1496,8 +1499,10 @@ Item {
             let along, side
             if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
             else if (direction === "right") { along = bx - ax; side = Math.abs(by - ay) }
-            else if (direction === "up") { along = ay - by; side = Math.abs(bx - ax) }
-            else { along = by - ay; side = Math.abs(bx - ax) }
+            else {
+                along = direction === "up" ? ay - by : by - ay
+                side = Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w)) + Math.abs(bx - ax) / 100
+            }
             if (along <= 1) continue
             const score = along + side * 3
             if (score < bestScore) { bestScore = score; best = t }
