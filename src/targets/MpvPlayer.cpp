@@ -790,7 +790,7 @@ void MpvPlayer::startLoad(const QByteArray& target, const QString& shown, double
         constexpr bool phoneOrTv = false;
 #endif
         const bool small = phoneOrTv || lightVersion();
-        mpv_set_property_string(m_mpv, "demuxer-max-bytes", !web ? (lightVersion() ? "16MiB" : "32MiB") : small ? "64MiB" : "128MiB");
+        mpv_set_property_string(m_mpv, "demuxer-max-bytes", !web ? "32MiB" : small ? "64MiB" : "128MiB");
         mpv_set_property_string(m_mpv, "demuxer-max-back-bytes", !web ? "0" : small ? "8MiB" : "32MiB");
     }
     applyLoadPolicy(target);

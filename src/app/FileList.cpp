@@ -38,7 +38,10 @@ FileList::FileList(QObject* parent)
     : QObject(parent)
 {
     // Back from Android's own page, where the person allowed the files.
-    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+    const auto* app = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (!app)
+        return;   // a test with no window
+    connect(app, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive && isOpen())
             enter(m_folder);
     });
@@ -120,7 +123,7 @@ void FileList::fill()
         add("up", QStringLiteral("Up"), {}, {});
 
     const QDir dir(m_folder);
-    const auto sorting = QDir::Name | QDir::IgnoreCase | QDir::LocaleAware;
+    const auto sorting = QDir::Name | QDir::IgnoreCase;   // Android's libc has no locale sorting
     const QFileInfoList folders = dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, sorting);
     for (const QFileInfo& info : folders)
         add("folder", info.fileName(), {}, info.filePath());
@@ -130,7 +133,7 @@ void FileList::fill()
         const QFileInfoList files = dir.entryInfoList(patterns, QDir::Files, sorting);
         for (const QFileInfo& info : files)
             add("file", info.fileName(), QLocale().formattedDataSize(info.size()), info.filePath());
-        if (files.isEmpty() && allowed)
+        if (files.isEmpty() && folders.isEmpty() && allowed)
             m_note = QStringLiteral("No files of this kind here: ") + patterns.join(QLatin1Char(' '));
     }
     emit rowsChanged();

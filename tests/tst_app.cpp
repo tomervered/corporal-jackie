@@ -132,7 +132,7 @@ private slots:
         QCOMPARE(shown(), QStringList({QStringLiteral("folder:Box"), QStringLiteral("folder:USB")}));
         list.choose(1);
         QCOMPARE(shown(), QStringList({QStringLiteral("up:Up"), QStringLiteral("folder:Films")}));
-        QVERIFY(!list.note().isEmpty());
+        QVERIFY(list.note().isEmpty());   // it has a folder to go into
         list.choose(1);
         QCOMPARE(shown(), QStringList({QStringLiteral("up:Up"), QStringLiteral("file:first.srt"), QStringLiteral("file:Second.SRT")}));
         list.back();
