@@ -285,6 +285,11 @@ Rectangle {
     // the page's side margins (Gallery look, 2026-12-13).
     readonly property real bleedTop: content.y + pageArea.y
     readonly property real bleedSide: content.sideMargin
+    // How far a page runs on under the phone's tab bar to the window's foot,
+    // and where the middle of the header's line is (Back, the gear), both for
+    // a page that scrolls behind them.
+    readonly property real bleedFoot: tabBarShown ? pages.height - content.y - content.height : 0
+    readonly property real headerMiddle: content.y + header.lineHeight / 2
 
     Rectangle {
         id: sideBar
