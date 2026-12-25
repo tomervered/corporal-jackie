@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { abi: arm64-v8a, tag: arm64, mpv: arm64 }
@@ -38,6 +39,9 @@ jobs:
     env:
       WORK: /home/runner/android-work
       CJ_ANDROID_ABI: ${{ matrix.abi }}
+      # Maven Central answers 429 (too many requests) at busy times
+      # (2026-12-25): Gradle waits and asks again, more times than its default 3.
+      GRADLE_OPTS: -Dorg.gradle.internal.repository.max.retries=8 -Dorg.gradle.internal.repository.initial.backoff=3000
     steps:
       - uses: actions/checkout@v4
 
@@ -70,6 +74,17 @@ jobs:
             ${{ env.WORK }}/android_openssl
             ${{ env.WORK }}/src/boost_1_92_0/boost
           key: android-deps-${{ matrix.tag }}-${{ hashFiles('packaging/android/build-apk.sh', 'third_party/libtorrent/*.patch') }}
+
+      # Gradle's downloads (the Android Gradle plugin and its libraries), so a
+      # build asks Maven Central for them only when they change.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-gradle-${{ matrix.tag }}-${{ hashFiles('packaging/android/build-apk.sh') }}
+          restore-keys: android-gradle-${{ matrix.tag }}-
 
       - name: Signing key
         env:
