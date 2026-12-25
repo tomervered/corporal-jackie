@@ -16,4 +16,8 @@ void requestAndroidOrientation(int orientation);
 // View.performHapticFeedback on the window: a HapticFeedbackConstants value.
 void performAndroidHaptic(int feedback);
 
+// InputMethodManager.showSoftInput on the view that has Android's focus (Qt's
+// text editor once Qt asked for the keyboard).
+void showAndroidKeyboard();
+
 } // namespace cj

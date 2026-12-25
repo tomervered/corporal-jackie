@@ -19,6 +19,10 @@ public:
     // phone's touch-vibration setting: "tick" (a seek tap, a pinch snapping)
     // or "press" (a button). Does nothing off Android.
     Q_INVOKABLE void haptic(const QString& kind);
+    // Opens Android's on-screen keyboard for the focused text field, after
+    // Qt.inputMethod.show() (which an Android TV 12 box ignored). Does
+    // nothing off Android.
+    Q_INVOKABLE void showKeyboard();
 };
 
 } // namespace cj

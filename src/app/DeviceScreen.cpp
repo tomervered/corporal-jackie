@@ -28,4 +28,11 @@ void DeviceScreen::haptic(const QString& kind)
 #endif
 }
 
+void DeviceScreen::showKeyboard()
+{
+#ifdef Q_OS_ANDROID
+    showAndroidKeyboard();
+#endif
+}
+
 } // namespace cj

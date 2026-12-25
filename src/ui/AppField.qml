@@ -27,6 +27,8 @@ T.TextField {
         if (Theme.tenFoot && !keyboardAsked && !Qt.inputMethod.visible) {
             keyboardAsked = true
             Qt.inputMethod.show()
+            // Android TV: Qt's request alone showed no keyboard (Mi Box S).
+            if (Theme.device) Qt.callLater(() => { if (control.activeFocus) Theme.device.showKeyboard() })
             event.accepted = true
         } else {
             event.accepted = false

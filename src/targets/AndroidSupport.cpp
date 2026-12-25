@@ -81,4 +81,22 @@ void performAndroidHaptic(int feedback)
     });
 }
 
+void showAndroidKeyboard()
+{
+    // Qt asks for the keyboard through the window's insets controller on
+    // Android 11 and later. On an Android TV 12 box (Mi Box S, Tomer,
+    // 2026-12-25) that showed nothing after the remote's OK on a field;
+    // the older call on the focused view does.
+    withWindow([](const QJniObject& activity, const QJniObject&) {
+        const QJniObject view = activity.callObjectMethod("getCurrentFocus", "()Landroid/view/View;");
+        if (!view.isValid())
+            return;
+        const QJniObject name = QJniObject::fromString(QStringLiteral("input_method"));
+        const QJniObject imm = activity.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
+                                                         name.object<jstring>());
+        if (imm.isValid())
+            imm.callMethod<jboolean>("showSoftInput", "(Landroid/view/View;I)Z", view.object(), jint(0));
+    });
+}
+
 } // namespace cj

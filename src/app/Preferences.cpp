@@ -63,6 +63,8 @@ const Choice kColorMode = {QStringLiteral("ui/colorMode"),
                            {QStringLiteral("dark"), QStringLiteral("oled"), QStringLiteral("bright"), QStringLiteral("custom")}};
 const QString kUpscalerBadge = QStringLiteral("ui/showUpscalerBadge");
 const QString kScreenshots = QStringLiteral("ui/screenshots");
+const QString kRemoteBack = QStringLiteral("input/remoteBack");
+const QString kUpToSeekBar = QStringLiteral("input/upToSeekBar");
 const Choice kPlayerHalo = {QStringLiteral("ui/playerHalo"),
                             {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")}};
 const Choice kInterfaceSize = {QStringLiteral("ui/interfaceSize"),
@@ -167,6 +169,8 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_colorMode = chosen(kColorMode);
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
+    m_remoteBack = value(kRemoteBack, true).toBool();
+    m_upToSeekBar = value(kUpToSeekBar, true).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
     m_vibration = value(kVibration, true).toBool();
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
@@ -310,6 +314,8 @@ void Preferences::setColorMode(const QString& mode)
 }
 
 void Preferences::setScreenshots(bool on) { change(m_screenshots, on, kScreenshots, &Preferences::screenshotsChanged); }
+void Preferences::setRemoteBack(bool on) { change(m_remoteBack, on, kRemoteBack, &Preferences::remoteChanged); }
+void Preferences::setUpToSeekBar(bool on) { change(m_upToSeekBar, on, kUpToSeekBar, &Preferences::remoteChanged); }
 void Preferences::setSubtitleLanguagesFirst(bool on) { change(m_subtitleLanguagesFirst, on, kSubtitleLanguagesFirst, &Preferences::subtitleLanguagesFirstChanged); }
 void Preferences::setSideBarCollapsed(bool on) { change(m_sideBarCollapsed, on, kSideBarCollapsed, &Preferences::sideBarCollapsedChanged); }
 void Preferences::setLibrarySort(const QString& sort) { change(m_librarySort, sort, kLibrarySort, &Preferences::libraryViewChanged); }
