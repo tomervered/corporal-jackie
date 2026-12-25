@@ -124,20 +124,6 @@ void collect(QQuickItem* item, QList<QQuickItem*>& out)
         collect(child, out);
 }
 
-void collectPressables(QQuickItem* item, QList<QQuickItem*>& out)
-{
-    if (!item->isVisible() || item->opacity() <= 0)
-        return;
-    if ((item->inherits("QQuickAbstractButton") || item->inherits("QQuickSlider")) && item->isEnabled()
-        && item->width() > 0) {
-        out.append(item);
-        return;
-    }
-    const auto children = item->childItems();
-    for (QQuickItem* child : children)
-        collectPressables(child, out);
-}
-
 // The control's own spot: a list's current entry, not the whole list.
 QRectF originOf(QQuickItem* item)
 {
@@ -701,18 +687,6 @@ bool InputRouter::moveFocus(int arrow)
     }
     light(best);
     return true;
-}
-
-QVariantList InputRouter::pressables(QQuickItem* root) const
-{
-    QList<QQuickItem*> items;
-    if (root)
-        collectPressables(root, items);
-    QVariantList out;
-    out.reserve(items.size());
-    for (QQuickItem* item : std::as_const(items))
-        out.append(QVariant::fromValue(static_cast<QObject*>(item)));
-    return out;
 }
 
 bool InputRouter::focusFirst()

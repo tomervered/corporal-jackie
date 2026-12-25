@@ -12,8 +12,6 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "InputRouter.h"
-#include "FilePicker.h"
-#include "KeyedListModel.h"
 #include "Library.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
@@ -92,12 +90,8 @@ private slots:
 
         // No GPU needed, and pictures can be taken of the window.
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
-        qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-        qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("Use the app's session"));
-        qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
-                                         QStringLiteral("Enums only"));
+        qmlRegisterType<FakeVideoSurface>(PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+        PlayerApplication::registerQmlTypes();
 
         m_server.setJson("/films/manifest.json", manifest());
         m_server.setJson("/films/catalog/movie/top.json",

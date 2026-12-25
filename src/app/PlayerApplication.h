@@ -65,6 +65,12 @@ public:
     // protocol, so magnet links can be resolved.
     void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents);
 
+    // The C++ classes the screens create or name. They have a module of their
+    // own: sharing the QML files' URI made Qt 6.12 call "CorporalJackie"
+    // ambiguous in the packaged app. The video item ("VideoSurface") is
+    // main()'s to add, or a test's stand-in.
+    static constexpr auto kQmlModule = "CorporalJackie.Player";
+    static void registerQmlTypes();
     // Gives QML its context properties: session, browser, preferences,
     // library, caches, downloads, desktop, inbox, appVersion and nativeVideo.
     void exposeTo(QQmlContext* context) const;

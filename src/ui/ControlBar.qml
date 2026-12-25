@@ -57,7 +57,7 @@ Item {
         if (openPanel === "episodes") episodes.reset()
     }
     function closePanel() { openPanel = ""; openChoice = "" }
-    onShownChanged: if (!shown) { closePanel(); padClear() }
+    onShownChanged: if (!shown) { closePanel(); ring.clear() }
 
     // --- What is playing ----------------------------------------------------
 
@@ -1352,168 +1352,27 @@ Item {
     }
 
     // --- A gamepad on the bar (InputRouter, docs/CONTROLLERS.md) -----------------
-    // The player's controls never take the keyboard focus (Space must pause),
-    // so the pad has its own cursor: `padItem`, drawn as a ring (a TV's
-    // buttons turn white instead). D-pad left and right walk the bar's
-    // buttons; with a card open, the D-pad walks the card's rows and A
-    // presses the one with the ring.
-    property Item padItem: null
-    property QtObject router: null   // InputRouter (Main.qml sets it)
+    // `ring` (PlayerRing, in C++) is the pad's own cursor over what is listed
+    // here; a TV's buttons turn white under it, elsewhere it is drawn below.
+    readonly property Item padItem: ring.item
     // Buttons outside the bar the ring also reaches: the desktop's Back and
     // Close in the top corner and a phone's top row (Main.qml; Tomer,
-    // 2026-12-14: the pad could not get to them). They come after the bar's
-    // last button.
+    // 2026-12-14: the pad could not get to them).
     property var cornerButtons: []
-    readonly property Item padPanel: [chaptersPanel, tracksPanel, settingsPanel, picturePanel, episodes]
-        .find(p => p.visible) || null
-    // A card the ring opened gives the ring back to its button when it
-    // closes, so B goes: card, ring, bar, video (as on a TV).
-    property Item padReturn: null
-    onOpenPanelChanged: {
-        const back = openPanel === "" && padReturn && padReturn.visible ? padReturn : null
-        padClear()
-        padReturn = null
-        if (back) padItem = back
+    readonly property PlayerRing ring: PlayerRing {
+        bar: controlBar
+        cornerButtons: controlBar.cornerButtons
+        buttons: controlBar.tv ? [tvBack, tvPlay, tvForward, tvTracks, tvChapters, tvEpisodes, tvGear, tvVolume]
+               : controlBar.phone ? [phoneEpisodesButton, phoneChaptersButton, phoneNextButton, phoneVolumeButton]
+               : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
+        panel: [chaptersPanel, tracksPanel, settingsPanel, picturePanel, episodes].find(p => p.visible) || null
+        openPanel: controlBar.openPanel
+        seekBar: seek
+        stopsOnSeekBar: controlBar.tv && preferences.upToSeekBar
+        onJumpWanted: seconds => session.seekRelative(seconds)
     }
-    // Where the ring is among a card's rows. A card's rows can be made
-    // again under it (its list changed): the ring then comes back to the
-    // same place instead of going away.
-    property int padSlot: -1
-    function padClear() { padSlot = -1; padItem = null }
     // A TV: the ringed control lights up white instead (Theme.playerFocus).
     Binding { target: Theme; property: "playerFocus"; value: controlBar.tv && controlBar.shown ? controlBar.padItem : null }
-    function padSet(item) {
-        padItem = item
-        padSlot = item && padPanel ? padTargets(padPanel).indexOf(item) : -1
-    }
-    onPadItemChanged: if (!padItem && padSlot >= 0) Qt.callLater(padRestore)
-    function padRestore() {
-        if (padItem || padSlot < 0 || !padPanel) return
-        const rows = padTargets(padPanel)
-        if (rows.length > 0) padItem = rows[Math.min(padSlot, rows.length - 1)]
-    }
-
-    // In C++ (InputRouter::pressables): a walk over `children` here came
-    // back with holes on CI's QML engine.
-    function padTargets(root) {
-        return router ? router.pressables(root) : []
-    }
-    function padRect(item) {
-        const p = item.mapToItem(controlBar, 0, 0)
-        return { x: p.x, y: p.y, w: item.width, h: item.height }
-    }
-    // The bar's buttons in their order (named, not found: a walk over a
-    // Row's children came back with holes on CI's QML engine).
-    readonly property var barButtons: tv ? [tvBack, tvPlay, tvForward, tvTracks, tvChapters, tvEpisodes, tvGear, tvVolume]
-        : phone ? [phoneEpisodesButton, phoneChaptersButton, phoneNextButton, phoneVolumeButton]
-        : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
-    // The nearest target that way, its sideways offset counted three times.
-    // A press while the bar is still fading in (it counts as hidden until
-    // its opacity leaves 0) lands once it shows.
-    property string padPending: ""
-    property Item padSeekReturn: null   // the button Up left for the time bar
-    onVisibleChanged: if (visible && padPending !== "") { const way = padPending; padPending = ""; padMove(way) }
-    function padMove(direction) {
-        const root = padPanel
-        if (!visible) { padPending = direction; return true }
-        const targets = root ? padTargets(root)
-                : barButtons.filter(b => b.visible && b.enabled && b.width > 0)
-                  .concat(cornerButtons.filter(b => b && b.visible && b.enabled && b.width > 0))
-        if (targets.length === 0) return false
-        // A TV: Up from the bar's buttons stops on the time bar, where left
-        // and right jump (padSlide); Down goes back to the same button
-        // (Tomer, 2026-12-25; Settings › Misc can turn it off).
-        if (!root && tv && preferences.upToSeekBar && seek.visible) {
-            if (direction === "up" && barButtons.indexOf(padItem) >= 0) {
-                padSeekReturn = padItem
-                padSet(seek)
-                return true
-            }
-            if (padItem === seek) {
-                if (direction === "down") {
-                    padSet(padSeekReturn && padSeekReturn.visible ? padSeekReturn
-                           : targets.find(t => t.objectName === "tvPlayPause") || targets[0])
-                    return true
-                }
-                targets.push(seek)
-            }
-        }
-        if (!padItem || targets.indexOf(padItem) < 0) {
-            padSet(root ? targets[0]
-                    : targets.find(t => t.objectName === "playPause" || t.objectName === "tvPlayPause") || targets[0])
-            padReveal()
-            return true
-        }
-        // The corner's Back and Close sit far above the bar: right past the
-        // bar's last button goes to Back, then Close; left from Back comes
-        // back to the bar's last button.
-        const corner = root ? [] : cornerButtons.filter(b => targets.indexOf(b) >= 0)
-        const onCorner = corner.indexOf(padItem)
-        if (onCorner >= 0 && (direction === "left" || direction === "right")) {
-            const at = onCorner + (direction === "left" ? -1 : 1)
-            if (at >= corner.length) return false
-            const bar = targets.filter(t => corner.indexOf(t) < 0)
-            padSet(at >= 0 ? corner[at] : bar.reduce((r, t) => padRect(t).x > padRect(r).x ? t : r, bar[0]))
-            return true
-        }
-        const a = padRect(padItem), ax = a.x + a.w / 2, ay = a.y + a.h / 2
-        let best = null, bestScore = Infinity
-        for (let i = 0; i < targets.length; ++i) {
-            const t = targets[i]
-            if (t === padItem || (corner.indexOf(t) >= 0 && (direction === "left" || direction === "right"))) continue
-            const b = padRect(t), bx = b.x + b.w / 2, by = b.y + b.h / 2
-            let along, side
-            if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
-            else if (direction === "right") { along = bx - ax; side = Math.abs(by - ay) }
-            else if (direction === "up") { along = ay - by; side = Math.abs(bx - ax) }
-            else { along = by - ay; side = Math.abs(bx - ax) }
-            if (along <= 1) continue
-            const score = along + side * 3
-            if (score < bestScore) { bestScore = score; best = t }
-        }
-        if (!best && direction === "right" && corner.length > 0) best = corner[0]
-        if (!best) return false
-        padSet(best)
-        padReveal()
-        return true
-    }
-    // A row below a card's fold scrolls up into view.
-    function padReveal() {
-        for (let p = padItem ? padItem.parent : null; p && p !== controlBar; p = p.parent) {
-            if (p instanceof Flickable) {
-                const y = padItem.mapToItem(p.contentItem, 0, 0).y
-                if (y < p.contentY) p.contentY = y
-                else if (y + padItem.height > p.contentY + p.height)
-                    p.contentY = Math.min(y + padItem.height - p.height, Math.max(0, p.contentHeight - p.height))
-                return
-            }
-        }
-    }
-    // A on the ring: press the button, or for a slider nothing (left and
-    // right move it). False when there is no ring.
-    function padPress() {
-        if (!padItem) return false
-        if (padItem instanceof Slider) return true
-        const pressed = padItem
-        const before = openPanel
-        if (pressed.checkable) pressed.toggle()
-        pressed.clicked()
-        if (openPanel !== "" && openPanel !== before) padReturn = pressed
-        return true
-    }
-    // D-pad left and right on a slider move it a step.
-    function padSlide(direction) {
-        if (!(padItem instanceof Slider) || (direction !== "left" && direction !== "right")) return false
-        if (padItem.orientation === Qt.Vertical) return false
-        // The time bar: 10 seconds a press, as the remote does with the bar hidden.
-        if (padItem === seek) {
-            session.seekRelative(direction === "left" ? -10 : 10)
-            return true
-        }
-        if (direction === "left") padItem.decrease(); else padItem.increase()
-        padItem.moved()
-        return true
-    }
     // The ring sits on the ringed control itself, so it moves with it when a
     // card grows or slides (a tab switch), and takes its shape: a pill's
     // ring is a pill (Tomer, 2026-12-15).

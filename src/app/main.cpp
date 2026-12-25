@@ -1,6 +1,4 @@
 #include "PlayerApplication.h"
-#include "FilePicker.h"
-#include "KeyedListModel.h"
 #include "AppInfo.h"
 #include "AppPaths.h"
 #include "Caches.h"
@@ -125,20 +123,6 @@ void refreshAddonsWhenAllowed(cj::PlayerApplication& core)
         QTimer::singleShot(3000, &core, [&core] { core.addons().refreshManifests(); });
     else
         runAfterPrivacyAnswer(core, [&core] { core.addons().refreshManifests(); });
-}
-
-// The C++ classes that the QML screens create or refer to by name.
-void registerQmlTypes()
-{
-    // The C++ types have a module of their own: sharing the QML files' URI
-    // made Qt 6.12 call "CorporalJackie" ambiguous in the packaged app.
-    qmlRegisterType<cj::MpvVideoItem>("CorporalJackie.Player", 1, 0, "VideoSurface");
-    qmlRegisterType<cj::KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-    qmlRegisterType<cj::FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-    qmlRegisterUncreatableType<cj::PlaybackSession>("CorporalJackie.Player", 1, 0, "Session",
-                                                    QStringLiteral("Use the app's session"));
-    qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
-                                     QStringLiteral("Enums only"));
 }
 
 // Loads Main.qml into `engine`. Every QML warning is added to `qmlWarnings`,
@@ -434,7 +418,8 @@ int main(int argc, char* argv[])
     else
 #endif
         cj::MpvVideoItem::useOpenGL();
-    registerQmlTypes();
+    qmlRegisterType<cj::MpvVideoItem>(cj::PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+    cj::PlayerApplication::registerQmlTypes();
     QStringList qmlWarnings;  // declared first: the engine writes to it until it is gone
     QQmlApplicationEngine engine;
     if (!loadMainWindow(engine, core, qmlWarnings))

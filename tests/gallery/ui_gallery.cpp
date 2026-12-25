@@ -26,8 +26,7 @@
 
 #include <functional>
 #include "InputRouter.h"
-#include "FilePicker.h"
-#include "KeyedListModel.h"
+#include "PlayerRing.h"
 #include "Library.h"
 #include "LibraryDatabase.h"
 #include "PlaybackSession.h"
@@ -227,6 +226,8 @@ class UiGallery : public QObject
         PlaybackSession& session = core.session();
         QQuickItem* bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
         QVERIFY(bar);
+        auto* ring = bar->property("ring").value<PlayerRing*>();
+        QVERIFY(ring);
         auto controls = [&] { QVERIFY(QMetaObject::invokeMethod(window, "showControls")); };
         auto panel = [&](const char* name) {
             QVERIFY(QMetaObject::invokeMethod(bar, "closePanel"));
@@ -296,14 +297,14 @@ class UiGallery : public QObject
         }
         // A remote or pad: the ring on Play (a TV: Play turns white), and
         // elsewhere one step right of it.
-        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("up"))));
+        ring->move(QStringLiteral("up"));
         if (layout != QLatin1String("tv"))
-            QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+            ring->move(QStringLiteral("right"));
         controls();
         shoot(QStringLiteral("player-remote-ring"));
         if (layout == QLatin1String("phone")) {
             // A double tap on the right: the skip mark alone.
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
             // (Set by hand: the real cue's timer ends before the picture.)
             window->setProperty("tapTotal", 30);
             window->setProperty("tapSide", 1);
@@ -319,7 +320,7 @@ class UiGallery : public QObject
             shoot(QStringLiteral("player-rotate-portrait"));
             window->setProperty("playWay", QStringLiteral("auto"));
         }
-        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        ring->clear();
         if (layout != QLatin1String("desktop")) {
             // The volume button's three looks: muted, 100 and 150.
             emit target.volumeChanged(0, true);
@@ -346,9 +347,9 @@ class UiGallery : public QObject
         bar->setProperty("tracksTab", QStringLiteral("audio"));
         shoot(QStringLiteral("player-audio-tab"));
         // A remote or pad inside the card: the ring on its first row.
-        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+        ring->move(QStringLiteral("down"));
         shoot(QStringLiteral("player-card-ring"));
-        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        ring->clear();
         bar->setProperty("tracksTab", QStringLiteral("subtitles"));
         session.setProperty("upscaler", QStringLiteral("nvidia"));
         panel("settings");
@@ -375,12 +376,12 @@ class UiGallery : public QObject
             if (*tab)
                 bar->setProperty("tracksTab", QString::fromLatin1(tab));
             for (int i = 0; i < downs; ++i)
-                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+                ring->move(QStringLiteral("down"));
             for (int i = 0; i < rights; ++i)
-                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+                ring->move(QStringLiteral("right"));
             controls();
             shoot(shotName);
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
         };
         bar->setProperty("tracksTab", QStringLiteral("style"));
         for (const char* c : {"subSize", "subColor", "subOutline", "subBackground", "subFont"})
@@ -416,10 +417,10 @@ class UiGallery : public QObject
             std::sort(shown.begin(), shown.end(), [](QQuickItem* a, QQuickItem* b) { return a->mapToScene({}).x() < b->mapToScene({}).x(); });
             if (nth >= shown.size())
                 return;   // not on this layout (a PC's cards have no X)
-            QVERIFY(QMetaObject::invokeMethod(bar, "padSet", Q_ARG(QVariant, QVariant::fromValue(shown.at(nth)))));
+            ring->set(shown.at(nth));
             controls();
             shoot(shotName);
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
         };
         ringOn("tracks", "subtitles", "audioTab", 0, QStringLiteral("menu-ring-tab"));
         ringOn("tracks", "subtitles", "panelClose", 0, QStringLiteral("menu-ring-close"));
@@ -505,11 +506,8 @@ private slots:
         // CJ_GALLERY_GL=1 draws with OpenGL instead (Mesa under Xvfb).
         if (!qEnvironmentVariableIsSet("CJ_GALLERY_GL"))
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
-        qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-        qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));
-        qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback", QStringLiteral("enums"));
+        qmlRegisterType<FakeVideoSurface>(PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+        PlayerApplication::registerQmlTypes();
 
         QTemporaryDir root;
         QVERIFY(root.isValid());

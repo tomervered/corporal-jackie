@@ -12,6 +12,7 @@
 #include "FilePicker.h"
 #include "InputRouter.h"
 #include "KeyedListModel.h"
+#include "PlayerRing.h"
 #include "LocalLibrary.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
@@ -99,6 +100,69 @@ private slots:
         QCOMPARE(named("file:///home/colors.json"), QStringLiteral("file:///home/colors.json"));
         QCOMPARE(named("file:///home/colors.txt"), QStringLiteral("file:///home/colors.txt"));
         QCOMPARE(named("content://docs/document/12"), QStringLiteral("content://docs/document/12"));
+    }
+
+    // The player's ring: along the bar, past its end to the corner and back,
+    // up to a TV's time bar and down to the same button, over what is hidden,
+    // and a press while the bar is hidden waits for it.
+    void playerRing()
+    {
+        QQuickItem bar;
+        const auto button = [&bar](const char* name, qreal x, qreal y) {
+            auto* b = new QQuickItem(&bar);
+            b->setObjectName(QString::fromLatin1(name));
+            b->setPosition({x, y});
+            b->setSize({40, 40});
+            return b;
+        };
+        QQuickItem* play = button("tvPlayPause", 100, 100);
+        QQuickItem* chapters = button("chapters", 150, 100);
+        QQuickItem* gear = button("gear", 200, 100);
+        QQuickItem* seek = button("seekBar", 0, 60);
+        QQuickItem* close = button("close", 400, -300);
+        PlayerRing ring;
+        QCOMPARE(ring.move(QStringLiteral("right")), false);   // no bar yet
+        ring.setBar(&bar);
+        const auto list = [](std::initializer_list<QObject*> items) {
+            QVariantList out;
+            for (QObject* i : items)
+                out << QVariant::fromValue(i);
+            return out;
+        };
+        ring.setProperty("buttons", list({chapters, play, gear}));
+        ring.setProperty("cornerButtons", list({nullptr, close}));
+        ring.setProperty("seekBar", QVariant::fromValue(seek));
+        const auto after = [&ring](const char* way) { ring.move(QString::fromLatin1(way)); return ring.item(); };
+
+        QCOMPARE(after("left"), play);   // starts on Play, wherever it is in the row
+        QCOMPARE(after("right"), chapters);
+        chapters->setVisible(false);
+        QCOMPARE(after("left"), play);   // the ringed one went: Play again
+        QCOMPARE(after("right"), gear);
+        QCOMPARE(after("right"), close);
+        QVERIFY(!ring.move(QStringLiteral("right")));
+        QCOMPARE(after("left"), gear);
+        QCOMPARE(after("up"), close);    // no stop on the time bar here
+        QCOMPARE(after("down"), gear);
+
+        ring.setProperty("stopsOnSeekBar", true);
+        QCOMPARE(after("up"), seek);
+        QCOMPARE(after("down"), gear);
+        QCOMPARE(after("up"), seek);
+        QCOMPARE(after("up"), close);
+
+        ring.clear();
+        QVERIFY(!ring.press());
+        bar.setVisible(false);
+        QVERIFY(ring.move(QStringLiteral("right")));
+        QVERIFY(!ring.item());
+        bar.setVisible(true);
+        QCOMPARE(ring.item(), play);
+        QSignalSpy changed(&ring, &PlayerRing::itemChanged);
+        delete play;   // the ring lets go of it
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!ring.item());
+        QCOMPARE(after("left"), gear);   // no Play: the first button
     }
 
     // The gamepad maps Tomer picked (2026-12-13), held repeats, and the

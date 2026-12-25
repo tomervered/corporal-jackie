@@ -4,6 +4,9 @@
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DeviceScreen.h"
+#include "FilePicker.h"
+#include "KeyedListModel.h"
+#include "PlayerRing.h"
 #include "InputRouter.h"
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
@@ -198,6 +201,15 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     };
     m_downloads->setNetwork(network());
     connect(m_preferences.get(), &Preferences::privacyChanged, this, [this, network] { m_downloads->setNetwork(network()); });
+}
+
+void PlayerApplication::registerQmlTypes()
+{
+    qmlRegisterType<KeyedListModel>(kQmlModule, 1, 0, "KeyedList");
+    qmlRegisterType<FilePicker>(kQmlModule, 1, 0, "FilePicker");
+    qmlRegisterType<PlayerRing>(kQmlModule, 1, 0, "PlayerRing");
+    qmlRegisterUncreatableType<PlaybackSession>(kQmlModule, 1, 0, "Session", QStringLiteral("Use the app's session"));
+    qmlRegisterUncreatableMetaObject(cj::staticMetaObject, kQmlModule, 1, 0, "Playback", QStringLiteral("Enums only"));
 }
 
 void PlayerApplication::exposeTo(QQmlContext* context) const
