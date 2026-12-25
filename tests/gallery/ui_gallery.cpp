@@ -224,8 +224,9 @@ class UiGallery : public QObject
     {
         FakeVideoSurface::still() = poster(QString(), 9, 1280, 720, false);
         PlaybackSession& session = core.session();
-        QQuickItem* bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
-        QVERIFY(bar);
+        // The bar is made after the window's first frame (Main.qml).
+        QQuickItem* bar = nullptr;
+        QTRY_VERIFY((bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"))));
         auto* ring = bar->property("ring").value<PlayerRing*>();
         QVERIFY(ring);
         auto controls = [&] { QVERIFY(QMetaObject::invokeMethod(window, "showControls")); };
