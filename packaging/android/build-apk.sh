@@ -39,6 +39,7 @@ QT_VERSION=6.11.3
 NDK_VERSION=27.2.12479018
 SDK_TOOLS=commandlinetools-linux-9862592_latest.zip
 MPV_ANDROID_COMMIT=2353421a51399e751780e90ef594dd72f781ef26
+MPV_COMMIT=af4a2cd74959d5f734f3d772dae7362c661cf740
 BOOST=1.92.0
 SQLITE=sqlite-amalgamation-3500400
 SQLITE_URL=https://www.sqlite.org/2025/$SQLITE.zip
@@ -88,7 +89,7 @@ fi
 # --- libmpv and FFmpeg (LGPL) ------------------------------------------------
 export PACKAGING=$REPO/packaging
 export FFMPEG_FILTERS=$(sed -n 's/^FFMPEG_FILTERS=//p' "$PACKAGING/player-parts.sh")
-MPV_STAMP=$MPV_PREFIX/.built-$( (echo "$MPV_ANDROID_COMMIT $FFMPEG_FILTERS"; cat "$PACKAGING/android/mpv-android.patch") | sha256sum | cut -c1-12)
+MPV_STAMP=$MPV_PREFIX/.built-$( (echo "$MPV_ANDROID_COMMIT $MPV_COMMIT $FFMPEG_FILTERS"; cat "$PACKAGING/android/"mpv-*.patch) | sha256sum | cut -c1-12)
 if [ ! -f "$MPV_STAMP" ]; then
     step "libmpv and FFmpeg"
     # A CI cache brings back only what was built, not the scripts.
@@ -103,6 +104,10 @@ if [ ! -f "$MPV_STAMP" ]; then
     git apply "$PACKAGING/android/mpv-android.patch"
     cd buildscripts
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
+    # mpv-seek-no-hold.patch: a jump froze the picture where the decoder has
+    # few buffers and draws straight to the screen (vo=mediacodec_embed).
+    git -C deps/mpv checkout -q -f "$MPV_COMMIT"
+    git -C deps/mpv apply "$PACKAGING/android/mpv-seek-no-hold.patch"
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
     ./buildall.sh --clean --arch "$MPV_ARCH" mpv
