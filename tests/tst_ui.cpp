@@ -12,6 +12,7 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "InputRouter.h"
+#include "FileList.h"
 #include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "Library.h"
@@ -43,6 +44,7 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QPainter>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <memory>
@@ -1214,6 +1216,72 @@ private slots:
         input.setGamepads(0, QString());
         QVERIFY(!visibleItem(m_window->contentItem(), "pageHints"));
         call("goTop", "home");
+        noWarnings();
+    }
+
+    // A TV's remote in the player (Tomer, 2026-12-25): "Load a subtitle file"
+    // opens the app's own list, worked with the D-pad, Back in it goes a
+    // folder up and never leaves the video; Back out of the player ends the
+    // video, and Back on Home leaves the app.
+    void tvBackAndFileList()
+    {
+        PlaybackSession& session = m_core->session();
+        InputRouter& input = m_core->input();
+        input.setTvDevice(true);
+        const auto restore = qScopeGuard([&] { input.setTvDevice(false); m_target.setState(PlaybackState::Idle); call("goTop", "home"); });
+        call("goTop", "home");
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("Films")));
+        {
+            QFile f(dir.filePath(QStringLiteral("Films/first.srt")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        auto* list = qobject_cast<FileList*>(m_engine->rootContext()->contextProperty(QStringLiteral("fileList")).value<QObject*>());
+        QVERIFY(list);
+        list->setDrives({{QStringLiteral("Box"), dir.path()}});
+        session.open(QUrl(QStringLiteral("http://127.0.0.1:1/film.mkv")));
+        m_target.setState(PlaybackState::Playing);
+        QTRY_VERIFY(!m_pages->isVisible());
+
+        FilePicker* picker = nullptr;
+        for (FilePicker* p : m_window->findChildren<FilePicker*>())
+            if (p->title().contains(QLatin1String("subtitle")))
+                picker = p;
+        QVERIFY(picker);
+        picker->open();
+        QQuickItem* rows = nullptr;
+        QTRY_VERIFY((rows = visibleItem(m_window->contentItem(), "fileRows")));
+        QTRY_VERIFY(rows->hasActiveFocus());
+        shot("tv-file-list");
+        QTest::keyClick(m_window, Qt::Key_Return);   // into Films, onto the file after Up
+        QTRY_COMPARE(list->folder(), dir.filePath(QStringLiteral("Films")));
+        QTRY_COMPARE(rows->property("currentIndex").toInt(), 1);
+        shot("tv-file-list-files");
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_COMPARE(list->folder(), dir.path());
+        QVERIFY(session.hasMedia());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(rows->property("currentIndex").toInt(), 1);
+        m_target.commands.clear();
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!list->isOpen());
+        QVERIFY2(m_target.commands.join(QLatin1Char(' ')).contains(QLatin1String("first.srt")), qPrintable(m_target.commands.join(QLatin1Char('|'))));
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "fileRows"));
+
+        // Back: the bar, then the video, which stops.
+        m_window->setProperty("controlsVisible", true);
+        m_target.commands.clear();
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_VERIFY(!m_window->property("controlsVisible").toBool());
+        QVERIFY(!m_target.commands.contains(QStringLiteral("stop")));
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_VERIFY(m_target.commands.contains(QStringLiteral("stop")));
+        m_target.setState(PlaybackState::Idle);
+        QTRY_VERIFY(m_pages->isVisible());
+        QSignalSpy leave(m_pages, SIGNAL(leaveRequested()));
+        call("goTop", "home");
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_COMPARE(leave.count(), 1);
         noWarnings();
     }
 

@@ -45,6 +45,7 @@ Rectangle {
     property var hiddenProviders: []   // add-ons whose ways to play are left out
     property string pendingSettingsGroup: ""
     signal closeRequested()        // back to the video
+    signal leaveRequested()        // Back on the first page, with nothing behind it
     signal settingsRequested()     // opens or closes Settings
     signal openFileRequested()
     signal openLinkRequested()
@@ -102,6 +103,8 @@ Rectangle {
             page = "home"
         } else if (session.hasMedia) {
             closeRequested()
+        } else {
+            leaveRequested()
         }
     }
     // Called when the pages appear.

@@ -68,6 +68,34 @@ bool isAndroidTv()
                                                   QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
 }
 
+QList<std::pair<QString, QString>> androidDrives()
+{
+    // A line each for the name and the path.
+    const QStringList lines = QJniObject::callStaticObjectMethod(kActivityClass, "drives", "()Ljava/lang/String;")
+                                  .toString().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QList<std::pair<QString, QString>> out;
+    for (qsizetype i = 0; i + 1 < lines.size(); i += 2)
+        out.append({lines.at(i), lines.at(i + 1)});
+    return out;
+}
+
+bool androidStorageAllowed()
+{
+    return QJniObject::callStaticMethod<jboolean>(kActivityClass, "storageAllowed", "()Z");
+}
+
+void askAndroidStorage()
+{
+    QJniObject::callStaticMethod<void>(kActivityClass, "askStorage", "()V");
+}
+
+void leaveAndroidApp()
+{
+    withWindow([](const QJniObject& activity, const QJniObject&) {
+        activity.callMethod<jboolean>("moveTaskToBack", "(Z)Z", true);
+    });
+}
+
 void keepAndroidScreenOn(bool on)
 {
     withWindow([on](const QJniObject&, const QJniObject& window) {

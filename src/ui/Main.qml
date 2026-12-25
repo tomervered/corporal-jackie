@@ -25,6 +25,8 @@ Window {
     // Android: the video's own layer under this window (docs/NATIVE_VIDEO.md).
     readonly property var videoLayer: typeof androidVideo !== "undefined" ? androidVideo : null
     flags: Qt.Window | (videoLayer !== null ? Qt.WindowStaysOnTopHint : 0)
+    // A TV's file window (FileList); the tests have none.
+    readonly property var files: typeof fileList !== "undefined" ? fileList : null
     readonly property var phoneScreen: typeof deviceScreen !== "undefined" ? deviceScreen : null
     Component.onCompleted: {
         // Gamepads, TV remotes and focus mode (docs/CONTROLLERS.md).
@@ -285,6 +287,17 @@ Window {
         if (!session.hasMedia && !session.loading) { pagesView.goTop("home"); pagesView.show(); return }
         root.browseVisible = !root.browseVisible
         if (!root.browseVisible) inputLayer.forceActiveFocus()
+        // Nothing plays unseen on Android (Tomer, 2026-12-07 and 2026-12-25).
+        else if (root.onAndroid) session.pause()
+    }
+
+    // The remote's Back out of the player. On a TV the video is over: it went
+    // on playing under the pages, and Back there led into it again, so there
+    // was no way out of a movie (Tomer, 2026-12-25). Continue watching has the
+    // place it stopped at.
+    function leavePlayer() {
+        if (root.tvDevice && (session.hasMedia || session.loading)) session.stop()
+        else root.toggleBrowse()
     }
 
     // Settings is a page: over a video it shows the pages, and closing it
@@ -409,11 +422,18 @@ Window {
     Connections {
         target: Qt.application
         enabled: root.onAndroid
-        function onStateChanged() {
-            if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
-                    && session.hasMedia && !session.paused)
-                session.pause()
-        }
+        function onStateChanged() { root.pauseUnseen() }
+    }
+    // A video that was still opening then starts later, unseen.
+    Connections {
+        target: session
+        enabled: root.onAndroid
+        function onStateChanged() { root.pauseUnseen() }
+    }
+    function pauseUnseen() {
+        if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
+                && session.hasMedia && !session.paused)
+            session.pause()
     }
 
     // --- Video --------------------------------------------------------------
@@ -505,6 +525,16 @@ Window {
         title: "Load a subtitle file"
         nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup)", "All files (*)"]
         onAccepted: session.addExternalSubtitle(selected)
+    }
+
+    FileListPopup {
+        id: fileListPopup
+        objectName: "fileListPopup"
+        files: root.files
+        anchors.centerIn: parent
+        width: Math.min(root.width - Theme.s(80), Theme.s(760))
+        height: Math.min(root.height - Theme.s(80), Theme.s(620))
+        visible: root.files !== null && root.files.open
     }
 
     // --- Keyboard and mouse ------------------------------------------------
@@ -674,6 +704,7 @@ Window {
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
         onOpenLinkRequested: linkPopup.open()
+        onLeaveRequested: root.phoneScreen?.leaveApp()
         onMessage: (text, isError) => { if (isError) { root.errorText = text; errorTimer.restart() } else root.osd(text) }
     }
 
@@ -686,13 +717,13 @@ Window {
         when: root.pad !== null
         target: root.pad
         property: "context"
-        value: root.pagesVisible ? "browse" : "player"
+        value: root.pagesVisible || root.files?.open ? "browse" : "player"
     }
     Binding {
         when: root.pad !== null
         target: root.pad
         property: "focusRoot"
-        value: pagesView
+        value: root.files?.open ? fileListPopup.contentItem : pagesView
     }
     Connections {
         target: root.pad
@@ -718,9 +749,9 @@ Window {
                 session.togglePause(); root.showControls(); break
             case "back":
                 if (root.barPanel !== "") controlBar?.closePanel()
-                else if (controlBar?.padItem) controlBar?.padClear()
-                else if (root.controlsVisible && !session.paused) root.controlsVisible = false
-                else root.toggleBrowse()
+                else if (controlBar?.padItem && !root.tvDevice) controlBar?.padClear()
+                else if (root.controlsVisible && session.hasMedia && !session.paused) { controlBar?.padClear(); root.controlsVisible = false }
+                else root.leavePlayer()
                 break
             // Held, the jumps get longer: 10 s, then 30 s a step.
             case "seekBack": session.seekRelative(repeat > 6 ? -30 : -10); break

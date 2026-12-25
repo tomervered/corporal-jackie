@@ -1,5 +1,7 @@
 #include "PlaybackSession.h"
 
+#include "PickedFile.h"
+
 #include <algorithm>
 #include <QDir>
 #include <QHash>
@@ -109,7 +111,7 @@ void PlaybackSession::addExternalSubtitle(const QUrl& url)
 
 void PlaybackSession::addExternalAudio(const QUrl& url)
 {
-    if (hasMedia() && url.isLocalFile())
+    if (hasMedia() && isPickedFile(url))
         m_target->addExternalAudio(url);
 }
 

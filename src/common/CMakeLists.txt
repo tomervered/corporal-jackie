@@ -1,7 +1,7 @@
 configure_file(AppInfo.h.in "${CMAKE_CURRENT_BINARY_DIR}/AppInfo.h" @ONLY)
 
 add_library(cj_common STATIC
-                       Assign.h LightVersion.h
+                       Assign.h LightVersion.h PickedFile.h
     AppPaths.cpp       AppPaths.h
     DependencyInfo.cpp DependencyInfo.h
     LinkRules.cpp      LinkRules.h

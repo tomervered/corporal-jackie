@@ -30,6 +30,7 @@ class DesktopIntegration;
 class LinkInbox;
 class Downloads;
 class DeviceScreen;
+class FileList;
 class InputRouter;
 class GraphicsCards;
 class Library;
@@ -123,6 +124,7 @@ private:
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
     std::unique_ptr<DeviceScreen> m_deviceScreen;
+    std::unique_ptr<FileList> m_fileList;
     std::unique_ptr<DesktopIntegration> m_desktop;
     std::unique_ptr<LinkInbox> m_inbox;
     std::unique_ptr<InputRouter> m_input;

@@ -8,15 +8,24 @@
 // as buttons and axes; everything else goes to Qt as before.
 package com.tomervered.corporaljackie;
 
+import android.Manifest;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.hardware.input.InputManager;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -36,6 +45,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+
+import java.io.File;
 
 import org.qtproject.qt.android.bindings.QtActivity;
 
@@ -278,6 +289,72 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
                     return true;
         }
         return false;
+    }
+
+    // --- Files on a TV (FileList) ------------------------------------------
+    //
+    // A TV has no file window, so the app lists the files itself. Android 11
+    // and later shows an app only pictures, sound and videos of other apps:
+    // a subtitle file needs "All files access", which the person turns on in
+    // Android's settings. Before that the usual storage question does.
+
+    public static String drives()
+    {
+        final StringBuilder out = new StringBuilder();
+        final JackieActivity activity = s_activity;
+        if (activity == null)
+            return "";
+        final StorageManager manager = (StorageManager) activity.getSystemService(Context.STORAGE_SERVICE);
+        // The app has a folder of its own on every drive; the drive is above it.
+        for (File own : activity.getExternalFilesDirs(null)) {
+            if (own == null)
+                continue;
+            final int end = own.getPath().indexOf("/Android/");
+            if (end <= 0)
+                continue;
+            final StorageVolume volume = manager != null ? manager.getStorageVolume(own) : null;
+            final String name = volume != null ? volume.getDescription(activity) : own.getPath().substring(0, end);
+            out.append(name.replace('\n', ' ')).append('\n').append(own.getPath(), 0, end).append('\n');
+        }
+        return out.toString();
+    }
+
+    public static boolean storageAllowed()
+    {
+        final JackieActivity activity = s_activity;
+        if (activity == null)
+            return false;
+        if (Build.VERSION.SDK_INT >= 30)
+            return Environment.isExternalStorageManager();
+        return activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static void askStorage()
+    {
+        final JackieActivity activity = s_activity;
+        if (activity == null)
+            return;
+        activity.runOnUiThread(() -> {
+            if (Build.VERSION.SDK_INT < 30) {
+                activity.requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE,
+                                                          Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+                return;
+            }
+            // Some TVs have the list of apps but not the app's own page.
+            final Intent[] pages = {
+                new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + activity.getPackageName())),
+                new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + activity.getPackageName())),
+            };
+            for (Intent page : pages) {
+                try {
+                    activity.startActivity(page);
+                    return;
+                } catch (ActivityNotFoundException e) {
+                    Log.w("CorporalJackie", "No settings page for " + page.getAction());
+                }
+            }
+        });
     }
 
     // --- Typing on a TV ----------------------------------------------------

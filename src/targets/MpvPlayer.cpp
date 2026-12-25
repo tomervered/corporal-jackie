@@ -4,11 +4,14 @@
 #include "GraphicsCards.h"
 #include "LightVersion.h"
 #include "Logging.h"
+#include "PickedFile.h"
 #include "ScopedHttp.h"
 
 #include "PlaybackSession.h"
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
+
+#include <fcntl.h>
 #endif
 
 #include <QFile>
@@ -36,6 +39,21 @@
 
 namespace cj {
 namespace {
+
+// How mpv opens a file the person picked. mpv has no reader for an Android
+// document, so that goes in already open; mpv closes it.
+QByteArray pickedTarget(const QUrl& url)
+{
+    if (url.isLocalFile())
+        return QFile::encodeName(url.toLocalFile());
+#ifdef Q_OS_ANDROID
+    QFile document(pickedPath(url));
+    if (document.open(QIODevice::ReadOnly))
+        return "fdclose://" + QByteArray::number(fcntl(document.handle(), F_DUPFD_CLOEXEC, 0));
+    qCWarning(lcTargets) << "Android did not open the picked document:" << document.errorString();
+#endif
+    return pickedPath(url).toUtf8();
+}
 
 QString stringOf(const mpv_event_property* p)
 {
@@ -717,7 +735,7 @@ void MpvPlayer::load(const PlayableSource& source, double startSeconds)
     const QUrl& url = source.url;
     m_http->reset();
     const QUrl routed = m_http->routeVideo(url, source.headers);
-    const QByteArray target = url.isLocalFile() ? QFile::encodeName(url.toLocalFile())
+    const QByteArray target = isPickedFile(url) ? pickedTarget(url)
                                                 : routed.toString(QUrl::FullyEncoded).toUtf8();
     m_fileLoaded = false;
     m_eof = false;
@@ -920,18 +938,21 @@ void MpvPlayer::setSubtitleTrack(int id) { setProperty("sid", id < 0 ? "no" : QB
 
 void MpvPlayer::addExternalSubtitle(const QUrl& url)
 {
-    addSubtitleNow(SubtitleSource{url, {}, {}}, "select");
+    if (!url.isLocalFile() && isPickedFile(url))   // its number says nothing, so it brings its name
+        addSubtitleFile(pickedTarget(url), "select", SubtitleSource{url, {}, QFileInfo(pickedPath(url)).fileName()});
+    else
+        addSubtitleNow(SubtitleSource{url, {}, {}}, "select");
 }
 
 // An audio file the user picked on this computer (a dub, a commentary).
 // Only local files: a web link would bypass ScopedHttp.
 void MpvPlayer::addExternalAudio(const QUrl& url)
 {
-    if (!url.isLocalFile()) {
+    if (!isPickedFile(url)) {
         qCWarning(lcTargets).noquote() << "Skipping an audio track that is not a local file:" << logging::redactUrl(url);
         return;
     }
-    const QByteArray path = QFile::encodeName(url.toLocalFile());
+    const QByteArray path = pickedTarget(url);
     command({"audio-add", path.constData(), "select"});
 }
 

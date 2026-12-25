@@ -4,6 +4,8 @@
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DeviceScreen.h"
+#include "FileList.h"
+#include "FilePicker.h"
 #include "LightVersion.h"
 #include "InputRouter.h"
 #include "DesktopIntegration.h"
@@ -89,6 +91,11 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
             [this](const QString& upscaler) { m_storage->setSetting(kUpscaler, upscaler); });
     m_deviceScreen = std::make_unique<DeviceScreen>();
     m_input = std::make_unique<InputRouter>();
+    m_fileList = std::make_unique<FileList>();
+    // An Android TV has no file window of its own.
+    const auto pickFiles = [this] { FilePicker::setList(m_input->tvDevice() ? m_fileList.get() : nullptr); };
+    pickFiles();
+    connect(m_input.get(), &InputRouter::tvDeviceChanged, this, pickFiles);
     m_input->setRemoteBack(m_preferences->remoteBack());
     connect(m_preferences.get(), &Preferences::remoteChanged, this,
             [this] { m_input->setRemoteBack(m_preferences->remoteBack()); });
@@ -96,7 +103,10 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
 
-PlayerApplication::~PlayerApplication() = default;
+PlayerApplication::~PlayerApplication()
+{
+    FilePicker::setList(nullptr);
+}
 
 bool PlayerApplication::moveToUpscalerCard()
 {
@@ -222,6 +232,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
     context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
+    context->setContextProperty(QStringLiteral("fileList"), m_fileList.get());
     context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
     context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
     // Gamepads, TV remotes, focus mode (docs/CONTROLLERS.md).

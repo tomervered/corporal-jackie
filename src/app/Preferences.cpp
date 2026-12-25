@@ -1,5 +1,7 @@
 #include "Preferences.h"
 
+#include "PickedFile.h"
+
 #include "Assign.h"
 #include "Logging.h"
 #include "LibraryDatabase.h"
@@ -428,23 +430,23 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
     const QVariantMap clean = cleanColors(colors);
     if (clean.isEmpty())
         return QStringLiteral("These colors could not be saved.");
-    if (!file.isLocalFile())
+    if (!isPickedFile(file))
         return QStringLiteral("Pick a file on this computer.");
     QJsonObject out = QJsonObject::fromVariantMap(clean);
     out.insert(kColorFileMark, 1);
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(QStringLiteral("name"), cleanedName);
-    if (!writeFile(file.toLocalFile(), QJsonDocument(out).toJson()).isEmpty())
+    if (!writeFile(pickedPath(file), QJsonDocument(out).toJson()).isEmpty())
         return QStringLiteral("Could not write ") + file.fileName() + QStringLiteral(".");
     return {};
 }
 
 QString Preferences::importColors(const QUrl& file)
 {
-    if (!file.isLocalFile())
+    if (!isPickedFile(file))
         return QStringLiteral("Pick a file on this computer.");
-    QFile f(file.toLocalFile());
+    QFile f(pickedPath(file));
     if (!f.open(QIODevice::ReadOnly))
         return QStringLiteral("Could not open ") + file.fileName() + QStringLiteral(".");
     if (f.size() > kColorFileMaxBytes)
@@ -457,7 +459,7 @@ QString Preferences::importColors(const QUrl& file)
         return QStringLiteral("That colors file is missing some colors.");
     QString name = cleanName(in.value(QStringLiteral("name")).toString());
     if (name.isEmpty())
-        name = cleanName(QFileInfo(file.toLocalFile()).completeBaseName());
+        name = cleanName(QFileInfo(pickedPath(file)).completeBaseName());
     if (!name.isEmpty())
         savePalette(name, clean);   // a full list just skips this
     QVariantMap edits = m_colorEdits;
