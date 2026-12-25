@@ -55,6 +55,12 @@ if(CJ_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CJ_SANITIZE AND NOT CJ
         message(STATUS "No link-time optimization: ${_cj_lto_why}")
     endif()
 endif()
+# The player's own code is built small: the heavy work (video, torrents,
+# drawing) is in libraries with their own settings. Not on Windows, where
+# MSYS2's C++ library lacks a function that -Os calls.
+if(NOT MINGW)
+    string(REPLACE "-O3" "-Os" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
+endif()
 include(Dependencies)   # libmpv, libtorrent-rasterbar, SQLite
 
 set(CMAKE_AUTOMOC ON)
