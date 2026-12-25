@@ -23,15 +23,41 @@ T.TextField {
     onPressed: keyboardAsked = true
     // Typing on a physical keyboard: Enter then sends, as everywhere.
     Keys.onPressed: event => { if (event.text !== "" && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) keyboardAsked = true; event.accepted = false }
-    Keys.onReturnPressed: event => {
-        if (Theme.tenFoot && !keyboardAsked && !Qt.inputMethod.visible) {
+    // A TV remote's OK reaches Qt on Android as Enter (KEYCODE_DPAD_CENTER),
+    // not Return: with only Return handled here, OK on a field never asked
+    // for the keyboard (Tomer, 2026-12-25).
+    Keys.onReturnPressed: event => okPressed(event)
+    Keys.onEnterPressed: event => okPressed(event)
+    function okPressed(event) {
+        if (Theme.tenFoot && !Qt.inputMethod.visible) {
             keyboardAsked = true
-            Qt.inputMethod.show()
-            // Android TV: Qt's request alone showed no keyboard (Mi Box S).
-            if (Theme.device) Qt.callLater(() => { if (control.activeFocus) Theme.device.showKeyboard() })
+            askKeyboard()
             event.accepted = true
         } else {
             event.accepted = false
+        }
+    }
+    // Android TV (Tomer, 2026-12-25, Mi Box S and others): one
+    // Qt.inputMethod.show() opened no keyboard. Qt moves Android's focus to
+    // its own text editor on Android's thread first, then asks; the keyboard
+    // may also come up only on a second ask. So ask again while it stays
+    // hidden: Qt, then Android's InputMethodManager on the focused editor,
+    // a few times, a little apart.
+    function askKeyboard() {
+        Qt.inputMethod.show()
+        keyboardRetry.tries = 0
+        keyboardRetry.restart()
+    }
+    Timer {
+        id: keyboardRetry
+        property int tries: 0
+        interval: 250
+        repeat: true
+        onTriggered: {
+            if (!control.activeFocus || Qt.inputMethod.visible || tries >= 4) { stop(); return }
+            ++tries
+            Qt.inputMethod.show()
+            if (Theme.device) Theme.device.showKeyboard()
         }
     }
     font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
