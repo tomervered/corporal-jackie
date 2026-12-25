@@ -97,13 +97,7 @@ void Engine::shutdown()
     if (m_session && !memoryOnly())
         m_session->pause();
     {
-        std::vector<std::shared_ptr<Torrent>> torrents;
-        {
-            std::lock_guard lock(m_mutex);
-            for (auto& [id, t] : m_torrents)
-                torrents.push_back(t);
-        }
-        for (auto& t : torrents)
+        for (auto& t : allTorrents())
             saveResume(*t);
         const auto until = Clock::now() + kResumeSaveWait;
         while (m_pendingSaves > 0 && Clock::now() < until)
@@ -506,13 +500,7 @@ void Engine::alertLoop()
 
         if (Clock::now() - lastTick >= std::chrono::seconds(1)) {
             lastTick = Clock::now();
-            std::vector<std::shared_ptr<Torrent>> torrents;
-            {
-                std::lock_guard lock(m_mutex);
-                for (auto& [id, t] : m_torrents)
-                    torrents.push_back(t);
-            }
-            for (auto& t : torrents) {
+            for (auto& t : allTorrents()) {
                 try {
                     pauseIfIdle(*t);
                     refresh(*t);

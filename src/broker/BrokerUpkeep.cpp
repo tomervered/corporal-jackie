@@ -357,16 +357,19 @@ StreamStats Engine::stats(Torrent& t, const Reader& r)
     return s;
 }
 
-qint64 Engine::readCacheBytes()
+std::vector<std::shared_ptr<Torrent>> Engine::allTorrents()
 {
     std::vector<std::shared_ptr<Torrent>> torrents;
-    {
-        std::lock_guard lock(m_mutex);
-        for (auto& [id, t] : m_torrents)
-            torrents.push_back(t);
-    }
+    std::lock_guard lock(m_mutex);
+    for (const auto& [id, t] : m_torrents)
+        torrents.push_back(t);
+    return torrents;
+}
+
+qint64 Engine::readCacheBytes()
+{
     qint64 total = 0;
-    for (auto& t : torrents) {
+    for (auto& t : allTorrents()) {
         std::lock_guard tl(t->mutex);
         total += t->pieceBytes;
     }

@@ -11,12 +11,7 @@ namespace broker_detail {
 void Engine::trimMemory()
 {
     const qint64 target = qint64(double(memoryCap()) * kMemoryTrimTo);
-    std::vector<std::shared_ptr<Torrent>> torrents;
-    {
-        std::lock_guard lock(m_mutex);
-        for (auto& [id, t] : m_torrents)
-            torrents.push_back(t);
-    }
+    const std::vector<std::shared_ptr<Torrent>> torrents = allTorrents();
     int dropped = 0;
     auto drop = [&](Torrent& t, PieceStore& store, int p) {
         store.drop(p);

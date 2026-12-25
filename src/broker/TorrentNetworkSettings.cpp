@@ -111,13 +111,7 @@ void Engine::applyNetwork(const BrokerSettings& s)
                                << "uploads" << s.upload;
     if (!trackersChanged)
         return;
-    std::vector<std::shared_ptr<Torrent>> torrents;
-    {
-        std::lock_guard lock(m_mutex);
-        for (auto& [id, t] : m_torrents)
-            torrents.push_back(t);
-    }
-    for (const auto& t : torrents) {
+    for (const auto& t : allTorrents()) {
         std::lock_guard lock(t->mutex);
         if (t->hasMetadata)
             syncOpenTrackers(*t);

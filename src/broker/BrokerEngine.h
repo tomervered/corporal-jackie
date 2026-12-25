@@ -366,6 +366,8 @@ private:
     void trimMemory();
     void reload(const std::shared_ptr<Torrent>& t);
     std::shared_ptr<Torrent> find(const lt::torrent_handle& h);
+    // Every torrent, to go through without holding m_mutex.
+    std::vector<std::shared_ptr<Torrent>> allTorrents();
 
     std::shared_ptr<MemoryRegistry> m_memory;  // RAM only
     std::unique_ptr<lt::session> m_session;
