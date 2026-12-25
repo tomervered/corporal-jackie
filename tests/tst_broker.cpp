@@ -295,7 +295,7 @@ private slots:
         Seeder seeder(t, t.root);
         BrokerSettings settings = testSettings(dir.filePath("cache"));
         settings.memoryOnly = true;
-        settings.memoryCapBytes = 16 * MiB;   // pieces over 4 MiB are not held
+        settings.memoryCapBytes = 16 * MiB;   // pieces over 5 MiB are not held
         StreamBroker broker(settings);
         BrokerError error = BrokerError::None;
         auto h = broker.open({harness::magnet(t, {seeder.port()})}, &error);

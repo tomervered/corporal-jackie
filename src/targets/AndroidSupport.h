@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QRect>
 #include <QString>
 
@@ -11,6 +12,12 @@ namespace cj {
 
 // Safe to call more than once; only the first call does anything.
 void prepareMpvForAndroid();
+
+// A TV or TV box: Android says so, or it has the TV home screen.
+bool isAndroidTv();
+
+// The device has a chip that decodes this codec (FFmpeg's name for it).
+bool androidChipDecodes(const QByteArray& codec);
 
 // Keeps the screen on while a video plays (FLAG_KEEP_SCREEN_ON on the window).
 void keepAndroidScreenOn(bool on);

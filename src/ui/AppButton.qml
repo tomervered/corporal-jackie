@@ -17,7 +17,7 @@ AbstractButton {
     // white and grows a little, as the TV's tabs and rows.
     readonly property bool tvFocus: Theme.tenFoot && control.activeFocus
     scale: tvFocus ? 1.06 : 1
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
     font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
     font.weight: Theme.big ? Font.Bold : Font.DemiBold
     implicitHeight: Theme.big ? Theme.s(46) : Theme.controlHeight

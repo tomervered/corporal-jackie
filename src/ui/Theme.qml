@@ -22,6 +22,13 @@ QtObject {
     // The Android TV layout (Main.tvLayout): Settings rows show their value
     // as words and a focused row lights up, as the TV mock-ups (2026-12-13).
     property bool tenFoot: false
+    // What a TV box has little power for (Tomer, 2026-12-25): gone from the
+    // light version (LightVersion.h), switches in Settings, off at first, on
+    // any other Android TV, on everywhere else. Main.qml sets them.
+    property bool animations: true
+    property bool posterEffects: true    // round corners, glow, light
+    property bool pictureEffects: true   // upscalers, colours, crop
+    property bool lightVersion: false
     // A TV: the player control under the remote's ring (ControlBar sets
     // it). Every player control lights up the same way there: white with
     // dark words or icon, as the bar's discs and PR B's pages (Tomer,

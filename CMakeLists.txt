@@ -27,6 +27,21 @@ set(CJ_ORG_DOMAIN      "tomervered.com")
 set(CJ_BUNDLE_ID       "com.tomervered.corporaljackie")
 
 option(CJ_BUILD_TESTS "Build the test suite" ON)
+# The light version: fewer effects, simpler drawing and a lighter video
+# path, for weak boxes such as the Mi Box S (Tomer, 2026-12-25: the 32-bit
+# Android build is the light one out of the box). CJ_LIGHT=1 in the
+# environment turns it on in any build, for testing.
+if(ANDROID AND ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(_cj_light_default ON)
+else()
+    set(_cj_light_default OFF)
+endif()
+option(CJ_LIGHT "Build the light version (weak TV boxes)" ${_cj_light_default})
+if(CJ_LIGHT)
+    set(CJ_LIGHT_VALUE true)
+else()
+    set(CJ_LIGHT_VALUE false)
+endif()
 option(CJ_WARNINGS_AS_ERRORS "Fail the build on any compiler warning (CI)" OFF)
 option(CJ_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(CJ_SANITIZE_THREAD "Build with ThreadSanitizer (data races)" OFF)

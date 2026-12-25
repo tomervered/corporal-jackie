@@ -75,7 +75,7 @@ class PlaybackSession : public QObject
     Q_PROPERTY(QString upscalerStatus READ upscalerStatus NOTIFY upscalerStatusChanged)
     Q_PROPERTY(bool upscalerProblem READ upscalerProblem NOTIFY upscalerStatusChanged)
     Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
-    Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)
+    Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)   // filled while watchStats is on
     Q_PROPERTY(cj::StreamPhase streamPhase READ streamPhase NOTIFY streamStatusChanged)
     Q_PROPERTY(int streamPercent READ streamPercent NOTIFY streamStatusChanged)
     Q_PROPERTY(int streamPeers READ streamPeers NOTIFY streamStatusChanged)
@@ -175,6 +175,8 @@ public:
     // Where screenshots go: Pictures/Corporal Jackie.
     static QString screenshotFolder();
 
+    // The statistics card is open: `stats` is kept up to date.
+    Q_INVOKABLE void watchStats(bool on) { m_target->watchStats(on); }
     // Capability check by name, for QML, e.g. supports("FrameStep").
     Q_INVOKABLE bool supports(const QString& capability) const;
 

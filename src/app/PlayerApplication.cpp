@@ -4,6 +4,7 @@
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DeviceScreen.h"
+#include "LightVersion.h"
 #include "InputRouter.h"
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
@@ -109,6 +110,16 @@ BrokerSettings PlayerApplication::brokerSettings() const
     s.cacheCapBytes = m_preferences->startDiskCacheBytes();
     s.memoryOnly = m_preferences->startInMemory();
     s.memoryCapBytes = m_preferences->startMemoryCapBytes();
+    // A 2 GB box with slow flash storage: a torrent written to it costs the
+    // processor and holds up the whole box while the video plays (Tomer,
+    // 2026-12-25). So never the disk, and a store that fits beside the video:
+    // 48 MB ahead, 20 seconds of a usual 4K film.
+    if (lightVersion()) {
+        s.memoryOnly = true;
+        s.memoryCapBytes = qint64(96) * 1024 * 1024;
+        s.connectionsLimit = 60;
+        s.weakDevice = true;
+    }
     // What the person allowed (nothing until they answer the first-run
     // screen), as it is now: these apply while running.
     s.dht = m_preferences->useDht();
@@ -217,6 +228,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("input"), m_input.get());
     // The video is drawn in a window under this one (docs/NATIVE_VIDEO.md).
     context->setContextProperty(QStringLiteral("nativeVideo"), m_nativeVideo);
+    // The light version (LightVersion.h): Theme.light.
+    context->setContextProperty(QStringLiteral("lightVersion"), lightVersion());
 }
 
 void PlayerApplication::shutDown()

@@ -10,11 +10,15 @@ Item {
     property real progress: -1
     property real highlight: 0
     readonly property bool software: GraphicsInfo.api === GraphicsInfo.Software
+    // Plain pictures, no shader: the software renderer, and with the poster
+    // effects off (a TV box: a shader for each poster is a draw call for
+    // each, and more work per pixel). The corners are square then.
+    readonly property bool plain: software || !Theme.posterEffects
 
     Rectangle {
         anchors.fill: parent
-        visible: art.software
-        radius: art.radius
+        visible: art.plain
+        radius: art.software ? art.radius : 0
         color: art.color
     }
     // The picture is decoded at about its shown width. A new decode empties
@@ -29,7 +33,9 @@ Item {
     // device pixel ratio.
     property int fillMode: Image.PreserveAspectCrop
     property bool cache: true
-    readonly property int neededWidth: Math.ceil(art.width * Screen.devicePixelRatio / 32) * 32
+    // The light version decodes big art (a details page's backdrop) at
+    // 1280 px at most: half the memory and upload of a full HD picture.
+    readonly property int neededWidth: Math.min(Theme.lightVersion ? 1280 : 1e9, Math.ceil(art.width * Screen.devicePixelRatio / 32) * 32)
     property int front: 0          // which Image is on screen
     property int widthA: 0         // 0 = holds nothing
     property int widthB: 0
@@ -62,7 +68,7 @@ Item {
     Image {
         id: imageA
         anchors.fill: parent
-        visible: art.software && art.front === 0
+        visible: art.plain && art.front === 0
         fillMode: art.fillMode
         cache: art.cache
         sourceSize.width: art.widthA
@@ -74,7 +80,7 @@ Item {
     Image {
         id: imageB
         anchors.fill: parent
-        visible: art.software && art.front === 1
+        visible: art.plain && art.front === 1
         fillMode: art.fillMode
         cache: art.cache
         sourceSize.width: art.widthB
@@ -85,7 +91,7 @@ Item {
 
     ShaderEffect {
         anchors.fill: parent
-        visible: !art.software
+        visible: !art.plain
         property Item source: art.image
         property size artSize: Qt.size(art.width, art.height)
         property size imageScale: Qt.size(art.width / Math.max(1, art.image.paintedWidth),
@@ -101,11 +107,12 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: art.software
+        active: art.plain
         sourceComponent: Item {
             Rectangle {
                 anchors.fill: parent
-                radius: art.radius
+                visible: art.highlight > 0
+                radius: art.software ? art.radius : 0
                 color: "white"
                 opacity: art.highlight
             }
@@ -116,7 +123,7 @@ Item {
                 color: "#a0000000"
                 Rectangle { width: parent.width * Math.min(1, art.progress); height: parent.height; color: Theme.accent }
             }
-            CornerMask { anchors.fill: parent; visible: art.backdrop.a === 1; radius: art.radius; color: art.backdrop }
+            CornerMask { anchors.fill: parent; visible: art.software && art.backdrop.a === 1; radius: art.radius; color: art.backdrop }
         }
     }
 }

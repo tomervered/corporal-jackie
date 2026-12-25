@@ -25,7 +25,7 @@ ItemDelegate {
     readonly property color inkMuted: lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : onPlayer ? Theme.pMuted : Theme.muted
     scale: lit ? 1.02 : 1
     z: lit ? 1 : 0
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
     readonly property real gap: tv ? Theme.s(10) : card ? Theme.s(8) : 0
     // A TV: the card drawn inside room for its growth (Theme.rowLiftRoom);
     // the list runs that much past the page's sides.

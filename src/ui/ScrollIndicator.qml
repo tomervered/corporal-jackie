@@ -14,7 +14,7 @@ T.ScrollIndicator {
         visible: indicator.size < 1
         opacity: indicator.active ? 0.75 : 0
         Behavior on opacity {
-            enabled: !indicator.active
+            enabled: Theme.animations && !indicator.active
             SequentialAnimation {
                 PauseAnimation { duration: 450 }
                 NumberAnimation { duration: 200 }

@@ -2,6 +2,7 @@
 
 #include "Assign.h"
 #include "GraphicsCards.h"
+#include "LightVersion.h"
 #include "Logging.h"
 #include "ScopedHttp.h"
 
@@ -114,6 +115,8 @@ bool isWebTarget(const QByteArray& target)
 // The id of the on_load hook (see MpvPlayer::onLoadHook).
 constexpr uint64_t kOnLoadHook = 1;
 constexpr uint64_t kOnPreloadedHook = 2;
+// The frame rate, asked for by itself: it changes with every frame (see watchStats).
+constexpr uint64_t kFpsProperty = 1000;
 
 // "16:9" or "2.39:1" or "1.85" -> width/height, or 0 if not a ratio.
 double parseRatio(const QString& text)
@@ -132,9 +135,9 @@ double parseRatio(const QString& text)
 #if defined(Q_OS_WIN)
 constexpr const char* kHwdecOn = "auto-copy-safe";
 #elif defined(Q_OS_ANDROID)
-// mpv draws into Qt Quick's OpenGL ES scene, which allows only MediaCodec's
-// copy-back mode (the direct mode needs a surface of its own).
-constexpr const char* kHwdecOn = "mediacodec-copy";
+// The decoder's frames as they are, and copied ones for a chip that hands
+// out no others.
+constexpr const char* kHwdecOn = "mediacodec,mediacodec-copy";
 #else
 constexpr const char* kHwdecOn = "auto-safe";
 #endif
@@ -290,6 +293,15 @@ void MpvPlayer::chooseOutput(Mode mode)
         // Windows syncs across a laptop's two graphics chips; OpenGL only
         // if Direct3D 11 fails. Keys and the mouse stay with the app window
         // on top.
+#ifdef Q_OS_ANDROID
+        // Nothing until Android hands over the layer (setSurface); then
+        // the decoder fills it itself, or mpv's renderer does when it must
+        // (needsRenderer).
+        setOption(m_mpv, "vo", "null");
+        setOption(m_mpv, "gpu-context", "android");
+        setOption(m_mpv, "opengl-es", "yes");
+        qCInfo(lcTargets) << "Video output: a layer of its own";
+#else
         setOption(m_mpv, "vo", "gpu-next");
         setOption(m_mpv, "input-vo-keyboard", "no");
         setOption(m_mpv, "input-cursor", "no");
@@ -299,6 +311,7 @@ void MpvPlayer::chooseOutput(Mode mode)
         // "windowed" gives real vsync (SwapInterval 1) (2026-12-07).
         setOption(m_mpv, "opengl-dwmflush", "windowed");
         qCInfo(lcTargets) << "Video output: mpv's own window";
+#endif
     } else {
         setOption(m_mpv, "vo", "null");
         setOption(m_mpv, "ao", "null");
@@ -312,6 +325,14 @@ void MpvPlayer::chooseOutput(Mode mode)
         setOption(m_mpv, "profile", "fast");
 #endif
     setOption(m_mpv, "hwdec", hwdecOn());
+    // A video its chip does not take: the processor skips what costs most
+    // and shows least, and late frames before they are decoded, so the box
+    // still answers its remote.
+    if (lightVersion()) {
+        setOption(m_mpv, "framedrop", "decoder+vo");
+        setOption(m_mpv, "vd-lavc-fast", "yes");
+        setOption(m_mpv, "vd-lavc-skiploopfilter", "nonref");
+    }
 #ifdef Q_OS_ANDROID
     // A phone held upright has a tall window round a short picture: mpv
     // sized the subtitles to the window (giant) and put them in the black
@@ -328,7 +349,11 @@ void MpvPlayer::chooseOutput(Mode mode)
 // path copies them back.
 const char* MpvPlayer::hwdecOn() const
 {
+#ifdef Q_OS_ANDROID
+    return kHwdecOn;
+#else
     return isVsr(m_upscaler) || m_mode == Mode::NativeWindow ? "d3d11va" : kHwdecOn;
+#endif
 }
 
 void MpvPlayer::releaseNativeWindow()
@@ -360,6 +385,9 @@ bool MpvPlayer::nativeWindowWanted(bool preference)
     if (value == "off" || value == "0")
         return false;
     return preference;
+#elif defined(Q_OS_ANDROID)
+    Q_UNUSED(preference)
+    return true;
 #else
     Q_UNUSED(preference)
     return false;
@@ -370,6 +398,118 @@ void MpvPlayer::setNativeWindow(int64_t wid)
 {
     if (const int err = mpv_set_property(m_mpv, "wid", MPV_FORMAT_INT64, &wid); err < 0)
         qCWarning(lcTargets) << "mpv refused the video window:" << mpv_error_string(err);
+}
+
+// --- Android's video layer ---------------------------------------------------------
+//
+// Two ways to fill it. The decoder chip can write its frames straight to
+// the layer (vo=mediacodec_embed): no copy, no graphics chip, the display
+// hardware scales it, and 4K costs what a TV box was built for. mpv has no
+// say in those frames, so anything that changes the picture, or a video the
+// chip cannot decode, goes through mpv's renderer (vo=gpu) in the same layer.
+
+void MpvPlayer::setSurface(int64_t surface, QSize size)
+{
+    std::lock_guard lock(m_surfaceLock);
+    // For mpv's renderer: the layer's size, also when only that changed.
+    mpv_set_property_string(m_mpv, "android-surface-size",
+                            QByteArray::number(size.width()) + 'x' + QByteArray::number(size.height()));
+    if (surface == m_surface)
+        return;
+    // Synchronous on purpose: Android destroys a layer when its callback
+    // returns, and mpv must be out of it by then.
+    mpv_set_property_string(m_mpv, "vo", "null");
+    m_surface = surface;
+    if (const int err = mpv_set_property(m_mpv, "wid", MPV_FORMAT_INT64, &surface); err < 0)
+        qCWarning(lcTargets) << "mpv refused the video layer:" << mpv_error_string(err);
+    if (surface != 0)
+        mpv_set_property_string(m_mpv, "vo", m_direct ? "mediacodec_embed" : "gpu");
+    qCInfo(lcTargets) << "Video layer" << (surface != 0 ? "ready" : "gone");
+}
+
+bool MpvPlayer::needsRenderer() const
+{
+    // Drawing 4K is more than the light version's boxes can do, so there
+    // picture subtitles stay off a video that size; it plays.
+    const bool tooBig = lightVersion() && m_videoWidth > 1920;
+    return m_rendererForFile || !m_hwdecEnabled || (m_pictureSubtitle && !tooBig)
+        || (m_styledSubtitle && !lightVersion())
+        || m_upscaler != Upscaler::Off || !m_cropRatio.isEmpty() || m_eq != VideoEqualizer{};
+}
+
+void MpvPlayer::chooseSurfaceOutput()
+{
+#ifdef Q_OS_ANDROID
+    if (m_mode != Mode::NativeWindow)
+        return;
+    {
+        std::lock_guard lock(m_surfaceLock);
+        const bool direct = !needsRenderer();
+        if (m_direct == direct)
+            return;
+        m_direct = direct;
+        qCInfo(lcTargets) << "Video drawn by" << (direct ? "the decoder" : "mpv's renderer");
+        if (m_surface != 0)
+            mpv_set_property_string(m_mpv, "vo", direct ? "mediacodec_embed" : "gpu");
+    }
+    emit outputChanged();
+#endif
+}
+
+// mpv fell back to decoding on the processor, or to copied frames: those
+// only its renderer can show. mpv drops the video track when the output
+// takes none of its frames, so it is picked again.
+void MpvPlayer::onDecoderChanged()
+{
+    if (m_mode != Mode::NativeWindow || !m_direct || m_surface == 0 || m_hwdecCurrent.isEmpty()
+        || m_hwdecCurrent == QLatin1String("mediacodec"))
+        return;
+    if (m_hwdecCurrent == QLatin1String("no") && refuseTooHeavy(m_videoWidth))
+        return;
+    m_rendererForFile = true;
+    chooseSurfaceOutput();
+    setProperty("vid", "auto");
+}
+
+// The light version's processor decodes 1080p at best. Bigger, it would only
+// stutter and starve the rest of the box: said at once instead.
+bool MpvPlayer::refuseTooHeavy(int width)
+{
+    if (!lightVersion() || width <= 1920)
+        return false;
+    qCWarning(lcTargets) << "No chip decodes this video and it is" << width << "wide: not played";
+    stop();
+    emit errorOccurred(PlaybackError::TooHeavy, QStringLiteral("no hardware decoder for this video"));
+    return true;
+}
+
+void MpvPlayer::setPictureEffects(bool on)
+{
+    if (!assign(m_pictureEffects, on))
+        return;
+    useFastScaling(!on);
+    setCrop(m_askedCrop);
+    setVideoEqualizer(m_askedEq);
+    setUpscaler(m_askedUpscaler, m_askedUpscaleHeight);
+}
+
+// mpv's "fast" profile, set by hand so that it can be undone.
+void MpvPlayer::useFastScaling(bool on)
+{
+    static const std::pair<const char*, const char*> fast[] = {
+        {"scale", "bilinear"}, {"dscale", "bilinear"}, {"dither", "no"}, {"correct-downscaling", "no"},
+        {"linear-downscaling", "no"}, {"sigmoid-upscaling", "no"}, {"hdr-compute-peak", "no"},
+    };
+    for (const auto& [name, value] : fast) {
+        if (on) {
+            char* before = mpv_get_property_string(m_mpv, name);
+            m_carefulScaling.insert(name, before);
+            mpv_free(before);
+            setProperty(name, value);
+        } else if (m_carefulScaling.contains(name)) {
+            setProperty(name, m_carefulScaling.take(name));
+        }
+    }
 }
 
 // Asks which upscalers this computer can run, and sets up the timer that
@@ -598,6 +738,10 @@ void MpvPlayer::load(const PlayableSource& source, double startSeconds)
 void MpvPlayer::startLoad(const QByteArray& target, const QString& shown, double startSeconds)
 {
     qCInfo(lcTargets).noquote() << "Opening" << shown;
+    emit pictureShown(false);
+    m_rendererForFile = false;
+    m_pictureSubtitle = m_styledSubtitle = false;
+    chooseSurfaceOutput();
     // "start" applies to the next file loaded; reset it every time.
     mpv_set_property_string(m_mpv, "start", startSeconds > 0 ? number(startSeconds).constData() : "none");
     mpv_set_property_string(m_mpv, "pause", "no");
@@ -612,8 +756,19 @@ void MpvPlayer::startLoad(const QByteArray& target, const QString& shown, double
         // 32 MB was under 10 s, so a step back missed it anyway (a 4K file
         // measured 2026-11-18 on Linux: 1005 MB with 64 + 32 MB, 946 with 32 + 0).
         const bool web = target.startsWith("http") || target.startsWith("cjhttp");
-        mpv_set_property_string(m_mpv, "demuxer-max-bytes", web ? "256MiB" : "32MiB");
-        mpv_set_property_string(m_mpv, "demuxer-max-back-bytes", web ? "64MiB" : "0");
+        // A 2 GB box leaves an app a few hundred MB, and Android closes the
+        // app that takes more (1080p did, Tomer, 2026-12-25). 64 MB is still
+        // 8 seconds of the heaviest 4K, half a minute of a usual one.
+        // The desktop had 256 MB ahead and 64 back: more than a usual web
+        // stream fills in minutes.
+#ifdef Q_OS_ANDROID
+        constexpr bool phoneOrTv = true;
+#else
+        constexpr bool phoneOrTv = false;
+#endif
+        const bool small = phoneOrTv || lightVersion();
+        mpv_set_property_string(m_mpv, "demuxer-max-bytes", !web ? (lightVersion() ? "16MiB" : "32MiB") : small ? "64MiB" : "128MiB");
+        mpv_set_property_string(m_mpv, "demuxer-max-back-bytes", !web ? "0" : small ? "8MiB" : "32MiB");
     }
     applyLoadPolicy(target);
     ++m_loadsInFlight;
@@ -680,6 +835,32 @@ void MpvPlayer::updateViewportHeight(int height, uint64_t loadId)
     }
     if (loadId != 0 && loadId == pendingRenderLoad())
         startLoad(std::exchange(m_pendingTarget, {}), m_pendingShown, m_pendingStart);
+}
+
+// The file's tracks are known and no decoder is open yet.
+void MpvPlayer::prepareVideoOutput()
+{
+    prepareVsrFilter();
+#ifdef Q_OS_ANDROID
+    if (m_mode != Mode::NativeWindow)
+        return;
+    mpv_node tracks{};
+    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &tracks) < 0)
+        return;
+    for (int i = 0; tracks.format == MPV_FORMAT_NODE_ARRAY && i < tracks.u.list->num; ++i) {
+        const mpv_node& track = tracks.u.list->values[i];
+        if (nodeString(track, "type") != QLatin1String("video") || nodeFlag(track, "image"))
+            continue;
+        const bool chip = androidChipDecodes(nodeString(track, "codec").toUtf8());
+        if (!chip && refuseTooHeavy(int(nodeInt(track, "demux-w"))))
+            break;
+        // Turned: filmed upright on a phone. The decoder does not turn it.
+        if (!chip || nodeInt(track, "demux-rotation") != 0)
+            m_rendererForFile = true;
+    }
+    mpv_free_node_contents(&tracks);
+    chooseSurfaceOutput();
+#endif
 }
 
 void MpvPlayer::prepareVsrFilter()
@@ -854,14 +1035,18 @@ void MpvPlayer::setAspectRatio(const QString& ratio)
 // what overflows. Stretch: keepaspect off pulls it to the window's shape.
 void MpvPlayer::setScreenFit(const QString& fit)
 {
+    if (assign(m_screenFit, fit))
+        emit outputChanged();
     setProperty("panscan", QByteArray(fit == QLatin1String("crop") ? "1.0" : "0.0"));
     setProperty("keepaspect", QByteArray(fit == QLatin1String("stretch") ? "no" : "yes"));
 }
 
 void MpvPlayer::setCrop(const QString& ratio)
 {
-    m_cropRatio = ratio;
+    m_askedCrop = ratio;
+    m_cropRatio = m_pictureEffects ? ratio : QString();
     applyCrop();
+    chooseSurfaceOutput();
 }
 
 // Crop is given as an aspect ratio; mpv wants pixels, so it is recomputed
@@ -891,8 +1076,10 @@ void MpvPlayer::applyCrop()
     setProperty("video-crop", crop);
 }
 
-void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
+void MpvPlayer::setVideoEqualizer(const VideoEqualizer& asked)
 {
+    m_askedEq = asked;
+    const VideoEqualizer eq = m_pictureEffects ? asked : VideoEqualizer{};
     const VideoEqualizer before = std::exchange(m_eq, eq);
     setProperty("brightness", QByteArray::number(toMpv(eq.brightness)));
     setProperty("contrast",   QByteArray::number(toMpv(eq.contrast)));
@@ -902,6 +1089,7 @@ void MpvPlayer::setVideoEqualizer(const VideoEqualizer& eq)
     setProperty("hue",        "0");
     if (eq.saturation != before.saturation || eq.hue != before.hue)
         applyShaders();
+    chooseSurfaceOutput();
 }
 
 QByteArray MpvPlayer::colorShader(int saturation, int hue)
@@ -979,6 +1167,7 @@ void MpvPlayer::setHardwareDecoding(bool enabled)
     m_hwdecEnabled = enabled;
     setProperty("hwdec", !enabled ? "no" : hwdecOn());
     qCInfo(lcTargets) << "Hardware decoding" << (enabled ? "on" : "off");
+    chooseSurfaceOutput();
     emitStats();
 }
 
@@ -1037,6 +1226,10 @@ void MpvPlayer::setIntelVsrCopyback(bool on)
 // Off clears the shader list and the filter, so mpv frees what they used.
 void MpvPlayer::setUpscaler(Upscaler upscaler, int targetHeight)
 {
+    m_askedUpscaler = upscaler;
+    m_askedUpscaleHeight = targetHeight;
+    if (!m_pictureEffects)
+        upscaler = Upscaler::Off;
     if (upscaler == m_upscaler && targetHeight == m_upscaleHeight)
         return;
     const bool wasVsr = isVsr(m_upscaler);
@@ -1133,6 +1326,11 @@ void MpvPlayer::processEvents()
         case MPV_EVENT_NONE:
             return;  // nothing left to read
         case MPV_EVENT_PROPERTY_CHANGE:
+            if (event->reply_userdata == kFpsProperty) {
+                m_fps = doubleOf(static_cast<mpv_event_property*>(event->data));
+                emitStats();
+                break;
+            }
             observedProperties()[event->reply_userdata].changed(*this, static_cast<mpv_event_property*>(event->data));
             break;
         case MPV_EVENT_START_FILE:
@@ -1140,6 +1338,9 @@ void MpvPlayer::processEvents()
             break;
         case MPV_EVENT_SEEK:
             ++m_presentationEpoch;
+            break;
+        case MPV_EVENT_PLAYBACK_RESTART:
+            emit pictureShown(m_displayWidth > 0);
             break;
         case MPV_EVENT_FILE_LOADED:
             onFileLoaded();
@@ -1160,7 +1361,7 @@ void MpvPlayer::processEvents()
                 onLoadHook(hook->id);  // answers the hook itself
             } else {
                 if (event->reply_userdata == kOnPreloadedHook)
-                    prepareVsrFilter();
+                    prepareVideoOutput();
                 mpv_hook_continue(m_mpv, hook->id);
             }
             break;
@@ -1217,6 +1418,7 @@ void MpvPlayer::onFileEnded(const mpv_event_end_file* end)
                                    << "| dropped" << m_dropped << "drawing," << m_decoderDropped << "decoding";
     if (!failed && !stopped)
         return;  // the end of the file or a redirect: nothing to do here
+    emit pictureShown(false);
     m_fileLoaded = false;
     // STOP also fires when a new file replaces this one; stay in Loading
     // then instead of flashing Idle.
@@ -1313,7 +1515,17 @@ std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
              if (!isFileName)
                  emit p.titleChanged(title);
          }},
-        {"track-list", MPV_FORMAT_NODE, [](P& p, Value v) { emit p.tracksChanged(parseTracks(nodeOf(v))); }},
+        {"track-list", MPV_FORMAT_NODE, [](P& p, Value v) {
+             const QList<Track> tracks = parseTracks(nodeOf(v));
+             p.m_pictureSubtitle = std::ranges::any_of(tracks, [](const Track& t) {
+                 return t.selected && t.isPicture();
+             });
+             p.m_styledSubtitle = std::ranges::any_of(tracks, [](const Track& t) {
+                 return t.type == Track::Type::Subtitle && t.selected && (t.codec == u"ass" || t.codec == u"ssa");
+             });
+             p.chooseSurfaceOutput();
+             emit p.tracksChanged(tracks);
+         }},
         {"chapter-list", MPV_FORMAT_NODE, [](P& p, Value v) { emit p.chaptersChanged(parseChapters(nodeOf(v))); }},
         {"paused-for-cache", MPV_FORMAT_FLAG, [](P& p, Value v) {
              p.m_pausedForCache = flagOf(v);
@@ -1327,18 +1539,23 @@ std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
         // The statistics card.
         {"hwdec-current", MPV_FORMAT_STRING, [](P& p, Value v) {
              p.m_hwdecCurrent = stringOf(v);
+             p.onDecoderChanged();
              if (p.decodesInHardware())
                  qCInfo(lcTargets).noquote() << "Active decoder:" << p.m_hwdecCurrent;
              p.emitStats();
          }},
         {"video-codec", MPV_FORMAT_STRING, [](P& p, Value v) { p.m_videoCodec = stringOf(v); p.emitStats(); }},
-        {"estimated-vf-fps", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.m_fps = doubleOf(v); p.emitStats(); }},
         {"frame-drop-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_dropped = intOf(v); p.emitStats(); }},
         {"decoder-frame-drop-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_decoderDropped = intOf(v); p.emitStats(); }},
         {"vo-delayed-frame-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_delayed = intOf(v); p.emitStats(); }},
         {"mistimed-frame-count", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_mistimed = intOf(v); p.emitStats(); }},
         // The picture's size: before the video filters, then after them.
-        {"width", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_videoWidth = int(intOf(v)); p.applyCrop(); p.emitStats(); }},
+        {"width", MPV_FORMAT_INT64, [](P& p, Value v) {
+             p.m_videoWidth = int(intOf(v));
+             p.applyCrop();
+             p.chooseSurfaceOutput();
+             p.emitStats();
+         }},
         {"height", MPV_FORMAT_INT64, [](P& p, Value v) {
              p.m_videoHeight = int(intOf(v));
              p.m_outWidth = 0;   // the next file's filtered size is not known yet
@@ -1354,6 +1571,12 @@ std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
              p.applyCrop();
              p.updateUpscalerStatus();
          }},
+#ifdef Q_OS_ANDROID
+        // For Android's video layer.
+        {"dwidth", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_displayWidth = int(intOf(v)); emit p.outputChanged(); }},
+        {"dheight", MPV_FORMAT_INT64, [](P& p, Value v) { p.m_displayHeight = int(intOf(v)); emit p.outputChanged(); }},
+        {"sub-text", MPV_FORMAT_STRING, [](P& p, Value v) { emit p.subtitleTextChanged(stringOf(v)); }},
+#endif
         // Settings mpv's own keys change; passed on as settingChanged.
         {"speed", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("speed", v); }},
         {"sub-delay", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("subtitleDelay", v); }},
@@ -1437,8 +1660,21 @@ void MpvPlayer::reportPresentationGap(uint64_t epoch, qint64 milliseconds)
     emitStats();
 }
 
+void MpvPlayer::watchStats(bool on)
+{
+    if (!assign(m_statsWatched, on))
+        return;
+    if (on)
+        mpv_observe_property(m_mpv, kFpsProperty, "estimated-vf-fps", MPV_FORMAT_DOUBLE);
+    else
+        mpv_unobserve_property(m_mpv, kFpsProperty);
+    emitStats();
+}
+
 void MpvPlayer::emitStats()
 {
+    if (!m_statsWatched)
+        return;
     emit statsChanged({
         {QStringLiteral("Decoder"), decodesInHardware() ? m_hwdecCurrent + QStringLiteral(" (hardware)") : QStringLiteral("software")},
         {QStringLiteral("HW decoding"), m_hwdecEnabled ? QStringLiteral("allowed") : QStringLiteral("off")},

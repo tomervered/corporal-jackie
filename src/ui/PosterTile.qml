@@ -51,7 +51,7 @@ Item {
         progress: tile.progress
         scale: tile.lift ? 1.08 : 1
         highlight: tileHover.hovered && !Theme.tenFoot ? 0.08 : 0
-        Behavior on highlight { NumberAnimation { duration: 120 } }
+        Behavior on highlight { enabled: Theme.animations; NumberAnimation { duration: 120 } }
         onStatusChanged: if (status === Image.Error && tile.attempt < 4) retry.start()
         Timer {
             id: retry

@@ -54,6 +54,11 @@ class Preferences : public QObject
     // where left and right then jump.
     Q_PROPERTY(bool remoteBack READ remoteBack WRITE setRemoteBack NOTIFY remoteChanged)
     Q_PROPERTY(bool upToSeekBar READ upToSeekBar WRITE setUpToSeekBar NOTIFY remoteChanged)
+    // What a TV box has little power for (Tomer, 2026-12-25): off on Android
+    // TV unless switched on; the light version has none of it.
+    Q_PROPERTY(bool tvAnimations READ tvAnimations WRITE setTvAnimations NOTIFY tvEffectsChanged)
+    Q_PROPERTY(bool tvPosterEffects READ tvPosterEffects WRITE setTvPosterEffects NOTIFY tvEffectsChanged)
+    Q_PROPERTY(bool tvPictureEffects READ tvPictureEffects WRITE setTvPictureEffects NOTIFY tvEffectsChanged)
     Q_PROPERTY(bool showUpscalerBadge READ showUpscalerBadge WRITE setShowUpscalerBadge NOTIFY upscalerBadgeChanged)
     // With white or near-white panels the player's controls turn charcoal,
     // unless this is on.
@@ -135,6 +140,12 @@ public:
     void setRemoteBack(bool on);
     bool upToSeekBar() const { return m_upToSeekBar; }
     void setUpToSeekBar(bool on);
+    bool tvAnimations() const { return m_tvAnimations; }
+    void setTvAnimations(bool on);
+    bool tvPosterEffects() const { return m_tvPosterEffects; }
+    void setTvPosterEffects(bool on);
+    bool tvPictureEffects() const { return m_tvPictureEffects; }
+    void setTvPictureEffects(bool on);
     bool showUpscalerBadge() const { return m_upscalerBadge; }
     void setShowUpscalerBadge(bool on);
     // How strong the fade behind the player's controls is: full, half, little or off.
@@ -199,6 +210,7 @@ signals:
     void upscalerBadgeChanged();
     void screenshotsChanged();
     void remoteChanged();
+    void tvEffectsChanged();
     void playerHaloChanged();
     void interfaceSizeChanged();
     void savedPalettesChanged();
@@ -240,6 +252,9 @@ private:
     bool m_screenshots = true;
     bool m_remoteBack = true;
     bool m_upToSeekBar = true;
+    bool m_tvAnimations = false;
+    bool m_tvPosterEffects = false;
+    bool m_tvPictureEffects = false;
     QString m_playerHalo = QStringLiteral("full");
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;

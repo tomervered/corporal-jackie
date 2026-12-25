@@ -11,7 +11,7 @@ T.ComboBox {
     // A TV: focused, it turns white and grows a little (TV mock-up).
     readonly property bool tvFocus: Theme.tenFoot && control.activeFocus
     scale: tvFocus ? 1.06 : 1
-    Behavior on scale { NumberAnimation { duration: 120 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
     font.pixelSize: Theme.big ? Theme.s(15) : Theme.bodySize
     implicitHeight: Theme.big ? Theme.s(39) : Theme.controlHeight
     leftPadding: Theme.s(16)

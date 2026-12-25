@@ -3,6 +3,7 @@
 #include "Logging.h"
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJniEnvironment>
 #include <QJniObject>
 
@@ -12,6 +13,7 @@ extern "C" {
 
 namespace cj {
 namespace {
+constexpr const char* kActivityClass = "com/tomervered/corporaljackie/JackieActivity";
 constexpr jint kFlagKeepScreenOn = 0x00000080;  // WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 
 // Runs `use(activity, window)` on Android's main thread, if there is a window.
@@ -48,6 +50,22 @@ void prepareMpvForAndroid()
         if (av_jni_set_android_app_ctx(global, nullptr) < 0)
             qCWarning(lcTargets) << "FFmpeg did not take the Android context";
     }
+}
+
+bool isAndroidTv()
+{
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    if (!context.isValid())
+        return false;
+    // UiModeManager.getCurrentModeType() == UI_MODE_TYPE_TELEVISION, or a
+    // device that says it has the TV home screen (leanback).
+    const QJniObject uiMode = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
+                                                       QJniObject::fromString(QStringLiteral("uimode")).object());
+    if (uiMode.isValid() && uiMode.callMethod<jint>("getCurrentModeType") == 4)
+        return true;
+    const QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
+    return pm.isValid() && pm.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z",
+                                                  QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
 }
 
 void keepAndroidScreenOn(bool on)
@@ -125,16 +143,27 @@ void editAndroidText(const QString& text, const QString& hint, const QRect& rect
             {"nativeTextDone", "(Ljava/lang/String;Z)V", reinterpret_cast<void*>(textDone)},
         };
         QJniEnvironment env;
-        if (!env.registerNativeMethods("com/tomervered/corporaljackie/JackieActivity", methods, 2))
+        if (!env.registerNativeMethods(kActivityClass, methods, 2))
             qCWarning(lcTargets) << "TV text box not found in the APK";
     }
     g_textEdited = std::move(edited);
     g_textDone = std::move(done);
-    QJniObject::callStaticMethod<void>("com/tomervered/corporaljackie/JackieActivity", "editText",
+    QJniObject::callStaticMethod<void>(kActivityClass, "editText",
                                        "(Ljava/lang/String;Ljava/lang/String;IIIIFZ)V",
                                        QJniObject::fromString(text).object<jstring>(),
                                        QJniObject::fromString(hint).object<jstring>(), jint(rect.x()), jint(rect.y()),
                                        jint(rect.width()), jint(rect.height()), jfloat(textPx), jboolean(search));
+}
+
+bool androidChipDecodes(const QByteArray& codec)
+{
+    static const QHash<QByteArray, const char*> types = {
+        {"h264", "video/avc"}, {"hevc", "video/hevc"}, {"mpeg2video", "video/mpeg2"}, {"mpeg4", "video/mp4v-es"},
+        {"vp8", "video/x-vnd.on2.vp8"}, {"vp9", "video/x-vnd.on2.vp9"}, {"av1", "video/av01"},
+    };
+    const char* type = types.value(codec);
+    return type && QJniObject::callStaticMethod<jboolean>(kActivityClass, "chipDecodes", "(Ljava/lang/String;)Z",
+                                                          QJniObject::fromString(QLatin1String(type)).object<jstring>());
 }
 
 } // namespace cj

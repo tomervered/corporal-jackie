@@ -85,7 +85,7 @@ Column {
         boundsBehavior: Flickable.StopAtBounds
         model: posterRow.near ? rowModel : null
         highlightFollowsCurrentItem: true
-        highlightMoveDuration: 120
+        highlightMoveDuration: Theme.animations ? 120 : 0
         reuseItems: true
         leftMargin: posterRow.bleed ? posterRow.bleedSide : Theme.posterGlowGutter
         // At the end, the See all tile shows whole inside the page.
@@ -134,7 +134,7 @@ Column {
                 focusPolicy: Qt.NoFocus
                 readonly property bool lit: rowList.onSeeAll && rowList.activeFocus
                 scale: lit ? 1.06 : 1
-                Behavior on scale { NumberAnimation { duration: 110 } }
+                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
                 Accessible.name: "See all of " + posterRow.title
                 onClicked: posterRow.seeAll()
                 contentItem: Item {

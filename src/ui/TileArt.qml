@@ -11,7 +11,7 @@ RoundedArtwork {
     property color lightEdge: "transparent"
     color: Theme.raised
     backdrop: Theme.canvas
-    Behavior on scale { NumberAnimation { duration: 140 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 140 } }
     Text {
         textFormat: Text.PlainText
         anchors { fill: parent; margins: Theme.s(12) }
@@ -33,12 +33,12 @@ RoundedArtwork {
         border.width: Theme.s(2)
         border.color: Theme.accent
         opacity: art.lit && !Theme.tenFoot ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 140 } }
     }
     Rectangle {
         anchors.fill: parent
         z: 2
-        radius: art.radius
+        radius: Theme.posterEffects ? art.radius : 0
         visible: art.lift
         border.width: art.lightEdge.a > 0 ? 1 : 0
         border.color: art.lightEdge

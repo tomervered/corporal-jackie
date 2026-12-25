@@ -77,6 +77,9 @@ public:
     // Full screen is the window's business; a target with its own key for it
     // (mpv's F) is told, so that key and the window agree.
     virtual void setFullScreen(bool) {}
+    // Somebody reads statsChanged. The numbers change with every frame, so
+    // nobody asks for them while the card is closed.
+    virtual void watchStats(bool) {}
 
 signals:
     void stateChanged(cj::PlaybackState state);

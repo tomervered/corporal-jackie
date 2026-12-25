@@ -203,8 +203,21 @@ Rectangle {
     // second before its title and Find Streams button.
     Timer {
         interval: 500
-        running: true
+        running: pages.visible
         onTriggered: { detailPage.active = true; streamsPage.active = true }
+    }
+    // A video took over the window: the pages it was not opened from leave
+    // memory, posters and all. The one it came from and those behind it
+    // (Back) stay as they were left. A little later, so that a video closed
+    // at once costs nothing.
+    Timer {
+        interval: 5000
+        running: !pages.visible
+        onTriggered: {
+            for (const route in pages.pageLoaders)
+                if (route !== pages.shownPage && route !== pages.page && pages.history.indexOf(route) < 0)
+                    pages.pageLoaders[route].active = false
+        }
     }
     component PageLoader: Loader {
         required property string route
@@ -458,7 +471,7 @@ Rectangle {
         font.pixelSize: Theme.s(16)
         font.weight: Font.DemiBold
         scale: activeFocus ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: 120 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
         Accessible.name: iconName !== "" ? tip : text
         // The page shown stands out in the accent while the focus is
         // elsewhere (Tomer, 2026-12-15: its soft fill faded into the dark
@@ -511,7 +524,7 @@ Rectangle {
             iconSize: Theme.s(19)
             iconColor: activeFocus ? Theme.canvas : Theme.text
             scale: activeFocus ? 1.08 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 90 } }
             background: Rectangle {
                 radius: width / 2
                 color: tvDisc.activeFocus ? Theme.text : tvDisc.down ? Theme.fillPressed : tvDisc.hovered ? Theme.fillHover : Theme.fill

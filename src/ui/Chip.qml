@@ -24,7 +24,7 @@ AbstractButton {
     implicitHeight: Theme.big && !onPlayer ? Theme.s(39) : Theme.s(36)
     leftPadding: onPlayer ? Theme.s(13) : Theme.s(17)
     rightPadding: leftPadding
-    Behavior on scale { NumberAnimation { duration: 90 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 90 } }
     Accessible.name: text
     Accessible.checkable: true
     Accessible.checked: selected

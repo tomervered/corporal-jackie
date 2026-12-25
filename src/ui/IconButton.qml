@@ -21,7 +21,7 @@ AbstractButton {
     // A phone's player buttons: shrink a little while pressed and buzz.
     property bool touch: false
     scale: touch && down ? 0.9 : 1
-    Behavior on scale { enabled: control.touch; NumberAnimation { duration: 90 } }
+    Behavior on scale { enabled: Theme.animations && control.touch; NumberAnimation { duration: 90 } }
     onClicked: if (touch) Theme.buzz("press")   // a real tap, not finger-down (scrolling)
     focusPolicy: takesFocus ? Qt.StrongFocus : Qt.NoFocus
     implicitWidth: Theme.s(40)
@@ -42,7 +42,7 @@ AbstractButton {
             color: control.tvLit ? Theme.pCanvas : control.active ? Theme.accent : control.iconColor
             opacity: control.enabled ? 1 : 0.4
             scale: control.down ? 0.92 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 90 } }
         }
     }
     background: Rectangle {

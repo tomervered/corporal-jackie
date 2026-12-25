@@ -26,6 +26,8 @@ Item {
     // middle, the categories as a row of tabs under it, and the picked
     // one's rows as one centred column of big rows, each a name and a value.
     readonly property bool tv: Theme.tenFoot && wide
+    // What a weak TV box is spared, as switches on a strong one.
+    readonly property bool tvChoices: !Theme.lightVersion && typeof input !== "undefined" && input.tvDevice
     property var groups: []
     property int current: 0
     property bool picking: true          // narrow: the list shows, not a category
@@ -355,7 +357,7 @@ Item {
                                 readonly property bool lit: chosen || visualFocus || hovered
                                 scale: tvLit ? 1.1 : 1
                                 z: tvLit ? 1 : 0
-                                Behavior on scale { NumberAnimation { duration: 120 } }
+                                Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
                                 Accessible.name: modelData[0] + " palette" + (chosen ? ", chosen" : "")
                                 onClicked: panel.usePalette(modelData)
                                 background: Rectangle {
@@ -542,7 +544,7 @@ Item {
             PrivacySettings { id: privacyGroup; iconName: "shield"; summary: "Built-in add-ons, DHT, trackers" }
 
             // --- Torrents --------------------------------------------------------
-            TorrentStorageSettings { iconName: "drive"; summary: "Memory or disk" }
+            TorrentStorageSettings { iconName: "drive"; summary: "Memory or disk"; available: !Theme.lightVersion }
 
             // --- Downloads ---------------------------------------------------------
             DownloadSettings { iconName: "downloads"; summary: "Folder, speed" }
@@ -659,6 +661,30 @@ Item {
                     detail: "With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons."
                     checked: preferences.upToSeekBar
                     onToggled: on => preferences.upToSeekBar = on
+                }
+                SettingSwitch {
+                    objectName: "tvAnimationsToggle"
+                    visible: panel.tvChoices
+                    title: "Animations"
+                    detail: "Buttons and posters move smoothly. Needs a strong TV box."
+                    checked: preferences.tvAnimations
+                    onToggled: on => preferences.tvAnimations = on
+                }
+                SettingSwitch {
+                    objectName: "tvPosterEffectsToggle"
+                    visible: panel.tvChoices
+                    title: "Poster effects"
+                    detail: "Round corners, and a shadow behind the picked poster. Needs a strong TV box."
+                    checked: preferences.tvPosterEffects
+                    onToggled: on => preferences.tvPosterEffects = on
+                }
+                SettingSwitch {
+                    objectName: "tvPictureEffectsToggle"
+                    visible: panel.tvChoices
+                    title: "Picture effects"
+                    detail: "Upscaling, colour adjustments and crop in the player. While one is in use the graphics chip draws the video, which most TV boxes are too slow for in 4K."
+                    checked: preferences.tvPictureEffects
+                    onToggled: on => preferences.tvPictureEffects = on
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"

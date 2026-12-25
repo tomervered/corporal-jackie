@@ -174,7 +174,7 @@ Item {
 
     height: phone ? Theme.s(112) + middleRoom : tv ? Theme.s(212) : Theme.s(84)
     opacity: shown ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 200 } }
+    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
 
     // How far the fade reaches past the bar's sides: a phone keeps its
@@ -355,7 +355,7 @@ Item {
             width: seek.availableWidth
             height: controlBar.tv ? Theme.s(6) : controlBar.phone ? Theme.s(5)
                   : seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
-            Behavior on height { NumberAnimation { duration: 100 } }
+            Behavior on height { enabled: Theme.animations; NumberAnimation { duration: 100 } }
             // The track in pieces, one per chapter, with a thin gap where
             // each chapter starts (Tomer, 2026-12-15: every chapter, as gaps,
             // not ticks over the bar). No chapters: one piece.
@@ -416,7 +416,7 @@ Item {
             x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
             width: controlBar.phone ? Theme.s(18) : seekHover.hovered || seek.pressed ? Theme.s(15) : Theme.s(13)
-            Behavior on width { NumberAnimation { duration: 100 } }
+            Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 100 } }
         }
         // A TV: the time played, in a white bubble over where it is.
         Rectangle {
@@ -531,7 +531,7 @@ Item {
         iconSize: Theme.s(22)
         iconColor: ringed ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
         scale: ringed ? 1.08 : touch && down ? 0.9 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         background: Disc { button: disc; lit: disc.lit }
     }
     // A TV's labelled button: an icon and its words in a pill.
@@ -547,7 +547,7 @@ Item {
         leftPadding: Theme.s(18)
         rightPadding: Theme.s(18)
         scale: ringed ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         Accessible.name: text
         contentItem: Row {
             spacing: Theme.s(10)
@@ -954,6 +954,21 @@ Item {
             }
         }
         Text {
+            objectName: "pictureSubtitleTooBig"
+            visible: controlBar.tracksTab === "subtitles" && session.pictureSubtitle
+                     && typeof androidVideo !== "undefined" && androidVideo.pictureSubtitleHidden
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
+        Text {
             objectName: "pictureSubtitleNote"
             visible: tracksPanel.style && session.pictureSubtitle
             textFormat: Text.PlainText
@@ -1160,7 +1175,7 @@ Item {
             key: "upscaler"
             label: "Upscaler"
             chevron: false
-            visible: session.upscalers.length > 1
+            visible: Theme.pictureEffects && session.upscalers.length > 1
             options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
             current: session.upscaler
             onPicked: v => session.upscaler = v
@@ -1290,6 +1305,7 @@ Item {
         BarChoices {
             key: "crop"
             label: "Crop"
+            visible: Theme.pictureEffects
             enabled: session.supports("Crop")
             options: session.crops.map(r => [r, r === "" ? "None" : r])
             current: session.crop
@@ -1298,15 +1314,16 @@ Item {
         BarChoices {
             key: "upscaleTo"
             label: "Upscale Resolution"
-            visible: session.upscalers.length > 1
+            visible: Theme.pictureEffects && session.upscalers.length > 1
             enabled: session.upscaler !== "off"
             options: Format.upscaleTargets
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
-        CardLine {}
+        CardLine { visible: Theme.pictureEffects }
         Column {
             width: parent.width
+            visible: Theme.pictureEffects
             enabled: session.supports("VideoEqualizer")
             opacity: enabled ? 1 : 0.45
             PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }

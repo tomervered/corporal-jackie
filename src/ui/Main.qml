@@ -22,6 +22,9 @@ Window {
     readonly property bool onAndroid: Qt.platform.os === "android"
     // The gamepad and remote, and Android's screen; the tests have neither.
     readonly property var pad: typeof input !== "undefined" ? input : null
+    // Android: the video's own layer under this window (docs/NATIVE_VIDEO.md).
+    readonly property var videoLayer: typeof androidVideo !== "undefined" ? androidVideo : null
+    flags: Qt.Window | (videoLayer !== null ? Qt.WindowStaysOnTopHint : 0)
     readonly property var phoneScreen: typeof deviceScreen !== "undefined" ? deviceScreen : null
     Component.onCompleted: {
         // Gamepads, TV remotes and focus mode (docs/CONTROLLERS.md).
@@ -53,6 +56,11 @@ Window {
     readonly property bool tvDevice: pad !== null && pad.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
     Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
+    readonly property bool light: typeof lightVersion !== "undefined" && lightVersion
+    Binding { target: Theme; property: "lightVersion"; value: root.light }
+    Binding { target: Theme; property: "animations"; value: !root.light && (!root.tvDevice || preferences.tvAnimations) }
+    Binding { target: Theme; property: "posterEffects"; value: !root.light && (!root.tvDevice || preferences.tvPosterEffects) }
+    Binding { target: Theme; property: "pictureEffects"; value: !root.light && (!root.tvDevice || preferences.tvPictureEffects) }
     Binding { target: Theme; property: "phone"; value: root.phoneLayout }
     Binding { target: Theme; property: "focusMode"; value: root.pad ? root.pad.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
@@ -85,7 +93,7 @@ Window {
     // its new edge before the pages are drawn there, and that strip was
     // black on a light look.
     color: root.pagesVisible && !session.hasMedia && !session.loading ? Theme.background
-         : nativeVideo && !root.pagesVisible ? "transparent"   // the video is in a window below (docs/NATIVE_VIDEO.md)
+         : nativeVideo && !root.pagesVisible && (root.videoLayer === null || root.videoLayer.showing) ? "transparent"   // the video is in a window below (docs/NATIVE_VIDEO.md)
          : "black"
 
     // The look: Theme follows the saved choice, and Qt's own controls (menus,
@@ -348,7 +356,8 @@ Window {
         [Playback.TargetUnavailable]: "The playback device stopped responding.",
         [Playback.NoPeers]: "Nobody sharing this torrent was found. Try again later, or pick another source.",
         [Playback.StreamFailed]: "The torrent stopped with an error (a full disk, maybe). The log has details.",
-        [Playback.TorrentsOff]: Notices.torrentsOff
+        [Playback.TorrentsOff]: Notices.torrentsOff,
+        [Playback.TooHeavy]: "This device has no chip for this 4K format. Pick another version: HEVC (H.265) 4K, or 1080p."
     })
 
     Connections {
@@ -416,6 +425,7 @@ Window {
         color: Theme.pCanvas
     }
     VideoSurface {
+        id: videoSurface
         objectName: "videoSurface"
         // Keep the render bridge alive after playback, but release the
         // window-sized framebuffer while browsing with no video loaded.
@@ -429,7 +439,33 @@ Window {
         playbackSession: session  // not "session:", which would bind to itself
         // A phone's pinch: the picture follows the fingers until they let go.
         scale: pinch.active ? Math.max(0.85, Math.min(1.35, pinch.activeScale)) : 1
-        Behavior on scale { enabled: !pinch.active; NumberAnimation { duration: 150 } }
+        Behavior on scale { enabled: Theme.animations && !pinch.active; NumberAnimation { duration: 150 } }
+    }
+    // The decoder draws straight to the video's layer there, so the app
+    // draws the black round the picture and the subtitles on it.
+    Loader {
+        anchors.fill: parent
+        active: root.videoLayer !== null
+        Binding {
+            when: root.videoLayer !== null
+            target: root.videoLayer
+            property: "area"
+            value: Qt.rect(videoSurface.x + videoSurface.width * (1 - videoSurface.scale) / 2,
+                           videoSurface.y + videoSurface.height * (1 - videoSurface.scale) / 2,
+                           videoSurface.width * videoSurface.scale, videoSurface.height * videoSurface.scale)
+        }
+        visible: active && root.videoLayer.showing && !root.pagesVisible
+        sourceComponent: Item {
+            readonly property rect picture: root.videoLayer.picture
+            Rectangle { color: "black"; width: parent.width; height: Math.max(0, parent.picture.y) }
+            Rectangle { color: "black"; width: parent.width; y: parent.picture.y + parent.picture.height; height: Math.max(0, parent.height - y) }
+            Rectangle { color: "black"; height: parent.height; width: Math.max(0, parent.picture.x) }
+            Rectangle { color: "black"; height: parent.height; x: parent.picture.x + parent.picture.width; width: Math.max(0, parent.width - x) }
+            SubtitleLine {
+                picture: parent.picture
+                text: root.videoLayer.subtitle
+            }
+        }
     }
     // A phone: the picture dims while the controls show, so they read on
     // any picture (the desktop's bar has its own fade instead).
@@ -438,7 +474,7 @@ Window {
         color: "black"
         visible: root.phonePlaying
         opacity: root.controlsVisible && !root.tapSeeking ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
     }
 
     FilePicker {
@@ -834,6 +870,7 @@ Window {
         anchors.topMargin: root.phonePlaying ? (phonePlayer?.topRowBottom ?? 0) + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
         anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(34) : root.tvLayout ? Theme.s(53) : Theme.s(20)
         visible: root.statsVisible && !root.pagesVisible
+        onVisibleChanged: session.watchStats(visible)
         streaming: root.streaming
     }
 
@@ -869,7 +906,7 @@ Window {
                  // A TV too: B leaves, but a remote without it, or a mouse,
                  // needs a way out (Tomer, 2026-12-15).
         opacity: root.controlsVisible || opening ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
         // A TV: X alone, a disc of the bar's kind, no pill around it
         // (Tomer, 2026-12-15: the desktop pill looked wrong there).
         anchors.topMargin: root.tvLayout ? Theme.s(28) : Theme.s(16)
@@ -895,7 +932,7 @@ Window {
             iconSize: root.tvLayout ? Theme.s(21) : Theme.s(20)
             iconColor: ringed ? Theme.pCanvas : Theme.pText
             scale: ringed ? 1.08 : 1
-            Behavior on scale { NumberAnimation { duration: 110 } }
+            Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
             background: Rectangle {
                 radius: width / 2
                 color: cornerButton.ringed ? Theme.pText
