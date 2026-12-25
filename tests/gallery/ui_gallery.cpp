@@ -12,7 +12,8 @@
 //   CJ_GALLERY_LAYOUT desktop (default), phone (an Android phone) or tv (an
 //                     Android TV, tabs at the top)
 //   CJ_GALLERY_PAD    1: a gamepad is connected (its button hints show)
-//   CJ_GALLERY_ONLY   player: only the player's pictures (mock-ups 13 to 17)
+//   CJ_GALLERY_ONLY   player: only the player's pictures (mock-ups 13 to 17);
+//                     detail: only a film's details with its streams
 //                     startup: only the first-run screen (mock-ups start-1..3)
 //
 // The interface size is set through a property, so the same file also builds
@@ -557,6 +558,13 @@ private slots:
                                  {"poster", url},
                                  {"background", server.base() + QStringLiteral("/img/%1-wide.png").arg(itemId)},
                                  {"description", "An invented film for these pictures. A short story of a town, a road and the people on it."}};
+                if (itemId == QLatin1String("ex0")) {
+                    meta["name"] = "The Salt Road: Homecoming";
+                    meta["genres"] = QJsonArray{"science fiction film", "action film", "adventure film"};
+                    meta["description"] = "An invented film for these pictures.";
+                    meta["cast"] = QJsonArray{"Ada Merrow", "Tomas Hale", "June Okafor", "Eli Vance", "Mara Lind", "Per Holt"};
+                    meta["director"] = QJsonArray{"Nora Quill"};
+                }
                 // Tidewater: two seasons of invented episodes with stills
                 // (the player's Episodes card).
                 if (QString::fromUtf8(titles[i].name) == QLatin1String("Tidewater")) {
@@ -608,12 +616,23 @@ private slots:
         server.setJson(QStringLiteral("/g/catalog/movie/popular/skip=12.json"),
                        QJsonDocument(QJsonObject{{"metas", metasOf.value(QStringLiteral("classics"))}}).toJson(QJsonDocument::Compact));
         // The first film's streams (the details page with its list).
-        server.setJson(QStringLiteral("/g/stream/movie/ex0.json"),
-                       R"({"streams":[
-                           {"name":"Example\n2160p","title":"The.Salt.Road.2160p.HDR.mkv\n💾 14.2 GB 👤 120","infoHash":"0123456789abcdef0123456789abcdef01234567"},
-                           {"name":"Example\n1080p","title":"The.Salt.Road.1080p.mkv\n💾 4.1 GB 👤 64","infoHash":"1123456789abcdef0123456789abcdef01234567"},
-                           {"name":"Example\n1080p","title":"Direct link\n💾 2.3 GB","url":"http:\/\/127.0.0.1:1\/salt-road-1080p.mp4"},
-                           {"name":"Example\n720p","title":"Direct link\n💾 1.1 GB","url":"http:\/\/127.0.0.1:1\/salt-road-720p.mp4"}]})");
+        {
+            // Many streams, as a big add-on lists them.
+            QJsonArray many;
+            const char* q[] = {"2160p", "1080p", "1080p", "720p"};
+            for (int n = 0; n < 24; ++n) {
+                const QString quality = QString::fromLatin1(q[n % 4]);
+                const QString provider = n % 3 == 2 ? QStringLiteral("Harbor") : QStringLiteral("Example");
+                const QString hash = QStringLiteral("%1").arg(n, 40, 16, QLatin1Char('0'));
+                many.append(QJsonObject{
+                    {"name", provider + QStringLiteral("\n") + quality},
+                    {"title", QStringLiteral("The Salt Road (2026) (%1) - V%2\n👤 %3 💾 %4 GB ⚙️ EXT").arg(quality).arg(n % 3 + 1)
+                                  .arg(1400 - n * 53).arg(QString::number(14.2 - n * 0.5, 'f', 1))},
+                    {"infoHash", hash}});
+            }
+            server.setJson(QStringLiteral("/g/stream/movie/ex0.json"),
+                           QJsonDocument(QJsonObject{{"streams", many}}).toJson(QJsonDocument::Compact));
+        }
         manifest.insert("catalogs", catalogs);
         server.setJson(QStringLiteral("/g/manifest.json"), QJsonDocument(manifest).toJson(QJsonDocument::Compact));
 
@@ -707,6 +726,37 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(window, "settleScale"));
         if (startupOnly) {
             startupPictures(window, shoot);
+            return;
+        }
+        if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("detail")) {
+            core.preferences().setFindStreamsAutomatically(true);
+            QTest::qWait(1500);   // Home's rows come in
+            QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 0)));
+            QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
+            QTRY_VERIFY(!core.browser().detailLoading());
+            std::function<QQuickItem*(QQuickItem*)> look = [&](QQuickItem* i) -> QQuickItem* {
+                if (i->objectName() == QLatin1String("detailPage")) return i;
+                for (QQuickItem* c : i->childItems())
+                    if (QQuickItem* f = look(c)) return f;
+                return nullptr;
+            };
+            QCursor::setPos(window->mapToGlobal(QPoint(1, 1)));   // no row lit by the mouse
+            QTRY_VERIFY(look(window->contentItem()));
+            QQuickItem* detail = look(window->contentItem());
+            QVERIFY(QMetaObject::invokeMethod(detail, "askForStreams"));
+            QTRY_VERIFY(!core.browser().streamsLoading());
+            QVERIFY(core.browser().streams().size() > 4);
+            shoot(QStringLiteral("detail-streams"));
+            // Further down, and with the last row in view.
+            QQuickItem* list = detail->findChild<QQuickItem*>(QStringLiteral("movieStreams"));
+            QVERIFY(list);
+            QVERIFY(QMetaObject::invokeMethod(list, "scrollTo", Q_ARG(QVariant, detail->width() * 0.25)));
+            shoot(QStringLiteral("detail-streams-nudged"));
+            QVERIFY(QMetaObject::invokeMethod(list, "scrollTo", Q_ARG(QVariant, detail->height() * 0.9)));
+            shoot(QStringLiteral("detail-streams-down"));
+            for (int i = 0; i < 12; ++i)   // the rows' heights are known only once shown
+                QVERIFY(QMetaObject::invokeMethod(list, "scrollTo", Q_ARG(QVariant, 1e6)));
+            shoot(QStringLiteral("detail-streams-end"));
             return;
         }
         if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("player")) {

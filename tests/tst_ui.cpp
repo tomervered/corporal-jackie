@@ -22,6 +22,9 @@
 #include "TorrentTransport.h"
 
 #include <algorithm>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QScopeGuard>
 #include <QDateTime>
 #include <QGuiApplication>
@@ -119,6 +122,16 @@ private slots:
         m_server.setJson("/films/stream/movie/tt1.json",
                          R"({"streams":[{"name":"Films\n1080p","title":"first.mkv","url":"http:\/\/127.0.0.1:1\/first.mkv"},
                                         {"name":"Films\n720p","title":"small.mkv\n💾 2 GB","url":"http:\/\/127.0.0.1:1\/small.mkv"}]})");
+        // Second Film: more ways to play than a screen holds.
+        m_server.setJson("/films/meta/movie/tt2.json",
+                         R"({"meta":{"id":"tt2","type":"movie","name":"Second Film","description":"Another film."}})");
+        QJsonArray many;
+        for (int i = 0; i < 30; ++i)
+            many.append(QJsonObject{{"name", i < 15 ? "Films\n1080p" : "Films\n720p"},
+                                    {"title", QStringLiteral("second-%1.mkv\n💾 %2 GB").arg(i).arg(40 - i)},
+                                    {"url", QStringLiteral("http://127.0.0.1:1/second-%1.mkv").arg(i)}});
+        m_server.setJson("/films/stream/movie/tt2.json",
+                         QJsonDocument(QJsonObject{{"streams", many}}).toJson(QJsonDocument::Compact));
 
         QVERIFY(m_root.isValid());
         m_core = std::make_unique<PlayerApplication>(m_root.filePath(QStringLiteral("data")), m_root.filePath(QStringLiteral("cache")));
@@ -1455,6 +1468,155 @@ private slots:
         input.press(R::A, false);
         QTRY_VERIFY(!options->property("visible").toBool());
         QCOMPARE(m_core->library().continueWatching().size(), before);
+        noWarnings();
+    }
+
+    // A movie's streams are never a small list stuck under the details
+    // (Tomer, 2026-12-21): a panel at the side on a PC and a TV, the
+    // details and the streams on one long page on a phone held upright.
+    void streamsHaveRoom()
+    {
+        InputRouter& input = m_core->input();
+        using R = InputRouter;
+        auto tap = [&](R::Button b) { input.press(b, true); input.press(b, false); QCoreApplication::processEvents(); QTest::qWait(20); };
+        auto inside = [&](const char* name) {
+            for (QQuickItem* p = m_window->activeFocusItem(); p; p = p->parentItem())
+                if (p->objectName() == QLatin1String(name))
+                    return true;
+            return false;
+        };
+        const QSize usual = m_window->size();
+        const QSize smallest = m_window->minimumSize();
+        const auto back = qScopeGuard([&] {
+            input.setTvDevice(false);
+            m_window->setProperty("phoneLayout", false);
+            m_window->setMinimumSize(smallest);
+            m_window->resize(usual);
+            QMetaObject::invokeMethod(m_window, "settleScale");
+            m_pages->setProperty("streamSort", QStringLiteral("best"));
+            call("goTop", "home");
+        });
+        QQuickItem* detail = nullptr;
+        QQuickItem* streams = nullptr;
+        QQuickItem* list = nullptr;
+        auto open = [&] {
+            call("goTop", "home");
+            QTRY_COMPARE(rows("homeRows").value(0).toMap().value("items").toList().size(), 2);
+            QVERIFY(QMetaObject::invokeMethod(&m_core->browser(), "openRowItem", Q_ARG(bool, false), Q_ARG(int, 0), Q_ARG(int, 1)));
+            call("go", "detail");
+            QTRY_VERIFY(!m_core->browser().detailLoading());
+            QTRY_VERIFY((detail = visibleItem(m_window->contentItem(), "detailPage")));
+            QVERIFY(QMetaObject::invokeMethod(detail, "askForStreams"));
+            QTRY_COMPARE(m_core->browser().streams().size(), 30);
+            QTRY_VERIFY((streams = visibleItem(m_window->contentItem(), "movieStreams")));
+            QTRY_VERIFY((list = visibleItem(streams, "streamRows")));
+            QTRY_COMPARE(list->property("count").toInt(), 30);
+            QTest::qWait(50);
+        };
+        auto edges = [&](QQuickItem* item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); };
+        auto row = [&] { return list->property("currentItem").value<QQuickItem*>(); };
+
+        for (const bool tv : {false, true}) {
+            input.setTvDevice(tv);
+            QTest::qWait(50);
+            open();
+            if (QTest::currentTestFailed()) return;
+            shot(tv ? QStringLiteral("streams-tv") : QStringLiteral("streams-pc"));
+            QVERIFY(visibleItem(detail, "streamPanel"));
+            QQuickItem* play = visibleItem(detail, "playBest");
+            QVERIFY(play);
+            QVERIFY(edges(streams).left() > edges(play).right());
+            QVERIFY(edges(list).height() > m_window->height() * 0.6);
+            // The rows, then the details at their left, and back.
+            input.setFocusMode(true);
+            list->forceActiveFocus(Qt::TabFocusReason);
+            tap(R::Left);
+            QVERIFY2(inside("detailWords"), qPrintable(m_window->activeFocusItem()->objectName()));
+            for (int i = 0; i < 5 && !inside("movieStreams"); ++i)
+                tap(R::Right);
+            QVERIFY(inside("movieStreams"));
+            // Down to the last row, whole on the screen.
+            list->forceActiveFocus(Qt::TabFocusReason);
+            for (int i = 0; i < 30; ++i)
+                tap(R::Down);
+            QCOMPARE(list->property("currentIndex").toInt(), 29);
+            QTRY_VERIFY(row() && edges(row()).bottom() <= m_window->height() + 1);
+            // Up past the first row: the sort.
+            for (int i = 0; i < 29; ++i)
+                tap(R::Up);
+            QCOMPARE(list->property("currentIndex").toInt(), 0);
+            QTRY_VERIFY(row() && edges(row()).top() >= edges(list).top());   // the list glides there
+            tap(R::Up);
+            QVERIFY2(inside("streamSort"), qPrintable(m_window->activeFocusItem()->objectName()));
+        }
+        input.setTvDevice(false);
+
+        m_window->setMinimumSize(QSize(0, 0));
+        m_window->setProperty("phoneLayout", true);
+        m_window->resize(412, 915);
+        QTRY_COMPARE(m_window->width(), 412);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "settleScale"));
+        open();
+        if (QTest::currentTestFailed()) return;
+        input.setFocusMode(false);
+        shot(QStringLiteral("streams-phone"));
+        QVERIFY(!visibleItem(detail, "streamPanel"));
+        QVERIFY(detail->property("longPage").toBool());
+        QCOMPARE(streams->property("scroll").toDouble(), 0.0);
+        // A swipe that starts on the movie's words moves the whole page.
+        QQuickItem* play = visibleItem(detail, "playBest");
+        QVERIFY(play);
+        const double playAt = edges(play).top();
+        const QPoint from(300, int(playAt) - 20);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 10; ++i)
+            QTest::mouseMove(m_window, from - QPoint(0, i * 10), 16);
+        QTest::qWait(150);   // held still: no throw
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, from - QPoint(0, 100));
+        QTRY_VERIFY(!list->property("moving").toBool());
+        QVERIFY2(edges(play).top() < playAt - 40, "the page did not move with the swipe");
+        // Further down the sort stays at the page's top.
+        auto down = [&](double y) { QVERIFY(QMetaObject::invokeMethod(streams, "scrollTo", Q_ARG(QVariant, y))); };
+        down(streams->property("topRoom").toDouble() + 400);
+        QQuickItem* sort = visibleItem(streams, "streamSort");
+        QVERIFY(sort);
+        QVERIFY(edges(sort).top() >= edges(streams).top() - 1 && edges(sort).top() < edges(streams).top() + 20);
+        shot(QStringLiteral("streams-phone-down"));
+        // Another add-on's answer does not throw the page back up.
+        const double at = streams->property("scroll").toDouble();
+        QVERIFY(at > 400);
+        QVERIFY(QMetaObject::invokeMethod(streams, "refresh"));
+        QTest::qWait(50);
+        QVERIFY2(std::abs(streams->property("scroll").toDouble() - at) < 2, qPrintable(QString::number(streams->property("scroll").toDouble())));
+        // Another order starts at its first row, the bar still at the top.
+        m_pages->setProperty("streamSort", QStringLiteral("smallest"));
+        QTest::qWait(50);
+        QVERIFY(std::abs(streams->property("scroll").toDouble() - streams->property("topRoom").toDouble()) < 2);
+        // The last row clears the tab bar.
+        for (int i = 0; i < 12; ++i)
+            down(1e6);
+        QQuickItem* last = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, last), Q_ARG(int, 29)));
+        QVERIFY(last);
+        QVERIFY(edges(last).bottom() <= edges(visibleItem(m_window->contentItem(), "tabBar")).top() + 1);
+        shot(QStringLiteral("streams-phone-end"));
+        // A gamepad on a phone: down the rows, each one clear of the bar and
+        // the tabs, and back up to Play, the page at its top again.
+        input.setFocusMode(true);
+        list->setProperty("currentIndex", 0);
+        list->forceActiveFocus(Qt::TabFocusReason);
+        for (int i = 0; i < 12; ++i) {
+            tap(R::Down);
+            QVERIFY(row() && edges(row()).bottom() <= edges(visibleItem(m_window->contentItem(), "tabBar")).top() + 1);
+        }
+        for (int i = 0; i < 12; ++i) {
+            tap(R::Up);
+            QVERIFY(row() && edges(row()).top() >= edges(sort).bottom() - 1);
+        }
+        for (int i = 0; i < 4 && !inside("detailHeader"); ++i)
+            tap(R::Up);
+        QVERIFY2(inside("detailHeader"), qPrintable(m_window->activeFocusItem()->objectName()));
+        QTRY_COMPARE(streams->property("scroll").toDouble(), 0.0);
         noWarnings();
     }
 
