@@ -81,33 +81,60 @@ void performAndroidHaptic(int feedback)
     });
 }
 
-void showAndroidKeyboard()
+namespace {
+std::function<void(const QString&, int)> g_textEdited;
+std::function<void(const QString&, bool)> g_textDone;
+
+QString fromJava(JNIEnv* env, jstring text)
 {
-    // Qt asks for the keyboard through the window's insets controller on
-    // Android 11 and later. On an Android TV 12 box (Mi Box S, Tomer,
-    // 2026-12-25) that showed nothing after the remote's OK on a field;
-    // the older call on the focused view does.
-    // AppField calls this a few times, 250 ms apart, while the keyboard
-    // stays hidden, so Qt's editor has Android's focus by then.
-    withWindow([](const QJniObject& activity, const QJniObject&) {
-        const QJniObject view = activity.callObjectMethod("getCurrentFocus", "()Landroid/view/View;");
-        if (!view.isValid()) {
-            qCInfo(lcTargets) << "Keyboard: no view has Android's focus";
-            return;
-        }
-        const bool editor = view.callMethod<jboolean>("onCheckIsTextEditor", "()Z");
-        const QJniObject name = QJniObject::fromString(QStringLiteral("input_method"));
-        const QJniObject imm = activity.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
-                                                         name.object<jstring>());
-        if (!imm.isValid())
-            return;
-        if (editor)
-            imm.callMethod<void>("restartInput", "(Landroid/view/View;)V", view.object());
-        const bool shown = imm.callMethod<jboolean>("showSoftInput", "(Landroid/view/View;I)Z", view.object(), jint(0));
-        qCInfo(lcTargets).noquote() << "Keyboard: asked Android on"
-            << view.callObjectMethod("getClass", "()Ljava/lang/Class;").callObjectMethod<jstring>("getName").toString()
-            << (editor ? "(an editor)" : "(not an editor)") << (shown ? "shown" : "not shown");
-    });
+    const char* chars = text ? env->GetStringUTFChars(text, nullptr) : nullptr;
+    const QString out = chars ? QString::fromUtf8(chars) : QString();
+    if (chars)
+        env->ReleaseStringUTFChars(text, chars);
+    return out;
+}
+
+void JNICALL textEdited(JNIEnv* env, jclass, jstring text, jint cursor)
+{
+    QMetaObject::invokeMethod(qApp, [t = fromJava(env, text), cursor] {
+        if (g_textEdited)
+            g_textEdited(t, cursor);
+    }, Qt::QueuedConnection);
+}
+
+void JNICALL textDone(JNIEnv* env, jclass, jstring text, jboolean accepted)
+{
+    QMetaObject::invokeMethod(qApp, [t = fromJava(env, text), accepted] {
+        auto done = std::move(g_textDone);
+        g_textDone = nullptr;
+        g_textEdited = nullptr;
+        if (done)
+            done(t, accepted);
+    }, Qt::QueuedConnection);
+}
+} // namespace
+
+void editAndroidText(const QString& text, const QString& hint, const QRect& rect, double textPx, bool search,
+                     std::function<void(const QString&, int)> edited, std::function<void(const QString&, bool)> done)
+{
+    static bool registered = false;
+    if (!registered) {
+        registered = true;
+        const JNINativeMethod methods[] = {
+            {"nativeTextEdited", "(Ljava/lang/String;I)V", reinterpret_cast<void*>(textEdited)},
+            {"nativeTextDone", "(Ljava/lang/String;Z)V", reinterpret_cast<void*>(textDone)},
+        };
+        QJniEnvironment env;
+        if (!env.registerNativeMethods("com/tomervered/corporaljackie/JackieActivity", methods, 2))
+            qCWarning(lcTargets) << "TV text box not found in the APK";
+    }
+    g_textEdited = std::move(edited);
+    g_textDone = std::move(done);
+    QJniObject::callStaticMethod<void>("com/tomervered/corporaljackie/JackieActivity", "editText",
+                                       "(Ljava/lang/String;Ljava/lang/String;IIIIFZ)V",
+                                       QJniObject::fromString(text).object<jstring>(),
+                                       QJniObject::fromString(hint).object<jstring>(), jint(rect.x()), jint(rect.y()),
+                                       jint(rect.width()), jint(rect.height()), jfloat(textPx), jboolean(search));
 }
 
 } // namespace cj

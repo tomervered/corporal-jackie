@@ -2,6 +2,10 @@
 
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
+
+#include <QGuiApplication>
+#include <QPointer>
+#include <QScreen>
 #endif
 
 namespace cj {
@@ -28,10 +32,21 @@ void DeviceScreen::haptic(const QString& kind)
 #endif
 }
 
-void DeviceScreen::showKeyboard()
+void DeviceScreen::editText(const QString& text, const QString& hint, double x, double y, double width,
+                            double height, double textPx, bool search)
 {
 #ifdef Q_OS_ANDROID
-    showAndroidKeyboard();
+    // Android's views count real pixels.
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    const double ratio = screen ? screen->devicePixelRatio() : 1;
+    const QRect rect(qRound(x * ratio), qRound(y * ratio), qRound(width * ratio), qRound(height * ratio));
+    QPointer<DeviceScreen> self(this);
+    editAndroidText(text, hint, rect, textPx * ratio, search,
+                    [self](const QString& t, int cursor) { if (self) emit self->textEdited(t, cursor); },
+                    [self](const QString& t, bool accepted) { if (self) emit self->textDone(t, accepted); });
+#else
+    Q_UNUSED(hint); Q_UNUSED(x); Q_UNUSED(y); Q_UNUSED(width); Q_UNUSED(height); Q_UNUSED(textPx); Q_UNUSED(search);
+    emit textDone(text, false);
 #endif
 }
 

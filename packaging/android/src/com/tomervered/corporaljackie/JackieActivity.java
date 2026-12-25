@@ -9,13 +9,26 @@
 package com.tomervered.corporaljackie;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.hardware.input.InputManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 
 import org.qtproject.qt.android.bindings.QtActivity;
 
@@ -29,6 +42,10 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
     private static native void nativeButton(int button, boolean down);
     private static native void nativeAxis(int axis, float value);
     private static native void nativeGamepads(int count, String name);
+    // The TV's text box (editText below): what it holds as it changes, and
+    // when it closes.
+    private static native void nativeTextEdited(String text, int cursor);
+    private static native void nativeTextDone(String text, boolean accepted);
 
     private static JackieActivity s_activity;
     private static volatile boolean s_ready;
@@ -182,5 +199,134 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
             return true;
         }
         return super.dispatchGenericMotionEvent(event);
+    }
+
+    // --- Typing on a TV ----------------------------------------------------
+    //
+    // Android TV's keyboard (Gboard) walks its keys with the remote only for
+    // a real Android text box: for Qt's own text editor it came up with no
+    // key lit, and the first Down left the keyboard for the page (Tomer,
+    // 2026-12-25, Mi Box S and the TV emulator; Flutter on TV has the same
+    // trouble, flutter/flutter#177360). So OK on a field (AppField) puts an
+    // Android EditText over it, near see-through, and gives it Android's
+    // focus: the system keyboard opens with its keys under the remote, the
+    // field shows what is typed (nativeTextEdited), and the box goes when the
+    // keyboard closes, by its Search or Done key, by Back, or by a pick.
+
+    private EditText m_edit;
+    private View m_editBefore;   // Qt's view that had Android's focus
+    private boolean m_editImeSeen;
+
+    // x, y, width and height in the window's pixels, textPx the field's text
+    // size in pixels. Called from C++ on any thread.
+    public static void editText(final String text, final String hint, final int x, final int y, final int width,
+                                final int height, final float textPx, final boolean search)
+    {
+        final JackieActivity activity = s_activity;
+        if (activity != null)
+            activity.runOnUiThread(() -> activity.openEdit(text, hint, x, y, width, height, textPx, search));
+    }
+
+    private void openEdit(String text, String hint, int x, int y, int width, int height, float textPx, boolean search)
+    {
+        if (m_edit != null)
+            closeEdit(false);
+        final EditText edit = new EditText(this) {
+            // Back with the keyboard already closed: done, as typed.
+            @Override
+            public boolean onKeyPreIme(int keyCode, KeyEvent event)
+            {
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP && m_edit == this) {
+                    closeEdit(false);
+                    return true;
+                }
+                return super.onKeyPreIme(keyCode, event);
+            }
+        };
+        m_edit = edit;
+        m_editBefore = getCurrentFocus();
+        m_editImeSeen = false;
+        edit.setSingleLine(true);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        edit.setImeOptions((search ? EditorInfo.IME_ACTION_SEARCH : EditorInfo.IME_ACTION_DONE)
+                           | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        edit.setHint(hint);
+        edit.setText(text);
+        edit.setSelection(edit.getText().length());
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(1f, textPx));
+        edit.setTextColor(Color.TRANSPARENT);
+        edit.setHintTextColor(Color.TRANSPARENT);
+        edit.setBackgroundColor(Color.TRANSPARENT);
+        edit.setCursorVisible(false);
+        edit.setPadding(0, 0, 0, 0);
+        edit.setGravity(Gravity.CENTER_VERTICAL);
+        edit.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s)
+            {
+                if (m_edit == edit && s_ready)
+                    nativeTextEdited(s.toString(), Math.max(0, edit.getSelectionEnd()));
+            }
+        });
+        edit.setOnEditorActionListener((view, action, event) -> {
+            if (m_edit != edit)
+                return false;
+            closeEdit(action != EditorInfo.IME_NULL || event == null || event.getAction() == KeyEvent.ACTION_DOWN);
+            return true;
+        });
+        edit.setOnFocusChangeListener((view, focused) -> {
+            if (!focused && m_edit == edit)
+                closeEdit(false);
+        });
+        // The keyboard closed (Back on it): done, as typed (Android 11 and
+        // later say so in the insets; earlier ones need a second Back).
+        if (Build.VERSION.SDK_INT >= 30)
+            edit.setOnApplyWindowInsetsListener((view, insets) -> {
+                final boolean shown = insets.isVisible(WindowInsets.Type.ime());
+                if (shown)
+                    m_editImeSeen = true;
+                else if (m_editImeSeen && m_edit == edit)
+                    view.post(() -> { if (m_edit == edit) closeEdit(false); });
+                return insets;
+            });
+        final FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(Math.max(1, width), Math.max(1, height));
+        params.leftMargin = x;
+        params.topMargin = y;
+        params.gravity = Gravity.TOP | Gravity.START;
+        addContentView(edit, params);
+        edit.setFocusable(true);
+        edit.setFocusableInTouchMode(true);
+        edit.requestFocus();
+        edit.post(() -> {
+            if (m_edit != edit)
+                return;
+            final InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null)
+                imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
+    private void closeEdit(boolean accepted)
+    {
+        final EditText edit = m_edit;
+        if (edit == null)
+            return;
+        m_edit = null;
+        final String text = edit.getText().toString();
+        final InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null)
+            imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+        edit.setOnFocusChangeListener(null);
+        if (edit.getParent() instanceof android.view.ViewGroup)
+            ((android.view.ViewGroup) edit.getParent()).removeView(edit);
+        // Android's focus back to Qt's window, so the remote moves the
+        // pages again.
+        final View before = m_editBefore;
+        m_editBefore = null;
+        if (before != null && before.isAttachedToWindow())
+            before.requestFocus();
+        if (s_ready)
+            nativeTextDone(text, accepted);
     }
 }
