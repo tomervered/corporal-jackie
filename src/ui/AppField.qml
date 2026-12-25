@@ -26,6 +26,14 @@ T.TextField {
     // A TV remote's OK reaches Qt on Android as Enter (KEYCODE_DPAD_CENTER),
     // not Return: with only Return handled here, OK on a field never asked
     // for the keyboard (Tomer, 2026-12-25).
+    // While Android's on-screen keyboard is up, the arrows stay with it: the
+    // first Down moved the focus to the button below, which closed the
+    // keyboard (Tomer, 2026-12-25, Android TV emulator). Back closes it.
+    readonly property bool keyboardUp: Theme.device !== null && Qt.inputMethod.visible
+    Keys.onUpPressed: event => event.accepted = keyboardUp
+    Keys.onDownPressed: event => event.accepted = keyboardUp
+    Keys.onLeftPressed: event => { event.accepted = keyboardUp; if (keyboardUp && cursorPosition > 0) cursorPosition-- }
+    Keys.onRightPressed: event => { event.accepted = keyboardUp; if (keyboardUp && cursorPosition < length) cursorPosition++ }
     Keys.onReturnPressed: event => okPressed(event)
     Keys.onEnterPressed: event => okPressed(event)
     function okPressed(event) {
