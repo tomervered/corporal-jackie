@@ -9,14 +9,7 @@ namespace cj::jsp {
 
 namespace {
 
-QStringList stringList(const QJsonValue& v)
-{
-    QStringList out;
-    for (const QJsonValue& e : v.toArray())
-        if (e.isString() && !e.toString().isEmpty())
-            out << e.toString();
-    return out;
-}
+using stremio::stringList;
 
 QString enc(const QString& s)
 {
@@ -55,19 +48,12 @@ bool isJsp(const QJsonObject& manifest)
 
 std::optional<stremio::Manifest> parseManifest(const QJsonObject& json, QString* error)
 {
-    stremio::Manifest m;
-    m.id = json.value("id").toString();
-    m.name = json.value("name").toString();
-    m.version = json.value("version").toString();
+    stremio::Manifest m = stremio::readNames(json);
     if (m.id.isEmpty() || m.name.isEmpty()) {
         if (error)
             *error = QStringLiteral("not a Jackie source manifest (no id or name)");
         return std::nullopt;
     }
-    m.description = json.value("description").toString();
-    m.logo = json.value("logo").toString();
-    m.types = stringList(json.value("types"));
-    m.idPrefixes = stringList(json.value("idPrefixes"));
     for (const QString& name : stringList(json.value("resources"))) {
         stremio::Resource r;
         r.name = name == QLatin1String("streams") ? QStringLiteral("stream") : name;   // the app's own word
@@ -75,12 +61,7 @@ std::optional<stremio::Manifest> parseManifest(const QJsonObject& json, QString*
     }
     for (const QJsonValue& c : json.value("catalogs").toArray()) {
         const QJsonObject o = c.toObject();
-        stremio::Catalog cat;
-        cat.type = o.value("type").toString();
-        cat.id = o.value("id").toString();
-        cat.name = o.value("name").toString();
-        if (cat.name.isEmpty())
-            cat.name = cat.id;
+        stremio::Catalog cat = stremio::readCatalogNames(o);
         cat.searchable = o.value("search").toBool();
         cat.genres = stringList(o.value("genres"));
         cat.years = stringList(o.value("years"));

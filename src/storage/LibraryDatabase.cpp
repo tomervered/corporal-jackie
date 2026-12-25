@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <deque>
 #include <future>
+#include <iterator>
 #include <mutex>
 #include <thread>
 
@@ -67,34 +68,23 @@ void noteError(sqlite3* db, const char* what = nullptr)
     qCWarning(lcStorage).noquote() << "SQL error:" << t_lastError;
 }
 
-QString text(sqlite3_stmt* s, int col)
-{
-    const auto* p = reinterpret_cast<const char*>(sqlite3_column_text(s, col));
-    return p ? QString::fromUtf8(p, sqlite3_column_bytes(s, col)) : QString();
-}
-
-// A prepared statement that binds Qt types and finalizes itself.
+// A prepared statement: binds its values in order, reads Qt types, and
+// finalizes itself.
 class Statement
 {
 public:
-    Statement(sqlite3* db, const char* sql)
+    template <typename... Values>
+    Statement(sqlite3* db, const char* sql, const Values&... values)
     {
         if (sqlite3_prepare_v2(db, sql, -1, &m_s, nullptr) != SQLITE_OK)
             noteError(db);
+        [[maybe_unused]] int index = 0;
+        (bind(++index, values), ...);
     }
     ~Statement() { sqlite3_finalize(m_s); }
     Statement(const Statement&) = delete;
     Statement& operator=(const Statement&) = delete;
 
-    Statement& bind(int i, const QString& v)
-    {
-        const QByteArray u = v.toUtf8();
-        sqlite3_bind_text(m_s, i, u.constData(), int(u.size()), SQLITE_TRANSIENT);
-        return *this;
-    }
-    Statement& bind(int i, double v) { sqlite3_bind_double(m_s, i, v); return *this; }
-    Statement& bind(int i, qint64 v) { sqlite3_bind_int64(m_s, i, v); return *this; }
-    Statement& bind(int i, int v) { sqlite3_bind_int(m_s, i, v); return *this; }
     bool step() { return m_s && sqlite3_step(m_s) == SQLITE_ROW; }
     bool run()
     {
@@ -107,11 +97,31 @@ public:
         }
         return true;
     }
-    sqlite3_stmt* get() const { return m_s; }
+
+    // The columns of the row step() stands on.
+    QString text(int col) const
+    {
+        const auto* p = reinterpret_cast<const char*>(sqlite3_column_text(m_s, col));
+        return p ? QString::fromUtf8(p, sqlite3_column_bytes(m_s, col)) : QString();
+    }
+    QJsonDocument json(int col) const { return QJsonDocument::fromJson(text(col).toUtf8()); }
+    qint64 integer(int col) const { return sqlite3_column_int64(m_s, col); }
+    double real(int col) const { return sqlite3_column_double(m_s, col); }
 
 private:
+    void bind(int i, const QString& v)
+    {
+        const QByteArray u = v.toUtf8();
+        sqlite3_bind_text(m_s, i, u.constData(), int(u.size()), SQLITE_TRANSIENT);
+    }
+    void bind(int i, double v) { sqlite3_bind_double(m_s, i, v); }
+    void bind(int i, qint64 v) { sqlite3_bind_int64(m_s, i, v); }
+    void bind(int i, int v) { sqlite3_bind_int(m_s, i, v); }
+
     sqlite3_stmt* m_s = nullptr;
 };
+
+QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
 
 bool exec(sqlite3* db, const char* sql)
 {
@@ -138,6 +148,17 @@ bool transaction(sqlite3* db, Body&& body)
     return false;
 }
 
+// Writes every entry of `list` with `one`, as one transaction.
+template <typename List, typename One>
+bool writeAll(sqlite3* db, const List& list, One one)
+{
+    return transaction(db, [&] { return std::all_of(list.begin(), list.end(), [&](const auto& e) { return one(db, e); }); });
+}
+
+bool deleteHistory(sqlite3* db, const QString& key) { return Statement(db, "DELETE FROM history WHERE key = ?1", key).run(); }
+bool deleteItem(sqlite3* db, const QString& key) { return Statement(db, "DELETE FROM library WHERE key = ?1", key).run(); }
+bool deleteSeries(sqlite3* db, const QString& key) { return Statement(db, "DELETE FROM series WHERE item_key = ?1", key).run(); }
+
 // Copies the WAL into the database and cuts it to zero bytes, so deleted
 // rows leave no old copies of their pages there. The writes are already
 // safe when this fails (another process reading, say): it only logs.
@@ -150,7 +171,7 @@ bool emptyWal(sqlite3* db)
 
 QString settingToText(const QVariant& v)
 {
-    return QString::fromUtf8(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)}).toJson(QJsonDocument::Compact));
+    return compactJson(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)}));
 }
 
 QVariant settingFromText(const QString& t)
@@ -276,59 +297,61 @@ bool isImportableLink(const QString& text)
         && (isWeb(url) || scheme == QLatin1String("file") || scheme == QLatin1String("torrent"));
 }
 
-// Puts every entry of `incoming` into `list` the way keepInMemory() would one
-// at a time, in order: a later copy of a key replaces an earlier one, and the
-// list stays newest first with an entry placed before those of the same time.
-// `list` must already be newest first. O(list + incoming log incoming), where
-// calling keepInMemory() for each entry costs O(list) apiece.
-template <typename T, typename KeyOf, typename TimeOf>
-void mergeNewestFirst(QList<T>& list, const QList<T>& incoming, KeyOf keyOf, TimeOf timeOf)
+QString keyOf(const HistoryEntry& e) { return e.key; }
+qint64 timeOf(const HistoryEntry& e) { return e.updatedAt; }
+QString keyOf(const LibraryItem& i) { return i.key(); }
+qint64 timeOf(const LibraryItem& i) { return i.addedAt; }
+
+// Puts `entry` into `list`, which is newest first, in place of one with its
+// key and before those of the same time.
+template <typename T>
+void placeNewestFirst(QList<T>& list, const T& entry)
+{
+    list.removeIf([key = keyOf(entry)](const T& e) { return keyOf(e) == key; });
+    list.insert(std::find_if(list.begin(), list.end(), [&](const T& e) { return timeOf(e) <= timeOf(entry); }), entry);
+}
+
+// The same for every entry of `incoming`, in order. O(list + incoming log
+// incoming), where placing them one at a time costs O(list) apiece.
+template <typename T>
+void mergeNewestFirst(QList<T>& list, const QList<T>& incoming)
 {
     QSet<QString> taken;
     QList<T> fresh;  // the last copy of each key, latest inserted first
     for (auto it = incoming.crbegin(); it != incoming.crend(); ++it) {
-        const QString key = keyOf(*it);
-        if (taken.contains(key))
-            continue;
-        taken.insert(key);
-        fresh << *it;
+        const auto known = taken.size();
+        taken.insert(keyOf(*it));
+        if (taken.size() > known)
+            fresh << *it;
     }
+    const auto newer = [](const T& a, const T& b) { return timeOf(a) > timeOf(b); };
     // Stable: of the same time, the one inserted last stays first, as it
     // would when inserted one at a time.
-    std::stable_sort(fresh.begin(), fresh.end(), [&](const T& a, const T& b) { return timeOf(a) > timeOf(b); });
+    std::stable_sort(fresh.begin(), fresh.end(), newer);
     list.removeIf([&](const T& e) { return taken.contains(keyOf(e)); });
     QList<T> out;
     out.reserve(list.size() + fresh.size());
-    qsizetype i = 0, j = 0;
-    while (i < list.size() || j < fresh.size()) {
-        if (j < fresh.size() && (i == list.size() || timeOf(fresh[j]) >= timeOf(list[i])))
-            out << fresh[j++];
-        else
-            out << list[i++];
-    }
+    std::merge(fresh.cbegin(), fresh.cend(), list.cbegin(), list.cend(), std::back_inserter(out), newer);
     list = std::move(out);
 }
 
 bool writeEntry(sqlite3* db, const HistoryEntry& e)
 {
-    Statement s(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
-                    " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
-                    " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)");
-    s.bind(1, e.key).bind(2, e.adapter).bind(3, e.provider).bind(4, e.itemId).bind(5, e.itemType)
-        .bind(6, e.itemName).bind(7, e.poster).bind(8, e.videoId).bind(9, e.videoTitle).bind(10, e.season)
-        .bind(11, e.episode)
-        .bind(12, QString::fromUtf8(QJsonDocument(LibraryDatabase::sourceToJson(e.source)).toJson(QJsonDocument::Compact)))
-        .bind(13, e.position).bind(14, e.duration).bind(15, e.updatedAt).bind(16, e.finished ? 1 : 0);
-    return s.run();
+    return Statement(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
+                         " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
+                         " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+                     e.key, e.adapter, e.provider, e.itemId, e.itemType, e.itemName, e.poster, e.videoId, e.videoTitle,
+                     e.season, e.episode, compactJson(QJsonDocument(LibraryDatabase::sourceToJson(e.source))),
+                     e.position, e.duration, e.updatedAt, int(e.finished))
+        .run();
 }
 
 bool writeItem(sqlite3* db, const LibraryItem& i)
 {
-    Statement s(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
-                    " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)");
-    s.bind(1, i.key()).bind(2, i.adapter).bind(3, i.provider).bind(4, i.itemId).bind(5, i.type).bind(6, i.name)
-        .bind(7, i.poster).bind(8, i.releaseInfo).bind(9, i.addedAt);
-    return s.run();
+    return Statement(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
+                         " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                     i.key(), i.adapter, i.provider, i.itemId, i.type, i.name, i.poster, i.releaseInfo, i.addedAt)
+        .run();
 }
 
 QString seriesEpisodesJson(const QList<SeriesEpisode>& episodes)
@@ -336,7 +359,7 @@ QString seriesEpisodesJson(const QList<SeriesEpisode>& episodes)
     QJsonArray out;
     for (const SeriesEpisode& e : episodes)
         out.append(QJsonObject{{"id", e.id}, {"s", e.season}, {"e", e.episode}, {"t", e.title}, {"r", e.released}});
-    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+    return compactJson(QJsonDocument(out));
 }
 
 QList<SeriesEpisode> seriesEpisodesFromJson(const QString& json)
@@ -363,17 +386,16 @@ SeriesRow seriesRowOf(const SeriesRecord& r)
     QStringList watched(r.watched.begin(), r.watched.end());
     watched.sort();  // the same set always writes the same text
     return {r.itemKey, r.provider, seriesEpisodesJson(r.episodes),
-            QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(watched)).toJson(QJsonDocument::Compact)),
+            compactJson(QJsonDocument(QJsonArray::fromStringList(watched))),
             r.fetchedAt, r.updatedAt};
 }
 
 bool writeSeriesRow(sqlite3* db, const SeriesRow& r)
 {
-    Statement s(db, "INSERT OR REPLACE INTO series(item_key, provider, fetched_at, updated_at, episodes, watched)"
-                    " VALUES(?1,?2,?3,?4,?5,?6)");
-    s.bind(1, r.itemKey).bind(2, r.provider).bind(3, r.fetchedAt).bind(4, r.updatedAt).bind(5, r.episodes)
-        .bind(6, r.watched);
-    return s.run();
+    return Statement(db, "INSERT OR REPLACE INTO series(item_key, provider, fetched_at, updated_at, episodes, watched)"
+                         " VALUES(?1,?2,?3,?4,?5,?6)",
+                     r.itemKey, r.provider, r.fetchedAt, r.updatedAt, r.episodes, r.watched)
+        .run();
 }
 
 bool writeAddons(sqlite3* db, const QJsonArray& addons)
@@ -383,11 +405,9 @@ bool writeAddons(sqlite3* db, const QJsonArray& addons)
     int position = 0;
     for (const QJsonValue& v : addons) {
         const QJsonObject o = v.toObject();
-        if (!Statement(db, "INSERT OR REPLACE INTO addons(position, transport_url, manifest, disabled) VALUES(?1, ?2, ?3, ?4)")
-                 .bind(1, position++)
-                 .bind(2, o.value("transportUrl").toString())
-                 .bind(3, QString::fromUtf8(QJsonDocument(o.value("manifest").toObject()).toJson(QJsonDocument::Compact)))
-                 .bind(4, o.value("disabled").toBool() ? 1 : 0)
+        if (!Statement(db, "INSERT OR REPLACE INTO addons(position, transport_url, manifest, disabled) VALUES(?1, ?2, ?3, ?4)",
+                       position++, o.value("transportUrl").toString(),
+                       compactJson(QJsonDocument(o.value("manifest").toObject())), int(o.value("disabled").toBool()))
                  .run())
             return false;
     }
@@ -400,7 +420,7 @@ bool writeFolders(sqlite3* db, const QStringList& folders)
         return false;
     int position = 0;
     for (const QString& f : folders)
-        if (!Statement(db, "INSERT OR REPLACE INTO folders(position, path) VALUES(?1, ?2)").bind(1, position++).bind(2, f).run())
+        if (!Statement(db, "INSERT OR REPLACE INTO folders(position, path) VALUES(?1, ?2)", position++, f).run())
             return false;
     return exec(db, "INSERT OR REPLACE INTO meta(key, value) VALUES('stored.folders', '1')");
 }
@@ -504,7 +524,7 @@ QString updateSchema(sqlite3* db)
     {
         Statement s(db, "PRAGMA user_version");
         if (s.step())
-            version = sqlite3_column_int(s.get(), 0);
+            version = int(s.integer(0));
     }
     if (version > LibraryDatabase::kSchemaVersion)
         return QStringLiteral("The database is from a newer version of the app (schema %1).").arg(version);
@@ -526,7 +546,7 @@ QVariantMap loadSettings(sqlite3* db)
     QVariantMap settings;
     Statement s(db, "SELECT key, value FROM settings");
     while (s.step())
-        settings.insert(text(s.get(), 0), settingFromText(text(s.get(), 1)));
+        settings.insert(s.text(0), settingFromText(s.text(1)));
     return settings;
 }
 
@@ -538,7 +558,7 @@ QSet<QString> listsEverSaved(sqlite3* db)
     QSet<QString> stored;
     Statement s(db, "SELECT key FROM meta WHERE key LIKE 'stored.%'");
     while (s.step())
-        stored.insert(text(s.get(), 0));
+        stored.insert(s.text(0));
     return stored;
 }
 
@@ -547,9 +567,9 @@ QJsonArray loadAddons(sqlite3* db)
     QJsonArray list;
     Statement s(db, "SELECT transport_url, manifest, disabled FROM addons ORDER BY position");
     while (s.step()) {
-        QJsonObject entry{{"transportUrl", text(s.get(), 0)},
-                          {"manifest", QJsonDocument::fromJson(text(s.get(), 1).toUtf8()).object()}};
-        if (sqlite3_column_int(s.get(), 2) != 0)
+        QJsonObject entry{{"transportUrl", s.text(0)},
+                          {"manifest", s.json(1).object()}};
+        if (s.integer(2) != 0)
             entry.insert("disabled", true);
         list.append(entry);
     }
@@ -561,7 +581,7 @@ QStringList loadFolders(sqlite3* db)
     QStringList list;
     Statement s(db, "SELECT path FROM folders ORDER BY position");
     while (s.step())
-        list << text(s.get(), 0);
+        list << s.text(0);
     return list;
 }
 
@@ -573,23 +593,23 @@ QList<HistoryEntry> loadHistory(sqlite3* db)
                     " FROM history ORDER BY updated_at DESC");
     while (s.step()) {
         HistoryEntry e;
-        e.key = text(s.get(), 0);
-        e.adapter = text(s.get(), 1);
-        e.provider = text(s.get(), 2);
-        e.itemId = text(s.get(), 3);
-        e.itemType = text(s.get(), 4);
-        e.itemName = text(s.get(), 5);
+        e.key = s.text(0);
+        e.adapter = s.text(1);
+        e.provider = s.text(2);
+        e.itemId = s.text(3);
+        e.itemType = s.text(4);
+        e.itemName = s.text(5);
         // Rows saved before posters were checked may hold any link.
-        e.poster = links::imageLinkOrEmpty(text(s.get(), 6));
-        e.videoId = text(s.get(), 7);
-        e.videoTitle = text(s.get(), 8);
-        e.season = sqlite3_column_int(s.get(), 9);
-        e.episode = sqlite3_column_int(s.get(), 10);
-        e.source = LibraryDatabase::sourceFromJson(QJsonDocument::fromJson(text(s.get(), 11).toUtf8()).object());
-        e.position = sqlite3_column_double(s.get(), 12);
-        e.duration = sqlite3_column_double(s.get(), 13);
-        e.updatedAt = sqlite3_column_int64(s.get(), 14);
-        e.finished = sqlite3_column_int(s.get(), 15) != 0;
+        e.poster = links::imageLinkOrEmpty(s.text(6));
+        e.videoId = s.text(7);
+        e.videoTitle = s.text(8);
+        e.season = int(s.integer(9));
+        e.episode = int(s.integer(10));
+        e.source = LibraryDatabase::sourceFromJson(s.json(11).object());
+        e.position = s.real(12);
+        e.duration = s.real(13);
+        e.updatedAt = s.integer(14);
+        e.finished = s.integer(15) != 0;
         history.append(e);
     }
     return history;
@@ -601,12 +621,12 @@ QHash<QString, SeriesRecord> loadSeries(sqlite3* db)
     Statement s(db, "SELECT item_key, provider, fetched_at, updated_at, episodes, watched FROM series");
     while (s.step()) {
         SeriesRecord r;
-        r.itemKey = text(s.get(), 0);
-        r.provider = text(s.get(), 1);
-        r.fetchedAt = sqlite3_column_int64(s.get(), 2);
-        r.updatedAt = sqlite3_column_int64(s.get(), 3);
-        r.episodes = seriesEpisodesFromJson(text(s.get(), 4));
-        for (const QJsonValue& v : QJsonDocument::fromJson(text(s.get(), 5).toUtf8()).array())
+        r.itemKey = s.text(0);
+        r.provider = s.text(1);
+        r.fetchedAt = s.integer(2);
+        r.updatedAt = s.integer(3);
+        r.episodes = seriesEpisodesFromJson(s.text(4));
+        for (const QJsonValue& v : s.json(5).array())
             r.watched.insert(v.toString());
         out.insert(r.itemKey, r);
     }
@@ -620,14 +640,14 @@ QList<LibraryItem> loadLibrary(sqlite3* db)
                     " FROM library ORDER BY added_at DESC");
     while (s.step()) {
         LibraryItem i;
-        i.adapter = text(s.get(), 0);
-        i.provider = text(s.get(), 1);
-        i.itemId = text(s.get(), 2);
-        i.type = text(s.get(), 3);
-        i.name = text(s.get(), 4);
-        i.poster = links::imageLinkOrEmpty(text(s.get(), 5));
-        i.releaseInfo = text(s.get(), 6);
-        i.addedAt = sqlite3_column_int64(s.get(), 7);
+        i.adapter = s.text(0);
+        i.provider = s.text(1);
+        i.itemId = s.text(2);
+        i.type = s.text(3);
+        i.name = s.text(4);
+        i.poster = links::imageLinkOrEmpty(s.text(5));
+        i.releaseInfo = s.text(6);
+        i.addedAt = s.integer(7);
         library.append(i);
     }
     return library;
@@ -654,9 +674,8 @@ void moveOldMagnetKeys(sqlite3* db, QList<HistoryEntry>& history)
         // the newest row wins, whatever order the renames come in.
         for (const auto& [from, to] : renames) {
             if (!Statement(db, "DELETE FROM history WHERE key = ?1 AND updated_at <="
-                               " (SELECT max(updated_at) FROM history WHERE key = ?2)")
-                     .bind(1, from).bind(2, to).run()
-                || !Statement(db, "UPDATE OR REPLACE history SET key = ?2 WHERE key = ?1").bind(1, from).bind(2, to).run())
+                               " (SELECT max(updated_at) FROM history WHERE key = ?2)", from, to).run()
+                || !Statement(db, "UPDATE OR REPLACE history SET key = ?2 WHERE key = ?1", from, to).run())
                 return false;
         }
         return true;
@@ -664,9 +683,7 @@ void moveOldMagnetKeys(sqlite3* db, QList<HistoryEntry>& history)
     qCInfo(lcStorage) << "Moved" << renames.size() << "magnet history keys to info hashes" << (moved ? "" : "(failed)");
     // The same in memory: `history` is newest first, so keep the first of each key.
     QHash<QString, bool> seen;
-    history.erase(std::remove_if(history.begin(), history.end(),
-                                 [&](const HistoryEntry& e) { return std::exchange(seen[e.key], true); }),
-                  history.end());
+    history.removeIf([&](const HistoryEntry& e) { return std::exchange(seen[e.key], true); });
 }
 
 } // namespace
@@ -762,7 +779,7 @@ void LibraryDatabase::setSetting(const QString& key, const QVariant& value)
     m_settings.insert(key, value);
     const QString t = settingToText(value);
     write([key, t](sqlite3* db) {
-        return Statement(db, "INSERT OR REPLACE INTO settings(key, value) VALUES(?1, ?2)").bind(1, key).bind(2, t).run();
+        return Statement(db, "INSERT OR REPLACE INTO settings(key, value) VALUES(?1, ?2)", key, t).run();
     });
 }
 
@@ -797,22 +814,11 @@ void LibraryDatabase::record(const HistoryEntry& entry)
     HistoryEntry e = entry;
     if (e.updatedAt == 0)
         e.updatedAt = QDateTime::currentMSecsSinceEpoch();
-    keepInMemory(e);
+    placeNewestFirst(m_history, e);
     write([e](sqlite3* db) { return writeEntry(db, e); });
     noteWatched({e});
     trimHistory();
     emit historyChanged();
-}
-
-void LibraryDatabase::keepInMemory(const HistoryEntry& e)
-{
-    m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
-                                   [&](const HistoryEntry& h) { return h.key == e.key; }),
-                    m_history.end());
-    // Newest first; an import may bring older ones.
-    auto at = std::find_if(m_history.begin(), m_history.end(),
-                           [&](const HistoryEntry& h) { return h.updatedAt <= e.updatedAt; });
-    m_history.insert(at, e);
 }
 
 void LibraryDatabase::trimHistory()
@@ -823,8 +829,8 @@ void LibraryDatabase::trimHistory()
     m_history.resize(kMaxHistory);
     write([cutoff](sqlite3* db) {
         return Statement(db, "DELETE FROM history WHERE key NOT IN"
-                      " (SELECT key FROM history ORDER BY updated_at DESC LIMIT ?1) AND updated_at <= ?2")
-            .bind(1, kMaxHistory).bind(2, cutoff).run();
+                      " (SELECT key FROM history ORDER BY updated_at DESC LIMIT ?1) AND updated_at <= ?2",
+                         kMaxHistory, cutoff).run();
     });
 }
 
@@ -847,31 +853,17 @@ std::optional<HistoryEntry> LibraryDatabase::findBySource(const PlayableSource& 
 
 void LibraryDatabase::forget(const QString& itemKey)
 {
-    if (m_series.remove(itemKey) > 0) {
-        write([itemKey](sqlite3* db) {
-            return Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, itemKey).run() && emptyWal(db);
-        });
-    }
+    if (m_series.remove(itemKey) > 0)
+        write([itemKey](sqlite3* db) { return deleteSeries(db, itemKey) && emptyWal(db); });
     QStringList keys;
-    for (const HistoryEntry& e : std::as_const(m_history))
-        if (e.itemKey() == itemKey)
-            keys << e.key;
-    if (keys.isEmpty()) {
-        emit historyChanged();  // the series record alone may have gone
-        return;
-    }
-    // The same rows as `keys`, matched without a search of `keys` per row.
-    m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
-                                   [&](const HistoryEntry& e) { return e.itemKey() == itemKey; }),
-                    m_history.end());
-    write([keys](sqlite3* db) {
-        return transaction(db, [&] {
-            for (const QString& k : keys)
-                if (!Statement(db, "DELETE FROM history WHERE key = ?1").bind(1, k).run())
-                    return false;
-            return true;
-        }) && emptyWal(db);
+    m_history.removeIf([&](const HistoryEntry& e) {
+        if (e.itemKey() != itemKey)
+            return false;
+        keys << e.key;
+        return true;
     });
+    if (!keys.isEmpty())
+        write([keys](sqlite3* db) { return writeAll(db, keys, deleteHistory) && emptyWal(db); });
     emit historyChanged();
 }
 
@@ -903,10 +895,7 @@ void LibraryDatabase::forgetEntries(const QStringList& keys)
         }
     }
     noteWatched(unwatched);
-    const auto before = m_history.size();
-    m_history.erase(std::remove_if(m_history.begin(), m_history.end(),
-                                   [&](const HistoryEntry& e) { return gone.contains(e.key); }),
-                    m_history.end());
+    const auto removed = m_history.removeIf([&](const HistoryEntry& e) { return gone.contains(e.key); });
     // A series left with nothing watched and no history goes too: the
     // record exists only alongside watch history.
     QStringList emptied;
@@ -920,30 +909,12 @@ void LibraryDatabase::forgetEntries(const QStringList& keys)
     }
     for (const QString& item : std::as_const(emptied))
         m_series.remove(item);
-    if (!emptied.isEmpty()) {
-        write([emptied](sqlite3* db) {
-            return transaction(db, [&] {
-                for (const QString& k : emptied)
-                    if (!Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, k).run())
-                        return false;
-                return true;
-            });
-        });
-    }
-    if (m_history.size() == before) {
-        if (!unwatched.isEmpty())
-            emit historyChanged();  // only a watched set changed
-        return;
-    }
-    write([keys](sqlite3* db) {
-        return transaction(db, [&] {
-            for (const QString& k : keys)
-                if (!Statement(db, "DELETE FROM history WHERE key = ?1").bind(1, k).run())
-                    return false;
-            return true;
-        }) && emptyWal(db);
-    });
-    emit historyChanged();
+    if (!emptied.isEmpty())
+        write([emptied](sqlite3* db) { return writeAll(db, emptied, deleteSeries); });
+    if (removed > 0)
+        write([keys](sqlite3* db) { return writeAll(db, keys, deleteHistory) && emptyWal(db); });
+    if (removed > 0 || !unwatched.isEmpty())
+        emit historyChanged();
 }
 
 void LibraryDatabase::recordAll(const QList<HistoryEntry>& entries)
@@ -957,18 +928,11 @@ void LibraryDatabase::recordAll(const QList<HistoryEntry>& entries)
             continue;
         if (e.updatedAt == 0)
             e.updatedAt = now;
-        keepInMemory(e);
+        placeNewestFirst(m_history, e);
         stamped << e;
     }
     noteWatched(stamped);
-    write([stamped](sqlite3* db) {
-        return transaction(db, [&] {
-            for (const HistoryEntry& e : stamped)
-                if (!writeEntry(db, e))
-                    return false;
-            return true;
-        });
-    });
+    write([stamped](sqlite3* db) { return writeAll(db, stamped, writeEntry); });
     trimHistory();
     emit historyChanged();
 }
@@ -1128,14 +1092,7 @@ void LibraryDatabase::trimSeries()
         gone << all[i]->itemKey;
     for (const QString& key : std::as_const(gone))
         m_series.remove(key);
-    write([gone](sqlite3* db) {
-        return transaction(db, [&] {
-            for (const QString& k : gone)
-                if (!Statement(db, "DELETE FROM series WHERE item_key = ?1").bind(1, k).run())
-                    return false;
-            return true;
-        });
-    });
+    write([gone](sqlite3* db) { return writeAll(db, gone, deleteSeries); });
 }
 
 double LibraryDatabase::resumePosition(const PlayableSource& source) const
@@ -1158,39 +1115,25 @@ void LibraryDatabase::addToLibrary(const LibraryItem& item)
     LibraryItem i = item;
     if (i.addedAt == 0)
         i.addedAt = QDateTime::currentMSecsSinceEpoch();
-    keepInMemory(i);
+    placeNewestFirst(m_library, i);
     write([i](sqlite3* db) { return writeItem(db, i); });
     trimLibrary();
     emit libraryChanged();
-}
-
-void LibraryDatabase::keepInMemory(const LibraryItem& i)
-{
-    m_library.erase(std::remove_if(m_library.begin(), m_library.end(),
-                                   [&](const LibraryItem& o) { return o.key() == i.key(); }),
-                    m_library.end());
-    auto at = std::find_if(m_library.begin(), m_library.end(),
-                           [&](const LibraryItem& o) { return o.addedAt <= i.addedAt; });
-    m_library.insert(at, i);
 }
 
 void LibraryDatabase::trimLibrary()
 {
     while (m_library.size() > kMaxLibrary) {
         const QString oldest = m_library.takeLast().key();
-        write([oldest](sqlite3* db) { return Statement(db, "DELETE FROM library WHERE key = ?1").bind(1, oldest).run(); });
+        write([oldest](sqlite3* db) { return deleteItem(db, oldest); });
     }
 }
 
 void LibraryDatabase::removeFromLibrary(const QString& key)
 {
-    const auto before = m_library.size();
-    m_library.erase(std::remove_if(m_library.begin(), m_library.end(),
-                                   [&](const LibraryItem& i) { return i.key() == key; }),
-                    m_library.end());
-    if (m_library.size() == before)
+    if (m_library.removeIf([&](const LibraryItem& i) { return i.key() == key; }) == 0)
         return;
-    write([key](sqlite3* db) { return Statement(db, "DELETE FROM library WHERE key = ?1").bind(1, key).run(); });
+    write([key](sqlite3* db) { return deleteItem(db, key); });
     emit libraryChanged();
 }
 
@@ -1248,6 +1191,12 @@ QByteArray LibraryDatabase::exportJson(ExportMode mode) const
 
 namespace {
 
+QString damagedEntryMessage(const char* list, qsizetype index)
+{
+    return QStringLiteral("That export is damaged (entry %1 of \"%2\"). Nothing was imported.")
+        .arg(index + 1).arg(QLatin1String(list));
+}
+
 // The add-ons and folders an export would add here: the ones not installed
 // or listed yet. `error` is set when that part of the file is damaged.
 struct ImportedExtras
@@ -1270,7 +1219,7 @@ ImportedExtras newExtras(const QJsonObject& root, const QJsonArray& installed, c
     for (qsizetype n = 0; n < addonsIn.size(); ++n) {
         const QUrl url(addonsIn.at(n).toObject().value("transportUrl").toString());
         if (!addonsIn.at(n).isObject() || !isWeb(url)) {
-            out.error = QStringLiteral("That export is damaged (entry %1 of \"addons\"). Nothing was imported.").arg(n + 1);
+            out.error = damagedEntryMessage("addons", n);
             return out;
         }
         if (!seenAddons.contains(url.toString())) {
@@ -1281,7 +1230,7 @@ ImportedExtras newExtras(const QJsonObject& root, const QJsonArray& installed, c
     const QJsonArray foldersIn = root.value("folders").toArray();
     for (qsizetype n = 0; n < foldersIn.size(); ++n) {
         if (!foldersIn.at(n).isString()) {
-            out.error = QStringLiteral("That export is damaged (entry %1 of \"folders\"). Nothing was imported.").arg(n + 1);
+            out.error = damagedEntryMessage("folders", n);
             return out;
         }
         if (const QString f = foldersIn.at(n).toString(); !f.isEmpty() && !seenFolders.contains(f)) {
@@ -1318,12 +1267,6 @@ QStringList LibraryDatabase::importExtras(const QByteArray& json) const
 // user. Nothing in the app changes until the whole file has been checked.
 
 namespace {
-
-QString damagedEntryMessage(const char* list, qsizetype index)
-{
-    return QStringLiteral("That export is damaged (entry %1 of \"%2\"). Nothing was imported.")
-        .arg(index + 1).arg(QLatin1String(list));
-}
 
 // Is this a Corporal Jackie export, from a version this one understands,
 // whose four lists (if present) really are lists?
@@ -1469,11 +1412,9 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     }
 
     // 3. Only now the in-memory copy, and the signals.
-    mergeNewestFirst(m_history, newHistory, [](const HistoryEntry& e) { return e.key; },
-                     [](const HistoryEntry& e) { return e.updatedAt; });
+    mergeNewestFirst(m_history, newHistory);
     noteWatched(newHistory);
-    mergeNewestFirst(m_library, newItems, [](const LibraryItem& i) { return i.key(); },
-                     [](const LibraryItem& i) { return i.addedAt; });
+    mergeNewestFirst(m_library, newItems);
     trimHistory();
     trimLibrary();
     if (!newHistory.isEmpty())

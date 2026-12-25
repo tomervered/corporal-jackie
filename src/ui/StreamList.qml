@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // The ways to play the chosen movie or episode: how to sort them, which
 // add-ons to show them from, and the list. The sort and the hidden add-ons

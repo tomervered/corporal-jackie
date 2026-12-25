@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A panel that opens above the player bar (chapters, audio and subtitles,
 // playback settings): a title, then its rows, which scroll inside it when
@@ -30,7 +29,7 @@ Rectangle {
     height: fillHeight ? maxHeight : Math.min(maxHeight, header.height + body.implicitHeight + Theme.s(6) + footerItem.height + (footerItem.height > 0 ? Theme.s(12) : Theme.s(6)))
     radius: Theme.s(16)
     color: Theme.pPanel
-    border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.17)
+    border.color: Theme.fade(Theme.pText, 0.17)
     Accessible.role: Accessible.Pane
     Accessible.name: title
 

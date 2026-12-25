@@ -1,5 +1,6 @@
 #include "WikiMazeSearch.h"
 
+#include "Assign.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -13,15 +14,6 @@ namespace {
 // add-on's item, through the Stremio adapter's details and streams.
 constexpr auto kAdapter = "stremio";
 constexpr auto kProvider = "community.wikimaze";
-
-QVariantMap previewMap(const MetaPreview& m)
-{
-    return {{"id", m.id},           {"name", m.name},
-            {"type", m.type},       {"poster", m.poster},
-            {"releaseInfo", m.releaseInfo}, {"description", m.description},
-            {"adapter", m.adapter}, {"provider", m.provider},
-            {"key", m.adapter + QLatin1Char(':') + m.id}};
-}
 
 } // namespace
 
@@ -55,9 +47,8 @@ void WikiMazeSearch::reset()
 
 void WikiMazeSearch::setBase(const QString& base)
 {
-    if (base == m_base)
+    if (!assign(m_base, base))
         return;
-    m_base = base;
     reset();
     m_filtersAsked = false;
     m_filterFetcher.abortAll();
@@ -74,7 +65,7 @@ QVariantList WikiMazeSearch::results() const
 {
     QVariantList out;
     for (const MetaPreview& m : m_items)
-        out << previewMap(m);
+        out << toMap(m);
     return out;
 }
 

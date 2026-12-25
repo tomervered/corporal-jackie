@@ -14,15 +14,6 @@
 namespace cj::stremio {
 namespace {
 
-QStringList stringList(const QJsonValue& v)
-{
-    QStringList out;
-    for (const QJsonValue& item : v.toArray())
-        if (item.isString())
-            out << item.toString();
-    return out;
-}
-
 // encodeURIComponent, as Stremio clients use for ids and extra values.
 QString encodeComponent(const QString& s)
 {
@@ -64,21 +55,47 @@ bool Manifest::serves(const QString& resource, const QString& type, const QStrin
     return false;
 }
 
-std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
+QStringList stringList(const QJsonValue& v)
+{
+    QStringList out;
+    for (const QJsonValue& item : v.toArray())
+        if (item.isString())
+            out << item.toString();
+    return out;
+}
+
+Manifest readNames(const QJsonObject& json)
 {
     Manifest m;
     m.id = json.value("id").toString();
     m.name = json.value("name").toString();
     m.version = json.value("version").toString();
+    m.description = json.value("description").toString();
+    m.logo = links::imageLinkOrEmpty(json.value("logo").toString());
+    m.types = stringList(json.value("types"));
+    m.idPrefixes = stringList(json.value("idPrefixes"));
+    return m;
+}
+
+Catalog readCatalogNames(const QJsonObject& json)
+{
+    Catalog c;
+    c.type = json.value("type").toString();
+    c.id = json.value("id").toString();
+    c.name = json.value("name").toString();
+    if (c.name.isEmpty())
+        c.name = c.id;
+    return c;
+}
+
+std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
+{
+    Manifest m = readNames(json);
     if (m.id.isEmpty() || m.name.isEmpty()) {
         if (error)
             *error = QStringLiteral("not a Stremio add-on manifest (no id or name)");
         return std::nullopt;
     }
-    m.description = json.value("description").toString();
-    m.logo = links::imageLinkOrEmpty(json.value("logo").toString());
-    m.types = stringList(json.value("types"));
-    m.idPrefixes = stringList(json.value("idPrefixes"));
     for (const QJsonValue& r : json.value("resources").toArray()) {
         Resource res;
         if (r.isString()) {
@@ -94,12 +111,7 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
     }
     for (const QJsonValue& c : json.value("catalogs").toArray()) {
         const QJsonObject o = c.toObject();
-        Catalog cat;
-        cat.type = o.value("type").toString();
-        cat.id = o.value("id").toString();
-        cat.name = o.value("name").toString();
-        if (cat.name.isEmpty())
-            cat.name = cat.id;
+        Catalog cat = readCatalogNames(o);
         // Current form: "extra": [{"name": "search", "isRequired": true}].
         for (const QJsonValue& e : o.value("extra").toArray()) {
             const QJsonObject eo = e.toObject();
@@ -341,15 +353,7 @@ QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId
 
 bool isSafeHeader(const QString& name, const QString& value)
 {
-    if (name.isEmpty() || name.size() > 256 || value.size() > 8192)
-        return false;
-    for (QChar c : name)
-        if (c.unicode() <= 0x20 || c.unicode() >= 0x7f || c == QLatin1Char(':'))
-            return false;
-    for (QChar c : value)
-        if ((c.unicode() < 0x20 && c != QLatin1Char('\t')) || c.unicode() == 0x7f)
-            return false;
-    return true;
+    return name.size() <= 256 && value.size() <= 8192 && links::isSafeHeader(name, value);
 }
 
 QList<SubtitleSource> parseSubtitles(const QJsonObject& json)

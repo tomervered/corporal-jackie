@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // An item's details and, for a series, its episodes. For a movie, the ways
 // to play it are listed here once the person presses Find streams: opening

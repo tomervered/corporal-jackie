@@ -1,0 +1,99 @@
+diff --git a/buildscripts/buildall.sh b/buildscripts/buildall.sh
+index 3250620..f8a0e58 100755
+--- a/buildscripts/buildall.sh
++++ b/buildscripts/buildall.sh
+@@ -69,6 +69,8 @@ loadarch () {
+ 	export CC=$cc_triple-clang
+ 	export CXX=$cc_triple-clang++
+ 	export LDFLAGS="-Wl,-O1,--icf=safe -Wl,-z,max-page-size=16384"
++	export CFLAGS="-O2 -ffunction-sections -fdata-sections"
++	export CXXFLAGS="$CFLAGS"
+ 	export AR=llvm-ar
+ 	export RANLIB=llvm-ranlib
+ 
+diff --git a/buildscripts/include/depinfo.sh b/buildscripts/include/depinfo.sh
+index 509846e..c80605e 100755
+--- a/buildscripts/include/depinfo.sh
++++ b/buildscripts/include/depinfo.sh
+@@ -35,7 +35,7 @@ dep_libass=(freetype2 fontconfig fribidi harfbuzz unibreak)
+ dep_lua=()
+ dep_libplacebo=()
+ dep_curl=(mbedtls)
+-dep_mpv=(ffmpeg libass lua libplacebo curl)
++dep_mpv=(ffmpeg libass libplacebo)
+ dep_mpv_android=(mpv)
+ 
+ 
+diff --git a/buildscripts/include/download-deps.sh b/buildscripts/include/download-deps.sh
+index b20e9d6..811df6e 100755
+--- a/buildscripts/include/download-deps.sh
++++ b/buildscripts/include/download-deps.sh
+@@ -65,23 +65,9 @@ fi
+ # libass
+ [ ! -d libass ] && git clone https://github.com/libass/libass
+ 
+-# lua
+-if [ ! -d lua ]; then
+-	mkdir lua
+-	$WGET https://www.lua.org/ftp/lua-$v_lua.tar.gz -O - | \
+-		tar -xz -C lua --strip-components=1
+-fi
+-
+ # libplacebo
+ [ ! -d libplacebo ] && git clone --recursive https://github.com/haasn/libplacebo
+ 
+-# curl
+-if [ ! -d curl ]; then
+-	mkdir curl
+-	$WGET https://curl.se/download/curl-$v_curl.tar.gz -O - | \
+-		tar -xz -C curl --strip-components=1
+-fi
+-
+ # mpv
+ [ ! -d mpv ] && git clone https://github.com/mpv-player/mpv
+ 
+diff --git a/buildscripts/libmpv.map b/buildscripts/libmpv.map
+new file mode 100644
+index 0000000..f62ed3e
+--- /dev/null
++++ b/buildscripts/libmpv.map
+@@ -0,0 +1 @@
++{ global: mpv_*; av_jni_set_*; local: *; };
+diff --git a/buildscripts/scripts/ffmpeg.sh b/buildscripts/scripts/ffmpeg.sh
+index c7e9567..6389ff7 100755
+--- a/buildscripts/scripts/ffmpeg.sh
++++ b/buildscripts/scripts/ffmpeg.sh
+@@ -29,14 +29,14 @@ args=(
+ 	--extra-cflags="-I$prefix_dir/include $cpuflags" --extra-ldflags="-L$prefix_dir/lib"
+ 
+ 	--enable-{jni,mediacodec,mbedtls,libdav1d,libxml2} --disable-vulkan
+-	--disable-static --enable-shared --enable-{gpl,version3}
++	--enable-static --disable-shared --enable-pic --ar=llvm-ar --ranlib=llvm-ranlib --enable-version3
+ 
+ 	# disable unneeded parts
+ 	--disable-{stripping,doc,programs}
+ 	# to keep the build lean we disable some feature quite aggressively:
+ 	# - muxers, encoders: mpv-android does not have any way to use these
+ 	# - devices: no practical use on Android
+-	--disable-{muxers,encoders,devices}
++	--disable-{muxers,encoders,devices,filters} --enable-filter=$FFMPEG_FILTERS
+ 	# useful to taking screenshots
+ 	--enable-encoder=mjpeg,png
+ 	# useful for the `dump-cache` command
+diff --git a/buildscripts/scripts/mpv.sh b/buildscripts/scripts/mpv.sh
+index b1ad44a..9bfb722 100755
+--- a/buildscripts/scripts/mpv.sh
++++ b/buildscripts/scripts/mpv.sh
+@@ -15,9 +15,11 @@ fi
+ 
+ unset CC CXX # meson wants these unset
+ 
++"$PACKAGING/give-needs.sh" "$prefix_dir"/lib/pkgconfig/lib{av,sw}*.pc
+ meson setup $build --cross-file "$prefix_dir"/crossfile.txt \
+ 	--default-library shared \
+-	-Diconv=disabled -D{lua,libcurl}=enabled \
++	-Dc_link_args="$LDFLAGS -Wl,--gc-sections -Wl,--version-script=$PWD/../../libmpv.map" \
++	-Diconv=disabled -Dlua=disabled -Dlibcurl=disabled -Dgpl=false \
+ 	-Dlibmpv=true -Dcplayer=false \
+ 	-Dmanpage-build=disabled
+ 

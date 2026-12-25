@@ -16,6 +16,7 @@
 namespace cj {
 
 class LibraryDatabase;
+struct Choice;
 
 class Preferences : public QObject
 {
@@ -47,6 +48,12 @@ class Preferences : public QObject
     Q_PROPERTY(QVariantMap colorEdits READ colorEdits WRITE setColorEdits NOTIFY themeChanged)
     // The upscaler badge over the video (top left).
     Q_PROPERTY(bool screenshots READ screenshots WRITE setScreenshots NOTIFY screenshotsChanged)
+    // A TV remote (Tomer, 2026-12-25): its Back button goes back in the app
+    // (closes a panel, the bar, the video, a page) instead of leaving it;
+    // and in the player Up from the bar's buttons stops on the time bar,
+    // where left and right then jump.
+    Q_PROPERTY(bool remoteBack READ remoteBack WRITE setRemoteBack NOTIFY remoteChanged)
+    Q_PROPERTY(bool upToSeekBar READ upToSeekBar WRITE setUpToSeekBar NOTIFY remoteChanged)
     Q_PROPERTY(bool showUpscalerBadge READ showUpscalerBadge WRITE setShowUpscalerBadge NOTIFY upscalerBadgeChanged)
     // With white or near-white panels the player's controls turn charcoal,
     // unless this is on.
@@ -124,6 +131,10 @@ public:
     QString colorMode() const { return m_colorMode; }
     bool screenshots() const { return m_screenshots; }
     void setScreenshots(bool on);
+    bool remoteBack() const { return m_remoteBack; }
+    void setRemoteBack(bool on);
+    bool upToSeekBar() const { return m_upToSeekBar; }
+    void setUpToSeekBar(bool on);
     bool showUpscalerBadge() const { return m_upscalerBadge; }
     void setShowUpscalerBadge(bool on);
     // How strong the fade behind the player's controls is: full, half, little or off.
@@ -184,10 +195,10 @@ signals:
     void privacyChanged();
     // The catalog add-on went from off to on or back: install or remove it.
     void catalogAddonChoiceChanged(bool on);
-    void appearanceChanged();
     void themeChanged();
     void upscalerBadgeChanged();
     void screenshotsChanged();
+    void remoteChanged();
     void playerHaloChanged();
     void interfaceSizeChanged();
     void savedPalettesChanged();
@@ -200,6 +211,9 @@ signals:
     void subtitleLanguagesChanged();
 
 private:
+    template <typename T>
+    void change(T& field, const T& value, const QString& key, void (Preferences::*changed)());
+    void change(QString& field, const QString& word, const Choice& choice, void (Preferences::*changed)());
     void save();
     void savePrivacy(bool catalogBefore);
     QString effectiveFolder() const;
@@ -224,6 +238,8 @@ private:
     QVariantMap m_colorEdits;
     bool m_upscalerBadge = true;
     bool m_screenshots = true;
+    bool m_remoteBack = true;
+    bool m_upToSeekBar = true;
     QString m_playerHalo = QStringLiteral("full");
     QString m_interfaceSize = QStringLiteral("auto");
     QVariantList m_savedPalettes;

@@ -19,6 +19,17 @@ public:
     // phone's touch-vibration setting: "tick" (a seek tap, a pinch snapping)
     // or "press" (a button). Does nothing off Android.
     Q_INVOKABLE void haptic(const QString& kind);
+    // A TV's typing (AndroidSupport editAndroidText): an Android text box
+    // over the field at x, y, width, height (the window's logical pixels)
+    // opens the system keyboard; textEdited follows what is typed, and
+    // textDone comes once (accepted: the keyboard's Search or Done key).
+    // Off Android textDone comes at once, unchanged.
+    Q_INVOKABLE void editText(const QString& text, const QString& hint, double x, double y, double width,
+                              double height, double textPx, bool search);
+
+signals:
+    void textEdited(const QString& text, int cursor);
+    void textDone(const QString& text, bool accepted);
 };
 
 } // namespace cj

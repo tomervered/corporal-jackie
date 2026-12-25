@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // One category of Settings (Gallery look, 2026-12-13): its rows as cards,
 // one under the other. SettingsPanel lists the categories (a column on the

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // One line in a list: a name, details under it, and how far it was watched.
 ItemDelegate {

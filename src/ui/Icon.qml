@@ -15,17 +15,29 @@ Item {
     implicitHeight: size
     // Recent Qt draws the curves with antialiasing directly, without a
     // multisampled framebuffer per icon. Keep the Qt 6.4 fallback.
-    layer.enabled: !shape.usesCurveRenderer && GraphicsInfo.api !== GraphicsInfo.Software
-    layer.samples: 4
+    // OpenGL ES 2 (a Mali-450 in the Mi Box S, Tomer, 2026-12-25) draws no
+    // curve-renderer icon at all, and may have no multisampling: there the
+    // icon is drawn at twice its size into its layer and scaled down.
+    readonly property bool weakGpu: GraphicsInfo.api === GraphicsInfo.OpenGL
+        && GraphicsInfo.renderableType === GraphicsInfo.SurfaceFormatOpenGLES && GraphicsInfo.majorVersion < 3
+    readonly property real layerScale: weakGpu ? 2 : 1
+    layer.enabled: (!shape.usesCurveRenderer || weakGpu) && GraphicsInfo.api !== GraphicsInfo.Software
+    layer.samples: weakGpu ? 0 : 4
     layer.smooth: true
-    layer.textureSize: Qt.size(Math.ceil(size * Screen.devicePixelRatio), Math.ceil(size * Screen.devicePixelRatio))
+    layer.textureSize: Qt.size(Math.ceil(size * Screen.devicePixelRatio * layerScale), Math.ceil(size * Screen.devicePixelRatio * layerScale))
 
     readonly property var path: Icons.paths[name] || ["", false]
 
     Shape {
         id: shape
         readonly property bool usesCurveRenderer: "preferredRendererType" in shape
-        Component.onCompleted: if (usesCurveRenderer) shape.preferredRendererType = Shape.CurveRenderer
+        // A binding: the graphics API is known only once the window shows.
+        // (A Binding element with a target: Qt 6.4 has no such property.)
+        Binding {
+            target: shape.usesCurveRenderer ? shape : null
+            property: "preferredRendererType"
+            value: icon.weakGpu ? Shape.GeometryRenderer : Shape.CurveRenderer
+        }
         width: 24
         height: 24
         scale: icon.size / 24

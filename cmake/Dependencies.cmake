@@ -30,16 +30,10 @@ else()
     add_library(cj::mpv ALIAS cj_mpv)
 endif()
 
-# Android: FFmpeg's JNI hooks are called directly (src/targets/AndroidSupport.cpp).
+# Android: the NDK toolchain only searches its own sysroot, so pkg-config's
+# libraries come back as bare -l flags; tell the linker where they are.
 if(ANDROID)
-    pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
-    add_library(cj::avcodec ALIAS PkgConfig::AVCODEC)
-    # The NDK toolchain only searches its own sysroot, so pkg-config's
-    # libraries come back as bare -l flags; tell the linker where they are.
-    foreach(_cj_pc MPV AVCODEC)
-        set_property(TARGET PkgConfig::${_cj_pc} APPEND PROPERTY
-                     INTERFACE_LINK_DIRECTORIES ${${_cj_pc}_LIBRARY_DIRS})
-    endforeach()
+    set_property(TARGET PkgConfig::MPV APPEND PROPERTY INTERFACE_LINK_DIRECTORIES ${MPV_LIBRARY_DIRS})
 endif()
 
 # --- libtorrent-rasterbar ---------------------------------------------------
@@ -48,7 +42,16 @@ endif()
 # Put its prefix in CMAKE_PREFIX_PATH. Any other libtorrent 2.x still works,
 # without the patch, and the configure step says so.
 option(CJ_REQUIRE_PATCHED_LIBTORRENT "Fail unless libtorrent is the patched build from third_party/libtorrent" OFF)
+if(WIN32)
+    # OpenSSL inside the player: only libtorrent uses it (Qt uses Windows'
+    # own TLS), and the link keeps the part it calls.
+    set(OPENSSL_USE_STATIC_LIBS ON)
+endif()
 find_package(LibtorrentRasterbar 2.0 CONFIG QUIET)
+if(WIN32 AND TARGET OpenSSL::Crypto)
+    # Windows' random numbers, which CMake's OpenSSL module does not name.
+    set_property(TARGET OpenSSL::Crypto APPEND PROPERTY INTERFACE_LINK_LIBRARIES bcrypt)
+endif()
 if(TARGET LibtorrentRasterbar::torrent-rasterbar)
     add_library(cj::libtorrent ALIAS LibtorrentRasterbar::torrent-rasterbar)
     get_filename_component(_cj_lt_prefix "${LibtorrentRasterbar_DIR}/../../.." ABSOLUTE)
@@ -91,7 +94,11 @@ endif()
 # release builds). Android reads gamepads through its own events instead.
 option(CJ_REQUIRE_SDL3 "Fail unless SDL3 is found (gamepad support)" OFF)
 if(NOT ANDROID)
-    find_package(SDL3 CONFIG QUIET COMPONENTS SDL3-shared)
+    # Ours first, built beside mpv (build-mpv.sh): gamepads only, static.
+    find_package(SDL3 CONFIG QUIET PATHS "${MPV_PREFIX}" NO_DEFAULT_PATH)
+    if(NOT TARGET SDL3::SDL3)
+        find_package(SDL3 CONFIG QUIET)
+    endif()
     if(TARGET SDL3::SDL3)
         message(STATUS "Gamepads: SDL3 ${SDL3_VERSION}")
     elseif(CJ_REQUIRE_SDL3)

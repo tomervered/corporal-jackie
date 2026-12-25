@@ -19,7 +19,7 @@ Each file keeps its owner's copyright line and permission text, which the licens
 
 - `0001-d3d11-dxinterop.patch` (mpv 0.41). The new file `video/out/opengl/hwdec_d3d11gldx.c` was written for Corporal Jackie. mpv has an older bridge for Direct3D 9 (`hwdec_dxva2gldx.c`), and the structure of our file follows it in places (about a quarter of the lines), so the new file carries mpv's LGPL-2.1-or-later header and stays under that license. The other two hunks are small edits to mpv's `meson.build` and `hwdec.c`. Patched files keep mpv's license; the app links the resulting library dynamically.
 - libtorrent patch: one patch to libtorrent 2.1.2, which is BSD-3-Clause; the patch stays under that license.
-- FFmpeg: one upstream one-line fix for CVE-2026-70628, applied by `build-mpv.sh` (`docs/SECURITY.md`). FFmpeg is built without `--enable-gpl`.
+- FFmpeg: one upstream one-line fix for CVE-2026-70628, in `packaging/ffmpeg-dvbsub-overflow.patch` (`docs/SECURITY.md`). FFmpeg is built without `--enable-gpl`.
 
 ## Copied add-on manifest (`src/sources/StremioAdapter.cpp`)
 
@@ -31,7 +31,7 @@ Each file keeps its owner's copyright line and permission text, which the licens
 | --- | --- | --- |
 | `subtitle-sample.jpg` | Hand-drawn frame from Winsor McCay's *Gertie the Dinosaur* (1914), Wikimedia Commons, marked public domain | Clear |
 | `logo.png` | Replaced 2026-12-02 by a picture the project owner supplied (its file name says it was made with ChatGPT's image tool). The old badge from commit `ea02a49` is gone | **Open: the project owner has to state the origin and that Corporal Jackie may distribute it** |
-| `app-icon.png`, `packaging/icons/*` | The same picture as `logo.png` (window, .exe and macOS icons) | Follows `logo.png` |
+| `packaging/icons/*` | The same picture as `logo.png` (.exe and macOS icons) | Follows `logo.png` |
 
 If the origin of `logo.png` cannot be shown, the logo and the window icon are replaced before a release.
 

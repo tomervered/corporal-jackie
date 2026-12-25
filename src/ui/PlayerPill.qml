@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // A pill in the player's cards (Gallery mock-ups 14 and 15): the tabs of
 // Audio & subtitles, the Timing row's Earlier, Later and Reset, and the

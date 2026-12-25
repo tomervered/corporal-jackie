@@ -11,6 +11,19 @@ bool isWebLink(const QUrl& url)
     return (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !url.host().isEmpty();
 }
 
+bool isSafeHeader(const QString& name, const QString& value)
+{
+    if (name.isEmpty())
+        return false;
+    for (QChar c : name)
+        if (c.unicode() <= 0x20 || c.unicode() >= 0x7f || c == QLatin1Char(':'))
+            return false;
+    for (QChar c : value)
+        if ((c.unicode() < 0x20 && c != QLatin1Char('\t')) || c.unicode() == 0x7f)
+            return false;
+    return true;
+}
+
 bool isNetworkPath(const QString& pathOrUrl)
 {
     const QString t = pathOrUrl.trimmed();

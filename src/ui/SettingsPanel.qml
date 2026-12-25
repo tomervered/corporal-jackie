@@ -1,7 +1,6 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import CorporalJackie.Player   // FilePicker
 import "Format.js" as Format
-import QtQuick.Dialogs
 
 // Settings (press P), a page of groups that each open on their own:
 // Appearance, Picture, Subtitles, Torrents and copyright, Privacy, Torrent
@@ -36,17 +35,16 @@ Item {
     readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Downloads", "Torrents", "Privacy", "Backup"]
     function listGroups() {
         const all = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
-        if (!tv && !Theme.phone) return all
+        if (!screenOrder) return all
         const rank = g => { const i = tvOrder.indexOf(g.shortTitle); return i < 0 ? tvOrder.length : i }
         return all.map((g, i) => [g, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0])
     }
-    Component.onCompleted: {
-        groups = listGroups()
-        pick(0)
-    }
-    onTvChanged: { groups = listGroups(); pick(0) }
-    readonly property bool phoneOrder: Theme.phone
-    onPhoneOrderChanged: { groups = listGroups(); pick(0) }
+    // The layout can change while Settings is open (tests, a window moved to a TV).
+    readonly property bool screenOrder: tv || Theme.phone
+    function relist() { groups = listGroups(); pick(0) }
+    Component.onCompleted: relist()
+    onTvChanged: relist()
+    onScreenOrderChanged: relist()
     function pick(index) {
         current = Math.max(0, Math.min(index, groups.length - 1))
         // The list's own arrow keys step from its currentIndex: keep it on
@@ -88,19 +86,17 @@ Item {
     property var importAsks: []     // ...to the add-ons and folders it adds
 
     function finishImport(withAddonsAndFolders) {
-        const error = library.importFrom(panel.importFile, withAddonsAndFolders)
-        panel.result = error !== "" ? error : "Imported."
+        panel.result = library.importFrom(panel.importFile, withAddonsAndFolders) || "Imported."
         panel.importAsks = []
         panel.importFile = ""
     }
 
+    // The colours changed by hand, by mode.
+    readonly property var colorEdits: preferences.colorEdits || {}
     // One colour of the current look, as Appearance edits it.
     function setColor(key, value) {
-        const edits = JSON.parse(JSON.stringify(preferences.colorEdits || {}))
-        const own = edits[Theme.mode] || {}
-        own[key] = value.toString().slice(0, 7)
-        edits[Theme.mode] = own
-        preferences.colorEdits = edits
+        const own = Object.assign({}, colorEdits[Theme.mode], { [key]: value.toString().slice(0, 7) })
+        preferences.colorEdits = Object.assign({}, colorEdits, { [Theme.mode]: own })
     }
     // The four colours in use now.
     function currentColors() {
@@ -109,31 +105,26 @@ Item {
     function paletteKey(colors) {
         return [colors.accent, colors.canvas, colors.panel, colors.text].join("/").toLowerCase()
     }
+    // A palette is [name, colours, mode]: a mode with no changes, or Custom
+    // with the palette's four colours.
     function usePalette(entry) {
-        const edits = JSON.parse(JSON.stringify(preferences.colorEdits || {}))
-        if (entry[2] !== "custom") {
-            delete edits[entry[2]]
-        } else {
-            const c = entry[1]
-            edits.custom = { accent: c.accent, canvas: c.canvas, panel: c.panel, text: c.text }
-        }
-        preferences.setTheme(entry[2], edits)
+        const [, c, mode] = entry
+        preferences.setTheme(mode, mode !== "custom" ? editsWithout(mode)
+            : Object.assign({}, colorEdits, { custom: { accent: c.accent, canvas: c.canvas, panel: c.panel, text: c.text } }))
+    }
+    function editsWithout(mode) {
+        const edits = Object.assign({}, colorEdits)
+        delete edits[mode]
+        return edits
+    }
+    readonly property var palettes: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))
+    readonly property string liveKey: Theme.mode === "custom" ? paletteKey(currentColors()) : ""
+    function inUse(palette) {
+        return Theme.mode === palette[2]
+            && (palette[2] === "custom" ? paletteKey(palette[1]) === liveKey : !colorEdits[palette[2]])
     }
     // The name of the palette in use, for the TV's palette row.
-    function paletteName() {
-        const live = paletteKey(currentColors())
-        for (const p of Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom"]))) {
-            if (p[2] === "custom" ? (Theme.mode === "custom" && paletteKey(p[1]) === live)
-                                  : (Theme.mode === p[2] && !(preferences.colorEdits || {})[p[2]]))
-                return p[0]
-        }
-        return "Custom"
-    }
-    function resetColors() {
-        const edits = JSON.parse(JSON.stringify(preferences.colorEdits || {}))
-        delete edits[Theme.mode]
-        preferences.colorEdits = edits
-    }
+    readonly property string paletteName: (palettes.find(inUse) || ["Custom"])[0]
 
     // --- The categories ------------------------------------------------------
     component CategoryEntry: ItemDelegate {
@@ -333,13 +324,11 @@ Item {
                     // A TV: "Color palette  ●●●  Olive  ›", OK opens the tiles
                     // (TV mock-up 11).
                     tvExpands: true
-                    tvValue: panel.paletteName()
+                    tvValue: panel.paletteName
                     tvDots: [Theme.accent, Theme.canvas, Theme.text]
                     title: Theme.tenFoot ? "Color palette" : "Color Palettes"
                     detail: "Saved and imported palettes appear here."
                     Flow {
-                        id: palettePicker
-                        readonly property string liveKey: Theme.mode === "custom" ? panel.paletteKey(panel.currentColors()) : ""
                         // Four tiles to a row at every size. The width is the
                         // tiles' own, each rounded as it is drawn: 440 x scale
                         // rounded on its own came out a pixel short at a scale
@@ -351,21 +340,19 @@ Item {
                         width: perRow * Theme.s(104) + (perRow - 1) * Theme.s(8)
                         spacing: Theme.s(8)
                         Repeater {
-                            model: Theme.palettes.concat((preferences.savedPalettes || []).map(p => [p.name, p, "custom", true]))
+                            model: panel.palettes
                             AbstractButton {
                                 id: paletteButton
                                 required property var modelData
                                 readonly property var colors: modelData[1]
-                                readonly property string mode: modelData[2]
-                                readonly property string key: mode === "custom" ? panel.paletteKey(colors) : ""
-                                readonly property bool chosen: Theme.mode === mode && (mode === "custom"
-                                    ? key === palettePicker.liveKey : !(preferences.colorEdits || {})[mode])
+                                readonly property bool chosen: panel.inUse(modelData)
                                 objectName: "palette-" + modelData[0]
                                 width: Theme.s(104); height: Theme.s(58)
                                 hoverEnabled: true
                                 // A TV: the focused tile grows with a white edge
                                 // (Tomer, 2026-12-15: no focus showed on them).
                                 readonly property bool tvLit: Theme.tenFoot && activeFocus
+                                readonly property bool lit: chosen || visualFocus || hovered
                                 scale: tvLit ? 1.1 : 1
                                 z: tvLit ? 1 : 0
                                 Behavior on scale { NumberAnimation { duration: 120 } }
@@ -374,8 +361,8 @@ Item {
                                 background: Rectangle {
                                     radius: Theme.s(7)
                                     color: paletteButton.colors.canvas
-                                    border.width: paletteButton.tvLit ? Theme.s(3) : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.s(2) : 1
-                                    border.color: paletteButton.tvLit ? Theme.canvas : paletteButton.chosen || paletteButton.visualFocus || paletteButton.hovered ? Theme.accent : Theme.line
+                                    border.width: paletteButton.tvLit ? Theme.s(3) : paletteButton.lit ? Theme.s(2) : 1
+                                    border.color: paletteButton.tvLit ? Theme.canvas : paletteButton.lit ? Theme.accent : Theme.line
                                     Rectangle {
                                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Theme.s(5) }
                                         height: Theme.s(20)
@@ -443,8 +430,7 @@ Item {
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: swatchRow.modelData[1] + " color"
-                                    ToolTip.visible: Theme.tips && hovered
-                                    ToolTip.text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color"
+                                    Tip { shown: swatch.hovered; text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color" }
                                     background: Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.canvas
@@ -480,15 +466,15 @@ Item {
                     title: "Restore palette's colors"
                     AppButton {
                         text: "Restore defaults"
-                        enabled: !!(preferences.colorEdits || {})[Theme.mode] && Theme.mode !== "custom"
-                        onClicked: panel.resetColors()
+                        enabled: !!panel.colorEdits[Theme.mode] && Theme.mode !== "custom"
+                        onClicked: preferences.colorEdits = panel.editsWithout(Theme.mode)
                     }
                 }
                 SettingRow {
                     id: saveRow
                     visible: !Theme.tenFoot
                     title: "Save Palette"
-                    detail: saveRow.result !== "" ? saveRow.result : "Name it to add it to Color Palettes, or export it to a file to share."
+                    detail: saveRow.result || "Name it to add it to Color Palettes, or export it to a file to share."
                     property string result: ""
                     Flow {
                         // Field, Save and Export on one line where they fit.
@@ -508,9 +494,10 @@ Item {
                             text: "Save"
                             enabled: paletteName.text.trim() !== ""
                             onClicked: {
-                                const error = preferences.savePalette(paletteName.text, panel.currentColors())
-                                if (error === "") panel.usePalette([paletteName.text.trim(), panel.currentColors(), "custom"])
-                                saveRow.result = error !== "" ? error : "Saved as " + paletteName.text.trim() + "."
+                                const name = paletteName.text.trim()
+                                const error = preferences.savePalette(name, panel.currentColors())
+                                if (error === "") panel.usePalette([name, panel.currentColors(), "custom"])
+                                saveRow.result = error || "Saved as " + name + "."
                             }
                         }
                         AppButton {
@@ -524,7 +511,7 @@ Item {
                     id: importRow
                     visible: !Theme.tenFoot
                     title: "Import a Palette"
-                    detail: importRow.result !== "" ? importRow.result : "Load a palette file someone shared. It is added to Color Palettes and used."
+                    detail: importRow.result || "Load a palette file someone shared. It is added to Color Palettes and used."
                     property string result: ""
                     AppButton {
                         objectName: "importColors"
@@ -658,6 +645,22 @@ Item {
                     onToggled: on => preferences.vibration = on
                 }
                 SettingSwitch {
+                    objectName: "remoteBackToggle"
+                    visible: Theme.device !== null
+                    title: "Back button goes back in the app"
+                    detail: "The remote's Back button (a phone's back gesture) closes the open panel, the player's bar, then the video, and goes to the page before. Off: Android's own Back."
+                    checked: preferences.remoteBack
+                    onToggled: on => preferences.remoteBack = on
+                }
+                SettingSwitch {
+                    objectName: "upToSeekBarToggle"
+                    visible: Theme.device !== null || (typeof input !== "undefined" && input.tvDevice)
+                    title: "Up in the player stops at the time bar"
+                    detail: "With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons."
+                    checked: preferences.upToSeekBar
+                    onToggled: on => preferences.upToSeekBar = on
+                }
+                SettingSwitch {
                     objectName: "startMenuToggle"
                     visible: desktop.available
                     title: "Show in the Start menu"
@@ -696,9 +699,18 @@ Item {
                     Column {
                         width: panel.rowSpace - Theme.s(36)
                         spacing: Theme.s(4)
-                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search." }
-                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats." }
-                        SettingNote { color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted; text: "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring." }
+                        Repeater {
+                            model: [
+                                "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search.",
+                                "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats.",
+                                "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring."
+                            ]
+                            SettingNote {
+                                required property string modelData
+                                color: controllerManual.lit ? Theme.mix(Theme.canvas, Theme.text, 0.25) : Theme.muted
+                                text: modelData
+                            }
+                        }
                     }
                 }
             }
@@ -727,8 +739,7 @@ Item {
                         width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
                         Accessible.name: modelData[1]
-                        ToolTip.visible: Theme.tips && hovered
-                        ToolTip.text: modelData[1]
+                        Tip { shown: presetButton.hovered; text: presetButton.modelData[1] }
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {
                             radius: Theme.s(5)
@@ -741,59 +752,51 @@ Item {
             }
             AppButton {
                 text: "Other color…"
-                onClicked: { colorDialog.key = colorPopup.key; colorDialog.selectedColor = Theme[colorPopup.key]; colorPopup.close(); colorDialog.open() }
+                onClicked: { colorDialog.key = colorPopup.key; const color = Theme[colorPopup.key]; colorPopup.close(); colorDialog.show(color) }
             }
         }
     }
-    ColorDialog {
+    ColorPicker {
         id: colorDialog
+        objectName: "colorDialog"
         property string key
-        title: "Pick a color"
-        onAccepted: panel.setColor(key, selectedColor)
+        parent: panel.Window.contentItem
+        anchors.centerIn: parent
+        onPicked: color => panel.setColor(key, color)
+        onClosed: if (colorPopup.parent) colorPopup.parent.forceActiveFocus()   // back on its swatch
     }
-    FileDialog {
+    FilePicker {
         id: exportDialog
         title: "Export library and history"
-        fileMode: FileDialog.SaveFile
+        mode: FilePicker.SaveFile
         defaultSuffix: "json"
         nameFilters: ["Corporal Jackie export (*.json)"]
-        onAccepted: {
-            const error = library.exportTo(selectedFile)
-            panel.result = error !== "" ? error : "Exported."
-        }
+        onAccepted: panel.result = library.exportTo(selected) || "Exported."
     }
-    FileDialog {
+    FilePicker {
         id: importDialog
         title: "Import library and history"
-        fileMode: FileDialog.OpenFile
         nameFilters: ["Corporal Jackie export (*.json)", "All files (*)"]
         onAccepted: {
             panel.result = ""
-            panel.importFile = selectedFile
-            panel.importAsks = library.importAsks(selectedFile)
+            panel.importFile = selected
+            panel.importAsks = library.importAsks(selected)
             if (panel.importAsks.length === 0)
                 panel.finishImport(false)
         }
     }
-    FileDialog {
+    FilePicker {
         id: colorsExportDialog
         title: "Export colors"
-        fileMode: FileDialog.SaveFile
+        mode: FilePicker.SaveFile
         defaultSuffix: "json"
         nameFilters: ["Corporal Jackie colors (*.json)"]
-        onAccepted: {
-            const error = preferences.exportColors(selectedFile, paletteName.text, panel.currentColors())
-            saveRow.result = error !== "" ? error : "Exported."
-        }
+        onAccepted: saveRow.result = preferences.exportColors(selected, paletteName.text, panel.currentColors()) || "Exported."
     }
-    FileDialog {
+    FilePicker {
         id: colorsImportDialog
         title: "Import colors"
-        fileMode: FileDialog.OpenFile
         nameFilters: ["Corporal Jackie colors (*.json)", "All files (*)"]
-        onAccepted: {
-            const error = preferences.importColors(selectedFile)
-            importRow.result = error !== "" ? error : "Imported and added to Color Palettes."
-        }
+        onAccepted: importRow.result = preferences.importColors(selected) || "Imported and added to Color Palettes."
     }
 }

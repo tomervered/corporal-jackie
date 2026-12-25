@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // Secondary text: hints, counts, messages.
 Text {

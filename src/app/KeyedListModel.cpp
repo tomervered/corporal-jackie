@@ -1,5 +1,6 @@
 #include "KeyedListModel.h"
 
+#include "Assign.h"
 #include <QVariantMap>
 
 #include <algorithm>
@@ -13,9 +14,8 @@ QString KeyedListModel::keyOf(const QVariant& value) const
 
 void KeyedListModel::setKeyRole(const QString& role)
 {
-    if (role == m_keyRole)
+    if (!assign(m_keyRole, role))
         return;
-    m_keyRole = role;
     emit keyRoleChanged();
 }
 

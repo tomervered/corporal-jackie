@@ -12,6 +12,7 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "InputRouter.h"
+#include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "Library.h"
 #include "Preferences.h"
@@ -93,6 +94,7 @@ private slots:
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
         qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
+        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
         qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("Use the app's session"));
         qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
                                          QStringLiteral("Enums only"));
@@ -511,7 +513,7 @@ private slots:
         QCOMPARE(library.progress(ep1), -1.0);
 
         QTRY_VERIFY(countItems(m_pages, "episodeWatched") == 2);
-        QQuickItem* toggle = findVisible(m_pages, "episodeWatched");
+        QQuickItem* toggle = visibleItem(m_pages, "episodeWatched");
         QVERIFY(toggle);
         QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
         QTRY_COMPARE(library.progress(ep1), 1.0);
@@ -537,7 +539,7 @@ private slots:
         QTRY_VERIFY(!browser.detailLoading());
         QTRY_COMPARE(episodeList->property("currentIndex").toInt(), 1);
 
-        QQuickItem* season = findVisible(m_pages, "seasonWatched");
+        QQuickItem* season = visibleItem(m_pages, "seasonWatched");
         QVERIFY(season);
         QVERIFY(QMetaObject::invokeMethod(season, "clicked"));
         QTRY_COMPARE(library.progress(ep2), 1.0);
@@ -662,8 +664,8 @@ private slots:
     // Downloads in the side bar, and its settings group.
     void downloadsPage()
     {
-        QQuickItem* nav = m_window->findChild<QQuickItem*>(QStringLiteral("downloadsNav"));
-        QVERIFY(nav && nav->isVisible());
+        QQuickItem* nav = visibleItem(m_window->contentItem(), "downloadsNav");
+        QVERIFY(nav);
         QVERIFY(QMetaObject::invokeMethod(nav, "clicked"));
         QCOMPARE(page(), QStringLiteral("downloads"));
         const auto downloadList = [this] { return m_window->findChild<QQuickItem*>(QStringLiteral("downloadList")); };
@@ -850,6 +852,39 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(gold, "clicked"));
             QTest::qWait(100);
             QCOMPARE(m_core->preferences().colorEdits().value(QStringLiteral("custom")).toMap().value(QStringLiteral("accent")).toString().toLower(), QStringLiteral("#e5b95c"));
+            // "Other color…": the app's own picker, by hex code, by the arrow
+            // keys and by the mouse, and not taken on Cancel.
+            auto accent = [this] { return m_core->preferences().colorEdits().value(QStringLiteral("custom")).toMap().value(QStringLiteral("accent")).toString().toLower(); };
+            QObject* picker = m_window->findChild<QObject*>(QStringLiteral("colorDialog"));
+            QVERIFY(picker);
+            picker->setProperty("key", QStringLiteral("accent"));
+            auto show = [&] { return QMetaObject::invokeMethod(picker, "show", Q_ARG(QVariant, QColor(QStringLiteral("#e5b95c")))); };
+            QVERIFY(show());
+            QTRY_VERIFY(find("colorHex"));
+            QTRY_COMPARE(find("colorHex")->property("text").toString(), QStringLiteral("#e5b95c"));
+            QTest::keyClick(m_window, Qt::Key_Down);
+            QTRY_VERIFY(find("colorHex")->property("text").toString() != QStringLiteral("#e5b95c"));
+            shot("settings-color-picker");
+            QTest::keyClick(m_window, Qt::Key_Escape);
+            QTRY_VERIFY(!picker->property("visible").toBool());
+            QCOMPARE(accent(), QStringLiteral("#e5b95c"));
+            QVERIFY(show());
+            QTRY_VERIFY(find("colorHex"));
+            QQuickItem* hex = find("colorHex");
+            hex->forceActiveFocus();
+            QVERIFY(QMetaObject::invokeMethod(hex, "selectAll"));
+            for (char c : {'f', 'f', '0', '0', '0', '0'})
+                QTest::keyClick(m_window, c);
+            QQuickItem* square = find("colorSquare");
+            QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                              square->mapToScene(QPointF(square->width() - 1, square->height() - 1)).toPoint());
+            QTRY_VERIFY(picker->property("value").toDouble() < 0.02);
+            QVERIFY(picker->property("saturation").toDouble() > 0.98);
+            QTest::keyClick(m_window, Qt::Key_Up);
+            QVERIFY(QMetaObject::invokeMethod(find("colorOk"), "clicked"));
+            QTRY_VERIFY(!picker->property("visible").toBool());
+            const QColor taken(accent());
+            QVERIFY2(taken.red() > 0 && taken.red() < 20 && taken.green() == 0 && taken.blue() == 0, qPrintable(accent()));
             QCOMPARE(find("palette-Plum"), paletteTile.data());
             QVERIFY(paletteTile);
         }
@@ -870,6 +905,24 @@ private slots:
         QVERIFY(sample && sample->isVisible());
         QTest::keyClick(m_window, Qt::Key_Escape);
         QVERIFY(!m_window->property("settingsVisible").toBool());
+        // A right click in a text field: Cut, Copy, Paste, Select all.
+        QObject* link = m_window->findChild<QObject*>(QStringLiteral("linkPopup"));
+        QVERIFY(link && QMetaObject::invokeMethod(link, "open"));
+        QTRY_VERIFY(link->property("opened").toBool());
+        QQuickItem* field = visibleItem(m_window->contentItem(), "linkField");
+        QVERIFY(field);
+        field->setProperty("text", QStringLiteral("dusk"));
+        QTest::mouseClick(m_window, Qt::RightButton, Qt::NoModifier, field->mapToScene(QPointF(field->width() / 2, field->height() / 2)).toPoint());
+        QObject* menu = nullptr;
+        QTRY_VERIFY((menu = field->findChild<QObject*>(QStringLiteral("editMenu"))) && menu->property("opened").toBool());
+        shot("edit-menu");
+        QQuickItem* all = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, all), Q_ARG(int, 3)));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, all->mapToScene(QPointF(8, 8)).toPoint());
+        QTRY_COMPARE(field->property("selectedText").toString(), QStringLiteral("dusk"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(link, "close"));
+        QTRY_VERIFY(!link->property("visible").toBool());
     }
 
     // Settings opens over any page and Escape closes it from any of its
@@ -1883,13 +1936,12 @@ private slots:
         QTRY_COMPARE(m_target.last(), QStringLiteral("chapter 1"));
         shot("player");
         auto click = [this](const char* name) {
-            QQuickItem* item = m_window->findChild<QQuickItem*>(QString::fromLatin1(name));
-            QVERIFY2(item && item->isVisible(), name);
+            QQuickItem* item = visibleItem(m_window->contentItem(), name);
+            QVERIFY2(item, name);
             QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
         auto visible = [this](const char* name) {
-            QQuickItem* item = m_window->findChild<QQuickItem*>(QString::fromLatin1(name));
-            return item && item->isVisible();
+            return visibleItem(m_window->contentItem(), name) != nullptr;
         };
 
         m_window->setProperty("controlsVisible", true);
@@ -2312,16 +2364,6 @@ private:
             found += visibleItems(child, name);
         return found;
     }
-    // The first visible item of that name under `item`, delegates included.
-    static QQuickItem* findVisible(QQuickItem* item, const char* name)
-    {
-        if (item->objectName() == QLatin1String(name) && item->isVisible())
-            return item;
-        for (QQuickItem* child : item->childItems())
-            if (QQuickItem* found = findVisible(child, name))
-                return found;
-        return nullptr;
-    }
     // How many columns the palette tiles in Settings > Appearance sit in.
     static double rightEdge(QQuickItem* item) { return item->mapToScene(QPointF(item->width(), 0)).x(); }
     double paletteRightEdge() const
@@ -2348,6 +2390,7 @@ private:
         }
         return columns.size();
     }
+    // The first visible item of that name under `item`, delegates included.
     static QQuickItem* visibleItem(QQuickItem* item, const char* name)
     {
         if (item->objectName() == QLatin1String(name) && item->isVisible())
@@ -2383,16 +2426,13 @@ private:
 
     // Every Text the app declares shows plain text: Qt's default would show
     // markup from a file or an add-on, and load its <img> links (src/ui/README).
-    // Qt Quick Controls' own labels (button and switch labels, placeholder
-    // text: QQuickMnemonicLabel, QQuickCheckLabel...) show only the app's
-    // fixed words, and are left out; Chip replaces its own.
+    // The controls draw their own words (no Qt style), so every one counts.
     void allTextIsPlain()
     {
         QStringList rich;
         const auto items = m_window->findChildren<QQuickItem*>();
         for (QQuickItem* item : items) {
-            const QByteArray type = item->metaObject()->className();
-            if (!item->inherits("QQuickText") || (type.startsWith("QQuick") && type != "QQuickText"))
+            if (!item->inherits("QQuickText"))
                 continue;
             if (item->property("textFormat").toInt() != Qt::PlainText)
                 rich << QStringLiteral("%1 \"%2\"").arg(QString::fromLatin1(item->metaObject()->className()),

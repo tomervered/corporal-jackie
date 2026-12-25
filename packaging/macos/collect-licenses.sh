@@ -43,7 +43,7 @@ cp "$TORRENT"/share/corporal-jackie/0*.patch "$LIC/libtorrent/"
 
 # mpv, FFmpeg and libplacebo are built by packaging/macos/build-mpv.sh, not
 # Homebrew: license files from their sources at the same tags.
-version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh"; }
+version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh" "$HERE/../player-parts.sh"; }
 FFMPEG_VERSION=$(version FFMPEG_VERSION)
 LIBPLACEBO_VERSION=$(version LIBPLACEBO_VERSION)
 MPV_VERSION=$(version MPV_VERSION)
@@ -59,6 +59,8 @@ fetch() {  # fetch <folder> <github owner/repo> <tag> <file>...
 fetch ffmpeg FFmpeg/FFmpeg "$FFMPEG_VERSION" LICENSE.md COPYING.LGPLv2.1
 fetch libplacebo haasn/libplacebo "$LIBPLACEBO_VERSION" LICENSE
 fetch mpv mpv-player/mpv "$MPV_VERSION" Copyright LICENSE.LGPL
+SDL_VERSION=$(version SDL_VERSION)
+fetch sdl3 libsdl-org/SDL "$SDL_VERSION" LICENSE.txt
 
 missing=""
 for f in $formulae; do
@@ -97,7 +99,10 @@ done
     echo "  https://github.com/mpv-player/mpv/tree/$MPV_VERSION"
     echo "  https://github.com/FFmpeg/FFmpeg/tree/$FFMPEG_VERSION"
     echo "  https://github.com/haasn/libplacebo/tree/$LIBPLACEBO_VERSION"
-    echo "  $REPO_URL/tree/$COMMIT/packaging/macos/build-mpv.sh (build script, including one security fix to FFmpeg)"
+    echo "  $REPO_URL/tree/$COMMIT/packaging (macos/build-mpv.sh builds them, with one security fix to FFmpeg)"
+    echo
+    echo "SDL $SDL_VERSION (zlib License), its gamepad part, linked into the app:"
+    echo "  https://github.com/libsdl-org/SDL/tree/$SDL_VERSION"
     echo
     echo "Unmodified Homebrew packages. Each formula page links the upstream"
     echo "source archive for its version: https://formulae.brew.sh/formula/<name>"

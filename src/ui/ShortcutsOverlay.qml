@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 
 // Playback and window keys, grouped in a scrollable sheet over the video.
 Rectangle {
@@ -48,7 +47,7 @@ Rectangle {
     height: Math.min(header.height + body.implicitHeight + Theme.s(16), Theme.s(420), parent.height - Theme.s(112))
     radius: Theme.s(15)
     color: Theme.pPanel
-    border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.2)
+    border.color: Theme.fade(Theme.pText, 0.2)
     Accessible.role: Accessible.Dialog
     Accessible.name: "Keyboard shortcuts"
     // Clicks on the sheet stay here (they would pause the video).

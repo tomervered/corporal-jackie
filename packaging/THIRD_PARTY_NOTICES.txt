@@ -24,17 +24,22 @@ dav1d                        BSD-2-Clause
 libass                       ISC
 FriBidi                      LGPL-2.1-or-later
 HarfBuzz                     MIT
-graphite2                    LGPL-2.1-or-later or MPL-2.0
+libunibreak                  zlib License
+graphite2 (macOS)            LGPL-2.1-or-later or MPL-2.0
 FreeType                     FreeType License
-Fontconfig                   MIT-style
-expat                        MIT
+Fontconfig (macOS)           MIT-style
+expat (macOS)                MIT
 Little CMS 2                 MIT
 libdovi                      MIT
 zimg                         WTFPL
 uchardet                     MPL-1.1, GPL-2.0-or-later or LGPL-2.1-or-later
-GLib, libintl, libiconv      LGPL-2.1-or-later
+libiconv                     LGPL-2.1-or-later
+GLib, libintl (macOS)        LGPL-2.1-or-later
 PCRE2                        BSD-3-Clause
-ICU                          Unicode License v3
+shaderc (Windows)            Apache-2.0
+glslang (Windows)            BSD-3-Clause, MIT and Apache-2.0
+SPIRV-Tools (Windows)        Apache-2.0
+SPIRV-Cross (Windows)        Apache-2.0
 libpng                       libpng License
 libjpeg-turbo                IJG and BSD-3-Clause
 zlib                         zlib License

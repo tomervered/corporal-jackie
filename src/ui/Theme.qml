@@ -75,6 +75,8 @@ QtObject {
         return own[key] || (presets[selected.mode] || presets.dark)[key]
     }
     // `amount` of a, the rest b.
+    // A colour seen through.
+    function fade(c, opacity) { return Qt.rgba(c.r, c.g, c.b, opacity) }
     function mix(a, b, amount) {
         return Qt.rgba(a.r * amount + b.r * (1 - amount), a.g * amount + b.g * (1 - amount),
                        a.b * amount + b.b * (1 - amount), 1)
@@ -117,7 +119,7 @@ QtObject {
     readonly property color card: mix(text, canvas, 0.06)
     readonly property color error: light ? "#a12d22" : "#e09080"
     // Boxes over the video (pop-ups, the episodes list, messages).
-    readonly property color overlay: Qt.rgba(panel.r, panel.g, panel.b, 0.94)
+    readonly property color overlay: fade(panel, 0.94)
     readonly property color scrim: "#a0000000"
     // The player's controls. With white or near-white panels they turn
     // charcoal with light words and icons (bright controls over a video look
@@ -136,8 +138,13 @@ QtObject {
     readonly property color pRaised: mix(accent, pPanel, 0.15)
     readonly property color pHover: mix(pText, pPanel, 0.08)
     readonly property color pPressed: mix(pText, pPanel, 0.16)
+    // The dark disc of a button on the video (a phone's and a TV's).
+    readonly property color pDiscSolid: mix(pText, pCanvas, 0.14)
+    readonly property color pDisc: fade(pDiscSolid, 0.92)
+    readonly property color pDiscHover: mix(pText, pCanvas, 0.22)
+    readonly property color pDiscPressed: mix(pText, pCanvas, 0.3)
     readonly property color pDivider: mix(pText, pPanel, 0.16)
-    readonly property color pOverlay: Qt.rgba(pPanel.r, pPanel.g, pPanel.b, 0.94)
+    readonly property color pOverlay: fade(pPanel, 0.94)
 
     // Old names, kept for the pieces that use them.
     readonly property color background: canvas

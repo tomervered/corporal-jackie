@@ -67,7 +67,7 @@ SubtitleStyle styleFromMap(const QVariantMap& m)
 
 void PlayerApplication::useLeftToRight()
 {
-    // Qt Quick Controls mirror themselves when the locale reads right to
+    // Qt Quick's controls mirror themselves when the locale reads right to
     // left, whatever the application's direction: the locale changes too.
     // Sizes and numbers then read the same as the rest of the window.
     QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
@@ -88,6 +88,9 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
             [this](const QString& upscaler) { m_storage->setSetting(kUpscaler, upscaler); });
     m_deviceScreen = std::make_unique<DeviceScreen>();
     m_input = std::make_unique<InputRouter>();
+    m_input->setRemoteBack(m_preferences->remoteBack());
+    connect(m_preferences.get(), &Preferences::remoteChanged, this,
+            [this] { m_input->setRemoteBack(m_preferences->remoteBack()); });
     m_desktop = std::make_unique<DesktopIntegration>(*m_storage, DesktopIntegration::places());
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }

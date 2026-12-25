@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 import "Format.js" as Format
 
@@ -110,7 +109,7 @@ Column {
         // focus is not thrown away with each update.
         model: KeyedList { keyRole: "id"; values: downloads.items }
         ScrollBar.vertical: ScrollBar {}
-        delegate: Rectangle {
+        delegate: ListCard {
             id: row
             required property var entry
             required property int index
@@ -121,16 +120,8 @@ Column {
             transform: Translate { x: Theme.rowLiftRoom }   // the list sets x
             width: ListView.view.width - Theme.rowLiftRoom * 2
             height: Math.max(Theme.big ? Theme.s(74) : 0, rowColumn.implicitHeight + Theme.s(24))
-            radius: Theme.big ? Theme.s(15) : Theme.cardRadius
-            // A TV (mock-up 08): the focused row turns white and grows.
-            readonly property bool focusedRow: ListView.isCurrentItem && downloadList.activeFocus
-            readonly property bool lit: nav.tv && focusedRow
-            readonly property color ink: lit ? Theme.canvas : Theme.text
-            scale: lit ? 1.02 : 1
-            z: lit ? 1 : 0
-            color: lit ? Theme.text : Theme.card
-            border.width: focusedRow && !lit && !Theme.quietFocus ? Theme.s(2) : 0
-            border.color: Theme.accent
+            ringed: ListView.isCurrentItem && downloadList.activeFocus
+            lit: nav.tv && ringed
 
             Icon {
                 id: stateIcon
@@ -158,7 +149,7 @@ Column {
                     width: parent.width
                     text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
                         : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
-                    color: row.entry.state === "failed" ? Theme.error : row.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted
+                    color: row.entry.state === "failed" ? Theme.error : row.dim
                     font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
                     wrapMode: Text.WordWrap
                     elide: Text.ElideMiddle

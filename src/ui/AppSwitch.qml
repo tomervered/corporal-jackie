@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Templates as T
 
 // The app's on/off switch: a pill that fills with the accent when on.
-Switch {
+T.Switch {
     id: control
     implicitWidth: Theme.s(50)
     implicitHeight: Theme.s(30)

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // Discover: one list at a time, the whole of it (more loads as it
@@ -309,7 +308,7 @@ Item {
     Popup {
         id: filterSheet
         objectName: "filterSheet"
-        parent: discoverPage.Window.contentItem   // the whole window (older Qt has no Overlay in Controls.Basic)
+        parent: discoverPage.Window.contentItem   // the whole window
         modal: true
         width: parent ? parent.width : Theme.s(400)
         height: Math.min(implicitHeight, parent ? parent.height * 0.82 : implicitHeight)

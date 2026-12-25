@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Notices.js" as Notices
 
 // Shown on first run, and again for an install that predates it, until the
@@ -203,57 +202,48 @@ Rectangle {
             }
 
             Item { width: 1; height: Theme.s(2) }
-            Text {
+            component SmallPrint: Text {
                 textFormat: Text.PlainText
                 width: parent.width
-                text: "Torrent peers see your IP address unless you use a properly set up VPN. Turning these off may stop some torrents from starting. Details: PRIVACY.md and COPYRIGHT_POLICY.md in the Legal & Privacy folder."
                 color: Theme.muted
                 font.pixelSize: Theme.s(Theme.tenFoot ? 12 : Theme.big ? 14 : 12)
                 wrapMode: Text.WordWrap
                 lineHeight: 1.1
             }
-            Text {
+            SmallPrint {
+                text: "Torrent peers see your IP address unless you use a properly set up VPN. Turning these off may stop some torrents from starting. Details: PRIVACY.md and COPYRIGHT_POLICY.md in the Legal & Privacy folder."
+            }
+            SmallPrint {
                 objectName: "copyrightNotice"
-                textFormat: Text.PlainText
-                width: parent.width
                 text: Notices.copyright
-                color: Theme.muted
-                font.pixelSize: Theme.s(Theme.tenFoot ? 12 : Theme.big ? 14 : 12)
-                wrapMode: Text.WordWrap
-                lineHeight: 1.1
             }
             Item { width: 1; height: Theme.s(4) }
 
             // Side by side at the right; on a phone stacked, full width,
             // Continue at the bottom.
+            component Answer: AppButton {
+                centered: true
+                width: screen.narrow ? column.width : implicitWidth
+                implicitHeight: Theme.s(screen.narrow ? 54 : Theme.tenFoot ? 56 : 44)
+                font.pixelSize: Theme.s(Theme.big ? 18 : 15)
+                focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
+                Keys.onReturnPressed: clicked()
+                Keys.onEnterPressed: clicked()
+            }
             Grid {
                 id: buttons
                 columns: screen.narrow ? 1 : 2
                 spacing: Theme.s(12)
                 anchors.right: parent.right
-                AppButton {
+                Answer {
                     objectName: "privacyTurnAllOn"
                     text: "Turn all on"
-                    centered: true
-                    width: screen.narrow ? column.width : implicitWidth
-                    implicitHeight: Theme.s(screen.narrow ? 54 : Theme.tenFoot ? 56 : 44)
-                    font.pixelSize: Theme.s(Theme.big ? 18 : 15)
-                    focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
                     onClicked: screen.turnAllOn()
                 }
-                AppButton {
+                Answer {
                     objectName: "privacyContinue"
                     primary: true
                     text: "Continue with these choices"
-                    centered: true
-                    width: screen.narrow ? column.width : implicitWidth
-                    implicitHeight: Theme.s(screen.narrow ? 54 : Theme.tenFoot ? 56 : 44)
-                    font.pixelSize: Theme.s(Theme.big ? 18 : 15)
-                    focusPolicy: Theme.tenFoot ? Qt.StrongFocus : Qt.NoFocus
-                    Keys.onReturnPressed: clicked()
-                    Keys.onEnterPressed: clicked()
                     onClicked: screen.accept()
                 }
             }

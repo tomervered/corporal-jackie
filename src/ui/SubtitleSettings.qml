@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Format.js" as Format
 
 SettingsGroup {

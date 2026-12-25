@@ -64,6 +64,9 @@ public:
     void setFocusMode(bool on);
     bool tvDevice() const { return m_tvDevice; }
     void setTvDevice(bool on);
+    // Android's Back (a TV remote's Back button, a phone's back gesture) goes
+    // back in the app, as a gamepad's B does (Preferences::remoteBack).
+    void setRemoteBack(bool on) { m_remoteBack = on; }
     QString context() const { return m_context; }
     void setContext(const QString& context);
     QQuickItem* focusRoot() const;
@@ -82,10 +85,9 @@ public:
     void axis(Axis axis, double value);
     void setGamepads(int count, const QString& name);
 
-    // Moves the focus to the nearest control in a direction ("up", "down",
-    // "left", "right") inside focusRoot, or inside the open pop-up. Returns
+    // Moves the focus to the nearest control the way of an arrow key, inside focusRoot, or inside the open pop-up. Returns
     // false when there is none that way.
-    Q_INVOKABLE bool moveFocus(const QString& direction);
+    bool moveFocus(int arrow);
     // Gives the focus to the first control of focusRoot when nothing there
     // has it (a gamepad picked up after the mouse).
     Q_INVOKABLE bool focusFirst();
@@ -114,7 +116,9 @@ private:
     void fire(Button button, int repeat);
     bool sendKey(int key);
     bool arrowKey(int key, Qt::KeyboardModifiers modifiers);
+    void light(QQuickItem* item);
     void reveal(QQuickItem* item);
+    bool inPlayer() const { return m_context == QLatin1String("player"); }
     void pollGamepads();
 
     QPointer<QQuickWindow> m_window;
@@ -127,6 +131,7 @@ private:
     int m_gamepads = 0;
     bool m_focusMode = false;
     bool m_tvDevice = false;
+    bool m_remoteBack = true;
     bool m_resending = false;
     QPointF m_lastMouse{-1, -1};
 
