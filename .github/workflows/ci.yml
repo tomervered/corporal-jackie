@@ -1047,3 +1047,44 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           OLD: ${{ inputs.unpublish_tag }}
         run: gh release edit "$OLD" --repo "$GITHUB_REPOSITORY" --draft=true
+
+  # TEST BUILD ONLY (Tomer, 2026-12-25: "add the publish step just for this
+  # test build"). Puts this run's Windows (and macOS, when it built) on the
+  # public "joined-test" pre-release, replaced on each run. Runs only for the
+  # joined test branch of draft PR #54, which never merges.
+  joined-test:
+    if: always() && github.event_name == 'pull_request' && github.head_ref == 'claude/project-thread-m6s8go' && needs.windows.result == 'success'
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: CorporalJackie-windows-x64
+          path: windows
+      - uses: actions/download-artifact@v8
+        if: needs.macos.result == 'success'
+        with:
+          name: CorporalJackie-macos-arm64
+          path: macos
+      - name: Replace the joined-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          (cd windows && 7z a -tzip -mm=Deflate -mx=9 ../CorporalJackie-windows-x64-joined-test.zip .)
+          files=(CorporalJackie-windows-x64-joined-test.zip)
+          if [ -f macos/CorporalJackie-macos-arm64.zip ]; then
+            cp macos/CorporalJackie-macos-arm64.zip CorporalJackie-macos-arm64-joined-test.zip
+            files+=(CorporalJackie-macos-arm64-joined-test.zip)
+          fi
+          cat > notes.md <<NOTES
+          Test build only, not a release. PRs #49, #50, #53 and #52 together (draft PR #54), commit ${SHA::7}.
+
+          - **Windows:** extract the zip, run CorporalJackie.exe. Not code-signed: SmartScreen warns.
+          - **Android phone / Mi Box:** APKs are on the android-test pre-release.
+          NOTES
+          gh release delete joined-test --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create joined-test "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --prerelease --title "Joined test build (PRs 49, 50, 53, 52)" --notes-file notes.md
