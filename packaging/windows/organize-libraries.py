@@ -36,12 +36,8 @@ groups = {
         "libuchardet": "Identifies the encoding of text.",
     },
     "Windows, menus and artwork": {
-        "Qt6LabsFolderListModel": "Lists files and folders for the interface.",
         "Qt6Network": "Handles network requests.",
         "Qt6OpenGL": "Connects Qt to OpenGL graphics.",
-        "Qt6QuickDialogs*": "Builds dialogs such as file pickers.",
-        "Qt6QuickControls*": "Builds and styles buttons, menus and other controls.",
-        "Qt6QuickLayouts": "Arranges controls on screen.",
         "Qt6QuickEffects": "Draws visual effects.",
         "Qt6QuickShapes": "Draws shapes.",
         "Qt6QuickTemplates2": "Provides the foundations for on-screen controls.",

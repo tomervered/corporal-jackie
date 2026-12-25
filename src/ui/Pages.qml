@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import "Format.js" as Format
 
 // The app's pages: Home, Discover, search results, an item's details, the
@@ -30,6 +29,15 @@ Rectangle {
         home: "Home", discover: "Discover", search: "Search", library: "Library",
         addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", more: "More", detail: ""
     })
+    // What a way to a page looks like, in the side bar, the TV's tabs and
+    // the phone's tab bar.
+    readonly property var icons: ({
+        home: "home", discover: "discover", library: "library",
+        downloads: "downloads", addons: "addons", folders: "local", more: "more"
+    })
+    function label(name) {
+        return name === "downloads" && downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : titles[name]
+    }
     property var history: []
     property string searchType: ""     // the type picked on the search page; "" = all
     property string discoverType: ""   // the type picked on Discover
@@ -141,8 +149,9 @@ Rectangle {
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: wheel => wheel.accepted = true }
     // Escape closes Settings, else goes back. Settings' own controls let it
     // through (a closed drop-down, a switch), so it works from any of them.
-    Keys.onEscapePressed: settingsOpen ? settingsRequested() : pages.back()
-    Keys.onBackPressed: settingsOpen ? settingsRequested() : pages.back()
+    function stepBack() { if (settingsOpen) settingsRequested(); else back() }
+    Keys.onEscapePressed: stepBack()
+    Keys.onBackPressed: stepBack()
     // Shortcuts that work on every page, unless a text field takes the key.
     Keys.onPressed: event => {
         switch (event.key) {
@@ -215,8 +224,9 @@ Rectangle {
 
     // The top-level pages in the order LB and RB step through them, the
     // order of the side bar, the TV's tabs and the phone's tab bar.
-    readonly property var topPages: phone ? ["home", "discover", "library", "downloads", "more"]
-                                          : ["home", "discover", "library", "downloads", "addons", "folders"]
+    readonly property var barPages: ["home", "discover", "library", "downloads", "addons", "folders"]
+    readonly property var tabPages: ["home", "discover", "library", "downloads", "more"]
+    readonly property var topPages: phone ? tabPages : barPages
     property string lastTop: "home"
     function openTop(name) {
         if (name === "discover") openDiscover()
@@ -241,6 +251,16 @@ Rectangle {
     function focusSearch() {
         if (sideSearch.visible) { sideSearch.forceActiveFocus(); sideSearch.selectAll() }
         else openSearch()
+    }
+
+    // Searches every add-on. Escape empties it first.
+    component SearchBox: AppField {
+        search: true
+        Accessible.name: "Search all your add-ons"
+        onAccepted: pages.searchAll(text)
+        Keys.onEscapePressed: event => {
+            if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
+        }
     }
 
     // --- Side bar (desktop, and a phone held sideways) -----------------------------
@@ -353,18 +373,12 @@ Rectangle {
                 }
             }
             // Search every add-on, from any page.
-            AppField {
+            SearchBox {
                 id: sideSearch
                 objectName: "sideSearch"
                 visible: !pages.compactSide
                 width: parent.width
-                search: true
                 placeholderText: "Search"
-                Accessible.name: "Search all your add-ons"
-                onAccepted: pages.searchAll(text)
-                Keys.onEscapePressed: event => {
-                    if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
-                }
             }
             Item { width: 1; height: Theme.s(6); visible: sideSearch.visible }
             NavButton {
@@ -376,25 +390,18 @@ Rectangle {
                 selected: pages.shownPage === "search"
                 onClicked: pages.openSearch()
             }
-            NavButton { objectName: "homeNav"; compact: pages.compactSide; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
-            NavButton {
-                compact: pages.compactSide
-                text: "Discover"
-                iconName: "discover"
-                selected: pages.shownPage === "discover"
-                onClicked: pages.openDiscover()
+            Repeater {
+                model: pages.barPages
+                NavButton {
+                    required property string modelData
+                    objectName: modelData + "Nav"
+                    compact: pages.compactSide
+                    text: pages.label(modelData)
+                    iconName: pages.icons[modelData]
+                    selected: pages.shownPage === modelData
+                    onClicked: pages.openTop(modelData)
+                }
             }
-            NavButton { compact: pages.compactSide; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            NavButton {
-                compact: pages.compactSide
-                objectName: "downloadsNav"
-                text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
-                iconName: "downloads"
-                selected: pages.shownPage === "downloads"
-                onClicked: pages.goTop("downloads")
-            }
-            NavButton { compact: pages.compactSide; text: "Add-ons"; iconName: "addons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
-            NavButton { compact: pages.compactSide; text: "Local"; iconName: "local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
         }
         }
 
@@ -539,16 +546,16 @@ Rectangle {
                 selected: pages.shownPage === "search"
                 onClicked: pages.openSearch()
             }
-            TvTab { objectName: "tvHome"; text: "Home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
-            TvTab { objectName: "tvDiscover"; text: "Discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
-            TvTab { text: "Library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            TvTab {
-                text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
-                selected: pages.shownPage === "downloads"
-                onClicked: pages.goTop("downloads")
+            Repeater {
+                model: pages.barPages
+                TvTab {
+                    required property string modelData
+                    objectName: "tv" + pages.titles[modelData]
+                    text: pages.label(modelData)
+                    selected: pages.shownPage === modelData
+                    onClicked: pages.openTop(modelData)
+                }
             }
-            TvTab { text: "Add-ons"; selected: pages.shownPage === "addons"; onClicked: pages.goTop("addons") }
-            TvTab { text: "Local"; selected: pages.shownPage === "folders"; onClicked: pages.goTop("folders") }
             TvTab {
                 objectName: "tvSettings"
                 iconName: "gear"
@@ -582,16 +589,22 @@ Rectangle {
     // The gear: Settings, at the top right of every page (desktop and
     // phone). Was a "Settings" entry at the foot of the side bar. 36 px at
     // the 1280 x 720 size (the mock-up's 46 was too big, Tomer 2026-12-13).
-    component GearButton: IconButton {
+    // A button at the top of a page: bigger on a phone, where it buzzes and
+    // shrinks a little on touch (Tomer, 2026-12-14).
+    component HeaderButton: IconButton {
+        touch: pages.phone
+        takesFocus: true
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        width: pages.phone ? Theme.s(46) : implicitWidth
+        height: width
+        iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
+    }
+    component GearButton: HeaderButton {
         objectName: "settingsButton"
         iconName: "gear"
         tip: "Settings (P)"
-        takesFocus: true
         active: pages.settingsOpen
         width: pages.phone ? Theme.s(46) : Theme.s(36)
-        height: width
-        iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
-        touch: pages.phone   // a buzz and a small shrink on touch (Tomer, 2026-12-14)
         background: Rectangle {
             radius: Theme.s(8)
             color: pages.phone ? (parent.down ? Theme.pressed : "transparent")
@@ -661,11 +674,10 @@ Rectangle {
                     font.pixelSize: pages.phone ? Theme.s(40) : Theme.pageTitleSize
                 }
             }
-            AppField {
+            SearchBox {
                 id: globalSearch
                 objectName: "globalSearch"
                 visible: header.searchShown
-                search: true
                 // A TV: on the left, wide, the type pills on the right
                 // (TV mock-up 03).
                 width: header.stacked ? header.width : pages.tv ? Theme.s(467) : Math.min(Theme.s(290), content.width * 0.4)
@@ -673,11 +685,6 @@ Rectangle {
                 y: header.stacked ? header.lineHeight + Theme.s(8) + (header.lineHeight - height) / 2 : (header.lineHeight - height) / 2
                 placeholderText: "Search titles"
                 text: browser.searchAllText
-                Accessible.name: "Search all your add-ons"
-                onAccepted: pages.searchAll(text)
-                Keys.onEscapePressed: event => {
-                    if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
-                }
             }
             Row {
                 objectName: "tvSearchTypes"
@@ -701,59 +708,39 @@ Rectangle {
                 spacing: pages.phone ? 0 : Theme.s(4)
                 // A phone: the way back to the video is up here, upright or
                 // sideways, not in the side bar.
-                IconButton {
+                HeaderButton {
                     objectName: "tabBackToVideo"
-                    touch: pages.phone
                     visible: pages.phone && (session.hasMedia || session.loading)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
-                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "play"
                     active: true
                     tip: "Back to video"
-                    takesFocus: true
                     onClicked: pages.closeRequested()
                 }
-                IconButton {
+                HeaderButton {
                     objectName: "headerSearch"
-                    touch: pages.phone
                     // Upright, where the phone mock-ups have it: Home,
                     // Discover, Library. Sideways, on every page.
                     visible: pages.phone && !header.searchShown
                              && (!pages.tabBarShown || ["home", "discover", "library"].indexOf(pages.shownPage) >= 0)
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
-                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "search"
                     tip: "Search"
-                    takesFocus: true
                     onClicked: pages.openSearch()
                 }
-                IconButton {
+                HeaderButton {
                     objectName: "headerLink"
-                    touch: pages.phone
                     visible: header.searchShown || (pages.phone && pages.shownPage === "home")
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: pages.phone ? Theme.s(46) : implicitWidth; height: width
-                    iconSize: pages.phone ? Theme.s(28) : Theme.s(20)
                     iconName: "link"
                     tip: "Open a link or magnet (U)"
-                    takesFocus: true
                     onClicked: pages.openLinkRequested()
                 }
-                IconButton {
+                HeaderButton {
                     objectName: "headerFile"
                     visible: header.searchShown && !pages.phone && !pages.tv
-                    anchors.verticalCenter: parent.verticalCenter
                     iconName: "file"
                     tip: "Open a video file (O)"
-                    takesFocus: true
                     onClicked: pages.openFileRequested()
                 }
-                GearButton {
-                    visible: !pages.tv
-                    anchors.verticalCenter: parent.verticalCenter
-                }
+                GearButton { visible: !pages.tv }
             }
         }
         // Where a page goes.
@@ -785,13 +772,12 @@ Rectangle {
 
     // --- A phone held upright: the tab bar ------------------------------------------
 
-    component TabEntry: ToolButton {
+    component TabEntry: AbstractButton {
         id: tab
         property string iconName
         property bool selected: false
         width: (tabBar.width - Theme.s(12)) / 5
         height: tabBar.height
-        padding: 0   // the style's side padding pushed the names off centre
         // A light buzz on a real tap (Android): not on finger-down, so a
         // scroll that starts on it stays quiet (Tomer, 2026-12-14).
         onClicked: Theme.buzz("press")
@@ -838,22 +824,17 @@ Rectangle {
         clip: true
         Row {
             anchors { fill: parent; leftMargin: Theme.s(6); rightMargin: Theme.s(6) }
-            TabEntry { objectName: "tabHome"; text: "Home"; iconName: "home"; selected: pages.shownPage === "home"; onClicked: pages.goTop("home") }
-            TabEntry { objectName: "tabDiscover"; text: "Discover"; iconName: "discover"; selected: pages.shownPage === "discover"; onClicked: pages.openDiscover() }
-            TabEntry { objectName: "tabLibrary"; text: "Library"; iconName: "library"; selected: pages.shownPage === "library"; onClicked: pages.goTop("library") }
-            TabEntry {
-                objectName: "tabDownloads"
-                text: downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : "Downloads"
-                iconName: "downloads"
-                selected: pages.shownPage === "downloads"
-                onClicked: pages.goTop("downloads")
-            }
-            TabEntry {
-                objectName: "tabMore"
-                text: "More"
-                iconName: "more"
-                selected: ["more", "addons", "folders"].indexOf(pages.shownPage) >= 0
-                onClicked: pages.goTop("more")
+            Repeater {
+                model: pages.tabPages
+                TabEntry {
+                    required property string modelData
+                    text: pages.label(modelData)
+                    iconName: pages.icons[modelData]
+                    // More holds Add-ons and Local.
+                    selected: pages.shownPage === modelData
+                              || (modelData === "more" && (pages.shownPage === "addons" || pages.shownPage === "folders"))
+                    onClicked: pages.openTop(modelData)
+                }
             }
         }
     }

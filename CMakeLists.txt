@@ -32,7 +32,29 @@ option(CJ_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" 
 option(CJ_SANITIZE_THREAD "Build with ThreadSanitizer (data races)" OFF)
 option(CJ_FUZZ "Build the libFuzzer parser target (clang only; implies ASan and UBSan)" OFF)
 
+# Not with MinGW: its linker drops boost.asio code that the (non-LTO)
+# libtorrent library still points to ("defined in discarded section").
+if(MINGW)
+    set(_cj_lto_default OFF)
+else()
+    set(_cj_lto_default ON)
+endif()
+option(CJ_LTO "Optimize across files when linking (release builds)" ${_cj_lto_default})
+
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick)
+
+# Link-time optimization: the compiler sees the whole program at the link and
+# drops code nothing calls (the player is about 5% smaller, 0.4.4 on Linux).
+# Release builds only; sanitizer builds keep the plain link.
+if(CJ_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT CJ_SANITIZE AND NOT CJ_SANITIZE_THREAD AND NOT CJ_FUZZ)
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT _cj_lto OUTPUT _cj_lto_why LANGUAGES CXX)
+    if(_cj_lto)
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+    else()
+        message(STATUS "No link-time optimization: ${_cj_lto_why}")
+    endif()
+endif()
 include(Dependencies)   # libmpv, libtorrent-rasterbar, SQLite
 
 set(CMAKE_AUTOMOC ON)
@@ -46,6 +68,9 @@ endif()
 # Qt's headers are system headers, so their warnings do not show.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-Wall -Wextra)
+    if(NOT MINGW)   # breaks connections there (third_party/libtorrent/build.sh)
+        add_compile_options(-ffunction-sections -fdata-sections)   # the link drops unused functions
+    endif()
     if(CJ_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()

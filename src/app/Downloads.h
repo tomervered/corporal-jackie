@@ -163,6 +163,7 @@ public:
 
 private:
     QString effectiveFolder() const;
+    std::shared_ptr<Job> newJob(const PlayableSource& source, const QString& videoId);
     void saveTorrentToFolder(const std::shared_ptr<Job>& job, const OpenRequest& request, const QString& folder);
     static QString copyTorrentBytes(Job& job, StreamHandle& stream, const QString& part, qint64 size, qint64 from);
     QString torrentLink(const PlayableSource& source, QString* uri, int* fileIndex, QString* hash) const;
@@ -173,6 +174,9 @@ private:
     void beginWebTransfer(const std::shared_ptr<Job>& job, qint64 from);
     void cancelJob(const std::shared_ptr<Job>& job);
     void pauseJob(const std::shared_ptr<Job>& job);
+    void stopReading(Job& job, bool pausing);
+    void leaveEngine(Job& job, bool deleteFiles);
+    void listChanged();
     std::shared_ptr<Job> find(int id) const;
     void finish(const std::shared_ptr<Job>& job);
     void refresh();

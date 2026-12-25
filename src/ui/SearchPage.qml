@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // KeyedList
 
 // What a search of all the add-ons found, a row per list.
@@ -145,7 +144,16 @@ Flickable {
                 }
             }
         }
-        PosterRow {
+        // One list's finds.
+        component FoundRow: PosterRow {
+            near: y + height >= searchPage.contentY - searchPage.height / 2
+                  && y <= searchPage.contentY + searchPage.height * 1.5
+            minTileWidth: searchPage.tileWidth
+            gap: searchPage.tileGap
+            bleed: nav.tv || nav.tabBarShown
+            bleedSide: Theme.posterGlowGutter
+        }
+        FoundRow {
             id: wmRow
             objectName: "wikimazeRow"
             visible: searchPage.wmShown
@@ -153,12 +161,6 @@ Flickable {
             items: searchPage.wm.results
             loading: searchPage.wm.loading
             error: searchPage.wm.error
-            near: y + height >= searchPage.contentY - searchPage.height / 2
-                  && y <= searchPage.contentY + searchPage.height * 1.5
-            minTileWidth: searchPage.tileWidth
-            gap: searchPage.tileGap
-            bleed: nav.tv || nav.tabBarShown
-            bleedSide: Theme.posterGlowGutter
             onOpened: i => nav.openItem(() => browser.openWikimazeItem(i))
             onFocusedIn: nav.reveal(searchPage, wmRow)
         }
@@ -182,7 +184,7 @@ Flickable {
         Repeater {
             id: searchRows
             model: searchRowsModel
-            PosterRow {
+            FoundRow {
                 id: searchRow
                 required property var entry
                 required property int index
@@ -190,14 +192,8 @@ Flickable {
                 visible: entry.loading || entry.items.length > 0
                 title: entry.name
                 items: entry.items
-                minTileWidth: searchPage.tileWidth
-                gap: searchPage.tileGap
-                bleed: nav.tv || nav.tabBarShown
-                bleedSide: Theme.posterGlowGutter
                 loading: entry.loading
                 error: entry.error
-                near: y + height >= searchPage.contentY - searchPage.height / 2
-                      && y <= searchPage.contentY + searchPage.height * 1.5
                 onOpened: i => nav.openItem(() => browser.openRowItem(true, index, i))
                 onFocusedIn: nav.reveal(searchPage, searchRow)
             }

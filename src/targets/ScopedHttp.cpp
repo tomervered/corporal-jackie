@@ -35,27 +35,6 @@ constexpr qsizetype kHeadBytes = 4096;
 const QString kPrefix = QStringLiteral("cj");
 std::atomic<int> g_stallTimeoutMs{30000};
 
-bool isWeb(const QUrl& url)
-{
-    const QString scheme = url.scheme().toLower();
-    return (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !url.host().isEmpty();
-}
-
-// The bytes of a header line must not be able to start another header or
-// request: no control characters, and no colon in the name.
-bool safeHeader(const QString& name, const QString& value)
-{
-    if (name.isEmpty())
-        return false;
-    for (QChar c : name)
-        if (c.unicode() <= 0x20 || c.unicode() >= 0x7f || c == QLatin1Char(':'))
-            return false;
-    for (QChar c : value)
-        if ((c.unicode() < 0x20 && c != QLatin1Char('\t')) || c.unicode() == 0x7f)
-            return false;
-    return true;
-}
-
 bool isUserAgent(const QString& name) { return name.compare(QLatin1String("User-Agent"), Qt::CaseInsensitive) == 0; }
 
 // Credentials written into a link (user:password@) become an Authorization
@@ -64,7 +43,7 @@ bool isUserAgent(const QString& name) { return name.compare(QLatin1String("User-
 QMap<QString, QString> credentialsOf(const QUrl& url, QMap<QString, QString> headers)
 {
     for (auto it = headers.begin(); it != headers.end();) {
-        if (!safeHeader(it.key(), it.value())) {
+        if (!links::isSafeHeader(it.key(), it.value())) {
             qCWarning(lcTargets).noquote() << "Dropping a request header with control characters:" << it.key().left(40);
             it = headers.erase(it);
         } else {
@@ -254,7 +233,7 @@ void onHeaders(const StreamPtr& s, QNetworkReply* reply, quint64 id, const QUrl&
             target = QUrl(QString::fromUtf8(reply->rawHeader("Location")));
         dropReply(*s);
         const QUrl next = hop.resolved(target);
-        if (target.isEmpty() || !isWeb(next))
+        if (target.isEmpty() || !links::isWebLink(next))
             return failLocked(*s, QStringLiteral("HTTP %1 to a link that is not a web link").arg(status));
         if (hops >= ScopedHttp::kMaxRedirects)
             return failLocked(*s, QStringLiteral("too many redirects"));
@@ -630,7 +609,7 @@ private:
 
         QUrl url = QUrl::fromEncoded(m_relay->base() + request[1], QUrl::StrictMode);
         url.setFragment(QString());
-        if (!url.isValid() || !isWeb(url) || !(originOf(url) == m_relay->origin()))
+        if (!url.isValid() || !links::isWebLink(url) || !(originOf(url) == m_relay->origin()))
             return respond(400, "Bad Request");
 
         auto s = std::make_shared<ScopedHttp::Stream>();
@@ -697,7 +676,7 @@ private:
             }
             if (s->seekable)
                 head += "Accept-Ranges: bytes\r\n";
-            if (!s->contentType.isEmpty() && safeHeader(QStringLiteral("Content-Type"), QString::fromLatin1(s->contentType)))
+            if (!s->contentType.isEmpty() && links::isSafeHeader(QStringLiteral("Content-Type"), QString::fromLatin1(s->contentType)))
                 head += "Content-Type: " + s->contentType + "\r\n";
             head += "Connection: close\r\n\r\n";
             m_socket->write(head);
@@ -937,7 +916,7 @@ QUrl ScopedHttp::toProtocol(const QUrl& url) const
 
 QUrl ScopedHttp::routeVideo(const QUrl& url, const QMap<QString, QString>& headers)
 {
-    if (!isWeb(url))
+    if (!links::isWebLink(url))
         return url;
     const QMap<QString, QString> credentials = credentialsOf(url, headers);
     const QUrl real = withoutUserInfo(url);
@@ -987,7 +966,7 @@ QUrl ScopedHttp::routeVideo(const QUrl& url, const QMap<QString, QString>& heade
 
 QUrl ScopedHttp::routeSubtitle(const QUrl& url, qint64 maxBytes)
 {
-    if (!isWeb(url))
+    if (!links::isWebLink(url))
         return url;
     const QUrl real = withoutUserInfo(url);
     std::lock_guard lock(m_mutex);
@@ -1024,7 +1003,7 @@ int ScopedHttp::open(const char* uri, mpv_stream_cb_info* info)
                 route.headers = m_videoHeaders;
         }
     }
-    if (!isWeb(route.url))
+    if (!links::isWebLink(route.url))
         return MPV_ERROR_LOADING_FAILED;
 
     auto s = std::make_shared<Stream>();

@@ -6,13 +6,13 @@
 # Usage: packaging/android/build-apk.sh <work-dir> [keystore]
 #
 # Needs: JDK 17+, cmake, ninja, meson, pkg-config, nasm, gperf, wget, python3 with
-# pip (for aqtinstall), curl, unzip, git.
+# pip (for aqtinstall), curl, zip, unzip, git.
 #
 # What it builds, and from where:
 #   Android SDK + NDK r27c        dl.google.com (the NDK Qt 6.11 is built with)
 #   Qt 6.11.3 for Android + host  download.qt.io, through aqtinstall
 #   libmpv + FFmpeg               mpv-android's build scripts at a pinned commit,
-#                                 changed to build LGPL only: FFmpeg without
+#                                 with mpv-android.patch, to build LGPL only: FFmpeg without
 #                                 --enable-gpl, mpv with -Dgpl=false, no Lua
 #                                 and no libcurl (the app uses neither)
 #   libtorrent 2.1.2              with our patch (third_party/libtorrent),
@@ -37,8 +37,6 @@ MPV_ANDROID_COMMIT=2353421a51399e751780e90ef594dd72f781ef26
 BOOST=1.92.0
 SQLITE=sqlite-amalgamation-3500400
 SQLITE_URL=https://www.sqlite.org/2025/$SQLITE.zip
-LT_VERSION=2.1.2
-LT_SHA256=3362546d9cd71b9e49ee6cac7d3f1f914ce9cdb217c86b63d5b22cbed0334dbc
 OPENSSL_COMMIT=b71f1470962019bd89534a2919f5925f93bc5779
 
 SDK=$WORK/sdk
@@ -73,57 +71,39 @@ if [ ! -d "$QT/android_arm64_v8a" ]; then
 fi
 
 # --- libmpv and FFmpeg (LGPL) ------------------------------------------------
-if [ ! -f "$MPV_PREFIX/lib/libmpv.so" ]; then
+export PACKAGING=$REPO/packaging
+export FFMPEG_FILTERS=$(sed -n 's/^FFMPEG_FILTERS=//p' "$PACKAGING/player-parts.sh")
+MPV_STAMP=$MPV_PREFIX/.built-$( (echo "$MPV_ANDROID_COMMIT $FFMPEG_FILTERS"; cat "$PACKAGING/android/mpv-android.patch") | sha256sum | cut -c1-12)
+if [ ! -f "$MPV_STAMP" ]; then
     step "libmpv and FFmpeg"
-    if [ ! -d "$WORK/mpv-android" ]; then
-        git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"
-        git -C "$WORK/mpv-android" checkout -q "$MPV_ANDROID_COMMIT"
-    fi
-    cd "$WORK/mpv-android/buildscripts"
-    sed -i 's/^dep_mpv=.*/dep_mpv=(ffmpeg libass libplacebo)/' include/depinfo.sh
-    sed -i 's/--enable-{gpl,version3}/--enable-version3/' scripts/ffmpeg.sh
-    sed -i 's/-D{lua,libcurl}=enabled/-Dlua=disabled -Dlibcurl=disabled -Dgpl=false/' scripts/mpv.sh
-    python3 - <<'EOF'
-import re
-p = 'include/download-deps.sh'
-s = open(p).read()
-for name in ('lua', 'curl'):
-    s = re.sub(r'# %s\nif \[ ! -d %s \]; then.*?\nfi\n' % (name, name), '', s, flags=re.S)
-open(p, 'w').write(s)
-EOF
+    # A CI cache brings back only what was built, not the scripts.
+    [ -d "$WORK/mpv-android/.git" ] || { rm -rf "$WORK/mpv-android"; git clone https://github.com/mpv-android/mpv-android "$WORK/mpv-android"; }
+    cd "$WORK/mpv-android"
+    git checkout -q -f "$MPV_ANDROID_COMMIT"
+    git clean -fdq
+    # Our choices: LGPL, no Lua and curl, only the filters mpv can reach, and
+    # FFmpeg inside libmpv.so, where the link drops what nothing calls (one
+    # library to load at the start in place of seven). Only mpv's API and
+    # FFmpeg's JNI hooks (src/targets/AndroidSupport.cpp) are seen from outside.
+    git apply "$PACKAGING/android/mpv-android.patch"
+    cd buildscripts
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
-    ./buildall.sh --arch arm64 mpv
+    ./buildall.sh --clean --arch arm64 mpv
     grep -q 'FFMPEG_LICENSE "LGPL' deps/ffmpeg/_build_arm64/config.h || { echo "FFmpeg is not LGPL" >&2; exit 1; }
+    touch "$MPV_STAMP"
 fi
 
 # --- libtorrent ----------------------------------------------------------------
-PATCH_HASH=$(cat "$REPO"/third_party/libtorrent/0*.patch | sha256sum | cut -c1-12)
-LT_STAMP=$PREFIX/share/corporal-jackie/libtorrent-$LT_VERSION-$PATCH_HASH
-if [ ! -f "$LT_STAMP" ]; then
-    step "libtorrent $LT_VERSION"
-    [ -d "$SRC/boost_${BOOST//./_}" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/boost_${BOOST//./_}.tar.bz2" | tar -xj -C "$SRC"
-    curl -fsSL -o "$SRC/lt.tar.gz" "https://github.com/arvidn/libtorrent/releases/download/v$LT_VERSION/libtorrent-rasterbar-$LT_VERSION.tar.gz"
-    echo "$LT_SHA256  $SRC/lt.tar.gz" | sha256sum -c -
-    rm -rf "$SRC/libtorrent-rasterbar-$LT_VERSION"
-    tar -xzf "$SRC/lt.tar.gz" -C "$SRC"
-    cd "$SRC/libtorrent-rasterbar-$LT_VERSION"
-    for p in "$REPO"/third_party/libtorrent/0*.patch; do git apply --ignore-whitespace "$p"; done
-    cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-        -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
-        -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
-        -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
-        -Dwebtorrent=OFF -Dbuild_tests=OFF -Dbuild_examples=OFF -Dbuild_tools=OFF -Dpython-bindings=OFF \
-        -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" -DCMAKE_FIND_ROOT_PATH="$SRC/boost_${BOOST//./_}" \
-        -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
-    cmake --build build-android
-    cmake --install build-android
-    mkdir -p "$PREFIX/share/corporal-jackie"
-    cp COPYING "$PREFIX/share/corporal-jackie/libtorrent-COPYING"
-    echo "libtorrent $LT_VERSION with $(cd "$REPO/third_party/libtorrent" && ls 0*.patch)" > "$LT_STAMP"
-fi
+step "libtorrent"
+BOOST_DIR=$SRC/boost_${BOOST//./_}
+[ -d "$BOOST_DIR" ] || curl -fsSL "https://archives.boost.io/release/$BOOST/source/$(basename "$BOOST_DIR").tar.bz2" | tar -xj -C "$SRC"
+"$REPO/third_party/libtorrent/build.sh" "$PREFIX" \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
+    -DBoost_INCLUDE_DIR="$BOOST_DIR" -DCMAKE_FIND_ROOT_PATH="$BOOST_DIR" \
+    -DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON
 
 # --- SQLite --------------------------------------------------------------------
 if [ ! -f "$PREFIX/lib/libsqlite3.a" ]; then
@@ -154,7 +134,7 @@ export PKG_CONFIG_SYSROOT_DIR=$MPV_PREFIX PKG_CONFIG_LIBDIR=$MPV_PREFIX/lib/pkgc
     -DCJ_BUILD_TESTS=OFF -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON \
     -DLibtorrentRasterbar_DIR="$PREFIX/lib/cmake/LibtorrentRasterbar" \
     -DSQLite3_INCLUDE_DIR="$PREFIX/include" -DSQLite3_LIBRARY="$PREFIX/lib/libsqlite3.a" \
-    -DBoost_INCLUDE_DIR="$SRC/boost_${BOOST//./_}" \
+    -DBoost_INCLUDE_DIR="$BOOST_DIR" \
     -DCJ_ANDROID_OPENSSL_DIR="$WORK/android_openssl/ssl_3/arm64-v8a"
 cmake --build "$WORK/build-app" --target apk
 
@@ -167,7 +147,11 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 VERSION=$(sed -n 's/^set(CJ_VERSION_LABEL *"\(.*\)")/\1/p' "$REPO/CMakeLists.txt")
 OUT=$WORK/CorporalJackie-$VERSION-android-arm64-test.apk
-"$BT/zipalign" -f -p 4 "$WORK/build-app/src/app/android-build/corporal-jackie.apk" "$WORK/aligned.apk"
+APK_IN=$WORK/build-app/src/app/android-build/corporal-jackie.apk
+APK_LIST=$(unzip -l "$APK_IN")   # not into grep -q: it stops early, and pipefail calls that an error
+grep -q 'libplugins_platforms_qtforandroid' <<<"$APK_LIST" || { echo "the Android platform plugin is missing" >&2; exit 1; }
+grep -q 'libplugins_imageformats_qjpeg' <<<"$APK_LIST" || { echo "the JPEG plugin is missing: posters would not load" >&2; exit 1; }
+"$BT/zipalign" -f -p 4 "$APK_IN" "$WORK/aligned.apk"
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:cjtest123 --ks-key-alias cjtest --out "$OUT" "$WORK/aligned.apk"
 rm -f "$WORK/aligned.apk"
 echo "Built $OUT"

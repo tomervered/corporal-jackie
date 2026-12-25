@@ -17,6 +17,10 @@ namespace cj::links {
 // http or https with a server name.
 bool isWebLink(const QUrl& url);
 
+// A header line that cannot start another header or request: a token name
+// (no colon), and no control characters (no CR or LF) in either part.
+bool isSafeHeader(const QString& name, const QString& value);
+
 // A path or file: link that names another computer: \\host\share,
 // //host/share, or file://host/share.
 bool isNetworkPath(const QString& pathOrUrl);

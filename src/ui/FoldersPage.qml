@@ -1,6 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Dialogs
+import CorporalJackie.Player   // FilePicker
 
 // Local (Gallery mock-ups 10, 2026-12-13): a chip for each place videos
 // are found (all of them, the download folder, each folder the person
@@ -128,10 +127,7 @@ Column {
             height: Theme.big ? Theme.s(76) : Theme.s(70)
             leftInset: Theme.rowLiftRoom; rightInset: Theme.rowLiftRoom
             leftPadding: (Theme.big ? Theme.s(17) : Theme.s(12)) + Theme.rowLiftRoom; rightPadding: (Theme.big ? Theme.s(20) : Theme.s(14)) + Theme.rowLiftRoom
-            // A TV (mock-up 10): the focused row turns white and grows.
-            readonly property bool focusedRow: video.ListView.isCurrentItem && videoList.activeFocus
-            readonly property bool lit: nav.tv && focusedRow
-            readonly property color ink: lit ? Theme.canvas : Theme.text
+            readonly property bool lit: card.lit
             scale: lit ? 1.02 : 1
             z: lit ? 1 : 0
             onClicked: { videoList.currentIndex = index; browser.playLocal(modelData.path) }
@@ -148,16 +144,18 @@ Column {
                 Column {
                     anchors { left: thumb.right; leftMargin: Theme.s(14); right: playIcon.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.s(2)
-                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: video.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
-                    Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1; color: video.lit ? Theme.mix(Theme.canvas, Theme.text, 0.65) : Theme.muted; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
+                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: card.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
+                    Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1; color: card.dim; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
                 }
-                Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(Theme.big ? 21 : 18); color: video.ink }
+                Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(Theme.big ? 21 : 18); color: card.ink }
             }
-            background: Rectangle {
-                radius: Theme.big ? Theme.s(15) : Theme.cardRadius
-                color: video.lit ? Theme.text : video.down ? Theme.fillPressed : video.hovered ? Theme.fill : Theme.card
-                border.width: video.focusedRow && !video.lit && !Theme.quietFocus ? Theme.s(2) : 0
-                border.color: Theme.accent
+            background: ListCard {
+                id: card
+                scale: 1   // the whole row grows, not its card alone
+                z: -1      // under the words
+                ringed: video.ListView.isCurrentItem && videoList.activeFocus
+                lit: nav.tv && ringed
+                color: lit ? Theme.text : video.down ? Theme.fillPressed : video.hovered ? Theme.fill : Theme.card
             }
         }
         Keys.onReturnPressed: if (currentIndex >= 0) browser.playLocal(localPage.shown[currentIndex].path)
@@ -170,9 +168,10 @@ Column {
         text: "Or drop video files, subtitle files or magnet links on this window."
     }
 
-    FolderDialog {
+    FilePicker {
         id: folderDialog
+        mode: FilePicker.Folder
         title: "Add a folder with videos"
-        onAccepted: browser.addFolder(selectedFolder)
+        onAccepted: browser.addFolder(selected)
     }
 }

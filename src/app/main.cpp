@@ -1,8 +1,10 @@
 #include "PlayerApplication.h"
+#include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "AppInfo.h"
 #include "AppPaths.h"
 #include "Caches.h"
+#include "CatalogBrowser.h"
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
 #include "GraphicsCards.h"
@@ -46,8 +48,9 @@
 
 namespace {
 
-// The Windows and macOS packages ship a trimmed copy of ICU's data
-// (packaging/trim-icu-data.py). This checks the three things Qt uses it for.
+// The Windows and macOS packages use the system's ICU
+// (packaging/windows/use-windows-icu.py, packaging/macos/use-macos-icu.sh).
+// This checks the three things Qt uses it for.
 // Empty when they all work, else what broke.
 QString icuProblem()
 {
@@ -84,7 +87,7 @@ void setAppIdentity()
     QGuiApplication::setApplicationVersion(QString::fromLatin1(cj::app::kVersion));
     // The taskbar, title bar and Alt+Tab show this: the side bar's badge without its dark outline
     // (that outline vanishes on a dark taskbar and made the icon look smaller than others).
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/CorporalJackie/images/app-icon.png")));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/CorporalJackie/images/logo.png")));
     // No organization name on purpose: it would add a second "Corporal Jackie"
     // folder level to every path (see AppPaths.h).
     QGuiApplication::setOrganizationDomain(QString::fromLatin1(cj::app::kOrgDomain));
@@ -131,6 +134,7 @@ void registerQmlTypes()
     // made Qt 6.12 call "CorporalJackie" ambiguous in the packaged app.
     qmlRegisterType<cj::MpvVideoItem>("CorporalJackie.Player", 1, 0, "VideoSurface");
     qmlRegisterType<cj::KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
+    qmlRegisterType<cj::FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
     qmlRegisterUncreatableType<cj::PlaybackSession>("CorporalJackie.Player", 1, 0, "Session",
                                                     QStringLiteral("Use the app's session"));
     qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
@@ -415,6 +419,11 @@ int main(int argc, char* argv[])
         return 1;
     }
     core.start(player.get(), *transport, transport->registerWith(player->handle()));
+    // Ask the add-ons for Home now: their answers travel while the window is
+    // built (Qt's HTTP runs on its own thread). Not in the smoke test, and
+    // not when the app starts with a file or link: that plays first.
+    if (!smokeTest && filesToOpen.isEmpty() && core.preferences().privacyChosen())
+        core.browser().loadHome();
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &core, &cj::PlayerApplication::shutDown);
     if (!smokeTest)
         refreshAddonsWhenAllowed(core);

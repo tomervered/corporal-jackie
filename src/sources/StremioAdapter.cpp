@@ -2,13 +2,13 @@
 #include "JspProtocol.h"
 
 #include "Logging.h"
+#include "WriteFile.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QSaveFile>
 #include <QTimer>
 
 #include <memory>
@@ -167,38 +167,25 @@ void StremioAdapter::save() const
     if (m_storeFile.isEmpty())
         return;
     QDir().mkpath(QFileInfo(m_storeFile).absolutePath());
-    QSaveFile file(m_storeFile);
-    if (!file.open(QIODevice::WriteOnly)
-        || file.write(QJsonDocument(QJsonObject{{"version", 1}, {"addons", storedList()}}).toJson()) < 0 || !file.commit())
-        qCWarning(lcSources).noquote() << "Could not save" << m_storeFile << file.errorString();
+    const QJsonObject json{{"version", 1}, {"addons", storedList()}};
+    if (const QString error = writeFile(m_storeFile, QJsonDocument(json).toJson()); !error.isEmpty())
+        qCWarning(lcSources).noquote() << "Could not save" << m_storeFile << error;
 }
 
 void StremioAdapter::setManifest(const QUrl& url, const stremio::Manifest& manifest, const QJsonObject& raw)
 {
     const bool isJsp = jsp::isJsp(raw);
     const QStringList mirrors = isJsp ? jsp::mirrors(raw) : QStringList();
-    for (InstalledAddon& a : m_addons) {
-        if (a.manifest.id == manifest.id || a.manifestUrl == url) {
-            // New addresses: nothing saved from the old ones may be shown or reused.
-            if (a.jsp && (a.manifestUrl != url || a.mirrors != mirrors || !isJsp))
-                m_jsp.forget(a.manifest.id);
-            a.cachedViews.clear();
-            a.manifestUrl = url;
-            a.manifest = manifest;
-            a.rawManifest = raw;
-            a.jsp = isJsp;
-            a.mirrors = mirrors;
-            a.lastError.clear();
-            return;
-        }
-    }
-    InstalledAddon a;
-    a.manifestUrl = url;
-    a.manifest = manifest;
-    a.rawManifest = raw;
-    a.jsp = isJsp;
-    a.mirrors = mirrors;
-    m_addons.append(a);
+    auto a = std::find_if(m_addons.begin(), m_addons.end(), [&](const InstalledAddon& old) {
+        return old.manifest.id == manifest.id || old.manifestUrl == url;
+    });
+    if (a == m_addons.end())
+        a = m_addons.insert(m_addons.end(), InstalledAddon());
+    // New addresses: nothing saved from the old ones may be shown or reused.
+    else if (a->jsp && (a->manifestUrl != url || a->mirrors != mirrors || !isJsp))
+        m_jsp.forget(a->manifest.id);
+    // Switched off, and lists switched off, stay so.
+    *a = {url, manifest, raw, {}, a->disabled, a->hiddenCatalogs, isJsp, mirrors, {}};
 }
 
 void StremioAdapter::ask(const InstalledAddon& addon, const QUrl& stremioUrl, const QString& jspPath,

@@ -16,25 +16,7 @@ Engine::Engine(const BrokerSettings& s)
         extraTrackers.assign(std::begin(kPublicTrackers), std::end(kPublicTrackers));
     publicTrackers = settings.publicTrackers;
 
-    lt::settings_pack pack;
-    pack.set_str(lt::settings_pack::user_agent, "CorporalJackie/0.1 libtorrent/" LIBTORRENT_VERSION);
-    const std::string port = std::to_string(settings.listenPort);
-    pack.set_str(lt::settings_pack::listen_interfaces,
-                 settings.loopbackOnly ? "127.0.0.1:" + port : "0.0.0.0:" + port + ",[::]:" + port);
-    const bool open = !settings.loopbackOnly;
-    pack.set_bool(lt::settings_pack::enable_dht, open && settings.dht);
-    pack.set_bool(lt::settings_pack::enable_lsd, open && settings.localDiscovery);
-    pack.set_bool(lt::settings_pack::enable_upnp, open && settings.portMapping);
-    pack.set_bool(lt::settings_pack::enable_natpmp, open && settings.portMapping);
-    // We call peers over TCP only. In the benchmark's slow swarm, outgoing
-    // uTP connections timed out or crawled, and playback stalled 3-7 s where
-    // TCP stalled 1 s. Peers may still call us over uTP.
-    pack.set_bool(lt::settings_pack::enable_outgoing_utp, false);
-    pack.set_bool(lt::settings_pack::enable_incoming_utp, settings.utp);
-    pack.set_int(lt::settings_pack::connections_limit, settings.connectionsLimit);
-    pack.set_int(lt::settings_pack::download_rate_limit, settings.downloadLimit);
-    pack.set_int(lt::settings_pack::upload_rate_limit, settings.uploadLimit);
-    UploadGuard::apply(pack, settings.upload);
+    lt::settings_pack pack = sessionPack(settings, settings.upload);
     // We pick pieces ourselves; a "finished" torrent must keep its peers,
     // since the next window may need them a second later.
     pack.set_bool(lt::settings_pack::close_redundant_connections, false);
@@ -162,9 +144,6 @@ std::shared_ptr<Torrent> Engine::find(const lt::torrent_handle& h)
     return it == m_torrents.end() ? nullptr : it->second;
 }
 
-namespace {
-
-// The request as libtorrent's add parameters. False if it is not a torrent.
 bool parseRequest(const QString& uri, lt::add_torrent_params& atp)
 {
     lt::error_code ec;
@@ -187,8 +166,6 @@ bool parseRequest(const QString& uri, lt::add_torrent_params& atp)
         qCWarning(lcBroker).noquote() << "Cannot open" << logging::redactText(uri) << ":" << QString::fromStdString(ec.message());
     return !ec;
 }
-
-} // namespace
 
 std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* error)
 {
@@ -768,11 +745,8 @@ void Engine::onResumeData(const lt::save_resume_data_alert& rd)
     qCDebug(lcBroker).noquote() << "Saved resume data of" << QString::fromStdString(t->id) << ":"
                                 << rd.params.have_pieces.count() << "pieces";
     const std::vector<char> buffer = lt::write_resume_data_buf(rd.params);
-    QSaveFile f(QDir(t->dir).filePath(QString::fromLatin1(kResumeFile)));
-    if (f.open(QIODevice::WriteOnly)) {
-        f.write(buffer.data(), qint64(buffer.size()));
-        f.commit();
-    }
+    writeFile(QDir(t->dir).filePath(QString::fromLatin1(kResumeFile)),
+              QByteArray::fromRawData(buffer.data(), qsizetype(buffer.size())));
 }
 
 } // namespace broker_detail

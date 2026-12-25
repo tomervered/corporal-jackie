@@ -1,5 +1,6 @@
 #include "Caches.h"
 
+#include "Assign.h"
 #include "Logging.h"
 #include "LibraryDatabase.h"
 #include "StreamBroker.h"
@@ -95,9 +96,8 @@ void Caches::stop()
 void Caches::setImageCacheMB(int mb)
 {
     mb = qBound(50, mb, 10000);
-    if (mb == m_imageCacheMB)
+    if (!assign(m_imageCacheMB, mb))
         return;
-    m_imageCacheMB = mb;
     m_storage.setSetting(kImageCacheKey, mb);
     m_factory.setMaximumSize(qint64(mb) * 1024 * 1024);
     emit imageCacheMBChanged();

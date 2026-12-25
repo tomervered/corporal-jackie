@@ -3,10 +3,10 @@
 #include "CatalogBrowser.h"
 #include "Logging.h"
 #include "PlaybackSession.h"
+#include "WriteFile.h"
 
 #include <QFile>
 #include <QRegularExpression>
-#include <QSaveFile>
 
 #include <algorithm>
 #include <optional>
@@ -414,10 +414,9 @@ void Library::open(const QString& key)
 
 QString Library::exportTo(const QUrl& file, bool everything) const
 {
-    QSaveFile out(pathOf(file));
     const auto mode = everything ? LibraryDatabase::ExportMode::Full : LibraryDatabase::ExportMode::Shareable;
-    if (!out.open(QIODevice::WriteOnly) || out.write(m_storage.exportJson(mode)) < 0 || !out.commit())
-        return QStringLiteral("Could not save the file (%1).").arg(out.errorString());
+    if (const QString error = writeFile(pathOf(file), m_storage.exportJson(mode)); !error.isEmpty())
+        return QStringLiteral("Could not save the file (%1).").arg(error);
     qCInfo(lcStorage).noquote() << "Exported to" << pathOf(file);
     return {};
 }

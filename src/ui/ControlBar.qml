@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import CorporalJackie.Player   // VideoSurface, Session and the Playback enums, from C++
 import "Format.js" as Format
 
@@ -99,7 +98,42 @@ Item {
         if (!hasChapters || c < 0 || c >= chapterList.length) return ""
         return "Chapter " + (c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
     }
-    readonly property string remainingText: "−" + Format.time(Math.max(0, session.duration - (seek.pressed ? seek.value : session.position)))
+    // The time shown: while the knob is dragged, where it would go.
+    readonly property real shownTime: seek.pressed ? seek.value : session.position
+    readonly property string playedTime: Format.time(shownTime)
+    readonly property string remainingText: "−" + Format.time(Math.max(0, session.duration - shownTime))
+
+    // --- Parts the bar and its cards share --------------------------------------
+
+    // The dot of a slider: seek, volume, a picture setting.
+    component Knob: Rectangle {
+        height: width
+        radius: width / 2
+        color: Theme.accent
+        border.color: "#80000000"
+    }
+    // The thin line between two groups of a card's rows.
+    component CardLine: Rectangle {
+        x: Theme.s(4)
+        width: parent.width - Theme.s(8)
+        height: 1
+        color: Theme.pDivider
+    }
+    // What a jump or a volume step came to, over its place on the bar.
+    component Cue: Toast {
+        anchors { bottom: parent.top; horizontalCenter: parent.horizontalCenter }
+        fontSize: Theme.s(15)
+        bold: true
+    }
+    component VolumeCue: Cue {
+        visible: volumeCueTimer.running
+        text: controlBar.shownVolume + "%"
+    }
+    // A row that opens its choices; one is open at a time.
+    component BarChoices: PanelChoices {
+        open: controlBar.openChoice === key
+        onToggled: controlBar.openChoice = open ? "" : key
+    }
 
     // --- Volume ---------------------------------------------------------------
 
@@ -160,9 +194,9 @@ Item {
         anchors { fill: parent; leftMargin: -controlBar.bleedLeft; rightMargin: -controlBar.bleedRight; bottomMargin: -1
                   topMargin: controlBar.tv ? -Theme.s(40) : 0 }
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, 0) }
-            GradientStop { position: 0.7; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, Theme.haloStrength * 0.92) }
-            GradientStop { position: 1; color: Qt.rgba(Theme.pCanvas.r, Theme.pCanvas.g, Theme.pCanvas.b, Theme.haloStrength) }
+            GradientStop { position: 0; color: Theme.fade(Theme.pCanvas, 0) }
+            GradientStop { position: 0.7; color: Theme.fade(Theme.pCanvas, Theme.haloStrength * 0.92) }
+            GradientStop { position: 1; color: Theme.fade(Theme.pCanvas, Theme.haloStrength) }
         }
     }
     // Clicks on the bar stay here (they would pause the video below).
@@ -180,9 +214,10 @@ Item {
             id: playButton
             onPlayer: true
             objectName: "playPause"
-            iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            tip: session.paused || session.state === Playback.Ended ? "Play (Space)" : "Pause (Space)"
-            Accessible.name: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            readonly property bool stopped: session.paused || session.state === Playback.Ended
+            iconName: stopped ? "play" : "pause"
+            tip: stopped ? "Play (Space)" : "Pause (Space)"
+            Accessible.name: stopped ? "Play" : "Pause"
             onClicked: session.togglePause()
         }
         // The video's next chapter (a song in a concert, a scene in a film);
@@ -224,7 +259,7 @@ Item {
                 Text {
                     id: playedText
                     textFormat: Text.PlainText
-                    text: Format.time(seek.pressed ? seek.value : session.position)
+                    text: controlBar.playedTime
                     color: Theme.pText
                     font.pixelSize: Theme.smallSize + 1
                 }
@@ -236,15 +271,13 @@ Item {
                     font.pixelSize: Theme.smallSize + 1
                 }
             }
-            Toast {
+            Cue {
                 objectName: "jumpCue"
                 visible: controlBar.jumpCue !== "" && controlBar.desktop
                 // Centered over the time played.
+                anchors { bottomMargin: Theme.s(2); horizontalCenter: undefined }
                 x: timeRow.leftPadding + playedText.width / 2 - width / 2
-                anchors { bottom: parent.top; bottomMargin: Theme.s(2) }
                 text: controlBar.jumpCue
-                fontSize: Theme.s(15)
-                bold: true
             }
         }
     }
@@ -349,14 +382,14 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: piece.round
-                        color: controlBar.tv ? Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.22) : Theme.pLine
+                        color: controlBar.tv ? Theme.fade(Theme.pText, 0.22) : Theme.pLine
                     }
                     Rectangle {
                         visible: controlBar.tv && seek.bufferedTo > seek.visualPosition && width > 0
                         width: piece.filled(seek.bufferedTo)
                         height: parent.height
                         radius: piece.round
-                        color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.45)
+                        color: Theme.fade(Theme.pText, 0.45)
                     }
                     Rectangle {
                         visible: width > 0
@@ -378,16 +411,11 @@ Item {
                 opacity: 0.8
             }
         }
-        handle: Rectangle {
+        handle: Knob {
             visible: !controlBar.tv   // a TV shows the time in a bubble instead
             x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
             width: controlBar.phone ? Theme.s(18) : seekHover.hovered || seek.pressed ? Theme.s(15) : Theme.s(13)
-            height: width
-            radius: width / 2
-            color: Theme.accent
-            border.color: "#80000000"
-            border.width: 1
             Behavior on width { NumberAnimation { duration: 100 } }
         }
         // A TV: the time played, in a white bubble over where it is.
@@ -404,7 +432,7 @@ Item {
                 id: bubbleText
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
-                text: Format.time(seek.pressed ? seek.value : session.position)
+                text: controlBar.playedTime
                 color: Theme.pCanvas
                 font.pixelSize: Theme.s(16)
                 font.weight: Font.Bold
@@ -454,16 +482,14 @@ Item {
         visible: controlBar.phone
         anchors { left: parent.left; leftMargin: Theme.s(34); bottom: phoneButtons.top; bottomMargin: Theme.s(16) + controlBar.middleRoom }
         textFormat: Text.PlainText
-        text: Format.time(seek.pressed ? seek.value : session.position)
+        text: controlBar.playedTime
         color: Theme.pText
         font.pixelSize: Theme.s(15)
-        Toast {
+        Cue {
             objectName: "phoneJumpCue"
             visible: controlBar.jumpCue !== "" && controlBar.phone
-            anchors { bottom: parent.top; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
+            anchors.bottomMargin: Theme.s(6)
             text: controlBar.jumpCue
-            fontSize: Theme.s(15)
-            bold: true
         }
     }
     Text {
@@ -479,6 +505,17 @@ Item {
 
     // --- Round buttons of a phone and a TV ------------------------------------------
 
+    // What they stand on. A TV's labelled buttons show no pressed colour.
+    component Disc: Rectangle {
+        required property Item button
+        property bool lit: false
+        radius: height / 2
+        color: button.ringed ? Theme.pText
+             : lit ? Theme.accent
+             : button.down && button instanceof DiscButton ? Theme.pDiscPressed
+             : button.hovered ? Theme.pDiscHover
+             : Theme.pDisc
+    }
     // A disc with an icon. A TV's ring is the button itself: it turns white
     // with a dark icon and grows a little (mock-up 13, as PR B's pages).
     component DiscButton: IconButton {
@@ -491,19 +528,11 @@ Item {
         property bool lit: false
         width: controlBar.tv ? Theme.s(50) : Theme.s(42)
         height: width
-        iconSize: controlBar.tv ? Theme.s(22) : Theme.s(22)
+        iconSize: Theme.s(22)
         iconColor: ringed ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
         scale: ringed ? 1.08 : touch && down ? 0.9 : 1
         Behavior on scale { NumberAnimation { duration: 110 } }
-        background: Rectangle {
-            radius: width / 2
-            color: disc.ringed ? Theme.pText
-                 : disc.lit ? Theme.accent
-                 : disc.down ? Theme.mix(Theme.pText, Theme.pCanvas, 0.3)
-                 : disc.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22)
-                 : Qt.rgba(Theme.mix(Theme.pText, Theme.pCanvas, 0.14).r, Theme.mix(Theme.pText, Theme.pCanvas, 0.14).g,
-                           Theme.mix(Theme.pText, Theme.pCanvas, 0.14).b, 0.92)
-        }
+        background: Disc { button: disc; lit: disc.lit }
     }
     // A TV's labelled button: an icon and its words in a pill.
     component LabelButton: AbstractButton {
@@ -537,13 +566,7 @@ Item {
                 font.weight: Font.DemiBold
             }
         }
-        background: Rectangle {
-            radius: height / 2
-            color: labelled.ringed ? Theme.pText
-                 : labelled.hovered ? Theme.mix(Theme.pText, Theme.pCanvas, 0.22)
-                 : Qt.rgba(Theme.mix(Theme.pText, Theme.pCanvas, 0.14).r, Theme.mix(Theme.pText, Theme.pCanvas, 0.14).g,
-                           Theme.mix(Theme.pText, Theme.pCanvas, 0.14).b, 0.92)
-        }
+        background: Disc { button: labelled }
     }
 
     // A phone: Episodes and Next (a series) on the left, the volume on the right.
@@ -596,13 +619,7 @@ Item {
             lit: controlBar.volumeBoosted
             tip: "Volume " + controlBar.shownVolume + "%"
             onClicked: controlBar.cycleVolume()
-            Toast {
-                visible: volumeCueTimer.running
-                anchors { bottom: parent.top; bottomMargin: Theme.s(6); horizontalCenter: parent.horizontalCenter }
-                text: controlBar.shownVolume + "%"
-                fontSize: Theme.s(14)
-                bold: true
-            }
+            VolumeCue { anchors.bottomMargin: Theme.s(6); fontSize: Theme.s(14) }
         }
     }
     // The Next button: the next episode's ways to play, in the Episodes sheet.
@@ -694,13 +711,7 @@ Item {
             lit: controlBar.volumeBoosted
             tip: "Volume " + controlBar.shownVolume + "%"
             onClicked: controlBar.cycleVolume()
-            Toast {
-                visible: volumeCueTimer.running
-                anchors { bottom: parent.top; bottomMargin: Theme.s(10); horizontalCenter: parent.horizontalCenter }
-                text: controlBar.shownVolume + "%"
-                fontSize: Theme.s(15)
-                bold: true
-            }
+            VolumeCue { anchors.bottomMargin: Theme.s(10) }
         }
     }
 
@@ -739,13 +750,10 @@ Item {
             Accessible.name: "Volume " + Math.round(session.volume) + "%" + (session.muted ? ", muted" : "")
             onClicked: controlBar.togglePanel("volume")
             WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
-            Toast {
+            VolumeCue {
                 objectName: "volumeCue"
                 visible: volumeCueTimer.running && controlBar.openPanel !== "volume" && controlBar.desktop
-                anchors { bottom: parent.top; bottomMargin: -Theme.s(4); horizontalCenter: parent.horizontalCenter }
-                text: (session.muted ? 0 : Math.round(session.volume)) + "%"
-                fontSize: Theme.s(15)
-                bold: true
+                anchors.bottomMargin: -Theme.s(4)
             }
         }
         IconButton {
@@ -853,7 +861,7 @@ Item {
         y: controlBar.panelBottom - height
         radius: Theme.s(14)
         color: Theme.pPanel
-        border.color: Qt.rgba(Theme.pText.r, Theme.pText.g, Theme.pText.b, 0.12)
+        border.color: Theme.fade(Theme.pText, 0.12)
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
         WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
 
@@ -901,14 +909,10 @@ Item {
                     color: Theme.accent
                 }
             }
-            handle: Rectangle {
+            handle: Knob {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
                 y: volumeSlider.topPadding + volumeSlider.visualPosition * (volumeSlider.availableHeight - height)
                 width: volumeSlider.knobSize
-                height: width
-                radius: width / 2
-                color: Theme.accent
-                border.color: "#80000000"
                 scale: volumeSlider.pressed ? 1.15 : 1
             }
         }
@@ -937,24 +941,16 @@ Item {
             spacing: Theme.s(7)
             bottomPadding: Theme.s(8)
             leftPadding: Theme.s(4)
-            PlayerPill {
-                objectName: "subtitlesTab"
-                text: "Subtitles"
-                selected: tracksPanel.subtitles
-                onClicked: controlBar.tracksTab = "subtitles"
-            }
             // How subtitles look, between the subtitle and audio tracks.
-            PlayerPill {
-                objectName: "styleTab"
-                text: "Style"
-                selected: tracksPanel.style
-                onClicked: controlBar.tracksTab = "style"
-            }
-            PlayerPill {
-                objectName: "audioTab"
-                text: "Audio"
-                selected: tracksPanel.audio
-                onClicked: controlBar.tracksTab = "audio"
+            Repeater {
+                model: ["subtitles", "style", "audio"]
+                PlayerPill {
+                    required property string modelData
+                    objectName: modelData + "Tab"
+                    text: modelData[0].toUpperCase() + modelData.slice(1)
+                    selected: controlBar.tracksTab === modelData
+                    onClicked: controlBar.tracksTab = modelData
+                }
             }
         }
         Text {
@@ -971,53 +967,43 @@ Item {
             font.pixelSize: Theme.smallSize
             wrapMode: Text.WordWrap
         }
-        PanelChoices {
+        BarChoices {
             key: "subSize"
             visible: tracksPanel.style
-            open: controlBar.openChoice === "subSize"
-            onToggled: controlBar.openChoice = open ? "" : "subSize"
             label: "Size"
             options: Format.subtitleSizes
             current: Math.round(session.subtitleScale * 100) / 100
             onPicked: v => session.subtitleScale = v
         }
-        PanelChoices {
+        BarChoices {
             key: "subColor"
             visible: tracksPanel.style
-            open: controlBar.openChoice === "subColor"
-            onToggled: controlBar.openChoice = open ? "" : "subColor"
             label: "Color"
             options: Format.subtitleColors
             current: session.subtitleStyle.color.toUpperCase()
             onPicked: v => tracksPanel.setStyle("color", v)
         }
-        PanelChoices {
+        BarChoices {
             key: "subOutline"
             visible: tracksPanel.style
-            open: controlBar.openChoice === "subOutline"
-            onToggled: controlBar.openChoice = open ? "" : "subOutline"
             label: "Outline"
             enabled: !session.pictureSubtitle
             options: Format.subtitleOutlines
             current: session.subtitleStyle.outline
             onPicked: v => tracksPanel.setStyle("outline", v)
         }
-        PanelChoices {
+        BarChoices {
             key: "subBackground"
             visible: tracksPanel.style
-            open: controlBar.openChoice === "subBackground"
-            onToggled: controlBar.openChoice = open ? "" : "subBackground"
             label: "Background"
             enabled: !session.pictureSubtitle
             options: Format.subtitleBackgrounds
             current: session.subtitleStyle.background
             onPicked: v => tracksPanel.setStyle("background", v)
         }
-        PanelChoices {
+        BarChoices {
             key: "subFont"
             visible: tracksPanel.style
-            open: controlBar.openChoice === "subFont"
-            onToggled: controlBar.openChoice = open ? "" : "subFont"
             label: "Font"
             enabled: !session.pictureSubtitle
             options: [["", "Default"]].concat(Qt.fontFamilies().map(f => [f, f]))
@@ -1170,10 +1156,8 @@ Item {
             value: controlBar.pictureChanged ? "Changed  ›" : "›"
             onClicked: controlBar.togglePanel("picture")
         }
-        PanelChoices {
+        BarChoices {
             key: "upscaler"
-            open: controlBar.openChoice === "upscaler"
-            onToggled: controlBar.openChoice = open ? "" : key
             label: "Upscaler"
             chevron: false
             visible: session.upscalers.length > 1
@@ -1188,7 +1172,7 @@ Item {
             selected: controlBar.statsShown
             onClicked: controlBar.statsRequested()
         }
-        Rectangle { visible: controlBar.desktop; x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
+        CardLine { visible: controlBar.desktop }
         PanelRow {
             visible: preferences.screenshots && controlBar.desktop
             label: "Take Screenshot"
@@ -1273,15 +1257,11 @@ Item {
                 }
                 Rectangle { x: parent.width / 2 - width / 2; y: -Theme.s(4); width: Theme.s(2); height: Theme.s(12); color: pictureRow.lit ? Theme.pCanvas : Theme.pText; opacity: 0.6 }
             }
-            handle: Rectangle {
+            handle: Knob {
                 x: pictureSlider.visualPosition * (pictureSlider.width - pictureSlider.knobSize)
                 y: pictureSlider.height / 2 - height / 2
                 width: pictureSlider.knobSize
-                height: width
-                radius: width / 2
                 scale: pictureSlider.pressed ? 1.15 : 1
-                color: Theme.accent
-                border.color: "#80000000"
             }
             TapHandler {
                 acceptedButtons: Qt.LeftButton
@@ -1298,10 +1278,8 @@ Item {
         onBackRequested: controlBar.togglePanel("settings")
         button: controlBar.tv ? tvGear : gearButton
 
-        PanelChoices {
+        BarChoices {
             key: "aspect"
-            open: controlBar.openChoice === "aspect"
-            onToggled: controlBar.openChoice = open ? "" : key
             label: "Aspect Ratio"
             enabled: session.supports("AspectRatio")
             options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
@@ -1309,20 +1287,16 @@ Item {
             current: session.aspectRatio
             onPicked: v => session.setAspectRatio(v)
         }
-        PanelChoices {
+        BarChoices {
             key: "crop"
-            open: controlBar.openChoice === "crop"
-            onToggled: controlBar.openChoice = open ? "" : key
             label: "Crop"
             enabled: session.supports("Crop")
             options: session.crops.map(r => [r, r === "" ? "None" : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
         }
-        PanelChoices {
+        BarChoices {
             key: "upscaleTo"
-            open: controlBar.openChoice === "upscaleTo"
-            onToggled: controlBar.openChoice = open ? "" : key
             label: "Upscale Resolution"
             visible: session.upscalers.length > 1
             enabled: session.upscaler !== "off"
@@ -1330,7 +1304,7 @@ Item {
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
-        Rectangle { x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
+        CardLine {}
         Column {
             width: parent.width
             enabled: session.supports("VideoEqualizer")
@@ -1341,7 +1315,7 @@ Item {
             PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
             PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
         }
-        Rectangle { x: Theme.s(4); width: parent.width - Theme.s(8); height: 1; color: Theme.pDivider }
+        CardLine {}
         PanelRow {
             objectName: "resetPictureAdjustments"
             label: "Reset Picture"

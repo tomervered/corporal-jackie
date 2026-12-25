@@ -221,7 +221,7 @@ private slots:
         // each check reads it once.
         const auto onlyColorShader = [&target](const QString& other = QString()) {
             const QStringList now = shaders(target);
-            return now.size() == 1 && now.first().contains("cj-color") && now.first() != other;
+            return now.size() == 1 && now.first().contains("cj-shader") && now.first() != other;
         };
         s.setEqualizer(QStringLiteral("saturation"), 60);
         QTRY_VERIFY_WITH_TIMEOUT(onlyColorShader(), 5000);

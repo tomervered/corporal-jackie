@@ -1,5 +1,6 @@
 #include "InputRouter.h"
 
+#include "Assign.h"
 #include "Logging.h"
 
 #include <QCoreApplication>
@@ -10,8 +11,10 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #ifdef CJ_HAVE_SDL3
 #include <SDL3/SDL.h>
@@ -40,25 +43,14 @@ constexpr double kTriggerOff = 0.3;
 
 InputRouter* g_router = nullptr;   // for the Android callbacks
 
-int arrowOf(const QString& direction)
+// The arrow key a pages' action stands for, or 0.
+int arrowOf(const QString& action)
 {
-    if (direction == QLatin1String("up"))
-        return Qt::Key_Up;
-    if (direction == QLatin1String("down"))
-        return Qt::Key_Down;
-    if (direction == QLatin1String("left"))
-        return Qt::Key_Left;
-    return Qt::Key_Right;
-}
-
-QString directionOf(int key)
-{
-    switch (key) {
-    case Qt::Key_Up: return QStringLiteral("up");
-    case Qt::Key_Down: return QStringLiteral("down");
-    case Qt::Key_Left: return QStringLiteral("left");
-    default: return QStringLiteral("right");
-    }
+    return action == QLatin1String("up")    ? Qt::Key_Up
+         : action == QLatin1String("down")  ? Qt::Key_Down
+         : action == QLatin1String("left")  ? Qt::Key_Left
+         : action == QLatin1String("right") ? Qt::Key_Right
+                                            : 0;
 }
 
 // The parent that hides its controls on purpose but keeps them working
@@ -183,45 +175,53 @@ QQuickItem* entryOf(QQuickItem* group, const QList<QQuickItem*>& candidates)
     return entry && entry->activeFocusOnTab() && shown(entry) ? entry : nullptr;
 }
 
-// How far a candidate is that way; infinity when it is not that way at all.
-double score(const QRectF& from, const QRectF& to, const QString& direction)
+// The scene turned so that the way of `arrow` is down.
+QRectF turned(const QRectF& r, int arrow)
 {
-    double primary = 0, gapLow = 0, gapHigh = 0;
-    const double slack = 2;
-    if (direction == QLatin1String("down")) {
-        if (to.center().y() <= from.center().y() + slack || to.top() < from.top() + slack)
-            return std::numeric_limits<double>::infinity();
-        primary = std::max(0.0, to.top() - from.bottom());
-        gapLow = from.left() - to.right();
-        gapHigh = to.left() - from.right();
-    } else if (direction == QLatin1String("up")) {
-        if (to.center().y() >= from.center().y() - slack || to.bottom() > from.bottom() - slack)
-            return std::numeric_limits<double>::infinity();
-        primary = std::max(0.0, from.top() - to.bottom());
-        gapLow = from.left() - to.right();
-        gapHigh = to.left() - from.right();
-    } else if (direction == QLatin1String("right")) {
-        if (to.center().x() <= from.center().x() + slack || to.left() < from.left() + slack)
-            return std::numeric_limits<double>::infinity();
-        primary = std::max(0.0, to.left() - from.right());
-        gapLow = from.top() - to.bottom();
-        gapHigh = to.top() - from.bottom();
-    } else {
-        if (to.center().x() >= from.center().x() - slack || to.right() > from.right() - slack)
-            return std::numeric_limits<double>::infinity();
-        primary = std::max(0.0, from.left() - to.right());
-        gapLow = from.top() - to.bottom();
-        gapHigh = to.top() - from.bottom();
+    switch (arrow) {
+    case Qt::Key_Up:    return {r.left(), -r.bottom(), r.width(), r.height()};
+    case Qt::Key_Left:  return {r.top(), -r.right(), r.height(), r.width()};
+    case Qt::Key_Right: return {r.top(), r.left(), r.height(), r.width()};
+    default:            return r;
     }
-    const double off = std::max(0.0, std::max(gapLow, gapHigh));   // 0 when side by side
-    const bool vertical = direction == QLatin1String("up") || direction == QLatin1String("down");
-    const double centres = vertical ? std::abs(to.center().x() - from.center().x()) : std::abs(to.center().y() - from.center().y());
+}
+
+constexpr double kNotThatWay = std::numeric_limits<double>::infinity();
+constexpr double kOffRow = 1e5;
+
+// How far a candidate is that way; infinity when it is not that way at all.
+double score(const QRectF& fromScene, const QRectF& toScene, int arrow)
+{
+    const QRectF from = turned(fromScene, arrow), to = turned(toScene, arrow);
+    const double slack = 2;
+    if (to.center().y() <= from.center().y() + slack || to.top() < from.top() + slack)
+        return kNotThatWay;
+    const double ahead = std::max(0.0, to.top() - from.bottom());
+    const double off = std::max({0.0, from.left() - to.right(), to.left() - from.right()});   // 0 when side by side
     // Left and right stay in the row: anything beside the control, however
     // far, beats anything above or below it, however near (Tomer,
     // 2026-12-15: Left from Discover's Add-on box went up to the Discover
     // tab, past Series). With nothing beside it, the nearest elsewhere.
-    const double offRow = !vertical && off > 0 ? 1e5 : 0;
-    return offRow + primary + off * 3 + centres * 0.05;
+    const bool sideways = arrow == Qt::Key_Left || arrow == Qt::Key_Right;
+    return (sideways && off > 0 ? kOffRow : 0) + ahead + off * 3 + std::abs(to.center().x() - from.center().x()) * 0.05;
+}
+
+// The control of the least cost, and that cost; none when all are infinite.
+template <typename Cost>
+std::pair<QQuickItem*, double> cheapest(const QList<QQuickItem*>& items, Cost cost)
+{
+    std::pair<QQuickItem*, double> best{nullptr, std::numeric_limits<double>::infinity()};
+    for (QQuickItem* item : items)
+        if (const double c = cost(item); c < best.second)
+            best = {item, c};
+    return best;
+}
+
+QList<QQuickItem*> controlsIn(QQuickItem* root)
+{
+    QList<QQuickItem*> out;
+    collect(root, out);
+    return out;
 }
 
 } // namespace
@@ -237,26 +237,32 @@ struct InputRouter::Sdl
 
 #ifdef CJ_HAVE_SDL3
 namespace {
-bool buttonOf(Uint8 sdl, InputRouter::Button& out)
+InputRouter::Button buttonOf(Uint8 sdl)
 {
-    switch (sdl) {
-    case SDL_GAMEPAD_BUTTON_SOUTH: out = InputRouter::A; return true;
-    case SDL_GAMEPAD_BUTTON_EAST: out = InputRouter::B; return true;
-    case SDL_GAMEPAD_BUTTON_WEST: out = InputRouter::X; return true;
-    case SDL_GAMEPAD_BUTTON_NORTH: out = InputRouter::Y; return true;
-    case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: out = InputRouter::LB; return true;
-    case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: out = InputRouter::RB; return true;
-    case SDL_GAMEPAD_BUTTON_DPAD_UP: out = InputRouter::Up; return true;
-    case SDL_GAMEPAD_BUTTON_DPAD_DOWN: out = InputRouter::Down; return true;
-    case SDL_GAMEPAD_BUTTON_DPAD_LEFT: out = InputRouter::Left; return true;
-    case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: out = InputRouter::Right; return true;
-    case SDL_GAMEPAD_BUTTON_BACK: out = InputRouter::View; return true;
-    case SDL_GAMEPAD_BUTTON_START: out = InputRouter::Menu; return true;
-    case SDL_GAMEPAD_BUTTON_LEFT_STICK: out = InputRouter::LeftStick; return true;
-    case SDL_GAMEPAD_BUTTON_RIGHT_STICK: out = InputRouter::RightStick; return true;
-    default: return false;
-    }
+    constexpr std::pair<SDL_GamepadButton, InputRouter::Button> buttons[] = {
+        {SDL_GAMEPAD_BUTTON_SOUTH, InputRouter::A},
+        {SDL_GAMEPAD_BUTTON_EAST, InputRouter::B},
+        {SDL_GAMEPAD_BUTTON_WEST, InputRouter::X},
+        {SDL_GAMEPAD_BUTTON_NORTH, InputRouter::Y},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, InputRouter::LB},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, InputRouter::RB},
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, InputRouter::Up},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, InputRouter::Down},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, InputRouter::Left},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, InputRouter::Right},
+        {SDL_GAMEPAD_BUTTON_BACK, InputRouter::View},
+        {SDL_GAMEPAD_BUTTON_START, InputRouter::Menu},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, InputRouter::LeftStick},
+        {SDL_GAMEPAD_BUTTON_RIGHT_STICK, InputRouter::RightStick},
+    };
+    for (const auto& [theirs, ours] : buttons)
+        if (theirs == sdl)
+            return ours;
+    return InputRouter::ButtonCount;   // press() ignores it
 }
+// SDL lists the axes in our order.
+static_assert(int(SDL_GAMEPAD_AXIS_LEFTX) == InputRouter::LeftX && int(SDL_GAMEPAD_AXIS_RIGHTY) == InputRouter::RightY
+              && int(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) == InputRouter::TriggerRight);
 } // namespace
 #endif
 
@@ -348,7 +354,7 @@ InputRouter::InputRouter(QObject* parent) : QObject(parent)
     });
     connect(&m_poll, &QTimer::timeout, this, &InputRouter::pollGamepads);
     connect(&m_rightRepeat, &QTimer::timeout, this, [this] {
-        if (m_rightAction.isEmpty() || m_context != QLatin1String("player")) {
+        if (m_rightAction.isEmpty() || !inPlayer()) {
             m_rightRepeat.stop();
             return;
         }
@@ -431,25 +437,22 @@ void InputRouter::attach(QQuickWindow* window)
 
 void InputRouter::setFocusMode(bool on)
 {
-    if (m_focusMode == on)
+    if (!assign(m_focusMode, on))
         return;
-    m_focusMode = on;
     emit focusModeChanged();
 }
 
 void InputRouter::setTvDevice(bool on)
 {
-    if (m_tvDevice == on)
+    if (!assign(m_tvDevice, on))
         return;
-    m_tvDevice = on;
     emit tvDeviceChanged();
 }
 
 void InputRouter::setContext(const QString& context)
 {
-    if (m_context == context)
+    if (!assign(m_context, context))
         return;
-    m_context = context;
     // A button held across the change does nothing more.
     m_selectHold.stop();
     m_repeat.stop();
@@ -466,9 +469,8 @@ QQuickItem* InputRouter::focusRoot() const
 
 void InputRouter::setFocusRoot(QQuickItem* item)
 {
-    if (m_focusRoot == item)
+    if (!assign(m_focusRoot, item))
         return;
-    m_focusRoot = item;
     emit focusRootChanged();
 }
 
@@ -540,7 +542,7 @@ void InputRouter::press(Button button, bool down)
     if (button < 0 || button >= ButtonCount || m_down[button] == down)
         return;
     m_down[button] = down;
-    if (!down && button == A && m_context != QLatin1String("player")) {
+    if (!down && button == A && !inPlayer()) {
         selectUp();
         return;
     }
@@ -551,10 +553,10 @@ void InputRouter::press(Button button, bool down)
         }
         return;
     }
-    if (m_context != QLatin1String("player"))
+    if (!inPlayer())
         setFocusMode(true);
     m_lastFromRemote = m_fromRemote;
-    if (button == A && m_context != QLatin1String("player")) {
+    if (button == A && !inPlayer()) {
         selectDown();
         return;
     }
@@ -572,7 +574,7 @@ void InputRouter::fire(Button button, int repeat)
     const QString name = actionFor(m_context, button);
     if (name.isEmpty())
         return;
-    if (m_context == QLatin1String("player")) {
+    if (inPlayer()) {
         // A TV remote's left and right: jumps while the bar is hidden
         // (Main.qml), the ring while it shows.
         if (m_lastFromRemote && (button == Left || button == Right))
@@ -583,22 +585,16 @@ void InputRouter::fire(Button button, int repeat)
     }
     // The pages: the D-pad and A, B are keys, so every control that works
     // with the keyboard works with a gamepad too.
-    if (name == QLatin1String("up") || name == QLatin1String("down") || name == QLatin1String("left")
-        || name == QLatin1String("right")) {
+    if (const int arrow = arrowOf(name)) {
         if (!m_window)
             return;
+        // With nothing focused yet (the mouse was used, or the pages just
+        // opened) the first press only shows where the focus is.
         QQuickItem* focused = controlOf(m_window->activeFocusItem());
-        if (!focused || !m_focusRoot || !(focused == m_focusRoot.data() || isAncestor(m_focusRoot, focused))) {
-            // Nothing of the pages has the focus yet (the mouse was used, or
-            // the pages just opened): the first press only shows where it is,
-            // unless it lands in a pop-up of the pages.
-            if (focused && m_focusRoot && !isAncestor(m_focusRoot, focused))
-                arrowKey(arrowOf(name), Qt::NoModifier);
-            else
-                focusFirst();
-            return;
-        }
-        arrowKey(arrowOf(name), Qt::NoModifier);
+        if (focused && m_focusRoot)
+            arrowKey(arrow, Qt::NoModifier);
+        else
+            focusFirst();
     } else if (name == QLatin1String("select")) {
         sendKey(Qt::Key_Return);
     } else if (name == QLatin1String("back")) {
@@ -631,13 +627,10 @@ bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
     // A closed drop-down keeps its value; the arrows move on, and only OK
     // opens it to pick another (Tomer: on a TV 2026-12-14, on a PC too
     // 2026-12-15).
-    {
-        QQuickItem* focused = controlOf(m_window->activeFocusItem());
-        if (focused && focused->inherits("QQuickComboBox")) {
-            const auto* popup = focused->property("popup").value<QObject*>();
-            if (!popup || !popup->property("visible").toBool())
-                return moveFocus(directionOf(key));
-        }
+    if (QQuickItem* focused = controlOf(m_window->activeFocusItem()); focused && focused->inherits("QQuickComboBox")) {
+        const auto* popup = focused->property("popup").value<QObject*>();
+        if (!popup || !popup->property("visible").toBool())
+            return moveFocus(key);
     }
     QKeyEvent press(QEvent::KeyPress, key, modifiers);
     m_resending = true;
@@ -648,10 +641,10 @@ bool InputRouter::arrowKey(int key, Qt::KeyboardModifiers modifiers)
             reveal(focused);
         return true;
     }
-    return moveFocus(directionOf(key));
+    return moveFocus(key);
 }
 
-bool InputRouter::moveFocus(const QString& direction)
+bool InputRouter::moveFocus(int arrow)
 {
     if (!m_window)
         return false;
@@ -668,23 +661,15 @@ bool InputRouter::moveFocus(const QString& direction)
     if (!current)
         return focusFirst();
 
-    QList<QQuickItem*> candidates;
-    collect(scope, candidates);
+    const QList<QQuickItem*> candidates = controlsIn(scope);
     const QRectF from = originOf(current);
-    QQuickItem* best = nullptr;
-    double bestScore = std::numeric_limits<double>::infinity();
-    for (QQuickItem* item : std::as_const(candidates)) {
-        if (item == current || isAncestor(item, current) || isAncestor(current, item))
-            continue;
-        const double s = score(from, sceneRect(item), direction);
-        if (s < bestScore) {
-            bestScore = s;
-            best = item;
-        }
-    }
+    auto [best, cost] = cheapest(candidates, [&](QQuickItem* item) {
+        return item == current || isAncestor(item, current) || isAncestor(current, item)
+            ? kNotThatWay : score(from, sceneRect(item), arrow);
+    });
     // Up out of a page that is scrolled down: the page goes up first,
     // the next Up leaves it.
-    if (direction == QLatin1String("up"))
+    if (arrow == Qt::Key_Up)
         for (QQuickItem* p = current->parentItem(); p && p != scope; p = p->parentItem()) {
             if (!p->inherits("QQuickFlickable") || p->property("orientation").isValid())
                 continue;
@@ -700,7 +685,7 @@ bool InputRouter::moveFocus(const QString& direction)
     // A row that ends (a TV's top tabs, keepsRow): Left and Right stop at
     // its ends instead of leaving for the page (Tomer, 2026-12-15: past the
     // gear the focus went out of sight).
-    if ((direction == QLatin1String("left") || direction == QLatin1String("right")) && bestScore >= 1e5)
+    if ((arrow == Qt::Key_Left || arrow == Qt::Key_Right) && cost >= kOffRow)
         for (QQuickItem* p = current->parentItem(); p; p = p->parentItem())
             if (p->property("keepsRow").toBool())
                 return true;
@@ -714,8 +699,7 @@ bool InputRouter::moveFocus(const QString& direction)
             break;
         }
     }
-    giveFocus(best);
-    reveal(best);
+    light(best);
     return true;
 }
 
@@ -741,33 +725,21 @@ bool InputRouter::focusFirst()
         QMetaObject::invokeMethod(m_focusRoot, "focusPage");
         QQuickItem* now = controlOf(m_window->activeFocusItem());
         if (now && isAncestor(m_focusRoot, now) && shown(now)) {
-            giveFocus(now);
-            reveal(now);
+            light(now);
             return true;
         }
     }
-    QList<QQuickItem*> candidates;
-    collect(m_focusRoot, candidates);
     // The top left one on screen: the page's first control. The side bar
     // comes after the page (the page is where the eye is).
-    const QRectF view(QPointF(0, 0), QSizeF(m_window->width(), m_window->height()));
+    const QRectF view(QPointF(0, 0), QSizeF(m_window->size()));
     QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(QStringLiteral("sideBar"));
-    QQuickItem* best = nullptr;
-    double bestScore = std::numeric_limits<double>::infinity();
-    for (QQuickItem* item : std::as_const(candidates)) {
+    QQuickItem* best = cheapest(controlsIn(m_focusRoot), [&](QQuickItem* item) {
         const QRectF r = sceneRect(item);
-        if (!view.intersects(r))
-            continue;
-        const double s = r.top() * 4 + r.left() + (side && isAncestor(side, item) ? 1e6 : 0);
-        if (s < bestScore) {
-            bestScore = s;
-            best = item;
-        }
-    }
+        return view.intersects(r) ? r.top() * 4 + r.left() + (side && isAncestor(side, item) ? 1e6 : 0) : kNotThatWay;
+    }).first;
     if (!best)
         return false;
-    giveFocus(best);
-    reveal(best);
+    light(best);
     return true;
 }
 
@@ -792,7 +764,7 @@ bool InputRouter::pageMove(int step)
         // Nothing scrolls: a few steps that way.
         bool moved = false;
         for (int i = 0; i < 4; ++i)
-            moved = moveFocus(step > 0 ? QStringLiteral("down") : QStringLiteral("up")) || moved;
+            moved = moveFocus(step > 0 ? Qt::Key_Down : Qt::Key_Up) || moved;
         return moved;
     }
     const double top = flick->property("originY").toDouble();
@@ -802,26 +774,21 @@ bool InputRouter::pageMove(int step)
     flick->setProperty("contentY", want);
     // The control under the same spot now, or nearest it, inside the page.
     const QRectF view = sceneRect(flick);
-    QList<QQuickItem*> candidates;
-    collect(flick, candidates);
-    QQuickItem* best = nullptr;
-    double bestDistance = std::numeric_limits<double>::infinity();
-    for (QQuickItem* item : std::as_const(candidates)) {
+    QQuickItem* best = cheapest(controlsIn(flick), [&](QQuickItem* item) {
         const QRectF r = sceneRect(item);
-        if (!view.intersects(r))
-            continue;
         const QPointF d = r.center() - spot;
-        const double distance = std::abs(d.y()) * 2 + std::abs(d.x());
-        if (distance < bestDistance) {
-            bestDistance = distance;
-            best = item;
-        }
-    }
-    if (best && best != current) {
-        giveFocus(best);
-        reveal(best);
-    }
+        return view.intersects(r) ? std::abs(d.y()) * 2 + std::abs(d.x()) : kNotThatWay;
+    }).first;
+    if (best && best != current)
+        light(best);
     return want != y;
+}
+
+// Focus to a control, in sight.
+void InputRouter::light(QQuickItem* item)
+{
+    giveFocus(item);
+    reveal(item);
 }
 
 // Scrolls every list or page the item is in so it shows whole.
@@ -849,7 +816,6 @@ void InputRouter::reveal(QQuickItem* item)
         // A TV: some of the next row shows too, so the walk can be seen.
         const double margin = m_tvDevice ? std::max(12.0, p->height() * 0.12) : 12;
         const bool vertical = p->property("contentHeight").toDouble() > p->height() + 1;
-        const bool horizontal = p->property("contentWidth").toDouble() > p->width() + 1;
         if (vertical && !p->property("orientation").isValid()) {
             const double y = p->property("contentY").toDouble();
             const double top = p->property("originY").toDouble();
@@ -863,18 +829,12 @@ void InputRouter::reveal(QQuickItem* item)
             // focus walks its own entries and the view follows it (Tomer,
             // 2026-12-15: below the third row the grid jumped to its top).
             const bool list = p->property("currentIndex").isValid();
-            bool first = !list;
-            if (first) {
-                QList<QQuickItem*> controls;
-                collect(p, controls);
-                const double from = sceneRect(target).top() - 1;
-                for (QQuickItem* other : std::as_const(controls))
-                    if (other != target && !isAncestor(other, target) && !isAncestor(target, other)
-                        && sceneRect(other).top() < from) {
-                        first = false;
-                        break;
-                    }
-            }
+            const double above = sceneRect(target).top() - 1;
+            const auto isAbove = [&](const QQuickItem* other) {
+                return other != target && !isAncestor(other, target) && !isAncestor(target, other)
+                    && sceneRect(other).top() < above;
+            };
+            const bool first = !list && std::ranges::none_of(controlsIn(p), isAbove);
             if (first || (!list && r.top() - top < p->height() * 0.4))
                 want = top;
             else if (r.top() < y)
@@ -885,7 +845,6 @@ void InputRouter::reveal(QQuickItem* item)
             if (want != y)
                 p->setProperty("contentY", want);
         }
-        Q_UNUSED(horizontal);
     }
 }
 
@@ -897,7 +856,7 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
     // 2026-12-13): left and right walk the bar's buttons, up and down are
     // the volume, OK presses. The router repeats a held key itself.
     if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_tvDevice
-        && m_context == QLatin1String("player")) {
+        && inPlayer()) {
         auto* key = static_cast<QKeyEvent*>(event);
         Button button = ButtonCount;
         switch (key->key()) {
@@ -922,7 +881,7 @@ bool InputRouter::eventFilter(QObject* watched, QEvent* event)
         auto* key = static_cast<QKeyEvent*>(event);
         switch (key->key()) {
         case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
-            if (m_context == QLatin1String("player"))
+            if (inPlayer())
                 break;
             setFocusMode(true);
             if (key->modifiers() & ~Qt::KeypadModifier)
@@ -1000,6 +959,12 @@ void InputRouter::axis(Axis which, double value)
             if (highOn) press(high, false);
         }
     };
+    const auto trigger = [&](Button button) {
+        if (value >= kTriggerOn)
+            press(button, true);
+        else if (value < kTriggerOff)
+            press(button, false);
+    };
     switch (which) {
     case LeftX:
         // The bigger push wins, so a diagonal moves one way. The left stick
@@ -1015,14 +980,8 @@ void InputRouter::axis(Axis which, double value)
     case RightY:
         rightStick();
         break;
-    case TriggerLeft:
-        if (value >= kTriggerOn) press(LT, true);
-        else if (value < kTriggerOff) press(LT, false);
-        break;
-    case TriggerRight:
-        if (value >= kTriggerOn) press(RT, true);
-        else if (value < kTriggerOff) press(RT, false);
-        break;
+    case TriggerLeft: trigger(LT); break;
+    case TriggerRight: trigger(RT); break;
     default:
         break;
     }
@@ -1036,15 +995,14 @@ void InputRouter::rightStick()
     const double x = m_axes[RightX], y = m_axes[RightY];
     const double push = std::max(std::abs(x), std::abs(y));
     QString want;
-    if (m_context == QLatin1String("player") && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
+    if (inPlayer() && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
         if (std::abs(x) >= std::abs(y))
             want = x < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward");
         else
             want = y < 0 ? QStringLiteral("volumeUp") : QStringLiteral("volumeDown");
     }
-    if (want == m_rightAction)
+    if (!assign(m_rightAction, want))
         return;
-    m_rightAction = want;
     m_rightRepeats = 0;
     m_rightRepeat.stop();
     if (want.isEmpty())
@@ -1085,25 +1043,12 @@ void InputRouter::pollGamepads()
                 SDL_CloseGamepad(pad);
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        case SDL_EVENT_GAMEPAD_BUTTON_UP: {
-            Button b;
-            if (buttonOf(e.gbutton.button, b))
-                press(b, front && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            press(buttonOf(e.gbutton.button), front && e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
             break;
-        }
-        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
-            const double v = front ? e.gaxis.value / 32767.0 : 0;
-            switch (e.gaxis.axis) {
-            case SDL_GAMEPAD_AXIS_LEFTX: axis(LeftX, v); break;
-            case SDL_GAMEPAD_AXIS_LEFTY: axis(LeftY, v); break;
-            case SDL_GAMEPAD_AXIS_RIGHTX: axis(RightX, v); break;
-            case SDL_GAMEPAD_AXIS_RIGHTY: axis(RightY, v); break;
-            case SDL_GAMEPAD_AXIS_LEFT_TRIGGER: axis(TriggerLeft, v); break;
-            case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: axis(TriggerRight, v); break;
-            default: break;
-            }
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            axis(static_cast<Axis>(e.gaxis.axis), front ? e.gaxis.value / 32767.0 : 0);
             break;
-        }
         default:
             break;
         }

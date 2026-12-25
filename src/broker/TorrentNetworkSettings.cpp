@@ -6,6 +6,55 @@
 namespace cj {
 namespace broker_detail {
 
+namespace {
+
+// Takes the trackers `unwanted` says yes to out of `atp`, with their tiers.
+template <typename Unwanted>
+void dropTrackers(lt::add_torrent_params& atp, Unwanted unwanted)
+{
+    std::vector<std::string> trackers;
+    std::vector<int> tiers;
+    for (std::size_t i = 0; i < atp.trackers.size(); ++i) {
+        if (unwanted(atp.trackers[i]))
+            continue;
+        trackers.push_back(atp.trackers[i]);
+        if (i < atp.tracker_tiers.size())
+            tiers.push_back(atp.tracker_tiers[i]);
+    }
+    atp.trackers = std::move(trackers);
+    atp.tracker_tiers = std::move(tiers);
+}
+
+} // namespace
+
+void setNetworkChoices(lt::settings_pack& pack, const BrokerSettings& s, bool open)
+{
+    pack.set_bool(lt::settings_pack::enable_dht, open && s.dht);
+    pack.set_bool(lt::settings_pack::enable_lsd, open && s.localDiscovery);
+    pack.set_bool(lt::settings_pack::enable_upnp, open && s.portMapping);
+    pack.set_bool(lt::settings_pack::enable_natpmp, open && s.portMapping);
+}
+
+lt::settings_pack sessionPack(const BrokerSettings& s, bool uploads)
+{
+    lt::settings_pack pack;
+    pack.set_str(lt::settings_pack::user_agent, "CorporalJackie/0.1 libtorrent/" LIBTORRENT_VERSION);
+    const std::string port = std::to_string(s.listenPort);
+    pack.set_str(lt::settings_pack::listen_interfaces,
+                 s.loopbackOnly ? "127.0.0.1:" + port : "0.0.0.0:" + port + ",[::]:" + port);
+    setNetworkChoices(pack, s, !s.loopbackOnly);
+    // We call peers over TCP only. In the benchmark's slow swarm, outgoing
+    // uTP connections timed out or crawled, and playback stalled 3-7 s where
+    // TCP stalled 1 s. Peers may still call us over uTP.
+    pack.set_bool(lt::settings_pack::enable_outgoing_utp, false);
+    pack.set_bool(lt::settings_pack::enable_incoming_utp, s.utp);
+    pack.set_int(lt::settings_pack::connections_limit, s.connectionsLimit);
+    pack.set_int(lt::settings_pack::download_rate_limit, s.downloadLimit);
+    pack.set_int(lt::settings_pack::upload_rate_limit, s.uploadLimit);
+    UploadGuard::apply(pack, uploads);
+    return pack;
+}
+
 // Adds the open trackers to a public torrent, or takes them off a private one
 // or when the user turned them off. t.mutex must be held and the metadata
 // known. Off removes every tracker in the built-in list, even one the link
@@ -45,10 +94,7 @@ void Engine::applyNetwork(const BrokerSettings& s)
     const bool trackersChanged = publicTrackers.exchange(s.publicTrackers) != s.publicTrackers;
     if (!settings.loopbackOnly && m_session) {
         lt::settings_pack pack;
-        pack.set_bool(lt::settings_pack::enable_dht, s.dht);
-        pack.set_bool(lt::settings_pack::enable_lsd, s.localDiscovery);
-        pack.set_bool(lt::settings_pack::enable_upnp, s.portMapping);
-        pack.set_bool(lt::settings_pack::enable_natpmp, s.portMapping);
+        setNetworkChoices(pack, s);
         m_session->apply_settings(std::move(pack));
     }
     if (m_session) {
@@ -94,21 +140,10 @@ void Engine::setSharing(const std::string& id, bool on)
 
 void Engine::dropExtraTrackers(lt::add_torrent_params& atp) const
 {
-    const auto isExtra = [this](const std::string& url) {
+    dropTrackers(atp, [this](const std::string& url) {
         return std::find(extraTrackers.begin(), extraTrackers.end(), url) != extraTrackers.end()
             || std::find(std::begin(kPublicTrackers), std::end(kPublicTrackers), url) != std::end(kPublicTrackers);
-    };
-    std::vector<std::string> trackers;
-    std::vector<int> tiers;
-    for (std::size_t i = 0; i < atp.trackers.size(); ++i) {
-        if (isExtra(atp.trackers[i]))
-            continue;
-        trackers.push_back(atp.trackers[i]);
-        if (i < atp.tracker_tiers.size())
-            tiers.push_back(atp.tracker_tiers[i]);
-    }
-    atp.trackers = std::move(trackers);
-    atp.tracker_tiers = std::move(tiers);
+    });
 }
 
 bool isHomeNetworkUrl(const std::string& url)
@@ -150,23 +185,11 @@ bool isHomeNetworkUrl(const std::string& url)
 
 int dropHomeNetworkHosts(lt::add_torrent_params& atp)
 {
-    int dropped = 0;
-    std::vector<std::string> trackers;
-    std::vector<int> tiers;
-    for (std::size_t i = 0; i < atp.trackers.size(); ++i) {
-        if (isHomeNetworkUrl(atp.trackers[i])) {
-            ++dropped;
-            continue;
-        }
-        trackers.push_back(atp.trackers[i]);
-        if (i < atp.tracker_tiers.size())
-            tiers.push_back(atp.tracker_tiers[i]);
-    }
-    atp.trackers = std::move(trackers);
-    atp.tracker_tiers = std::move(tiers);
-    const auto seeds = atp.url_seeds.size();
+    const auto hosts = [&atp] { return atp.trackers.size() + atp.url_seeds.size(); };
+    const auto before = hosts();
+    dropTrackers(atp, isHomeNetworkUrl);
     atp.url_seeds.erase(std::remove_if(atp.url_seeds.begin(), atp.url_seeds.end(), isHomeNetworkUrl), atp.url_seeds.end());
-    return dropped + int(seeds - atp.url_seeds.size());
+    return int(before - hosts());
 }
 
 } // namespace broker_detail

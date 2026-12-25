@@ -6,7 +6,7 @@
 #
 # Usage: collect-licenses.sh <dist> <deps-prefix> <libtorrent-prefix>
 #   <dist>              the package folder (holds app/)
-#   <deps-prefix>       where build-mpv.sh installed FFmpeg, libplacebo and mpv
+#   <deps-prefix>       where build-mpv.sh installed mpv and its parts
 #   <libtorrent-prefix> where third_party/libtorrent/build.sh installed libtorrent
 set -euo pipefail
 
@@ -34,7 +34,7 @@ for doc in COPYRIGHT_POLICY THIRD_PARTY_CONTENT COPYRIGHT_COMPLAINTS; do
 done
 
 # --- Libraries we build: license files from their sources at the same tags.
-version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh"; }
+version() { sed -n "s/^$1=//p" "$HERE/build-mpv.sh" "$HERE/../player-parts.sh"; }
 FFMPEG_VERSION=$(version FFMPEG_VERSION)
 LIBPLACEBO_VERSION=$(version LIBPLACEBO_VERSION)
 MPV_VERSION=$(version MPV_VERSION)
@@ -55,6 +55,18 @@ cp "$TORRENT"/share/corporal-jackie/0*.patch "$LIC/libtorrent/"
 fetch ffmpeg FFmpeg/FFmpeg "$FFMPEG_VERSION" LICENSE.md COPYING.LGPLv2.1
 fetch libplacebo haasn/libplacebo "$LIBPLACEBO_VERSION" LICENSE
 fetch mpv mpv-player/mpv "$MPV_VERSION" Copyright LICENSE.LGPL
+LIBASS_VERSION=$(version LIBASS_VERSION)
+SHADERC_VERSION=$(version SHADERC_VERSION)
+SPIRV_CROSS_VERSION=$(version SPIRV_CROSS_VERSION)
+SDL_VERSION=$(version SDL_VERSION)
+HARFBUZZ_VERSION=$(pacman -Q "${PKG_PREFIX}harfbuzz" | sed 's/.* //; s/-.*//')
+fetch libass libass/libass "$LIBASS_VERSION" COPYING
+fetch shaderc google/shaderc "$SHADERC_VERSION" LICENSE
+fetch glslang KhronosGroup/glslang main LICENSE.txt   # part of shaderc, as SPIRV-Tools
+fetch spirv-tools KhronosGroup/SPIRV-Tools main LICENSE
+fetch spirv-cross KhronosGroup/SPIRV-Cross "$SPIRV_CROSS_VERSION" LICENSE
+fetch sdl3 libsdl-org/SDL "$SDL_VERSION" LICENSE.txt
+fetch harfbuzz harfbuzz/harfbuzz "$HARFBUZZ_VERSION" COPYING
 
 # --- MSYS2 packages: whichever package owns each shipped DLL. Qt's plugins
 # and QML modules come from qt6-base and qt6-declarative.
@@ -62,10 +74,13 @@ owned=$(
     for f in $(find "$DIST/app" -maxdepth 1 -iname '*.dll'); do
         b=$(basename "$f")
         [ -f "$DEPS/bin/$b" ] && continue          # one of ours, above
+        case $b in libicu*) continue ;; esac       # stand-ins for Windows' own (use-windows-icu.py)
         [ -f "$PREFIX/bin/$b" ] && echo "$PREFIX/bin/$b"
     done | xargs -r pacman -Qqo 2>/dev/null || true
 )
-pkgs=$(printf '%s\n' $owned "${PKG_PREFIX}qt6-base" "${PKG_PREFIX}qt6-declarative" | sort -u)
+# Inside libmpv-2.dll and the player, so no DLL names them.
+inside=$(for p in $(version STATIC_PACKAGES | tr -d '"') openssl; do echo "$PKG_PREFIX$p"; done)
+pkgs=$(printf '%s\n' $owned $inside "${PKG_PREFIX}qt6-base" "${PKG_PREFIX}qt6-declarative" | sort -u)
 
 missing=""
 for p in $pkgs; do
@@ -93,10 +108,16 @@ done
     echo "Corporal Jackie (GPL-3.0-or-later), the exact source of this build:"
     echo "  $REPO_URL/tree/$COMMIT"
     echo
-    echo "Built from unmodified upstream source by $REPO_URL/blob/$COMMIT/packaging/windows/build-mpv.sh:"
+    echo "Built by $REPO_URL/blob/$COMMIT/packaging/windows/build-mpv.sh"
+    echo "(FFmpeg with one security fix and mpv with our patches, both under packaging/; the rest unmodified):"
     printf '  %-20s %s\n' "FFmpeg $FFMPEG_VERSION" "https://github.com/FFmpeg/FFmpeg/tree/$FFMPEG_VERSION" \
         "libplacebo $LIBPLACEBO_VERSION" "https://github.com/haasn/libplacebo/tree/$LIBPLACEBO_VERSION" \
-        "mpv $MPV_VERSION" "https://github.com/mpv-player/mpv/tree/$MPV_VERSION"
+        "mpv $MPV_VERSION" "https://github.com/mpv-player/mpv/tree/$MPV_VERSION" \
+        "libass $LIBASS_VERSION" "https://github.com/libass/libass/tree/$LIBASS_VERSION" \
+        "HarfBuzz $HARFBUZZ_VERSION" "https://github.com/harfbuzz/harfbuzz/tree/$HARFBUZZ_VERSION" \
+        "shaderc $SHADERC_VERSION" "https://github.com/google/shaderc/tree/$SHADERC_VERSION" \
+        "SPIRV-Cross" "https://github.com/KhronosGroup/SPIRV-Cross/tree/$SPIRV_CROSS_VERSION" \
+        "SDL $SDL_VERSION" "https://github.com/libsdl-org/SDL/tree/$SDL_VERSION"
     echo
     echo "libtorrent $LIBTORRENT_VERSION (BSD-3-Clause), linked into the app, with one patch of ours:"
     echo "  https://github.com/arvidn/libtorrent/tree/$LIBTORRENT_VERSION"

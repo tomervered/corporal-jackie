@@ -272,21 +272,32 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
     }
 }
 
-StreamStats Engine::stats(Torrent& t, const Reader& r)
+namespace {
+
+// The torrent's peers and speeds now. t.mutex must not be held.
+StreamStats swarmStats(Torrent& t)
 {
     StreamStats s;
-    lt::torrent_status st;
     try {
-        if (const lt::torrent_handle h = t.currentHandle(); h.is_valid())
-            st = h.status({});
+        if (const lt::torrent_handle h = t.currentHandle(); h.is_valid()) {
+            const lt::torrent_status st = h.status({});
+            s.peers = st.num_peers;
+            s.seeds = st.num_seeds;
+            s.downloadRate = st.download_payload_rate;
+            s.uploadRate = st.upload_payload_rate;
+            s.uploadedBytes = st.all_time_upload;
+        }
     } catch (const std::exception&) {
         // Removed a moment ago: report no peers.
     }
-    s.peers = st.num_peers;
-    s.seeds = st.num_seeds;
-    s.downloadRate = st.download_payload_rate;
-    s.uploadRate = st.upload_payload_rate;
-    s.uploadedBytes = st.all_time_upload;
+    return s;
+}
+
+} // namespace
+
+StreamStats Engine::stats(Torrent& t, const Reader& r)
+{
+    StreamStats s = swarmStats(t);
 
     std::lock_guard tl(t.mutex);
     if (!t.hasMetadata) {
@@ -372,18 +383,7 @@ StreamStats Engine::torrentStats(const std::string& id)
             return {};
         t = it->second;
     }
-    StreamStats s;
-    try {
-        if (const lt::torrent_handle h = t->currentHandle(); h.is_valid()) {
-            const lt::torrent_status st = h.status({});
-            s.peers = st.num_peers;
-            s.seeds = st.num_seeds;
-            s.downloadRate = st.download_payload_rate;
-            s.uploadRate = st.upload_payload_rate;
-            s.uploadedBytes = st.all_time_upload;
-        }
-    } catch (const std::exception&) {
-    }
+    StreamStats s = swarmStats(*t);
     std::lock_guard tl(t->mutex);
     s.paused = t->paused;
     s.state = t->hasMetadata ? StreamState::Buffering

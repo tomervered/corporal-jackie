@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Dialogs
+import CorporalJackie.Player   // FilePicker
 
 SettingsGroup {
     title: "Torrent storage"
@@ -59,9 +59,10 @@ SettingsGroup {
         AppButton { text: "Clear torrent cache"; enabled: !caches.busy; onClicked: caches.clearTorrents() }
     }
 
-    FolderDialog {
+    FilePicker {
         id: cacheFolderPicker
+        mode: FilePicker.Folder
         title: "Select torrent cache folder"
-        onAccepted: preferences.setCacheFolder(selectedFolder)
+        onAccepted: preferences.setCacheFolder(selected)
     }
 }

@@ -1,6 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
-import QtQuick.Templates as T   // Overlay: not in Controls.Basic on older Qt (Linux CI)
+import QtQuick.Templates as T
 
 // "Open a link": a magnet link, an info hash or a web address. Starts with
 // what is on the clipboard.
@@ -35,6 +34,7 @@ Popup {
         }
         AppField {
             id: linkField
+            objectName: "linkField"
             width: parent.width
             placeholderText: "magnet:?xt=urn:btih:…"
             onAccepted: popup.openRequested(text)
