@@ -269,10 +269,7 @@ QVariantList CatalogBrowser::catalogs() const
 
 QVariantList CatalogBrowser::items() const
 {
-    QVariantList out;
-    for (const MetaPreview& m : m_items)
-        out << toMap(m);
-    return out;
+    return toMaps(m_items);
 }
 
 void CatalogBrowser::openCatalog(int index, const QString& search, const QString& genre, const QString& year)
@@ -541,13 +538,11 @@ QVariantList CatalogBrowser::videos() const
     QVariantList out;
     if (!m_detail)
         return out;
-    for (const VideoEntry& v : m_detail->videos) {
-        const QString number = v.episode > 0 ? QStringLiteral("%1. ").arg(v.episode) : QString();
+    for (const VideoEntry& v : m_detail->videos)
         out << QVariantMap{{"id", v.id},
-                           {"label", number + v.title},
-                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")},
+                           {"label", v.label()},
+                           {"season", v.seasonLabel()},
                            {"released", v.released}};
-    }
     return out;
 }
 

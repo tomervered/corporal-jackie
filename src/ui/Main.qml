@@ -205,11 +205,8 @@ Window {
     property string jumpText: ""
     function noteJump(delta) {
         jumpTotal = jumpTimer.running ? jumpTotal + delta : delta
-        const s = Math.round(Math.abs(jumpTotal))
-        if (s === 0) { jumpText = ""; return }
-        const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60
-        jumpText = (jumpTotal < 0 ? "-" : "+") + (h > 0 ? h + ":" + String(m).padStart(2, "0") : m)
-                   + ":" + String(sec).padStart(2, "0")
+        if (Math.round(Math.abs(jumpTotal)) === 0) { jumpText = ""; return }
+        jumpText = Format.jump(jumpTotal)
         jumpTimer.restart()
         showControls()
     }
@@ -678,11 +675,11 @@ Window {
             case "playPause":
                 root.remoteJumping = false
                 // A on the bar's ring presses that button; else pause or play.
-                if (root.controlsVisible && controlBar?.padPress()) { root.showControls(); break }
+                if (root.controlsVisible && controlBar?.ring.press()) { root.showControls(); break }
                 session.togglePause(); root.showControls(); break
             case "back":
                 if (root.barPanel !== "") controlBar?.closePanel()
-                else if (controlBar?.padItem) controlBar?.padClear()
+                else if (controlBar?.padItem) controlBar.ring.clear()
                 else if (root.controlsVisible && !session.paused) root.controlsVisible = false
                 else root.toggleBrowse()
                 break
@@ -731,8 +728,8 @@ Window {
             root.remoteJumping = false
             const wasShown = root.controlsVisible
             root.showControls()
-            if (!wasShown && !controlBar?.padItem) { controlBar?.padMove(way); return }
-            if (!controlBar?.padSlide(way)) controlBar?.padMove(way)
+            if (!wasShown && !controlBar?.padItem) controlBar?.ring.move(way)
+            else controlBar?.ring.walk(way)
         }
     }
 
@@ -962,7 +959,6 @@ Window {
             ControlBar {
                 id: controlBar
                 objectName: "controlBar"
-                router: root.pad
                 cornerButtons: root.phoneLayout ? (phonePlayer?.padButtons ?? []) : [backToPages, closeVideo]
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                           leftMargin: root.safeLeft; rightMargin: root.safeRight

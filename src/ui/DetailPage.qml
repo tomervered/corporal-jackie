@@ -290,8 +290,8 @@ Item {
                     id: libraryButton
                     objectName: "libraryButton"
                     implicitHeight: Theme.s(Theme.big ? 46 : 44)
-                    // Reads library.items so it updates when the library changes.
-                    readonly property bool saved: library.items.length >= 0 && library.contains(browser.detail.key || "")
+                    // Reads itemCount so it updates when the library changes.
+                    readonly property bool saved: library.itemCount >= 0 && library.contains(browser.detail.key || "")
                     visible: (browser.detail.id || "") !== ""
                     iconName: saved ? "check" : "plus"
                     // Its words everywhere, a phone and a TV too: a bare "+"

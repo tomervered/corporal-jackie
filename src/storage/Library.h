@@ -27,6 +27,7 @@ class Library : public QObject
     // Off: nothing new goes into the history (LibraryDatabase::keepsHistory).
     Q_PROPERTY(bool keepHistory READ keepHistory WRITE setKeepHistory NOTIFY keepHistoryChanged)
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
+    Q_PROPERTY(int itemCount READ itemCount NOTIFY itemsChanged)
     // Why saving failed, in words, or "": shown in Settings.
     Q_PROPERTY(QString storageError READ storageError NOTIFY storageErrorChanged)
 
@@ -41,6 +42,12 @@ public:
     bool keepHistory() const { return m_storage.keepsHistory(); }
     void setKeepHistory(bool keep);
     QVariantList items() const;
+    int itemCount() const { return int(m_storage.library().size()); }
+    // The items of one type ("" for all) that were "watched" or "unwatched"
+    // ("" for both; a movie seen to the end, a series with an episode
+    // seen), in an order: "added" (newest first), "name" or "watched"
+    // (last played first).
+    Q_INVOKABLE QVariantList sortedItems(const QString& type, const QString& order, const QString& watched) const;
     QString storageError() const { return m_storage.error(); }
 
     // Plays a history entry again from where it was left.

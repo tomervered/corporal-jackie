@@ -5,11 +5,13 @@
 #include "SubtitleLanguages.h"
 
 #include <QFileInfo>
+#include <QHash>
 #include <QLocale>
 #include <QPointer>
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace cj {
 
@@ -101,33 +103,69 @@ void CatalogBrowser::openVideo(int index)
     }
 }
 
+QVariantMap CatalogBrowser::streamRow(int index) const
+{
+    const StreamOption& s = m_streams[index];
+    QStringList facts;
+    if (s.seeders >= 0)
+        facts << QStringLiteral("%1 seeders").arg(s.seeders);
+    if (s.sizeBytes > 0)
+        facts << sizeText(s.sizeBytes);
+    facts << (s.source.kind == PlayableSource::Kind::Torrent ? QStringLiteral("torrent")
+              : s.source.kind == PlayableSource::Kind::Http  ? QStringLiteral("web")
+                                                             : QStringLiteral("file"));
+    if (!s.source.subtitles.isEmpty())
+        facts << QStringLiteral("%1 subtitles").arg(s.source.subtitles.size());
+    // index: what play() takes. The page can sort and filter the list, so
+    // each row carries its place in the best-first order.
+    return {{"index", index},
+            {"group", ranking::qualityLabel(s.quality)},
+            {"quality", s.quality},
+            {"seeders", s.seeders},
+            {"sizeBytes", double(s.sizeBytes)},
+            {"provider", s.providerName},
+            {"name", QString(s.name).replace(QLatin1Char('\n'), QLatin1Char(' '))},
+            {"description", s.description},
+            {"facts", facts.join(QStringLiteral(" · "))}};
+}
+
 QVariantList CatalogBrowser::streams() const
 {
+    return sortedStreams({}, {});
+}
+
+QVariantList CatalogBrowser::streamProviders() const
+{
+    QStringList names;
+    QHash<QString, int> counts;
+    for (const StreamOption& s : m_streams)
+        if (++counts[s.providerName] == 1)
+            names << s.providerName;
     QVariantList out;
-    for (int i = 0; i < m_streams.size(); ++i) {
-        const StreamOption& s = m_streams[i];
-        QStringList facts;
-        if (s.seeders >= 0)
-            facts << QStringLiteral("%1 seeders").arg(s.seeders);
-        if (s.sizeBytes > 0)
-            facts << sizeText(s.sizeBytes);
-        facts << (s.source.kind == PlayableSource::Kind::Torrent ? QStringLiteral("torrent")
-                  : s.source.kind == PlayableSource::Kind::Http  ? QStringLiteral("web")
-                                                                 : QStringLiteral("file"));
-        if (!s.source.subtitles.isEmpty())
-            facts << QStringLiteral("%1 subtitles").arg(s.source.subtitles.size());
-        // index: what play() takes. The page can sort and filter the list,
-        // so each row carries its place in the best-first order.
-        out << QVariantMap{{"index", i},
-                           {"group", ranking::qualityLabel(s.quality)},
-                           {"quality", s.quality},
-                           {"seeders", s.seeders},
-                           {"sizeBytes", double(s.sizeBytes)},
-                           {"provider", s.providerName},
-                           {"name", QString(s.name).replace(QLatin1Char('\n'), QLatin1Char(' '))},
-                           {"description", s.description},
-                           {"facts", facts.join(QStringLiteral(" · "))}};
-    }
+    for (const QString& name : std::as_const(names))
+        out << QVariantMap{{"name", name}, {"count", counts.value(name)}};
+    return out;
+}
+
+QVariantList CatalogBrowser::sortedStreams(const QString& order, const QStringList& hiddenProviders) const
+{
+    QList<int> rows;
+    for (int i = 0; i < m_streams.size(); ++i)
+        if (!hiddenProviders.contains(m_streams[i].providerName))
+            rows << i;
+    const auto sortBy = [&](auto comesFirst) {
+        std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return comesFirst(m_streams[a], m_streams[b]); });
+    };
+    using S = const StreamOption&;
+    if (order == QLatin1String("seeders"))
+        sortBy([](S a, S b) { return a.seeders > b.seeders; });
+    else if (order == QLatin1String("largest"))
+        sortBy([](S a, S b) { return a.sizeBytes > b.sizeBytes; });
+    else if (order == QLatin1String("smallest"))
+        sortBy([](S a, S b) { return std::pair(a.sizeBytes <= 0, a.sizeBytes) < std::pair(b.sizeBytes <= 0, b.sizeBytes); });
+    QVariantList out;
+    for (const int i : std::as_const(rows))
+        out << streamRow(i);
     return out;
 }
 
@@ -210,12 +248,11 @@ QVariantList CatalogBrowser::playingEpisodes() const
     if (!m_playingShow)
         return out;
     for (const VideoEntry& v : m_playingShow->videos) {
-        const QString number = v.episode > 0 ? QStringLiteral("%1. ").arg(v.episode) : QString();
         // The player's Episodes card: the still, "1. Fog Bank", and the
         // show's running time under it ("52 min").
         out << QVariantMap{{"id", v.id},
-                           {"label", number + v.title},
-                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")},
+                           {"label", v.label()},
+                           {"season", v.seasonLabel()},
                            {"seasonNumber", v.season},
                            {"episode", v.episode},
                            {"title", v.title},

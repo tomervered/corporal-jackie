@@ -112,9 +112,7 @@ void StremioAdapter::installDefaults(const QStringList& only)
     }
     if (!added)
         return;
-    save();
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
 }
 
 bool StremioAdapter::uninstallDefaults()
@@ -221,6 +219,13 @@ void StremioAdapter::ask(const InstalledAddon& addon, const QUrl& stremioUrl, co
             noteCached(addonId, view, stale);
         done(error.isEmpty() ? asStremio(data) : QJsonObject(), error);
     });
+}
+
+void StremioAdapter::listChanged()
+{
+    save();
+    emit addonsChanged();
+    emit catalogsChanged();
 }
 
 const InstalledAddon* StremioAdapter::find(const QString& addonId) const
@@ -487,43 +492,35 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
             return;
         }
         setManifest(url, *m, json);
-        save();
         qCInfo(lcSources).noquote() << "Installed add-on" << m->id << m->version << "from" << logging::redactUrl(url);
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         done({});
     });
 }
 
 bool StremioAdapter::uninstall(const QString& addonId)
 {
-    const auto it = std::find_if(m_addons.begin(), m_addons.end(),
-                                 [&](const InstalledAddon& a) { return a.manifest.id == addonId; });
-    if (it == m_addons.end())
+    const InstalledAddon* addon = find(addonId);
+    if (!addon)
         return false;
-    m_addons.erase(it);
+    m_addons.removeAt(addon - m_addons.constData());
     m_jsp.forget(addonId);
-    save();
     qCInfo(lcSources).noquote() << "Removed add-on" << addonId;
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
     return true;
 }
 
 bool StremioAdapter::move(const QString& addonId, int delta)
 {
-    const auto it = std::find_if(m_addons.begin(), m_addons.end(),
-                                 [&](const InstalledAddon& a) { return a.manifest.id == addonId; });
-    if (it == m_addons.end())
+    const InstalledAddon* addon = find(addonId);
+    if (!addon)
         return false;
-    const int from = int(it - m_addons.begin());
+    const int from = int(addon - m_addons.constData());
     const int to = qBound(0, from + delta, int(m_addons.size()) - 1);
     if (to == from)
         return false;
     m_addons.move(from, to);
-    save();
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
     return true;
 }
 
@@ -537,9 +534,7 @@ bool StremioAdapter::setCatalogEnabled(const QString& addonId, const QString& ty
             a.hiddenCatalogs.removeAll(key);
         else
             a.hiddenCatalogs << key;
-        save();
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         return true;
     }
     return false;
@@ -552,9 +547,7 @@ bool StremioAdapter::setEnabled(const QString& addonId, bool enabled)
             continue;
         a.disabled = !enabled;
         qCInfo(lcSources).noquote() << "Add-on" << addonId << (enabled ? "switched on" : "switched off");
-        save();
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         return true;
     }
     return false;
@@ -581,9 +574,7 @@ void StremioAdapter::refreshManifests()
                 return;
             }
             setManifest(url, *m, json);
-            save();
-            emit addonsChanged();
-            emit catalogsChanged();
+            listChanged();
         };
         if (a.jsp) {
             // A Jackie source's redirects are held to the same address rule as its requests.

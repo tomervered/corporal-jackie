@@ -59,6 +59,9 @@ class CatalogBrowser : public QObject
     Q_PROPERTY(QString detailError READ detailError NOTIFY detailChanged)
     Q_PROPERTY(QString streamsTitle READ streamsTitle NOTIFY streamsChanged)
     Q_PROPERTY(QVariantList streams READ streams NOTIFY streamsChanged)
+    Q_PROPERTY(int streamCount READ streamCount NOTIFY streamsChanged)
+    // The add-ons that found something, in the order they rank: name, count.
+    Q_PROPERTY(QVariantList streamProviders READ streamProviders NOTIFY streamsChanged)
     Q_PROPERTY(bool streamsLoading READ streamsLoading NOTIFY streamsChanged)
     Q_PROPERTY(QStringList streamProblems READ streamProblems NOTIFY streamsChanged)
     // The series that is playing, for the episode list in the player. Empty
@@ -115,6 +118,12 @@ public:
     QString detailError() const { return m_detailError; }
     QString streamsTitle() const { return m_streamsTitle; }
     QVariantList streams() const;
+    int streamCount() const { return int(m_streams.size()); }
+    QVariantList streamProviders() const;
+    // The streams without those of some add-ons (by name), in an order:
+    // "best" (as they come), "seeders", "largest" or "smallest" (unknown
+    // sizes last). Ties stay best first.
+    Q_INVOKABLE QVariantList sortedStreams(const QString& order, const QStringList& hiddenProviders) const;
     bool streamsLoading() const { return m_streamsLoading; }
     QStringList streamProblems() const { return m_streamProblems; }
     QString playingShowName() const { return m_playingShow ? m_playingShow->preview.name : QString(); }
@@ -258,6 +267,7 @@ private:
     QString m_detailError;
     quint64 m_detailGen = 0;
 
+    QVariantMap streamRow(int index) const;
     QString m_streamsTitle;
     QString m_streamsType;
     QString m_streamsVideoId;

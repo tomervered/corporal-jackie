@@ -63,10 +63,7 @@ void WikiMazeSearch::setBase(const QString& base)
 
 QVariantList WikiMazeSearch::results() const
 {
-    QVariantList out;
-    for (const MetaPreview& m : m_items)
-        out << toMap(m);
-    return out;
+    return toMaps(m_items);
 }
 
 QUrl WikiMazeSearch::searchUrl(const QString& base, const QString& text, const QString& type, const QString& genre,

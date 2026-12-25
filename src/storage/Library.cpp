@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 namespace cj {
 
@@ -196,6 +197,30 @@ QVariantList Library::items() const
     return out;
 }
 
+QVariantList Library::sortedItems(const QString& type, const QString& order, const QString& watched) const
+{
+    QVariantList out = items();
+    const auto text = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toString(); };
+    const auto time = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toLongLong(); };
+    const auto seen = [&](const QVariant& i) {
+        return text(i, "type") == QLatin1String("movie") ? progress(text(i, "key") + QLatin1Char(':') + text(i, "id")) >= 1
+                                                         : time(i, "watchedAt") > 0;
+    };
+    out.removeIf([&](const QVariant& i) {
+        return (!type.isEmpty() && text(i, "type") != type)
+            || (!watched.isEmpty() && seen(i) != (watched == QLatin1String("watched")));
+    });
+    if (order == QLatin1String("name"))
+        std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
+            return QString::localeAwareCompare(text(a, "name"), text(b, "name")) < 0;
+        });
+    else if (order == QLatin1String("watched"))
+        std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
+            return std::pair(time(a, "watchedAt"), time(a, "addedAt")) > std::pair(time(b, "watchedAt"), time(b, "addedAt"));
+        });
+    return out;
+}
+
 void Library::resume(const QString& key)
 {
     const auto e = m_storage.find(key);
@@ -274,16 +299,6 @@ double Library::progress(const QString& key) const
     return m_progress->value(key, -1);
 }
 
-namespace {
-
-// The season label CatalogBrowser::videos() shows for an episode.
-QString seasonLabel(const VideoEntry& v)
-{
-    return v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials");
-}
-
-} // namespace
-
 QList<PlayContext> Library::detailVideos(const QString& season, const QString& videoId) const
 {
     QList<PlayContext> out;
@@ -296,7 +311,7 @@ QList<PlayContext> Library::detailVideos(const QString& season, const QString& v
         return out;
     }
     for (const VideoEntry& v : detail->videos)
-        if (season.isEmpty() ? v.id == videoId : seasonLabel(v) == season)
+        if (season.isEmpty() ? v.id == videoId : v.seasonLabel() == season)
             out << PlayContext{detail->preview, v};
     return out;
 }

@@ -229,9 +229,9 @@ PlayerPanel {
         rightPadding: Theme.s(10)
         bottomPadding: Theme.s(6)
         wrapMode: Text.WordWrap
-        text: browser.streamsLoading ? "Asking your add-ons… (" + browser.streams.length + " found so far)"
-            : browser.streams.length === 0 ? "No way to play this episode was found."
-            : browser.streams.length === 1 ? "1 way to play." : browser.streams.length + " ways to play. The best is first."
+        text: browser.streamsLoading ? "Asking your add-ons… (" + browser.streamCount + " found so far)"
+            : browser.streamCount === 0 ? "No way to play this episode was found."
+            : browser.streamCount === 1 ? "1 way to play." : browser.streamCount + " ways to play. The best is first."
     }
     Column {
         objectName: "episodeStreamList"

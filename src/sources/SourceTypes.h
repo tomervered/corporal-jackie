@@ -53,6 +53,14 @@ inline QVariantMap toMap(const MetaPreview& m)
             {"key", m.adapter + QLatin1Char(':') + m.id}};
 }
 
+inline QVariantList toMaps(const QList<MetaPreview>& items)
+{
+    QVariantList out;
+    for (const MetaPreview& m : items)
+        out << toMap(m);
+    return out;
+}
+
 // An episode of a series, or the single "video" of a movie.
 struct VideoEntry
 {
@@ -62,6 +70,10 @@ struct VideoEntry
     int episode = 0;
     QString released;
     QString thumbnail;  // a still of the episode (web images only), or empty
+
+    // "3. The Logbook", and the season it is listed under.
+    QString label() const { return episode > 0 ? QStringLiteral("%1. ").arg(episode) + title : title; }
+    QString seasonLabel() const { return season > 0 ? QStringLiteral("Season %1").arg(season) : QStringLiteral("Specials"); }
 };
 
 struct MetaDetail

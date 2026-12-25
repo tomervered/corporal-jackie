@@ -111,6 +111,7 @@ signals:
 private:
     void load(bool preinstall);
     void save() const;
+    void listChanged();   // saves the add-ons and tells the pages
     void setManifest(const QUrl& url, const stremio::Manifest& manifest, const QJsonObject& raw);
     void noteResult(const QString& addonId, const QString& error);
     void noteCached(const QString& addonId, const QString& view, bool cached);

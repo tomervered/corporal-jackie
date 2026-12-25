@@ -1,4 +1,5 @@
 import QtQuick
+import "Format.js" as Format
 
 // The ways to play the chosen movie or episode: how to sort them, which
 // add-ons to show them from, and the list. The sort and the hidden add-ons
@@ -51,33 +52,9 @@ Item {
         { key: "largest", label: "Largest" },
         { key: "smallest", label: "Smallest" }
     ]
-    // The add-ons that found something, in the order they rank, with how many.
-    readonly property var providers: {
-        const counts = {}
-        const order = []
-        for (const s of browser.streams) {
-            if (counts[s.provider] === undefined) { counts[s.provider] = 0; order.push(s.provider) }
-            counts[s.provider]++
-        }
-        return order.map(name => ({ name: name, count: counts[name] }))
-    }
-    // The streams to list: the hidden add-ons left out, in the chosen order.
-    // browser.streams comes best first; ties keep that order.
-    readonly property var shown: {
-        const hidden = nav.hiddenProviders
-        const list = browser.streams.filter(s => hidden.indexOf(s.provider) < 0)
-        const known = v => v > 0
-        let compare = null
-        switch (nav.streamSort) {
-        case "seeders": compare = (a, b) => b.seeders - a.seeders; break
-        case "largest": compare = (a, b) => b.sizeBytes - a.sizeBytes; break
-        case "smallest": compare = (a, b) => known(a.sizeBytes) !== known(b.sizeBytes) ? (known(a.sizeBytes) ? -1 : 1)
-                                           : a.sizeBytes - b.sizeBytes; break
-        }
-        if (compare) list.sort((a, b) => compare(a, b) || a.index - b.index)
-        return list
-    }
-    readonly property int hiddenCount: browser.streams.length - shown.length
+    // The streams to list. Reads streamCount so it follows the answers.
+    readonly property var shown: browser.streamCount >= 0 ? browser.sortedStreams(nav.streamSort, nav.hiddenProviders) : []
+    readonly property int hiddenCount: browser.streamCount - shown.length
 
     // Starts a download and says so; Downloads in the side bar shows it.
     function download(index) {
@@ -85,14 +62,6 @@ Item {
         nav.message(error !== "" ? error : "Downloading. Open Downloads in the side bar to see it.", error !== "")
     }
 
-    // "WikiMaze" -> "WM", "Public Domain Movies" -> "PD", "Torrentio" -> "TO".
-    function initials(name) {
-        const words = (name || "").split(/[\s\-_.]+/).filter(w => w !== "")
-        if (words.length === 0) return ""
-        if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
-        const caps = words[0].replace(/[^A-Z]/g, "")
-        return caps.length >= 2 ? caps.slice(0, 2) : words[0].slice(0, 2).toUpperCase()
-    }
     function toggleProvider(name) {
         const hidden = nav.hiddenProviders
         nav.hiddenProviders = hidden.indexOf(name) < 0 ? hidden.concat([name]) : hidden.filter(p => p !== name)
@@ -121,14 +90,14 @@ Item {
             id: countHeading
             anchors { left: parent.left; right: sortBox.visible ? sortBox.left : parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
-            text: browser.streamsLoading ? "Asking your add-ons… " + browser.streams.length + " found so far"
-                : browser.streams.length === 0 ? "No streams"
-                : "Streams · " + browser.streams.length + " found"
+            text: browser.streamsLoading ? "Asking your add-ons… " + browser.streamCount + " found so far"
+                : browser.streamCount === 0 ? "No streams"
+                : "Streams · " + browser.streamCount + " found"
         }
         AppCombo {
             id: sortBox
             objectName: "streamSort"
-            visible: browser.streams.length > 1
+            visible: browser.streamCount > 1
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             width: Theme.s(210)
             label: "Sort"
@@ -154,7 +123,7 @@ Item {
         Muted {
             width: parent.width
             visible: text !== ""
-            text: (!browser.streamsLoading && browser.streams.length === 0 ? "None of your add-ons listed a way to play this." : "")
+            text: (!browser.streamsLoading && browser.streamCount === 0 ? "None of your add-ons listed a way to play this." : "")
                 + (streamPane.hiddenCount > 0 ? streamPane.hiddenCount + " hidden by the add-on filter." : "")
         }
         Muted {
@@ -167,10 +136,10 @@ Item {
             width: parent.width
             spacing: Theme.s(6)
             // Shown when there is a choice, or when a filter hides something.
-            visible: streamPane.providers.length > 1 || streamPane.hiddenCount > 0
+            visible: browser.streamProviders.length > 1 || streamPane.hiddenCount > 0
             Muted { text: "Add-ons"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
             Repeater {
-                model: streamPane.providers
+                model: browser.streamProviders
                 Chip {
                     required property var modelData
                     text: modelData.name + " (" + modelData.count + ")"
@@ -241,8 +210,8 @@ Item {
             secondary: (modelData.description ? modelData.description.replace(/\n/g, "  ") + "\n" : "") + modelData.facts
             // The add-on's two letters at the left, and "Play" at the right
             // (Gallery mock-ups 05).
-            badge: streamPane.initials(modelData.provider)
-            badgeStrength: streamPane.providers.length > 0 && modelData.provider === streamPane.providers[0].name ? 0.3 : 0.14
+            badge: Format.initials(modelData.provider)
+            badgeStrength: browser.streamProviders.length > 0 && modelData.provider === browser.streamProviders[0].name ? 0.3 : 0.14
             readonly property bool playWord: streamList.width >= Theme.s(560)
             rightPadding: (canSave ? Theme.s(64) : Theme.s(12)) + (playWord ? Theme.s(74) : 0)
             Row {

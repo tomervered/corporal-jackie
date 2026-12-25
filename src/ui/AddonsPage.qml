@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import "Format.js" as Format
 import "Notices.js" as Notices
 
 // Add-ons: install by link, order, remove. Installing asks first: the
@@ -40,14 +41,6 @@ Column {
     // A TV: one column, 800 wide, in the middle (TV mock-up 09).
     readonly property real inner: Theme.tenFoot ? Math.min(width, Theme.s(800)) : width
     leftPadding: (width - inner) / 2
-    // "WikiMaze" -> "WM", "Public Domain Movies" -> "PD", "Cinemeta" -> "CI".
-    function initials(name) {
-        const words = (name || "").split(/[\s\-_.]+/).filter(w => w !== "")
-        if (words.length === 0) return "?"
-        if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
-        const caps = words[0].replace(/[^A-Z]/g, "")
-        return caps.length >= 2 ? caps.slice(0, 2) : words[0].slice(0, 2).toUpperCase()
-    }
     Muted {
         width: addonsPage.inner
         visible: !addonsPage.brief
@@ -151,7 +144,7 @@ Column {
                 Text {
                     textFormat: Text.PlainText
                     anchors.centerIn: parent
-                    text: addonsPage.initials(addonCard.modelData.name)
+                    text: Format.initials(addonCard.modelData.name) || "?"
                     color: addonCard.ink
                     font.pixelSize: Theme.s(Theme.big ? 17 : 15)
                     font.weight: Font.Black

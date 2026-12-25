@@ -15,6 +15,11 @@ function remaining(item) {
                         : Math.max(1, Math.round(left / 60)) + " min left"
 }
 
+// How far a jump went: "+0:05", "-1:00".
+function jump(seconds) {
+    return (seconds < 0 ? "-" : "+") + time(Math.round(Math.abs(seconds)))
+}
+
 function rate(bytesPerSecond) {
     const mb = bytesPerSecond / (1024 * 1024)
     return mb >= 1 ? mb.toFixed(1) + " MB/s" : Math.round(bytesPerSecond / 1024) + " KB/s"
@@ -53,6 +58,16 @@ function colorName(hex) {
     for (const p of colorPresets)
         if (p[0].toLowerCase() === h) return p[1]
     return ""
+}
+
+// An add-on's two letters: "WikiMaze" -> "WM", "Public Domain Movies" ->
+// "PD", "Torrentio" -> "TO".
+function initials(name) {
+    const words = (name || "").split(/[\s\-_.]+/).filter(w => w !== "")
+    if (words.length === 0) return ""
+    if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
+    const caps = words[0].replace(/[^A-Z]/g, "")
+    return caps.length >= 2 ? caps.slice(0, 2) : words[0].slice(0, 2).toUpperCase()
 }
 
 // A size in bytes in words: "182 GB", "4.1 GB", "880 MB".

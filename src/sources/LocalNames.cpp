@@ -108,6 +108,11 @@ ParsedName parseVideoPath(const QString& path)
     const QString base = info.completeBaseName();
     ParsedName p;
     p.quality = ranking::qualityOf(base);
+    const auto titleFrom = [&p](const QString& text) {
+        const ParsedName t = parseTitle(text);
+        p.title = t.title;
+        p.year = t.year;
+    };
 
     QRegularExpressionMatch m = kSxxEyy.match(base);
     if (!m.hasMatch())
@@ -123,9 +128,7 @@ ParsedName parseVideoPath(const QString& path)
     if (m.hasMatch()) {
         p.season = m.captured(1).toInt();
         p.episode = m.captured(2).toInt();
-        ParsedName title = parseTitle(base.left(int(m.capturedStart())));
-        p.title = title.title;
-        p.year = title.year;
+        titleFrom(base.left(int(m.capturedStart())));
         p.episodeTitle = parseTitle(base.mid(int(m.capturedEnd()))).title;
     } else if (const auto season = kSeasonFolder.match(parent.dirName());
                season.hasMatch() || kSpecialsFolder.match(parent.dirName()).hasMatch()) {
@@ -136,14 +139,10 @@ ParsedName parseVideoPath(const QString& path)
             p.episode = bare.captured(1).toInt();
             p.episodeTitle = parseTitle(bare.captured(2)).title;
         } else {
-            const ParsedName t = parseTitle(base);
-            p.title = t.title;
-            p.year = t.year;
+            titleFrom(base);
         }
     } else {
-        const ParsedName t = parseTitle(base);
-        p.title = t.title;
-        p.year = t.year;
+        titleFrom(base);
     }
 
     if (p.isEpisode() && p.title.isEmpty()) {
