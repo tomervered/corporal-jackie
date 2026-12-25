@@ -8,6 +8,33 @@
 namespace cj {
 namespace broker_detail {
 
+// The peers and trackers the torrent has now, for adding it again.
+static void addPeersAndTrackers(lt::add_torrent_params& atp, const Torrent& t)
+{
+    try {
+        // Peers we connected to listen where we reached them; peers that
+        // connected to us came from a port of their own that will not answer.
+        atp.peers = t.linkPeers;
+        std::vector<lt::peer_info> peers;
+        t.handle.get_peer_info(peers);
+        for (const auto& peer : peers) {
+#if LIBTORRENT_VERSION_NUM >= 20100
+            const lt::tcp::endpoint where = peer.remote_endpoint();
+#else
+            const lt::tcp::endpoint where = peer.ip;
+#endif
+            if ((peer.flags & lt::peer_info::outgoing_connection)
+                && std::find(atp.peers.begin(), atp.peers.end(), where) == atp.peers.end())
+                atp.peers.push_back(where);
+        }
+        for (const auto& tracker : t.handle.trackers()) {
+            atp.trackers.push_back(tracker.url);
+            atp.tracker_tiers.push_back(tracker.tier);
+        }
+    } catch (const std::exception&) {
+    }
+}
+
 // RAM only: a reader needs pieces dropped from memory, which libtorrent still
 // counts as had. Remove the torrent and add it again at once, telling it only
 // the pieces still held; it then downloads the rest again. Peers and trackers
@@ -37,33 +64,8 @@ void Engine::reload(const std::shared_ptr<Torrent>& tp)
         }
         store->dropAllExcept(keep);  // half-downloaded pieces start over
     }
-    try {
-        // Peers we connected to listen where we reached them; peers that
-        // connected to us came from a port of their own that will not answer.
-        atp.peers = t.linkPeers;
-        std::vector<lt::peer_info> peers;
-        t.handle.get_peer_info(peers);
-        for (const auto& peer : peers) {
-#if LIBTORRENT_VERSION_NUM >= 20100
-            const lt::tcp::endpoint where = peer.remote_endpoint();
-#else
-            const lt::tcp::endpoint where = peer.ip;
-#endif
-            if ((peer.flags & lt::peer_info::outgoing_connection)
-                && std::find(atp.peers.begin(), atp.peers.end(), where) == atp.peers.end())
-                atp.peers.push_back(where);
-        }
-        for (const auto& tracker : t.handle.trackers()) {
-            atp.trackers.push_back(tracker.url);
-            atp.tracker_tiers.push_back(tracker.tier);
-        }
-    } catch (const std::exception&) {
-    }
-    atp.save_path = QFile::encodeName(t.dir).toStdString();
-    atp.userdata = &t.id;  // UploadGuard: this torrent's own sharing choice
-    atp.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
-    // In order: see Engine::schedule.
-    atp.flags |= lt::torrent_flags::sequential_download;
+    addPeersAndTrackers(atp, t);
+    setUp(atp, t);
     atp.piece_priorities.assign(std::size_t(n), lt::dont_download);
 
     const std::size_t refetch = t.evicted.size();
@@ -179,17 +181,12 @@ void Engine::releaseHandle(Torrent& t)
     enforceCacheCap();
 }
 
-void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
+// Every torrent folder of the cache with its size. Measuring walks every
+// file, so it is done without the lock that the alert thread and every open
+// need. Only loaded torrents can change on disk; the other folders are
+// measured once and remembered.
+std::vector<Engine::CachedFolder> Engine::measureCache()
 {
-    if (closing)
-        return;
-    struct Entry { QString dir; std::string id; qint64 size; qint64 lastUsed; };
-    std::vector<Entry> entries;
-    qint64 total = 0;
-
-    // Measuring walks every file, so do it before taking the lock that the
-    // alert thread and every open need. Only loaded torrents can change on
-    // disk; the other folders are measured once and remembered.
     std::unordered_set<std::string> loaded;
     {
         std::lock_guard lock(m_mutex);
@@ -202,6 +199,7 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
         std::lock_guard lock(m_folderSizesMutex);
         known = m_folderSizes;
     }
+    std::vector<CachedFolder> entries;
     QHash<QString, FolderSize> stillThere;
     for (const QFileInfo& d : dirs) {
         if (!StreamBroker::isTorrentFolderName(d.fileName()))
@@ -221,13 +219,21 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
         }
         if (!isLoaded)
             stillThere.insert(dir, measured);
-        total += measured.size;
         entries.push_back({dir, id, measured.size, measured.lastUsed});
     }
-    {
-        std::lock_guard lock(m_folderSizesMutex);
-        m_folderSizes = stillThere;  // drops folders that are gone or loaded now
-    }
+    std::lock_guard lock(m_folderSizesMutex);
+    m_folderSizes = stillThere;  // drops folders that are gone or loaded now
+    return entries;
+}
+
+void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
+{
+    if (closing)
+        return;
+    std::vector<CachedFolder> entries = measureCache();
+    qint64 total = 0;
+    for (const CachedFolder& e : entries)
+        total += e.size;
 
     // Never fill the disk: the cap shrinks to what fits while leaving a reserve.
     qint64 cap = capOverride >= 0 ? capOverride : settings.cacheCapBytes;
@@ -236,10 +242,10 @@ void Engine::enforceCacheCap(const std::string& keep, qint64 capOverride)
         cap = qMin(cap, qMax<qint64>(0, total + disk.bytesAvailable() - kDiskReserve));
     if (total <= cap)
         return;
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.lastUsed < b.lastUsed; });
+    std::sort(entries.begin(), entries.end(), [](const CachedFolder& a, const CachedFolder& b) { return a.lastUsed < b.lastUsed; });
 
     std::lock_guard lock(m_mutex);
-    for (const Entry& e : entries) {
+    for (const CachedFolder& e : entries) {
         if (total <= cap)
             break;
         if (e.id == keep)

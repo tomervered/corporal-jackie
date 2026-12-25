@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QKeyEvent>
 #include <QObject>
 #include <QPointer>
 #include <QPointF>
@@ -110,6 +111,12 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    // Keys the window gets; each is true when the key is done with.
+    bool keyEvent(const QKeyEvent& key, bool down);
+    bool backKey(const QKeyEvent& key, bool down);
+    bool remoteKeyInPlayer(const QKeyEvent& key, bool down);
+    bool keyDown(const QKeyEvent& key);
+    void pressFromRemote(Button button, bool down);
     void fire(Button button, int repeat);
     bool sendKey(int key);
     bool arrowKey(int key, Qt::KeyboardModifiers modifiers);

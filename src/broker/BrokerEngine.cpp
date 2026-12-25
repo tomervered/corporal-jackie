@@ -161,6 +161,45 @@ bool parseRequest(const QString& uri, lt::add_torrent_params& atp)
     return !ec;
 }
 
+// Evicted a moment ago and still being deleted: the old copy's files and
+// folder must be gone before a new copy goes into the same folder, or the
+// deletion takes the new one's files with it. `lock` holds m_mutex. False
+// when the engine closes meanwhile.
+bool Engine::waitForDelete(const QString& id, std::unique_lock<std::mutex>& lock)
+{
+    if (!m_pendingDeletes.contains(id))
+        return true;
+    qCInfo(lcBroker).noquote() << "Waiting for the cached copy of" << id << "to be deleted";
+    const auto wait = settings.deleteWaitMsForTests > 0
+        ? std::chrono::milliseconds(settings.deleteWaitMsForTests)
+        : std::chrono::duration_cast<std::chrono::milliseconds>(kDeleteWait);
+    const auto done = [&] { return !m_pendingDeletes.contains(id) || closing; };
+    if (!m_deletesDone.wait_for(lock, wait, done)) {
+        if (m_deletesRunning.contains(id)) {
+            // The folder is being removed right now: opening would put
+            // the new copy's files under that removal. It ends on its own.
+            qCWarning(lcBroker).noquote() << "Still deleting the cached copy of" << id << "; waiting for it";
+            m_deletesDone.wait(lock, done);
+        } else {
+            // libtorrent never said: forget the deletion, so a late alert
+            // cannot remove the new copy's folder.
+            qCWarning(lcBroker).noquote() << "The deletion of" << id << "did not finish; opening anyway";
+            m_pendingDeletes.remove(id);
+        }
+    }
+    return !closing;
+}
+
+// What libtorrent is told of every torrent, new or added again by reload().
+void Engine::setUp(lt::add_torrent_params& atp, Torrent& t)
+{
+    atp.save_path = QFile::encodeName(t.dir).toStdString();
+    atp.userdata = &t.id;  // UploadGuard: this torrent's own sharing choice
+    atp.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
+    // In order: see Engine::schedule.
+    atp.flags |= lt::torrent_flags::sequential_download;
+}
+
 std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* error)
 {
     lt::add_torrent_params atp;
@@ -172,7 +211,7 @@ std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* 
     // seeds on the home network.
     if (!atp.ti && !settings.loopbackOnly) {
         if (const int dropped = dropHomeNetworkHosts(atp))
-        qCInfo(lcBroker) << "Left out" << dropped << "trackers or web seeds on the home network";
+            qCInfo(lcBroker) << "Left out" << dropped << "trackers or web seeds on the home network";
     }
 
     // Magnet links from add-ons often name few trackers; well-known open
@@ -189,31 +228,9 @@ std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* 
 
     const std::string id = idOf(atp.info_hashes);
     std::unique_lock lock(m_mutex);
-    // Evicted a moment ago and still being deleted: the old copy's files and
-    // folder must be gone before a new copy goes into the same folder, or the
-    // deletion takes the new one's files with it.
-    if (const QString qid = QString::fromStdString(id); m_pendingDeletes.contains(qid)) {
-        qCInfo(lcBroker).noquote() << "Waiting for the cached copy of" << qid << "to be deleted";
-        const auto wait = settings.deleteWaitMsForTests > 0
-            ? std::chrono::milliseconds(settings.deleteWaitMsForTests)
-            : std::chrono::duration_cast<std::chrono::milliseconds>(kDeleteWait);
-        if (!m_deletesDone.wait_for(lock, wait, [&] { return !m_pendingDeletes.contains(qid) || closing; })) {
-            if (m_deletesRunning.contains(qid)) {
-                // The folder is being removed right now: opening would put
-                // the new copy's files under that removal. It ends on its own.
-                qCWarning(lcBroker).noquote() << "Still deleting the cached copy of" << qid << "; waiting for it";
-                m_deletesDone.wait(lock, [&] { return !m_pendingDeletes.contains(qid) || closing; });
-            } else {
-                // libtorrent never said: forget the deletion, so a late alert
-                // cannot remove the new copy's folder.
-                qCWarning(lcBroker).noquote() << "The deletion of" << qid << "did not finish; opening anyway";
-                m_pendingDeletes.remove(qid);
-            }
-        }
-        if (closing) {
-            *error = BrokerError::Closed;
-            return nullptr;
-        }
+    if (!waitForDelete(QString::fromStdString(id), lock)) {
+        *error = BrokerError::Closed;
+        return nullptr;
     }
     if (auto it = m_torrents.find(id); it != m_torrents.end()) {
         reopen(*it->second, atp, req.fileIndex);
@@ -231,11 +248,7 @@ std::shared_ptr<Torrent> Engine::addOrFind(const OpenRequest& req, BrokerError* 
 
     loadSaved(*t, atp);
 
-    atp.save_path = QFile::encodeName(t->dir).toStdString();
-    atp.userdata = &t->id;  // UploadGuard: this torrent's own sharing choice
-    atp.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::paused);
-    // In order: see Engine::schedule.
-    atp.flags |= lt::torrent_flags::sequential_download;
+    setUp(atp, *t);
     if (atp.ti) {
         // Nothing is wanted until a reader asks for it.
         atp.piece_priorities.assign(std::size_t(atp.ti->num_pieces()), lt::dont_download);
@@ -571,84 +584,94 @@ void Engine::refresh(Torrent& t)
     schedule(t, true);
 }
 
+// A piece is here and checked. t.mutex must be held.
+void Engine::onPieceFinished(Torrent& t, const lt::piece_finished_alert& a)
+{
+    // From a torrent replaced by a reload: the new one does not know
+    // this piece, so neither may we.
+    if (a.handle != t.handle)
+        return;
+    const int p = int(static_cast<int>(a.piece_index));
+    const bool known = p >= 0 && p < int(t.have.size());
+    // After a RAM reload libtorrent reports the pieces it was told
+    // it has as finished again: not a download.
+    const bool hadIt = known && t.have[p];
+    if (known)
+        t.have[p] = true;
+    if (!hadIt && t.info && p >= 0 && p < t.info->num_pieces())
+        t.counters.fetchedBytes += t.info->piece_size(lt::piece_index_t(p));
+    t.evicted.erase(p);
+    t.scheduled.erase(p);
+    t.lastPieceAt = Clock::now();
+    t.cv.notify_all();
+}
+
+// Data from an earlier run has been verified: refresh what we have. t.mutex
+// must be held.
+void Engine::onChecked(Torrent& t)
+{
+    if (!t.hasMetadata) {
+        onMetadata(t);
+        return;
+    }
+    const lt::torrent_status st = t.handle.status(lt::torrent_handle::query_pieces);
+    for (int i = 0; i < int(st.pieces.size()) && i < int(t.have.size()); ++i)
+        t.have[i] = t.have[i] || st.pieces.get_bit(lt::piece_index_t(i));
+    t.cv.notify_all();
+}
+
+// libtorrent has applied the file priorities, which sets the priority
+// of every piece of those files to the file's, wiping what schedule()
+// and onMetadata() sent a moment before: the whole file would download,
+// in order, at full speed. Send the piece priorities we want again.
+// That is the full state, not a new schedule: the alert can arrive
+// before any reader has asked for anything. t.mutex must be held.
+void Engine::onFilePriorities(Torrent& t, const lt::file_prio_alert& a)
+{
+    if (a.handle != t.handle || !t.hasMetadata)
+        return;
+    std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> priorities;
+    priorities.reserve(t.have.size());
+    for (int p = 0; p < int(t.have.size()); ++p) {
+        auto it = t.wanted.find(p);
+        priorities.emplace_back(lt::piece_index_t(p),
+                                it == t.wanted.end() || t.have[std::size_t(p)] ? lt::dont_download : it->second);
+    }
+    try {
+        t.handle.prioritize_pieces(priorities);
+    } catch (const std::exception& e) {
+        qCDebug(lcBroker) << "Sending the piece priorities again failed:" << e.what();
+    }
+}
+
 void Engine::handleAlert(lt::alert* a)
 {
     if (m_debugAlerts)
         qCDebug(lcBroker).noquote() << "alert:" << QString::fromStdString(a->message());
+    // Runs `job` on the alert's torrent, if it is still known, under its lock.
+    const auto with = [this](const lt::torrent_alert& alert, auto job) {
+        if (auto t = find(alert.handle)) {
+            std::lock_guard tl(t->mutex);
+            job(*t);
+        }
+    };
     if (lt::alert_cast<lt::alerts_dropped_alert>(a)) {
         qCWarning(lcBroker) << "libtorrent dropped alerts; reads check pieces directly";
     } else if (auto* pf = lt::alert_cast<lt::piece_finished_alert>(a)) {
-        if (auto t = find(pf->handle)) {
-            std::lock_guard tl(t->mutex);
-            // From a torrent replaced by a reload: the new one does not know
-            // this piece, so neither may we.
-            if (pf->handle != t->handle)
-                return;
-            const int p = int(static_cast<int>(pf->piece_index));
-            // After a RAM reload libtorrent reports the pieces it was told
-            // it has as finished again: not a download.
-            const bool hadIt = p >= 0 && p < int(t->have.size()) && t->have[p];
-            if (p >= 0 && p < int(t->have.size()))
-                t->have[p] = true;
-            if (!hadIt && t->info && p >= 0 && p < t->info->num_pieces())
-                t->counters.fetchedBytes += t->info->piece_size(lt::piece_index_t(p));
-            t->evicted.erase(p);
-            t->scheduled.erase(p);
-            t->lastPieceAt = Clock::now();
-            t->cv.notify_all();
-        }
+        with(*pf, [&](Torrent& t) { onPieceFinished(t, *pf); });
     } else if (auto* rp = lt::alert_cast<lt::read_piece_alert>(a)) {
-        if (auto t = find(rp->handle)) {
-            std::lock_guard tl(t->mutex);
-            onReadPiece(*t, *rp);
-        }
+        with(*rp, [&](Torrent& t) { onReadPiece(t, *rp); });
     } else if (auto* md = lt::alert_cast<lt::metadata_received_alert>(a)) {
-        if (auto t = find(md->handle)) {
-            std::lock_guard tl(t->mutex);
-            onMetadata(*t);
-        }
+        with(*md, [&](Torrent& t) { onMetadata(t); });
     } else if (auto* tc = lt::alert_cast<lt::torrent_checked_alert>(a)) {
-        // Data from an earlier run has been verified: refresh what we have.
-        if (auto t = find(tc->handle)) {
-            std::lock_guard tl(t->mutex);
-            if (t->hasMetadata) {
-                const lt::torrent_status st = t->handle.status(lt::torrent_handle::query_pieces);
-                for (int i = 0; i < int(st.pieces.size()) && i < int(t->have.size()); ++i)
-                    t->have[i] = t->have[i] || st.pieces.get_bit(lt::piece_index_t(i));
-                t->cv.notify_all();
-            } else {
-                onMetadata(*t);
-            }
-        }
+        with(*tc, [&](Torrent& t) { onChecked(t); });
     } else if (auto* rd = lt::alert_cast<lt::save_resume_data_alert>(a)) {
         onResumeData(*rd);
         --m_pendingSaves;
     } else if (auto* cf = lt::alert_cast<lt::cache_flushed_alert>(a)) {
         onCacheFlushed(cf->handle);
     } else if (auto* fp = lt::alert_cast<lt::file_prio_alert>(a)) {
-        // libtorrent has applied the file priorities, which sets the priority
-        // of every piece of those files to the file's, wiping what schedule()
-        // and onMetadata() sent a moment before: the whole file would download,
-        // in order, at full speed. Send the piece priorities we want again.
-        // That is the full state, not a new schedule: the alert can arrive
-        // before any reader has asked for anything.
-        if (auto t = find(fp->handle)) {
-            std::lock_guard tl(t->mutex);
-            if (fp->handle == t->handle && t->hasMetadata) {
-                std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> priorities;
-                priorities.reserve(t->have.size());
-                for (int p = 0; p < int(t->have.size()); ++p) {
-                    auto it = t->wanted.find(p);
-                    priorities.emplace_back(lt::piece_index_t(p),
-                                            it == t->wanted.end() || t->have[std::size_t(p)] ? lt::dont_download : it->second);
-                }
-                try {
-                    t->handle.prioritize_pieces(priorities);
-                } catch (const std::exception& e) {
-                    qCDebug(lcBroker) << "Sending the piece priorities again failed:" << e.what();
-                }
-            }
-        }
+        with(*fp, [&](Torrent& t) { onFilePriorities(t, *fp); });
     } else if (auto* rf = lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
         qCWarning(lcBroker).noquote() << "Saving resume data failed:" << QString::fromStdString(rf->error.message());
         --m_pendingSaves;
@@ -658,13 +681,12 @@ void Engine::handleAlert(lt::alert* a)
         qCWarning(lcBroker).noquote() << "Deleting a cached torrent's files failed:" << QString::fromStdString(tf->error.message());
         finishDelete(QString::fromStdString(idOf(tf->info_hashes)));
     } else if (auto* te = lt::alert_cast<lt::torrent_error_alert>(a)) {
-        if (auto t = find(te->handle)) {
-            std::lock_guard tl(t->mutex);
-            t->failed = true;
-            t->error = te->error.message();
-            qCWarning(lcBroker).noquote() << "Torrent error:" << QString::fromStdString(t->error);
-            t->cv.notify_all();
-        }
+        with(*te, [&](Torrent& t) {
+            t.failed = true;
+            t.error = te->error.message();
+            qCWarning(lcBroker).noquote() << "Torrent error:" << QString::fromStdString(t.error);
+            t.cv.notify_all();
+        });
     }
 }
 

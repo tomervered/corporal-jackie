@@ -822,96 +822,109 @@ void InputRouter::reveal(QQuickItem* item)
     }
 }
 
+// A key as if it came from a gamepad's button.
+void InputRouter::pressFromRemote(Button button, bool down)
+{
+    m_fromRemote = true;
+    press(button, down);
+    m_fromRemote = false;
+}
+
+// Android's Back: B in the player (the panel, the ring, the bar, then the
+// video), Escape on the pages (a menu, Settings, the page before). Left
+// alone it went to mpv in the player (Tomer, 2026-12-25, Mi Box).
+bool InputRouter::backKey(const QKeyEvent& key, bool down)
+{
+    if (!m_remoteBack || key.key() != Qt::Key_Back)
+        return false;
+    if (key.isAutoRepeat())
+        return true;
+    if (inPlayer()) {
+        pressFromRemote(B, down);
+    } else if (down) {
+        setFocusMode(true);
+        sendKey(Qt::Key_Escape);
+    }
+    return true;
+}
+
+// A TV remote in the player works like a gamepad's D-pad and A (Tomer,
+// 2026-12-13): left and right walk the bar's buttons, up and down are
+// the volume, OK presses. The router repeats a held key itself.
+bool InputRouter::remoteKeyInPlayer(const QKeyEvent& key, bool down)
+{
+    if (!m_tvDevice || !inPlayer() || (key.modifiers() & ~Qt::KeypadModifier))
+        return false;
+    Button button = ButtonCount;
+    switch (key.key()) {
+    case Qt::Key_Up: button = Up; break;
+    case Qt::Key_Down: button = Down; break;
+    case Qt::Key_Left: button = Left; break;
+    case Qt::Key_Right: button = Right; break;
+    case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
+    default: return false;
+    }
+    if (!key.isAutoRepeat())
+        pressFromRemote(button, down);
+    return true;
+}
+
+// The keys that move the focus on the pages, and OK. True when the key is
+// done with.
+bool InputRouter::keyDown(const QKeyEvent& key)
+{
+    switch (key.key()) {
+    case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right: {
+        if (inPlayer())
+            return false;
+        setFocusMode(true);
+        if (key.modifiers() & ~Qt::KeypadModifier)
+            return false;   // Shift+arrows select text, Alt+Left is Back
+        QQuickItem* item = m_window->activeFocusItem();
+        QQuickItem* focused = controlOf(item);
+        const bool inPages = item && m_focusRoot
+                             && (item == m_focusRoot.data() || isAncestor(m_focusRoot, item));
+        if (!item || (inPages && (!focused || !isAncestor(m_focusRoot, focused))))
+            focusFirst();
+        else
+            arrowKey(key.key(), key.modifiers());
+        return true;
+    }
+    case Qt::Key_Select:
+        // A TV remote's middle button: Enter, as on the keyboard.
+        setFocusMode(true);
+        if (!key.isAutoRepeat())
+            selectDown();
+        return true;
+    case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_Enter:
+        setFocusMode(true);
+        return false;
+    default:
+        return false;
+    }
+}
+
+bool InputRouter::keyEvent(const QKeyEvent& key, bool down)
+{
+    if (backKey(key, down) || remoteKeyInPlayer(key, down))
+        return true;
+    if (down)
+        return keyDown(key);
+    if (key.key() != Qt::Key_Select || key.isAutoRepeat())
+        return false;
+    selectUp();
+    return true;
+}
+
 bool InputRouter::eventFilter(QObject* watched, QEvent* event)
 {
     if (!m_watched || watched != m_watched || m_resending)
         return QObject::eventFilter(watched, event);
-    // Android's Back: B in the player (the panel, the ring, the bar, then the
-    // video), Escape on the pages (a menu, Settings, the page before). Left
-    // alone it went to mpv in the player (Tomer, 2026-12-25, Mi Box).
-    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_remoteBack
-        && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
-        auto* key = static_cast<QKeyEvent*>(event);
-        if (key->isAutoRepeat())
-            return true;
-        if (inPlayer()) {
-            m_fromRemote = true;
-            press(B, event->type() == QEvent::KeyPress);
-            m_fromRemote = false;
-        } else if (event->type() == QEvent::KeyPress) {
-            setFocusMode(true);
-            sendKey(Qt::Key_Escape);
-        }
-        return true;
-    }
-    // A TV remote in the player works like a gamepad's D-pad and A (Tomer,
-    // 2026-12-13): left and right walk the bar's buttons, up and down are
-    // the volume, OK presses. The router repeats a held key itself.
-    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_tvDevice
-        && inPlayer()) {
-        auto* key = static_cast<QKeyEvent*>(event);
-        Button button = ButtonCount;
-        switch (key->key()) {
-        case Qt::Key_Up: button = Up; break;
-        case Qt::Key_Down: button = Down; break;
-        case Qt::Key_Left: button = Left; break;
-        case Qt::Key_Right: button = Right; break;
-        case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
-        default: break;
-        }
-        if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
-            if (!key->isAutoRepeat()) {
-                m_fromRemote = true;
-                press(button, event->type() == QEvent::KeyPress);
-                m_fromRemote = false;
-            }
-            return true;
-        }
-    }
     switch (event->type()) {
-    case QEvent::KeyPress: {
-        auto* key = static_cast<QKeyEvent*>(event);
-        switch (key->key()) {
-        case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
-            if (inPlayer())
-                break;
-            setFocusMode(true);
-            if (key->modifiers() & ~Qt::KeypadModifier)
-                break;   // Shift+arrows select text, Alt+Left is Back
-            {
-                QQuickItem* item = m_window->activeFocusItem();
-                QQuickItem* focused = controlOf(item);
-                const bool inPages = item && m_focusRoot
-                                     && (item == m_focusRoot.data() || isAncestor(m_focusRoot, item));
-                if (!item || (inPages && (!focused || !isAncestor(m_focusRoot, focused)))) {
-                    focusFirst();
-                    return true;
-                }
-            }
-            arrowKey(key->key(), key->modifiers());
-            return true;
-        case Qt::Key_Tab: case Qt::Key_Backtab:
-            setFocusMode(true);
-            break;
-        case Qt::Key_Select: case Qt::Key_Enter:
-            // A TV remote's middle button: Enter, as on the keyboard.
-            setFocusMode(true);
-            if (key->key() == Qt::Key_Select) {
-                if (!key->isAutoRepeat())
-                    selectDown();
-                return true;
-            }
-            break;
-        default:
-            break;
-        }
-        break;
-    }
+    case QEvent::KeyPress:
     case QEvent::KeyRelease:
-        if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Select && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
-            selectUp();
+        if (keyEvent(*static_cast<QKeyEvent*>(event), event->type() == QEvent::KeyPress))
             return true;
-        }
         break;
     case QEvent::MouseMove: {
         const QPointF pos = static_cast<QMouseEvent*>(event)->scenePosition();
