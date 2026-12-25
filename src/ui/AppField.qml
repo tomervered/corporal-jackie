@@ -18,20 +18,29 @@ T.TextField {
     // for a real Android text box, so OK hands the typing to one over the
     // field (DeviceScreen.editText); the field shows what is typed.
     readonly property bool androidTv: Theme.tenFoot && Theme.device !== null
+    // Read-only to Qt there, so Qt never hands the field to Android's
+    // keyboard on its own: landing on it with the D-pad opened the keyboard
+    // (Tomer, 2026-12-25). The text box and a physical keyboard still type
+    // into it (below).
+    readOnly: androidTv
+    Binding on cursorVisible { when: control.androidTv; value: control.activeFocus || control.editing }
     property bool keyboardAsked: false
     property bool editing: false
     property bool typed: false   // on a physical keyboard: Enter then sends
     onActiveFocusChanged: {
         if (!Theme.tenFoot) return
         if (!activeFocus) { keyboardAsked = false; typed = false; return }
-        Qt.callLater(() => { if (control.activeFocus && !control.keyboardAsked) Qt.inputMethod.hide() })
+        Qt.callLater(() => { if (control.activeFocus && !control.keyboardAsked && !control.editing) Qt.inputMethod.hide() })
     }
     onPressed: { keyboardAsked = true; if (androidTv) Qt.callLater(editOnTv) }
     // Android brought its keyboard up by itself when the D-pad landed on a
     // field (Tomer, 2026-12-25: only OK may open it). Close it again then.
     Connections {
         target: Qt.inputMethod
-        enabled: Theme.tenFoot && control.activeFocus && (control.androidTv || !control.keyboardAsked)
+        // Never while the Android box types: Qt's hide closes any keyboard
+        // in the window, Gboard over the box too (Tomer, 2026-12-25: it
+        // opened with "q" lit and closed at once).
+        enabled: Theme.tenFoot && control.activeFocus && !control.editing && (control.androidTv || !control.keyboardAsked)
         function onVisibleChanged() { if (Qt.inputMethod.visible) Qt.inputMethod.hide() }
     }
     Connections {
@@ -48,9 +57,8 @@ T.TextField {
         }
     }
     function editOnTv() {
-        if (editing || readOnly) return
+        if (editing) return
         editing = true
-        Qt.inputMethod.hide()
         const at = control.mapToItem(null, 0, 0)
         Theme.device.editText(control.text, control.placeholderText, at.x + control.leftPadding, at.y,
                               control.width - control.leftPadding - control.rightPadding, control.height,
@@ -59,6 +67,7 @@ T.TextField {
     // Typing on a physical keyboard: Enter then sends, as everywhere.
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Select) { okPressed(event); return }
+        if (androidTv && !editing && typeIn(event)) { typed = true; event.accepted = true; return }
         if (event.text !== "" && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) { keyboardAsked = true; typed = true }
         event.accepted = false
     }
@@ -66,6 +75,21 @@ T.TextField {
     // or Select, a keyboard's as Return.
     Keys.onReturnPressed: event => okPressed(event)
     Keys.onEnterPressed: event => okPressed(event)
+    // A physical keyboard on Android TV, the field being read-only to Qt.
+    function typeIn(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return false
+        const at = cursorPosition
+        if (event.key === Qt.Key_Backspace) {
+            if (selectedText !== "") { const from = selectionStart; text = text.slice(0, from) + text.slice(selectionEnd); cursorPosition = from }
+            else if (at > 0) { text = text.slice(0, at - 1) + text.slice(at); cursorPosition = at - 1 }
+            return true
+        }
+        if (event.text === "" || event.text.charCodeAt(0) < 32 || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) return false
+        const from = selectedText !== "" ? selectionStart : at, to = selectedText !== "" ? selectionEnd : at
+        text = text.slice(0, from) + event.text + text.slice(to)
+        cursorPosition = from + event.text.length
+        return true
+    }
     function okPressed(event) {
         if (androidTv && !typed) {
             keyboardAsked = true

@@ -18,6 +18,7 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.InputDevice;
@@ -216,6 +217,7 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
     private EditText m_edit;
     private View m_editBefore;   // Qt's view that had Android's focus
     private boolean m_editImeSeen;
+    private boolean m_editSwallowOk;   // the OK that opened the box: its release stays here
 
     // x, y, width and height in the window's pixels, textPx the field's text
     // size in pixels. Called from C++ on any thread.
@@ -236,6 +238,18 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
             @Override
             public boolean onKeyPreIme(int keyCode, KeyEvent event)
             {
+                // The release of the OK that opened the box: not for the
+                // keyboard, which would take it as a press of its first key.
+                if (m_editSwallowOk && m_edit == this) {
+                    final boolean ok = keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER
+                        || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER;
+                    if (ok && event.getAction() == KeyEvent.ACTION_UP) {
+                        m_editSwallowOk = false;
+                        return true;
+                    }
+                    if (event.getAction() == KeyEvent.ACTION_DOWN)
+                        m_editSwallowOk = false;
+                }
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP && m_edit == this) {
                     closeEdit(false);
                     return true;
@@ -246,6 +260,7 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
         m_edit = edit;
         m_editBefore = getCurrentFocus();
         m_editImeSeen = false;
+        m_editSwallowOk = true;
         edit.setSingleLine(true);
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         edit.setImeOptions((search ? EditorInfo.IME_ACTION_SEARCH : EditorInfo.IME_ACTION_DONE)
@@ -272,12 +287,15 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
         edit.setOnEditorActionListener((view, action, event) -> {
             if (m_edit != edit)
                 return false;
+            Log.i("corporaljackie", "Text box: keyboard action " + action);
             closeEdit(action != EditorInfo.IME_NULL || event == null || event.getAction() == KeyEvent.ACTION_DOWN);
             return true;
         });
         edit.setOnFocusChangeListener((view, focused) -> {
-            if (!focused && m_edit == edit)
+            if (!focused && m_edit == edit) {
+                Log.i("corporaljackie", "Text box: lost focus to " + getCurrentFocus());
                 closeEdit(false);
+            }
         });
         // The keyboard closed (Back on it): done, as typed (Android 11 and
         // later say so in the insets; earlier ones need a second Back).
@@ -287,7 +305,12 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
                 if (shown)
                     m_editImeSeen = true;
                 else if (m_editImeSeen && m_edit == edit)
-                    view.post(() -> { if (m_edit == edit) closeEdit(false); });
+                    view.post(() -> {
+                        if (m_edit != edit)
+                            return;
+                        Log.i("corporaljackie", "Text box: keyboard closed");
+                        closeEdit(false);
+                    });
                 return insets;
             });
         final FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(Math.max(1, width), Math.max(1, height));
@@ -303,7 +326,7 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
                 return;
             final InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null)
-                imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT);
+                Log.i("corporaljackie", "Text box: keyboard asked, shown " + imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT));
         });
     }
 
@@ -313,6 +336,7 @@ public class JackieActivity extends QtActivity implements InputManager.InputDevi
         if (edit == null)
             return;
         m_edit = null;
+        Log.i("corporaljackie", "Text box: closed, accepted " + accepted);
         final String text = edit.getText().toString();
         final InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null)
