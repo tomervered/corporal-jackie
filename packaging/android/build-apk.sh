@@ -104,10 +104,10 @@ if [ ! -f "$MPV_STAMP" ]; then
     git apply "$PACKAGING/android/mpv-android.patch"
     cd buildscripts
     IN_CI=1 WGET="wget -q" ./include/download-deps.sh
-    # mpv-seek-no-hold.patch: a jump froze the picture where the decoder has
-    # few buffers and draws straight to the screen (vo=mediacodec_embed).
+    # mpv-decoder-buffers.patch: mpv held on to frames that are the decoder's
+    # own buffers. With few of them a jump or a picture setting froze the video.
     git -C deps/mpv checkout -q -f "$MPV_COMMIT"
-    git -C deps/mpv apply "$PACKAGING/android/mpv-seek-no-hold.patch"
+    git -C deps/mpv apply "$PACKAGING/android/mpv-decoder-buffers.patch"
     mkdir -p sdk
     ln -sfn "$NDK" "sdk/android-ndk-$(. include/depinfo.sh; echo "$v_ndk")"
     ./buildall.sh --clean --arch "$MPV_ARCH" mpv

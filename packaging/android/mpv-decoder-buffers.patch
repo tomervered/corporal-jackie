@@ -1,0 +1,38 @@
+diff --git a/player/video.c b/player/video.c
+index 7043f56580..e325ec23e1 100644
+--- a/player/video.c
++++ b/player/video.c
+@@ -460,6 +460,13 @@ static bool use_video_lookahead(struct MPContext *mpctx)
+            !mpctx->opts->video_latency_hacks;
+ }
+ 
++// A MediaCodec frame is one of the decoder's few output buffers until it is
++// drawn. A decoder with one to spare gives no other while it is held.
++static bool holds_decoder_buffer(struct mp_image *img)
++{
++    return img->imgfmt == IMGFMT_MEDIACODEC;
++}
++
+ static int get_req_frames(struct MPContext *mpctx, bool eof)
+ {
+     // On EOF, drain all frames.
+@@ -469,6 +476,9 @@ static int get_req_frames(struct MPContext *mpctx, bool eof)
+     if (!use_video_lookahead(mpctx))
+         return 1;
+ 
++    if (mpctx->num_next_frames && holds_decoder_buffer(mpctx->next_frames[0]))
++        return 1;
++
+     if (mpctx->vo_chain && mpctx->vo_chain->is_sparse)
+         return 1;
+ 
+@@ -573,7 +583,8 @@ static int video_output_image(struct MPContext *mpctx, bool *logical_eof)
+                                   mpctx->hrseek_lastframe))
+             {
+                 /* just skip - but save in case it was the last frame */
+-                mp_image_setrefp(&mpctx->saved_frame, img);
++                if (!holds_decoder_buffer(img))
++                    mp_image_setrefp(&mpctx->saved_frame, img);
+             } else {
+                 if (hrseek && mpctx->hrseek_backstep) {
+                     if (mpctx->saved_frame) {
