@@ -182,8 +182,9 @@ bool MetalFxUpscaler::upscaleInto(unsigned drawFramebuffer, QSize drawSize)
         while (glGetError() != GL_NO_ERROR) {}  // not ours
         glBindFramebuffer(GL_READ_FRAMEBUFFER, d->outFbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFramebuffer);
+        // Turned over: the window's own picture has its first line at the bottom.
         glBlitFramebuffer(0, 0, d->output.width(), d->output.height(),
-                          0, 0, drawSize.width(), drawSize.height(), GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                          0, drawSize.height(), drawSize.width(), 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return glGetError() == GL_NO_ERROR;
     }

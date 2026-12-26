@@ -70,6 +70,8 @@ The data folder is `QStandardPaths::AppDataLocation` and the cache folder `QStan
 | Windows only: the Start menu shortcut, and with "Open magnet and Stremio links from the browser" on, the link handler entries (`magnet`, `stremio`, `CorporalJackie.Link` under `HKEY_CURRENT_USER\Software\Classes`, plus `Software\CorporalJackie` and `RegisteredApplications`). They hold the program's path, nothing about what was watched | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Corporal Jackie.lnk` and the current user's registry | Turning the switch off in Settings removes them (another program's earlier link handler is put back) |
 | Downloaded videos | The download folder (default: "Corporal Jackie" in the user's Downloads), chosen in Settings | The user deletes them (Delete on the Downloads page moves one to the Recycle Bin). An unfinished download's file is deleted when it is cancelled or restarted; a paused one's stays until it is resumed, cancelled or restarted |
 
+On an Android TV the app can list files on the device and on USB drives, to load a subtitle or a video. Android asks you first, and only when you pick "Allow access to files" in that list. The list stays on the device; nothing in it is kept or sent.
+
 ### Turning history off
 
 "Save watch history" in Settings stops new history entries. Nothing that plays is recorded, Continue Watching does not change, and resume positions are not saved. Entries already saved stay until the user forgets or clears them. Logs are still written; Clear history empties them.

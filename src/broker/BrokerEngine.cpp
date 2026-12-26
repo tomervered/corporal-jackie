@@ -58,6 +58,14 @@ Engine::Engine(const BrokerSettings& s)
     pack.set_bool(lt::settings_pack::announce_to_all_trackers, true);
     pack.set_int(lt::settings_pack::connection_speed, 100);
     pack.set_int(lt::settings_pack::torrent_connect_boost, 60);
+    if (settings.weakDevice) {
+        pack.set_int(lt::settings_pack::connection_speed, 15);
+        pack.set_int(lt::settings_pack::torrent_connect_boost, 25);
+        pack.set_int(lt::settings_pack::tick_interval, 250);
+        pack.set_int(lt::settings_pack::hashing_threads, 1);
+        pack.set_int(lt::settings_pack::aio_threads, 2);
+        pack.set_int(lt::settings_pack::max_queued_disk_bytes, 8 * 1024 * 1024);
+    }
     // Closing the app waits for trackers to hear goodbye; keep that short.
     pack.set_int(lt::settings_pack::stop_tracker_timeout, 1);
 
@@ -66,8 +74,10 @@ Engine::Engine(const BrokerSettings& s)
     params.extensions.push_back(uploadGuard);
     if (settings.memoryOnly) {
         m_memory = std::make_shared<MemoryRegistry>();
-        // No single piece may take more than a quarter of the cap (and never over 64 MiB).
-        m_memory->setMaxPieceBytes(std::min<qint64>(64LL * 1024 * 1024, memoryCap() / 4));
+        // No single piece may take more than a third of the cap (and never
+        // over 64 MiB): the light version's 96 MiB then still take the
+        // 32 MiB pieces of the biggest films.
+        m_memory->setMaxPieceBytes(std::min<qint64>(64LL * 1024 * 1024, memoryCap() / 3));
         params.disk_io_constructor = m_memory->constructor(m_memory);
     }
     // On disk, libtorrent's own default: pread files with 2.1 (Windows,

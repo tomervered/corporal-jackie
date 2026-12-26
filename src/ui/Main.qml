@@ -22,6 +22,11 @@ Window {
     readonly property bool onAndroid: Qt.platform.os === "android"
     // The gamepad and remote, and Android's screen; the tests have neither.
     readonly property var pad: typeof input !== "undefined" ? input : null
+    // Android: the video's own layer under this window (docs/NATIVE_VIDEO.md).
+    readonly property var videoLayer: typeof androidVideo !== "undefined" ? androidVideo : null
+    flags: Qt.Window | (videoLayer !== null ? Qt.WindowStaysOnTopHint : 0)
+    // A TV's file window (FileList); the tests have none.
+    readonly property var files: typeof fileList !== "undefined" ? fileList : null
     readonly property var phoneScreen: typeof deviceScreen !== "undefined" ? deviceScreen : null
     Component.onCompleted: {
         // Gamepads, TV remotes and focus mode (docs/CONTROLLERS.md).
@@ -53,6 +58,11 @@ Window {
     readonly property bool tvDevice: pad !== null && pad.tvDevice
     property bool tvLayout: tvDevice && !phoneLayout
     Binding { target: Theme; property: "tenFoot"; value: root.tvLayout }
+    readonly property bool light: typeof lightVersion !== "undefined" && lightVersion
+    Binding { target: Theme; property: "lightVersion"; value: root.light }
+    Binding { target: Theme; property: "animations"; value: !root.light && (!root.tvDevice || preferences.tvAnimations) }
+    Binding { target: Theme; property: "posterEffects"; value: !root.light && (!root.tvDevice || preferences.tvPosterEffects) }
+    Binding { target: Theme; property: "upscaling"; value: !root.light && (!root.tvDevice || preferences.tvUpscaling) }
     Binding { target: Theme; property: "phone"; value: root.phoneLayout }
     Binding { target: Theme; property: "focusMode"; value: root.pad ? root.pad.focusMode : true }
     // A phone player: the system bars hide while a video shows, and the
@@ -85,7 +95,7 @@ Window {
     // its new edge before the pages are drawn there, and that strip was
     // black on a light look.
     color: root.pagesVisible && !session.hasMedia && !session.loading ? Theme.background
-         : nativeVideo && !root.pagesVisible ? "transparent"   // the video is in a window below (docs/NATIVE_VIDEO.md)
+         : nativeVideo && !root.pagesVisible && (root.videoLayer === null || root.videoLayer.showing) ? "transparent"   // the video is in a window below (docs/NATIVE_VIDEO.md)
          : "black"
 
     // The look: Theme follows the saved choice, and Qt's own controls (menus,
@@ -193,6 +203,9 @@ Window {
     // True once the window's first frame is up: what is not needed to show
     // it is made then (the controls bar).
     property bool warm: false
+    // What a TV seldom or never opens (the link window, the list of
+    // keyboard shortcuts) is made there when it is asked for.
+    readonly property bool warmExtras: warm && !tvDevice
     onFrameSwapped: if (!warm) Qt.callLater(() => { root.warm = true })
     readonly property bool episodesVisible: barPanel === "episodes"
     property int windowedVisibility: Window.Windowed
@@ -277,6 +290,17 @@ Window {
         if (!session.hasMedia && !session.loading) { pagesView.goTop("home"); pagesView.show(); return }
         root.browseVisible = !root.browseVisible
         if (!root.browseVisible) inputLayer.forceActiveFocus()
+        // Nothing plays unseen on Android (Tomer, 2026-12-07 and 2026-12-25).
+        else if (root.onAndroid) session.pause()
+    }
+
+    // The remote's Back out of the player. On a TV the video is over: it went
+    // on playing under the pages, and Back there led into it again, so there
+    // was no way out of a movie (Tomer, 2026-12-25). Continue watching has the
+    // place it stopped at.
+    function leavePlayer() {
+        if (root.tvDevice && (session.hasMedia || session.loading)) session.stop()
+        else root.toggleBrowse()
     }
 
     // Settings is a page: over a video it shows the pages, and closing it
@@ -348,7 +372,8 @@ Window {
         [Playback.TargetUnavailable]: "The playback device stopped responding.",
         [Playback.NoPeers]: "Nobody sharing this torrent was found. Try again later, or pick another source.",
         [Playback.StreamFailed]: "The torrent stopped with an error (a full disk, maybe). The log has details.",
-        [Playback.TorrentsOff]: Notices.torrentsOff
+        [Playback.TorrentsOff]: Notices.torrentsOff,
+        [Playback.TooHeavy]: "This device has no chip for this 4K format. Pick another version: HEVC (H.265) 4K, or 1080p."
     })
 
     Connections {
@@ -400,11 +425,18 @@ Window {
     Connections {
         target: Qt.application
         enabled: root.onAndroid
-        function onStateChanged() {
-            if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
-                    && session.hasMedia && !session.paused)
-                session.pause()
-        }
+        function onStateChanged() { root.pauseUnseen() }
+    }
+    // A video that was still opening then starts later, unseen.
+    Connections {
+        target: session
+        enabled: root.onAndroid
+        function onStateChanged() { root.pauseUnseen() }
+    }
+    function pauseUnseen() {
+        if ((Qt.application.state === Qt.ApplicationHidden || Qt.application.state === Qt.ApplicationSuspended)
+                && session.hasMedia && !session.paused)
+            session.pause()
     }
 
     // --- Video --------------------------------------------------------------
@@ -416,6 +448,7 @@ Window {
         color: Theme.pCanvas
     }
     VideoSurface {
+        id: videoSurface
         objectName: "videoSurface"
         // Keep the render bridge alive after playback, but release the
         // window-sized framebuffer while browsing with no video loaded.
@@ -429,7 +462,33 @@ Window {
         playbackSession: session  // not "session:", which would bind to itself
         // A phone's pinch: the picture follows the fingers until they let go.
         scale: pinch.active ? Math.max(0.85, Math.min(1.35, pinch.activeScale)) : 1
-        Behavior on scale { enabled: !pinch.active; NumberAnimation { duration: 150 } }
+        Behavior on scale { enabled: Theme.animations && !pinch.active; NumberAnimation { duration: 150 } }
+    }
+    // The decoder draws straight to the video's layer there, so the app
+    // draws the black round the picture and the subtitles on it.
+    Loader {
+        anchors.fill: parent
+        active: root.videoLayer !== null
+        Binding {
+            when: root.videoLayer !== null
+            target: root.videoLayer
+            property: "area"
+            value: Qt.rect(videoSurface.x + videoSurface.width * (1 - videoSurface.scale) / 2,
+                           videoSurface.y + videoSurface.height * (1 - videoSurface.scale) / 2,
+                           videoSurface.width * videoSurface.scale, videoSurface.height * videoSurface.scale)
+        }
+        visible: active && root.videoLayer.showing && !root.pagesVisible
+        sourceComponent: Item {
+            readonly property rect picture: root.videoLayer.picture
+            Rectangle { color: "black"; width: parent.width; height: Math.max(0, parent.picture.y) }
+            Rectangle { color: "black"; width: parent.width; y: parent.picture.y + parent.picture.height; height: Math.max(0, parent.height - y) }
+            Rectangle { color: "black"; height: parent.height; width: Math.max(0, parent.picture.x) }
+            Rectangle { color: "black"; height: parent.height; x: parent.picture.x + parent.picture.width; width: Math.max(0, parent.width - x) }
+            SubtitleLine {
+                picture: parent.picture
+                text: root.videoLayer.subtitle
+            }
+        }
     }
     // A phone: the picture dims while the controls show, so they read on
     // any picture (the desktop's bar has its own fade instead).
@@ -438,7 +497,7 @@ Window {
         color: "black"
         visible: root.phonePlaying
         opacity: root.controlsVisible && !root.tapSeeking ? 0.4 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
     }
 
     FilePicker {
@@ -448,13 +507,22 @@ Window {
         onAccepted: session.open(selected)
     }
 
-    LinkPopup {
-        id: linkPopup
-        objectName: "linkPopup"
-        anchors.centerIn: parent
-        width: Math.min(Theme.s(600), root.width - Theme.s(48))
-        onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
-        onClosed: inputLayer.forceActiveFocus()
+    Loader {
+        id: linkPopupLoader
+        anchors.fill: parent
+        active: root.warmExtras
+        function open() { active = true; item.popup.open() }
+        sourceComponent: Item {
+            readonly property var popup: linkPopup
+            LinkPopup {
+                id: linkPopup
+                objectName: "linkPopup"
+                anchors.centerIn: parent
+                width: Math.min(Theme.s(600), root.width - Theme.s(48))
+                onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
+                onClosed: inputLayer.forceActiveFocus()
+            }
+        }
     }
 
     FilePicker {
@@ -469,6 +537,24 @@ Window {
         title: "Load a subtitle file"
         nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup)", "All files (*)"]
         onAccepted: session.addExternalSubtitle(selected)
+    }
+
+    Loader {
+        id: fileListLoader
+        anchors.fill: parent
+        active: (root.files?.open ?? false) || item !== null
+        sourceComponent: Item {
+            readonly property var popup: fileListPopup
+            FileListPopup {
+                id: fileListPopup
+                objectName: "fileListPopup"
+                files: root.files
+                anchors.centerIn: parent
+                width: Math.min(root.width - Theme.s(80), Theme.s(760))
+                height: Math.min(root.height - Theme.s(80), Theme.s(620))
+                visible: root.files !== null && root.files.open
+            }
+        }
     }
 
     // --- Keyboard and mouse ------------------------------------------------
@@ -637,7 +723,8 @@ Window {
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
-        onOpenLinkRequested: linkPopup.open()
+        onOpenLinkRequested: linkPopupLoader.open()
+        onLeaveRequested: root.phoneScreen?.leaveApp()
         onMessage: (text, isError) => { if (isError) { root.errorText = text; errorTimer.restart() } else root.osd(text) }
     }
 
@@ -650,13 +737,13 @@ Window {
         when: root.pad !== null
         target: root.pad
         property: "context"
-        value: root.pagesVisible ? "browse" : "player"
+        value: root.pagesVisible || root.files?.open ? "browse" : "player"
     }
     Binding {
         when: root.pad !== null
         target: root.pad
         property: "focusRoot"
-        value: pagesView
+        value: (root.files?.open ? fileListLoader.item?.popup.contentItem : null) ?? pagesView
     }
     Connections {
         target: root.pad
@@ -682,9 +769,9 @@ Window {
                 session.togglePause(); root.showControls(); break
             case "back":
                 if (root.barPanel !== "") controlBar?.closePanel()
-                else if (controlBar?.padItem) controlBar?.padClear()
-                else if (root.controlsVisible && !session.paused) root.controlsVisible = false
-                else root.toggleBrowse()
+                else if (controlBar?.padItem && !root.tvDevice) controlBar?.padClear()
+                else if (root.controlsVisible && session.hasMedia && !session.paused) { controlBar?.padClear(); root.controlsVisible = false }
+                else root.leavePlayer()
                 break
             // Held, the jumps get longer: 10 s, then 30 s a step.
             case "seekBack": session.seekRelative(repeat > 6 ? -30 : -10); break
@@ -834,6 +921,7 @@ Window {
         anchors.topMargin: root.phonePlaying ? (phonePlayer?.topRowBottom ?? 0) + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
         anchors.leftMargin: root.phonePlaying ? root.safeLeft + Theme.s(34) : root.tvLayout ? Theme.s(53) : Theme.s(20)
         visible: root.statsVisible && !root.pagesVisible
+        onVisibleChanged: session.watchStats(visible)
         streaming: root.streaming
     }
 
@@ -841,7 +929,7 @@ Window {
     // Made after the window's first frame (or at once when wanted).
     Loader {
         anchors.fill: parent
-        active: root.warm || root.barPanel === "shortcuts"
+        active: root.warmExtras || root.barPanel === "shortcuts" || item !== null
         sourceComponent: Item {
             ShortcutsOverlay {
                 objectName: "shortcutsSheet"
@@ -869,7 +957,7 @@ Window {
                  // A TV too: B leaves, but a remote without it, or a mouse,
                  // needs a way out (Tomer, 2026-12-15).
         opacity: root.controlsVisible || opening ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
         // A TV: X alone, a disc of the bar's kind, no pill around it
         // (Tomer, 2026-12-15: the desktop pill looked wrong there).
         anchors.topMargin: root.tvLayout ? Theme.s(28) : Theme.s(16)
@@ -895,7 +983,7 @@ Window {
             iconSize: root.tvLayout ? Theme.s(21) : Theme.s(20)
             iconColor: ringed ? Theme.pCanvas : Theme.pText
             scale: ringed ? 1.08 : 1
-            Behavior on scale { NumberAnimation { duration: 110 } }
+            Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
             background: Rectangle {
                 radius: width / 2
                 color: cornerButton.ringed ? Theme.pText

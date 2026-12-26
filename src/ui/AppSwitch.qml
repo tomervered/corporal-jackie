@@ -25,7 +25,7 @@ T.Switch {
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.s(20); height: Theme.s(20); radius: Theme.s(10)
             color: control.checked ? Theme.accentText : Theme.faint
-            Behavior on x { NumberAnimation { duration: 120 } }
+            Behavior on x { enabled: Theme.animations; NumberAnimation { duration: 120 } }
         }
     }
     contentItem: Item {}

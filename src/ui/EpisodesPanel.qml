@@ -128,7 +128,7 @@ PlayerPanel {
         Accessible.name: entry.label + (playing ? ", playing" : "")
         onClicked: panel.pick(index)
         scale: ringed ? 1.02 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         readonly property color words: ringed ? Theme.pCanvas : Theme.pText
         // "52 min"; the one playing: what is left of it.
         readonly property string length: {

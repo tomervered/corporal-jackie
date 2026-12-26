@@ -1,5 +1,7 @@
 #include "FilePicker.h"
 
+#include "FileList.h"
+
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QQuickItem>
@@ -19,6 +21,8 @@ class QPlatformFileDialogHelper {};
 #endif
 
 namespace cj {
+
+FileList* FilePicker::s_list = nullptr;
 
 FilePicker::FilePicker(QObject* parent)
     : QObject(parent)
@@ -40,6 +44,10 @@ void FilePicker::open()
 {
     if (m_open)
         return;
+    if (s_list) {
+        s_list->show(this);
+        return;
+    }
 #ifdef CJ_SYSTEM_FILE_DIALOG
     if (!m_dialog) {
         QPlatformTheme* theme = QGuiApplicationPrivate::platformTheme();
@@ -78,6 +86,12 @@ void FilePicker::open()
     qWarning("This system has no file dialog for \"%s\"", qPrintable(m_title));
 }
 
+void FilePicker::take(const QUrl& file)
+{
+    m_selected = file;
+    emit accepted();
+}
+
 void FilePicker::finish(bool taken)
 {
     if (!m_open)
@@ -88,8 +102,7 @@ void FilePicker::finish(bool taken)
     m_dialog->hide();
     if (files.isEmpty())
         return;
-    m_selected = m_mode == SaveFile ? withSuffix(files.first(), m_defaultSuffix) : files.first();
-    emit accepted();
+    take(m_mode == SaveFile ? withSuffix(files.first(), m_defaultSuffix) : files.first());
 #else
     Q_UNUSED(taken)
 #endif

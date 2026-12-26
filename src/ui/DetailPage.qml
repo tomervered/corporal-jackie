@@ -113,7 +113,7 @@ Item {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             opacity: status === Image.Ready ? 0.75 : 0
-            Behavior on opacity { NumberAnimation { duration: 220 } }
+            Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 220 } }
             sourceSize.width: 1280
         }
         Rectangle {
@@ -371,7 +371,7 @@ Item {
             font.weight: Font.Bold
             elide: Text.ElideRight
             opacity: detailPage.scrolled > detailHeader.topPadding + Theme.s(60) ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 150 } }
         }
     }
     Rectangle {

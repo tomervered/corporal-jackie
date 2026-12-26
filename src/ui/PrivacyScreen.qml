@@ -78,7 +78,7 @@ Rectangle {
             radius: Theme.cardRadius
             color: option.lit ? Theme.text : Theme.card
             scale: option.lit ? 1.03 : 1
-            Behavior on scale { NumberAnimation { duration: 120 } }
+            Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
         }
         Column {
             id: texts

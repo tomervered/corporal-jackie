@@ -1,5 +1,8 @@
 #include "PlaybackSession.h"
 
+#include "PickedFile.h"
+
+#include <algorithm>
 #include <QDir>
 #include <QHash>
 #include <QLocale>
@@ -86,15 +89,7 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
 
 bool PlaybackSession::pictureSubtitle() const
 {
-    // mpv's names for subtitles drawn as pictures.
-    static const QStringList pictures = {QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("pgssub"),
-                                         QStringLiteral("dvd_subtitle"), QStringLiteral("dvdsub"),
-                                         QStringLiteral("dvb_subtitle"), QStringLiteral("dvbsub"),
-                                         QStringLiteral("xsub"), QStringLiteral("vobsub")};
-    for (const Track& t : m_tracks)
-        if (t.type == Track::Type::Subtitle && t.selected)
-            return pictures.contains(t.codec.toLower());
-    return false;
+    return std::ranges::any_of(m_tracks, [](const Track& t) { return t.selected && t.isPicture(); });
 }
 
 int PlaybackSession::selectedOf(Track::Type type) const
@@ -116,7 +111,7 @@ void PlaybackSession::addExternalSubtitle(const QUrl& url)
 
 void PlaybackSession::addExternalAudio(const QUrl& url)
 {
-    if (hasMedia() && url.isLocalFile())
+    if (hasMedia() && isPickedFile(url))
         m_target->addExternalAudio(url);
 }
 

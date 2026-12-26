@@ -167,7 +167,7 @@ Column {
                         height: parent.height
                         radius: Theme.s(3)
                         color: row.paused ? Theme.muted : Theme.accent
-                        Behavior on width { NumberAnimation { duration: 300 } }
+                        Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 300 } }
                     }
                 }
             }

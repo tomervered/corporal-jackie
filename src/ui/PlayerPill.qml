@@ -28,7 +28,7 @@ AbstractButton {
     Accessible.checked: selected
     onClicked: Theme.buzz("press")
     scale: down ? 0.96 : 1
-    Behavior on scale { NumberAnimation { duration: 80 } }
+    Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 80 } }
 
     contentItem: Text {
         id: label
