@@ -15,9 +15,10 @@ Item {
     // each, and more work per pixel). The corners are square then.
     readonly property bool plain: software || !Theme.posterEffects
 
+    // Only until the picture is there: under it, it would be painted for nothing.
     Rectangle {
         anchors.fill: parent
-        visible: art.plain
+        visible: art.plain && art.status !== Image.Ready
         radius: art.software ? art.radius : 0
         color: art.color
     }
