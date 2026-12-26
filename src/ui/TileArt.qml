@@ -25,26 +25,35 @@ RoundedArtwork {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    Rectangle {
+    // Only on the chosen tile: an outline, or on a TV the light.
+    Loader {
+        readonly property bool shown: Theme.tenFoot ? art.lift : art.lit
         anchors.fill: parent
         z: 2
-        radius: art.radius
-        color: "transparent"
-        border.width: Theme.s(2)
-        border.color: Theme.accent
-        opacity: art.lit && !Theme.tenFoot ? 1 : 0
-        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 140 } }
+        opacity: shown ? 1 : 0
+        active: shown || opacity > 0
+        Behavior on opacity { enabled: Theme.animations && !Theme.tenFoot; NumberAnimation { duration: 140 } }
+        sourceComponent: Theme.tenFoot ? light : outline
     }
-    Rectangle {
-        anchors.fill: parent
-        z: 2
-        radius: Theme.posterEffects ? art.radius : 0
-        visible: art.lift
-        border.width: art.lightEdge.a > 0 ? 1 : 0
-        border.color: art.lightEdge
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#38ffffff" }
-            GradientStop { position: 0.45; color: "#00ffffff" }
+    Component {
+        id: outline
+        Rectangle {
+            radius: art.radius
+            color: "transparent"
+            border.width: Theme.s(2)
+            border.color: Theme.accent
+        }
+    }
+    Component {
+        id: light
+        Rectangle {
+            radius: Theme.posterEffects ? art.radius : 0
+            border.width: art.lightEdge.a > 0 ? 1 : 0
+            border.color: art.lightEdge
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#38ffffff" }
+                GradientStop { position: 0.45; color: "#00ffffff" }
+            }
         }
     }
 }

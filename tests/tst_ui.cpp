@@ -334,14 +334,19 @@ private slots:
     {
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         int controls = 0;
-        for (QQuickItem* item : m_window->contentItem()->findChildren<QQuickItem*>()) {
+        // By what is in what on screen: what a Loader made is not among a
+        // window's QObject children.
+        QList<QQuickItem*> items{m_window->contentItem()};
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            QQuickItem* item = items[i];
+            items += item->childItems();
             const QVariant mirrored = item->property("mirrored");
             if (!mirrored.isValid())
                 continue;
             ++controls;
             QVERIFY2(!mirrored.toBool(), item->metaObject()->className());
         }
-        QVERIFY(controls > 0);
+        QVERIFY2(controls > 10, qPrintable(QString::number(controls)));
     }
 
     // Many add-ons' poster servers send WebP: without the

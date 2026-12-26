@@ -119,8 +119,28 @@ Item {
         }
     }
 
+    // Rows within half a screen of the view hold tiles, the others none
+    // (about 2.5 MB of posters a row). Asked once the rows have their
+    // places: as a binding, every row was near while all of them still stood
+    // at the top, and the app made 80 tiles at start to show 16.
+    function placeRows() {
+        for (let i = 0; i < homeRows.count; ++i) homeRows.itemAt(i)?.forceLayout()
+        homeColumn.forceLayout()
+        for (let i = 0; i < homeRows.count; ++i) {
+            const row = homeRows.itemAt(i)
+            if (row) row.near = row.items.length > 0
+                && row.y + row.height >= flick.contentY - homePage.height / 2
+                && row.y <= flick.contentY + homePage.height * 1.5
+        }
+    }
+    onHeightChanged: Qt.callLater(placeRows)
+    // Just after a scroll, not in it: the press of a key is drawn first,
+    // then the row half a screen ahead makes its tiles.
+    Timer { id: rowsAfterScroll; interval: 40; onTriggered: homePage.placeRows() }
+
     Flickable {
     id: flick
+    onContentYChanged: if (!rowsAfterScroll.running) rowsAfterScroll.start()
     // A TV: the rows run on to the screen's right side (TV mock-up).
     // and the focused card's growth and shadow are not cut at the left.
     anchors { fill: parent; rightMargin: homePage.bleed ? -nav.bleedSide : 0; leftMargin: homePage.bleed ? -nav.bleedSide : 0 }
@@ -133,6 +153,7 @@ Item {
         x: homePage.bleed ? nav.bleedSide : 0
         width: homePage.columnsWidth
         spacing: nav.phone ? Theme.s(14) : Theme.s(26)
+        onImplicitHeightChanged: Qt.callLater(homePage.placeRows)
 
         // --- Go on watching ----------------------------------------------------
         Item {
@@ -393,10 +414,8 @@ Item {
                 bleedSide: nav.bleedSide
                 artOnly: homePage.bleed
                 titleSize: nav.tv ? Theme.s(17) : nav.tabBarShown ? Theme.s(23) : Theme.headingSize
-                // Within half a screen of the view. (Every row made its tiles
-                // and kept their posters, about 2.5 MB a row.)
-                near: y + height >= flick.contentY - homePage.height / 2
-                      && y <= flick.contentY + homePage.height * 1.5
+                near: false   // placeRows
+                onItemsChanged: Qt.callLater(homePage.placeRows)
                 onOpened: i => nav.openItem(() => browser.openRowItem(false, index, i))
                 onSeeAll: { browser.openCatalog(entry.catalog); nav.discoverType = ""; nav.go("discover") }
                 onFocusedIn: nav.reveal(flick, homeRow)

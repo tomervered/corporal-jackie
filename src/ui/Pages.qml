@@ -223,14 +223,23 @@ Rectangle {
         }
     }
     component PageLoader: Loader {
+        id: loader
         required property string route
+        // By name, so that a page's code is read when it is first wanted,
+        // on Qt's loading thread, and not before the window shows.
+        required property string file
+        property var start: ({ nav: pages })
+        function name() { setSource(file, start) }   // Qt forgets `start` once the page is made
         anchors.fill: pageArea
         visible: pages.shownPage === route
         asynchronous: true
         active: false
         onVisibleChanged: if (visible) active = true
-        Component.onCompleted: if (visible) active = true
-        onLoaded: if (visible) {
+        onActiveChanged: if (!active) name()
+        Component.onCompleted: { name(); if (visible) active = true }
+        onLoaded: {
+            if (route === "settings") item.closeRequested.connect(pages.settingsRequested)
+            if (!visible) return
             if (route === "settings") pages.showSettingsGroup()
             Qt.callLater(pages.focusPage)
         }
@@ -265,7 +274,8 @@ Rectangle {
     }
     // "/" and Y: the side bar's field where there is one, else the search page.
     function focusSearch() {
-        if (sideSearch.visible) { sideSearch.forceActiveFocus(); sideSearch.selectAll() }
+        const field = sideParts.item?.search
+        if (field?.visible) { field.forceActiveFocus(); field.selectAll() }
         else openSearch()
     }
 
@@ -319,133 +329,142 @@ Rectangle {
         color: Theme.panel
         Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: 1; color: Theme.divider }
 
-        // Folds the side bar to its icons and back: small, at the top right,
-        // level with the logo; folded, in a row of its own above the logo.
-        // Only the stripes, no round highlight behind them (Tomer). Its tip
-        // opens to the right, off the logo. A narrow window shows only the
-        // icons anyway, so it is not there.
-        IconButton {
-            id: sideBarToggle
-            objectName: "sideBarToggle"
-            z: 1
-            visible: !pages.narrowSide && !pages.phone
-            width: Theme.s(28); height: Theme.s(28)
-            iconSize: Theme.s(20)
-            iconColor: Theme.accent
-            plain: true
-            takesFocus: true
-            x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
-            // Level with the middle of the logo (and of the two-line name), or
-            // in the row kept for it above the logo.
-            readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
-            y: preferences.sideBarCollapsed ? sideTop.y - sideScroll.contentY - Theme.s(6) : logoTop + logoImage.height / 2 - height / 2
-            iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
-            tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
-            tipOnRight: true
-            onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
-        }
+        // Made where it shows: a TV has tabs instead.
+        Loader {
+            id: sideParts
+            anchors.fill: parent
+            active: pages.sideShown || item !== null
+            sourceComponent: Item {
+                readonly property Item search: sideSearch
+                // Folds the side bar to its icons and back: small, at the top right,
+                // level with the logo; folded, in a row of its own above the logo.
+                // Only the stripes, no round highlight behind them (Tomer). Its tip
+                // opens to the right, off the logo. A narrow window shows only the
+                // icons anyway, so it is not there.
+                IconButton {
+                    id: sideBarToggle
+                    objectName: "sideBarToggle"
+                    z: 1
+                    visible: !pages.narrowSide && !pages.phone
+                    width: Theme.s(28); height: Theme.s(28)
+                    iconSize: Theme.s(20)
+                    iconColor: Theme.accent
+                    plain: true
+                    takesFocus: true
+                    x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
+                    // Level with the middle of the logo (and of the two-line name), or
+                    // in the row kept for it above the logo.
+                    readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
+                    y: preferences.sideBarCollapsed ? sideTop.y - sideScroll.contentY - Theme.s(6) : logoTop + logoImage.height / 2 - height / 2
+                    iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
+                    tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
+                    tipOnRight: true
+                    onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
+                }
 
-        // The pages list scrolls when the window is too short to show it all
-        // above the way back to the video.
-        Flickable {
-            id: sideScroll
-            anchors { left: parent.left; right: parent.right; top: parent.top; bottom: sideBottom.top }
-            contentHeight: sideTop.implicitHeight + Theme.s(22) + Theme.s(8)
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: sideScroll.contentHeight > sideScroll.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-        Column {
-            id: sideTop
-            x: Theme.s(12); y: pages.phone ? Theme.s(10) : Theme.s(22)
-            width: parent.width - Theme.s(24)
-            spacing: Theme.s(4)
-            // Folded: the room for the fold button's row, above the logo.
-            Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide && !pages.phone }
-            // A phone has no room for the logo on the side: it would push
-            // the pages under the way back to the video (2026-12-07).
-            Row {
-                id: logoRow
-                visible: !pages.phone
-                spacing: Theme.s(10)
-                leftPadding: Theme.s(2)
-                bottomPadding: Theme.s(18)
-                Image {
-                    id: logoImage
-                    objectName: "sideLogo"
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: "images/logo.png"
-                    width: Theme.s(36); height: Theme.s(36)
-                    sourceSize: Qt.size(Theme.s(72), Theme.s(72))
-                    smooth: true
-                    mipmap: true
+                // The pages list scrolls when the window is too short to show it all
+                // above the way back to the video.
+                Flickable {
+                    id: sideScroll
+                    anchors { left: parent.left; right: parent.right; top: parent.top; bottom: sideBottom.top }
+                    contentHeight: sideTop.implicitHeight + Theme.s(22) + Theme.s(8)
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar { policy: sideScroll.contentHeight > sideScroll.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                Column {
+                    id: sideTop
+                    x: Theme.s(12); y: pages.phone ? Theme.s(10) : Theme.s(22)
+                    width: parent.width - Theme.s(24)
+                    spacing: Theme.s(4)
+                    // Folded: the room for the fold button's row, above the logo.
+                    Item { width: 1; height: Theme.s(16); visible: preferences.sideBarCollapsed && !pages.narrowSide && !pages.phone }
+                    // A phone has no room for the logo on the side: it would push
+                    // the pages under the way back to the video (2026-12-07).
+                    Row {
+                        id: logoRow
+                        visible: !pages.phone
+                        spacing: Theme.s(10)
+                        leftPadding: Theme.s(2)
+                        bottomPadding: Theme.s(18)
+                        Image {
+                            id: logoImage
+                            objectName: "sideLogo"
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: "images/logo.png"
+                            width: Theme.s(36); height: Theme.s(36)
+                            sourceSize: Qt.size(Theme.s(72), Theme.s(72))
+                            smooth: true
+                            mipmap: true
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Room on the right for the fold button.
+                            width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
+                            visible: !pages.compactSide
+                            text: "Corporal Jackie"
+                            color: Theme.text
+                            font.pixelSize: Theme.s(16)
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                            lineHeight: 0.95
+                        }
+                    }
+                    // Search every add-on, from any page.
+                    SearchBox {
+                        id: sideSearch
+                        objectName: "sideSearch"
+                        visible: !pages.compactSide
+                        width: parent.width
+                        placeholderText: "Search"
+                    }
+                    Item { width: 1; height: Theme.s(6); visible: sideSearch.visible }
+                    NavButton {
+                        objectName: "searchNav"
+                        visible: pages.compactSide && !pages.phone
+                        compact: true
+                        text: "Search"
+                        iconName: "search"
+                        selected: pages.shownPage === "search"
+                        onClicked: pages.openSearch()
+                    }
+                    Repeater {
+                        model: pages.barPages
+                        NavButton {
+                            required property string modelData
+                            objectName: modelData + "Nav"
+                            compact: pages.compactSide
+                            text: pages.label(modelData)
+                            iconName: pages.icons[modelData]
+                            selected: pages.shownPage === modelData
+                            onClicked: pages.openTop(modelData)
+                        }
+                    }
                 }
-                Text {
-                    textFormat: Text.PlainText
-                    anchors.verticalCenter: parent.verticalCenter
-                    // Room on the right for the fold button.
-                    width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
-                    visible: !pages.compactSide
-                    text: "Corporal Jackie"
-                    color: Theme.text
-                    font.pixelSize: Theme.s(16)
-                    font.weight: Font.DemiBold
-                    wrapMode: Text.WordWrap
-                    lineHeight: 0.95
                 }
-            }
-            // Search every add-on, from any page.
-            SearchBox {
-                id: sideSearch
-                objectName: "sideSearch"
-                visible: !pages.compactSide
-                width: parent.width
-                placeholderText: "Search"
-            }
-            Item { width: 1; height: Theme.s(6); visible: sideSearch.visible }
-            NavButton {
-                objectName: "searchNav"
-                visible: pages.compactSide && !pages.phone
-                compact: true
-                text: "Search"
-                iconName: "search"
-                selected: pages.shownPage === "search"
-                onClicked: pages.openSearch()
-            }
-            Repeater {
-                model: pages.barPages
-                NavButton {
-                    required property string modelData
-                    objectName: modelData + "Nav"
-                    compact: pages.compactSide
-                    text: pages.label(modelData)
-                    iconName: pages.icons[modelData]
-                    selected: pages.shownPage === modelData
-                    onClicked: pages.openTop(modelData)
-                }
-            }
-        }
-        }
 
-        Column {
-            id: sideBottom
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: pages.phone ? Theme.s(8) : Theme.s(16) }
-            spacing: Theme.s(4)
-            // What plays behind the pages, and the way back to it.
-            // Compact side bar: only the way back to the video.
-            IconButton {
-                objectName: "backToVideoCompact"
-                visible: pages.compactSide && !pages.phone && (session.hasMedia || session.loading)
-                anchors.horizontalCenter: parent.horizontalCenter
-                iconName: "play"
-                active: true
-                tip: "Back to video (B)"
-                takesFocus: true
-                onClicked: pages.closeRequested()
-            }
-            NowPlayingCard {
-                visible: !pages.compactSide && (session.hasMedia || session.loading)
-                width: parent.width
-                onBackRequested: pages.closeRequested()
+                Column {
+                    id: sideBottom
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(12); bottomMargin: pages.phone ? Theme.s(8) : Theme.s(16) }
+                    spacing: Theme.s(4)
+                    // What plays behind the pages, and the way back to it.
+                    // Compact side bar: only the way back to the video.
+                    IconButton {
+                        objectName: "backToVideoCompact"
+                        visible: pages.compactSide && !pages.phone && (session.hasMedia || session.loading)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        iconName: "play"
+                        active: true
+                        tip: "Back to video (B)"
+                        takesFocus: true
+                        onClicked: pages.closeRequested()
+                    }
+                    NowPlayingCard {
+                        visible: !pages.compactSide && (session.hasMedia || session.loading)
+                        width: parent.width
+                        onBackRequested: pages.closeRequested()
+                    }
+                }
             }
         }
     }
@@ -772,22 +791,20 @@ Rectangle {
         }
 
         HomePage { id: homePage; nav: pages; anchors.fill: pageArea; visible: pages.shownPage === "home" }
-        PageLoader { id: searchPage; route: "search"; sourceComponent: SearchPage { nav: pages } }
-        PageLoader { id: discoverPage; route: "discover"; sourceComponent: DiscoverPage { nav: pages } }
-        PageLoader { id: detailPage; route: "detail"; z: -1; sourceComponent: DetailPage { nav: pages } }   // its art runs under the header
-        PageLoader { id: streamsPage; route: "streams"; sourceComponent: StreamsPage { nav: pages } }
-        PageLoader { id: libraryPage; route: "library"; sourceComponent: LibraryPage { nav: pages } }
-        PageLoader { id: addonsPage; route: "addons"; sourceComponent: AddonsPage { nav: pages } }
-        PageLoader { id: foldersPage; route: "folders"; sourceComponent: FoldersPage { nav: pages } }
-        PageLoader { id: downloadsPage; route: "downloads"; sourceComponent: DownloadsPage { nav: pages } }
-        PageLoader { id: morePage; route: "more"; sourceComponent: MorePage { nav: pages } }
+        PageLoader { id: searchPage; route: "search"; file: "SearchPage.qml" }
+        PageLoader { id: discoverPage; route: "discover"; file: "DiscoverPage.qml" }
+        PageLoader { id: detailPage; route: "detail"; z: -1; file: "DetailPage.qml" }   // its art runs under the header
+        PageLoader { id: streamsPage; route: "streams"; file: "StreamsPage.qml" }
+        PageLoader { id: libraryPage; route: "library"; file: "LibraryPage.qml" }
+        PageLoader { id: addonsPage; route: "addons"; file: "AddonsPage.qml" }
+        PageLoader { id: foldersPage; route: "folders"; file: "FoldersPage.qml" }
+        PageLoader { id: downloadsPage; route: "downloads"; file: "DownloadsPage.qml" }
+        PageLoader { id: morePage; route: "more"; file: "MorePage.qml" }
         PageLoader {
             id: settingsPage
             route: "settings"
-            sourceComponent: SettingsPanel {
-                objectName: "settingsPanel"
-                onCloseRequested: pages.settingsRequested()
-            }
+            file: "SettingsPanel.qml"
+            start: ({ objectName: "settingsPanel" })
         }
     }
 
@@ -846,7 +863,7 @@ Rectangle {
         Row {
             anchors { fill: parent; leftMargin: Theme.s(6); rightMargin: Theme.s(6) }
             Repeater {
-                model: pages.tabPages
+                model: pages.phone ? pages.tabPages : []
                 TabEntry {
                     required property string modelData
                     text: pages.label(modelData)

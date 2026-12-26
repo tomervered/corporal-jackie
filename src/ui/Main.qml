@@ -203,6 +203,9 @@ Window {
     // True once the window's first frame is up: what is not needed to show
     // it is made then (the controls bar).
     property bool warm: false
+    // What a TV seldom or never opens (the link window, the list of
+    // keyboard shortcuts) is made there when it is asked for.
+    readonly property bool warmExtras: warm && !tvDevice
     onFrameSwapped: if (!warm) Qt.callLater(() => { root.warm = true })
     readonly property bool episodesVisible: barPanel === "episodes"
     property int windowedVisibility: Window.Windowed
@@ -504,13 +507,22 @@ Window {
         onAccepted: session.open(selected)
     }
 
-    LinkPopup {
-        id: linkPopup
-        objectName: "linkPopup"
-        anchors.centerIn: parent
-        width: Math.min(Theme.s(600), root.width - Theme.s(48))
-        onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
-        onClosed: inputLayer.forceActiveFocus()
+    Loader {
+        id: linkPopupLoader
+        anchors.fill: parent
+        active: root.warmExtras
+        function open() { active = true; item.popup.open() }
+        sourceComponent: Item {
+            readonly property var popup: linkPopup
+            LinkPopup {
+                id: linkPopup
+                objectName: "linkPopup"
+                anchors.centerIn: parent
+                width: Math.min(Theme.s(600), root.width - Theme.s(48))
+                onOpenRequested: text => { if (root.openText(text)) linkPopup.close() }
+                onClosed: inputLayer.forceActiveFocus()
+            }
+        }
     }
 
     FilePicker {
@@ -527,14 +539,22 @@ Window {
         onAccepted: session.addExternalSubtitle(selected)
     }
 
-    FileListPopup {
-        id: fileListPopup
-        objectName: "fileListPopup"
-        files: root.files
-        anchors.centerIn: parent
-        width: Math.min(root.width - Theme.s(80), Theme.s(760))
-        height: Math.min(root.height - Theme.s(80), Theme.s(620))
-        visible: root.files !== null && root.files.open
+    Loader {
+        id: fileListLoader
+        anchors.fill: parent
+        active: (root.files?.open ?? false) || item !== null
+        sourceComponent: Item {
+            readonly property var popup: fileListPopup
+            FileListPopup {
+                id: fileListPopup
+                objectName: "fileListPopup"
+                files: root.files
+                anchors.centerIn: parent
+                width: Math.min(root.width - Theme.s(80), Theme.s(760))
+                height: Math.min(root.height - Theme.s(80), Theme.s(620))
+                visible: root.files !== null && root.files.open
+            }
+        }
     }
 
     // --- Keyboard and mouse ------------------------------------------------
@@ -703,7 +723,7 @@ Window {
         onCloseRequested: { root.browseVisible = false; root.settingsVisible = false; inputLayer.forceActiveFocus() }
         onSettingsRequested: root.toggleSettings()
         onOpenFileRequested: openDialog.open()
-        onOpenLinkRequested: linkPopup.open()
+        onOpenLinkRequested: linkPopupLoader.open()
         onLeaveRequested: root.phoneScreen?.leaveApp()
         onMessage: (text, isError) => { if (isError) { root.errorText = text; errorTimer.restart() } else root.osd(text) }
     }
@@ -723,7 +743,7 @@ Window {
         when: root.pad !== null
         target: root.pad
         property: "focusRoot"
-        value: root.files?.open ? fileListPopup.contentItem : pagesView
+        value: (root.files?.open ? fileListLoader.item?.popup.contentItem : null) ?? pagesView
     }
     Connections {
         target: root.pad
@@ -909,7 +929,7 @@ Window {
     // Made after the window's first frame (or at once when wanted).
     Loader {
         anchors.fill: parent
-        active: root.warm || root.barPanel === "shortcuts"
+        active: root.warmExtras || root.barPanel === "shortcuts" || item !== null
         sourceComponent: Item {
             ShortcutsOverlay {
                 objectName: "shortcutsSheet"

@@ -90,26 +90,32 @@ Item {
         onStatusChanged: if (status === Image.Ready && art.widthB > 0) art.swapTo(1)
     }
 
-    ShaderEffect {
-        anchors.fill: parent
-        visible: !art.plain
-        property Item source: art.image
-        property size artSize: Qt.size(art.width, art.height)
-        property size imageScale: Qt.size(art.width / Math.max(1, art.image.paintedWidth),
-                                          art.height / Math.max(1, art.image.paintedHeight))
-        property real cornerRadius: art.radius
-        property color background: art.color
-        property color accent: art.progress > 0 ? Theme.accent : "transparent"
-        property real progress: Math.min(1, art.progress)
-        property real highlight: art.highlight
-        property real imageReady: art.status === Image.Ready ? 1 : 0
-        fragmentShader: "shaders/rounded-clip.frag.qsb"
-    }
-
+    // What is drawn besides the plain picture, made only when there is
+    // some: a TV box makes ten of these on a press of the remote.
     Loader {
         anchors.fill: parent
-        active: art.plain
-        sourceComponent: Item {
+        active: !art.plain || art.software || art.highlight > 0 || art.progress > 0
+        sourceComponent: art.plain ? overlay : shaded
+    }
+    Component {
+        id: shaded
+        ShaderEffect {
+            property Item source: art.image
+            property size artSize: Qt.size(art.width, art.height)
+            property size imageScale: Qt.size(art.width / Math.max(1, art.image.paintedWidth),
+                                              art.height / Math.max(1, art.image.paintedHeight))
+            property real cornerRadius: art.radius
+            property color background: art.color
+            property color accent: art.progress > 0 ? Theme.accent : "transparent"
+            property real progress: Math.min(1, art.progress)
+            property real highlight: art.highlight
+            property real imageReady: art.status === Image.Ready ? 1 : 0
+            fragmentShader: "shaders/rounded-clip.frag.qsb"
+        }
+    }
+    Component {
+        id: overlay
+        Item {
             Rectangle {
                 anchors.fill: parent
                 visible: art.highlight > 0
@@ -124,7 +130,11 @@ Item {
                 color: "#a0000000"
                 Rectangle { width: parent.width * Math.min(1, art.progress); height: parent.height; color: Theme.accent }
             }
-            CornerMask { anchors.fill: parent; visible: art.software && art.backdrop.a === 1; radius: art.radius; color: art.backdrop }
+            Loader {
+                anchors.fill: parent
+                active: art.software && art.backdrop.a === 1
+                sourceComponent: CornerMask { radius: art.radius; color: art.backdrop }
+            }
         }
     }
 }
