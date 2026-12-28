@@ -6,7 +6,10 @@
 #include "StreamRanking.h"
 
 #include <QJsonArray>
+#include <QDateTime>
 #include <QRegularExpression>
+#include <QSet>
+#include <QTimeZone>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -143,9 +146,27 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
         m.resources << Resource{QStringLiteral("catalog"), {}, {}};
     const QJsonObject hints = json.value("behaviorHints").toObject();
     m.configurationRequired = hints.value("configurationRequired").toBool();
+    m.p2p = hints.value("p2p").toBool();
+    m.adult = hints.value("adult").toBool();
     m.configurable = m.configurationRequired || hints.value("configurable").toBool();
     m.epgProvider = hints.value("epgProvider").toBool();
     return m;
+}
+
+QList<StoreEntry> parseAddonDirectory(const QJsonObject& json)
+{
+    QList<StoreEntry> out;
+    QSet<QString> seen;
+    for (const QJsonValue& v : json.value("addons").toArray()) {
+        const QJsonObject o = v.toObject();
+        const QUrl link = normalizeManifestUrl(o.value("transportUrl").toString());
+        const auto manifest = parseManifest(o.value("manifest").toObject(), nullptr);
+        if (link.scheme().toLower() != QLatin1String("https") || !manifest || manifest->adult || seen.contains(manifest->id))
+            continue;
+        seen.insert(manifest->id);
+        out << StoreEntry{link, *manifest};
+    }
+    return out;
 }
 
 QUrl normalizeManifestUrl(const QString& text)
@@ -232,6 +253,50 @@ QUrl imdbPageOf(const QString& id, const QJsonArray& links)
     return {};
 }
 
+// The day an episode is out here. "2026-12-29T02:00:00.000Z" is still the
+// evening of the 28th in New York; midnight UTC is how add-ons write a day
+// with no time, so it stays that day everywhere.
+QString localDay(const QString& released)
+{
+    const QString day = released.left(10);
+    if (released.size() <= 10)
+        return day;
+    const QDateTime at = QDateTime::fromString(released, Qt::ISODateWithMs);
+    if (!at.isValid() || at.toUTC().time() == QTime(0, 0))
+        return day;
+    return at.toLocalTime().date().toString(Qt::ISODate);
+}
+
+// Trailers come in two shapes: the older {source: YouTube id, type}, and
+// stream objects ({url} or {ytId}, with a name). Ones that play in the app
+// come first; clips after trailers.
+QList<Trailer> trailersOf(const QJsonObject& meta)
+{
+    static const QRegularExpression youtubeId(QStringLiteral("^[A-Za-z0-9_-]{11}$"));
+    QList<Trailer> out;
+    for (const char* key : {"trailers", "trailerStreams"}) {
+        for (const QJsonValue& v : meta.value(QLatin1String(key)).toArray()) {
+            const QJsonObject o = v.toObject();
+            Trailer t;
+            t.title = o.value("title").toString(o.value("name").toString()).simplified().left(120);
+            t.clip = o.value("type").toString().compare(QLatin1String("Clip"), Qt::CaseInsensitive) == 0;
+            const QUrl url(o.value("url").toString(), QUrl::StrictMode);
+            const QString id = o.value("ytId").toString(o.value("source").toString());
+            if (url.isValid() && url.scheme() == QLatin1String("https") && !url.host().isEmpty())
+                t.url = url;
+            else if (youtubeId.match(id).hasMatch())
+                t.youtubeId = id;
+            else
+                continue;
+            if (!out.contains(t) && out.size() < 10)
+                out << t;
+        }
+    }
+    const auto rank = [](const Trailer& t) { return (t.clip ? 2 : 0) + (t.url.isEmpty() ? 1 : 0); };
+    std::stable_sort(out.begin(), out.end(), [&](const Trailer& a, const Trailer& b) { return rank(a) < rank(b); });
+    return out;
+}
+
 // A list of names, trimmed, without repeats, at most `most`.
 QStringList tidyNames(const QStringList& names, int most)
 {
@@ -275,6 +340,7 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
             d.rating = m.captured(1);
     }
     d.imdbPage = imdbPageOf(d.preview.id, links);
+    d.trailers = trailersOf(o);
     for (const QJsonValue& v : o.value("videos").toArray()) {
         const QJsonObject vo = v.toObject();
         VideoEntry e;
@@ -284,7 +350,7 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
             e.title = vo.value("name").toString();
         e.season = vo.value("season").toInt();
         e.episode = vo.value("episode").toInt(vo.value("number").toInt());
-        e.released = vo.value("released").toString().left(10);
+        e.released = localDay(vo.value("released").toString());
         e.thumbnail = links::imageLinkOrEmpty(vo.value("thumbnail").toString());
         if (!e.id.isEmpty())
             d.videos << e;

@@ -5,6 +5,7 @@
 #include "LibraryDatabase.h"
 #include "StreamBroker.h"
 #include "TorrentTransport.h"
+#include "Words.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -106,7 +107,7 @@ void Caches::setImageCacheMB(int mb)
 QString Caches::describe(qint64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return QStringLiteral("under 1 MB");
+        return words("under 1 MB");
     if (bytes < qint64(1024) * 1024 * 1024)
         return QStringLiteral("%1 MB").arg(bytes / (1024 * 1024));
     return QStringLiteral("%1 GB").arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);

@@ -6,7 +6,7 @@ Built with C++20, Qt 6/QML, libmpv, libtorrent-rasterbar and SQLite. Windows and
 
 **Status:** Step 6 (library and watch history) done. Browses Stremio add-on catalogs and your own folders, and plays local video files, web links, magnet links, torrent info hashes and .torrent files. The interface talks only to the Session, which sends commands to the mpv target; the contract between them is in [docs/TARGET_CONTRACT.md](docs/TARGET_CONTRACT.md). Torrents reach mpv through a `torrent://` stream protocol backed by the stream broker, with no local HTTP server; the broker's contract is in [docs/BROKER_CONTRACT.md](docs/BROKER_CONTRACT.md) and the protocol is described in [src/transports/README.md](src/transports/README.md). New to the code? [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains it in plain words. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the layers, the threads, and how a byte gets from a peer to the screen.
 
-When nothing plays, the window shows Home: the video you were last watching with a Resume button, the rest of Continue Watching, then a row for each list of your add-ons and folders. The side bar has Discover (one list at a time, filtered by type, add-on, list and genre), Library, Add-ons (install, order, remove), Local (open a file or link, and your folders) and Settings. The search box at the top of every page searches every add-on at once. Pick a movie and press Find streams to list its ways to play, best first; for a series, pick an episode. The list can be sorted by seeders or size, and an add-on's results can be hidden. Press **Browse** (B) while watching to open the same pages over the video; the side bar then has a Back to video button. Everything works by keyboard: Tab moves between controls and rows, arrow keys move inside them, Enter opens and Escape goes back. Two add-ons come installed: WikiMaze (lists and details from Wikidata and TVmaze, no streams) and Public Domain Movies (Stremio's list of films whose copyright has run out, with their torrents). One switch on the first-run screen, or in Settings, removes both. Subtitle files next to a video load with it. How it works: [src/sources/README.md](src/sources/README.md).
+When nothing plays, the window shows Home: the video you were last watching with a Resume button, the rest of Continue Watching, then a row for each list of your add-ons and folders. The side bar has Discover (one list at a time, filtered by type, add-on, list and genre), Library (with a calendar of new episodes), Add-ons (install, order, remove, and a store of community add-ons to pick from), Local (open a file or link, and your folders) and Settings. The search box at the top of every page searches every add-on at once. Pick a movie and press Find streams to list its ways to play, best first; for a series, pick an episode. The list can be sorted by seeders or size, and an add-on's results can be hidden. Press **Browse** (B) while watching to open the same pages over the video; the side bar then has a Back to video button. Everything works by keyboard: Tab moves between controls and rows, arrow keys move inside them, Enter opens and Escape goes back. Two add-ons come installed: WikiMaze (lists and details from Wikidata and TVmaze, no streams) and Public Domain Movies (Stremio's list of films whose copyright has run out, with their torrents). One switch on the first-run screen, or in Settings, removes both. Subtitle files next to a video load with it. How it works: [src/sources/README.md](src/sources/README.md).
 
 What the app sends and keeps is listed in [docs/PRIVACY.md](docs/PRIVACY.md), which also ships in the Windows and macOS packages, in their `Legal & Privacy` folder.
 
@@ -39,6 +39,10 @@ Over the video, the keyboard is mpv's: every key goes to mpv and does what mpv's
 The bar under the video is one row of icons, each with a tooltip: play, the time, the seek bar, the speaker (hover or click it for a volume slider up to 130%; its waves show the level, and it turns green above 100%), subtitles and audio tracks (with Load subtitle file), Browse, Options (speed, upscaling, picture, screenshot, playback diagnostics, Settings), full screen and close. On the pages (Home, Discover, Library...), P opens Settings, O opens a file, U a link, / goes to the search box, and B or Esc closes them over a playing video. Esc also closes Settings.
 
 When a video has chapters, the seek bar shows a small break at each chapter start and the chapter's name under the pointer, and the bar adds next chapter and a list of every chapter with its start time; pick one to jump there.
+
+A title's page has a Trailer button when its add-on names one: a direct link plays in the app, a YouTube video opens on YouTube. On Discover, rest the pointer on a poster to see what it is about.
+
+The app speaks English, Hebrew, Spanish, French, German and Russian: Settings > Appearance > Language, or your system's language at first. In Hebrew the pages read from right to left. The words are in [i18n](i18n/README.md), one file per language; corrections are welcome.
 
 Settings > Appearance has three looks: olive dark (the default), OLED black and bright. Each look's accent, background, panel and text colours can be changed, and restored.
 
@@ -75,6 +79,7 @@ src/cast        Chromecast: finding devices, the Cast protocol, the media server
 src/broker      torrent stream broker
 src/storage     SQLite storage
 src/common      logging, crash reports, app folders
+i18n/           the app's words in each language
 tests/          Qt Test suites, run by ctest
 ```
 

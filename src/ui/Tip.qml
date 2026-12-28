@@ -16,15 +16,14 @@ Loader {
     sourceComponent: T.ToolTip {
         visible: tip.active
         delay: tip.delay
-        x: tip.onRight ? tip.width + Theme.s(6) : (tip.width - implicitWidth) / 2
+        x: tip.onRight ? (tip.LayoutMirroring.enabled ? -implicitWidth - Theme.s(6) : tip.width + Theme.s(6)) : (tip.width - implicitWidth) / 2
         y: tip.onRight ? (tip.height - implicitHeight) / 2 : -implicitHeight - 3
         implicitWidth: contentWidth + leftPadding + rightPadding
         implicitHeight: contentHeight + topPadding + bottomPadding
         margins: 6
         padding: 6
         closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent | T.Popup.CloseOnReleaseOutsideParent
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: tip.text
             color: tip.onPlayer ? Theme.pText : Theme.text
             font.pixelSize: Theme.s(12)

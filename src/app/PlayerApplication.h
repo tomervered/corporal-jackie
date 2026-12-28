@@ -46,6 +46,8 @@ class TorrentTransport;
 class PackedTransport;
 class ScopedHttp;
 class Casting;
+class Languages;
+class ReleaseCalendar;
 class TrackMemory;
 class ExternalPlayer;
 
@@ -102,6 +104,7 @@ public:
     CatalogBrowser& browser() const { return *m_browser; }
     LiveGuide& liveGuide() const { return *m_liveGuide; }
     Library& library() const { return *m_library; }
+    ReleaseCalendar& calendar() const { return *m_calendar; }
     Caches& caches() const { return *m_caches; }
     Downloads& downloads() const { return *m_downloads; }
     DesktopIntegration& desktop() const { return *m_desktop; }
@@ -135,6 +138,8 @@ private:
     std::unique_ptr<CatalogBrowser> m_browser;
     std::unique_ptr<Library> m_library;
     std::unique_ptr<TrackMemory> m_trackMemory;
+    std::unique_ptr<Languages> m_languages;
+    std::unique_ptr<ReleaseCalendar> m_calendar;
     std::unique_ptr<ExternalPlayer> m_externalPlayer;
     std::unique_ptr<Casting> m_casting;
     std::unique_ptr<LiveGuide> m_liveGuide;

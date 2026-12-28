@@ -24,9 +24,8 @@ Popup {
             width: parent.width
             spacing: Theme.s(4)
             bottomPadding: Theme.s(14)
-            Text {
+            PlainText {
                 width: parent.width
-                textFormat: Text.PlainText
                 text: popup.files?.title ?? ""
                 color: Theme.text
                 font.pixelSize: Theme.s(24)

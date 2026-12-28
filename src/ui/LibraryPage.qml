@@ -8,11 +8,11 @@ Flickable {
     function takeFocus() { libraryGrid.forceActiveFocus() }
 
     // The saved row as the type and sort boxes ask (Settings keep both).
-    readonly property var typeChoices: [["All types", ""], ["Movies", "movie"], ["Series", "series"]]
-    readonly property var sortChoices: [["Recently added", "added"], ["Name", "name"], ["Recently watched", "watched"]]
+    readonly property var typeChoices: [[qsTr("All types"), ""], [qsTr("Movies"), "movie"], [qsTr("Series"), "series"]]
+    readonly property var sortChoices: [[qsTr("Recently added"), "added"], [qsTr("Name"), "name"], [qsTr("Recently watched"), "watched"]]
     // Watched or not (mock-up 07): a movie seen to the end, a series with
     // an episode seen. For this visit only, as Discover's chips.
-    readonly property var watchChoices: [["Unwatched", "unwatched"], ["Watched", "watched"]]
+    readonly property var watchChoices: [[qsTr("Unwatched"), "unwatched"], [qsTr("Watched"), "watched"]]
     property string watchFilter: ""
     function watched(i) {
         return i.type === "movie" ? library.progress(i.adapter + ":" + i.id + ":" + i.id) >= 1 : (i.watchedAt || 0) > 0
@@ -64,7 +64,7 @@ Flickable {
         Muted {
             width: parent.width
             visible: library.items.length === 0
-            text: "Your library is empty. Select Add to Library on any film or show."
+            text: qsTr("Your library is empty. Select Add to Library on any film or show.")
         }
         // One row at every width.
         Item {
@@ -79,6 +79,7 @@ Flickable {
             Flow {
                 id: typeRow
                 objectName: "libraryType"
+                anchors.left: parent.left
                 anchors.verticalCenter: libraryFilters.stacked ? undefined : parent.verticalCenter
                 width: libraryFilters.stacked ? parent.width : undefined   // one line, as wide as its pills
                 spacing: Theme.s(libraryFilters.stacked ? 10 : 6)
@@ -87,7 +88,7 @@ Flickable {
                     Chip {
                         required property var modelData
                         focusPolicy: Qt.TabFocus
-                        text: modelData[1] === "" ? "All" : modelData[0]
+                        text: modelData[1] === "" ? qsTr("All") : modelData[0]
                         selected: preferences.libraryType === modelData[1] && (modelData[1] !== "" || libraryPage.watchFilter === "")
                         onClicked: { preferences.libraryType = modelData[1]; if (modelData[1] === "") libraryPage.watchFilter = ""; libraryGrid.forceActiveFocus() }
                     }
@@ -100,21 +101,33 @@ Flickable {
                         focusPolicy: Qt.TabFocus
                         // Narrow: Movies and Series first; these go on the
                         // next line rather than squeeze the sort box.
-                        visible: libraryFilters.stacked || libraryFilters.width >= Theme.s(620)
+                        visible: libraryFilters.stacked || libraryFilters.width >= Theme.s(calendarButton.visible ? 680 : 620)
                         text: modelData[0]
                         selected: libraryPage.watchFilter === modelData[1]
                         onClicked: { libraryPage.watchFilter = selected ? "" : modelData[1]; libraryGrid.forceActiveFocus() }
                     }
                 }
             }
+            AppButton {
+                id: calendarButton
+                objectName: "calendarButton"
+                anchors { right: libraryFilters.stacked ? parent.right : sortBox.left; rightMargin: libraryFilters.stacked ? 0 : Theme.s(8); verticalCenter: sortBox.verticalCenter }
+                visible: library.items.some(i => i.type === "series")
+                iconName: "calendar"
+                // The words where there is room for them.
+                text: libraryFilters.stacked || libraryFilters.width >= Theme.s(900) ? qsTr("Calendar") : ""
+                Accessible.name: qsTr("Calendar of new episodes")
+                Tip { shown: calendarButton.hovered && calendarButton.text === ""; text: calendarButton.Accessible.name }
+                onClicked: libraryPage.nav.go("calendar")
+            }
             LibraryBox {
                 id: sortBox
                 objectName: "librarySort"
-                anchors { right: libraryFilters.stacked ? undefined : parent.right; verticalCenter: libraryFilters.stacked ? undefined : parent.verticalCenter }
+                anchors { left: libraryFilters.stacked ? parent.left : undefined; right: libraryFilters.stacked ? undefined : parent.right; verticalCenter: libraryFilters.stacked ? undefined : parent.verticalCenter }
                 y: libraryFilters.stacked ? typeRow.height + Theme.s(10) : 0
-                width: nav.tv || libraryFilters.stacked ? implicitWidth : Math.max(Theme.s(120), Math.min(Theme.s(250), parent.width - typeRow.width - Theme.s(12)))
-                label: libraryFilters.stacked || width >= Theme.s(200) ? "Sort" : ""
-                Accessible.name: "Sort by"
+                width: nav.tv || libraryFilters.stacked ? implicitWidth : Math.max(Theme.s(120), Math.min(Theme.s(250), parent.width - typeRow.width - (calendarButton.visible ? calendarButton.width + Theme.s(8) : 0) - Theme.s(12)))
+                label: libraryFilters.stacked || width >= Theme.s(200) ? qsTr("Sort") : ""
+                Accessible.name: qsTr("Sort by")
                 model: libraryPage.sortChoices.map(c => c[0])
                 currentIndex: Math.max(0, libraryPage.sortChoices.findIndex(c => c[1] === preferences.librarySort))
                 onActivated: index => preferences.librarySort = libraryPage.sortChoices[index][1]
@@ -123,8 +136,8 @@ Flickable {
         Muted {
             width: parent.width
             visible: library.items.length > 0 && libraryPage.shownItems.length === 0
-            text: libraryPage.watchFilter !== "" ? "Nothing " + libraryPage.watchFilter + " here."
-                : preferences.libraryType === "series" ? "No series in your library." : "No movies in your library."
+            text: libraryPage.watchFilter !== "" ? libraryPage.watchFilter === "watched" ? qsTr("Nothing watched here.") : qsTr("Nothing unwatched here.")
+                : preferences.libraryType === "series" ? qsTr("No series in your library.") : qsTr("No movies in your library.")
         }
     }
     GridView {

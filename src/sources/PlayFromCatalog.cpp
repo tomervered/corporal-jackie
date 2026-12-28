@@ -3,6 +3,7 @@
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
 #include "SubtitleLanguages.h"
+#include "Words.h"
 
 #include <QFileInfo>
 #include <QLocale>
@@ -58,7 +59,7 @@ void CatalogBrowser::openVideo(int index)
         s.source = PlayableSource::fromUrl(QUrl::fromLocalFile(path), title);
         s.source.adapter = QStringLiteral("local");
         s.providerName = QString::fromLatin1(kOnThisComputer);
-        s.name = QStringLiteral("Downloaded");
+        s.name = words("Downloaded");
         s.description = QFileInfo(path).fileName();
         s.sizeBytes = QFileInfo(path).size();
         m_streams << s;
@@ -172,6 +173,31 @@ void CatalogBrowser::play(int streamIndex)
     fetchAddonSubtitles(m_streamsAdapter, m_streamsType, m_streamsVideoId);
 }
 
+bool CatalogBrowser::trailerPlaying() const
+{
+    return m_session && !m_trailerUrl.isEmpty() && m_session->source() == m_trailerUrl;
+}
+
+void CatalogBrowser::playTrailer(bool ofPreview)
+{
+    const std::optional<MetaDetail>& of = ofPreview ? m_preview : m_detail;
+    if (!of || of->trailers.isEmpty() || !m_session)
+        return;
+    const Trailer trailer = of->trailers.first();
+    if (trailer.url.isEmpty()) {
+        emit openPageRequested(QStringLiteral("https://www.youtube.com/watch?v=") + trailer.youtubeId);
+        return;
+    }
+    PlayableSource source = PlayableSource::fromUrl(trailer.url, tr("%1 (trailer)").arg(of->preview.name));
+    source.adapter = of->preview.adapter;
+    source.unrecorded = true;
+    m_trailerUrl = trailer.url;
+    if (!m_session->playSource(source))
+        return;
+    emit trailerPlayingChanged();
+    emit playStarted(source.title);
+}
+
 void CatalogBrowser::fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId)
 {
     if (!m_session)
@@ -222,7 +248,7 @@ QVariantList CatalogBrowser::playingEpisodes() const
         // show's running time under it ("52 min").
         out << QVariantMap{{"id", v.id},
                            {"label", number + v.title},
-                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")},
+                           {"season", seasonName(v.season)},
                            {"seasonNumber", v.season},
                            {"episode", v.episode},
                            {"title", v.title},

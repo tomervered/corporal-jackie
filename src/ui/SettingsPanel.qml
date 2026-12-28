@@ -34,7 +34,7 @@ Item {
     readonly property bool listShown: !wide && picking
     // A TV and a phone list the categories in the mock-ups' order
     // (11-settings); the ones they do not show come after.
-    readonly property var tvOrder: ["Appearance", "Picture", "Subtitles", "Downloads", "Torrents", "Privacy", "Backup"]
+    readonly property var tvOrder: [qsTr("Appearance"), qsTr("Picture"), qsTr("Subtitles"), qsTr("Downloads"), qsTr("Torrents"), qsTr("Privacy"), qsTr("Backup")]
     function listGroups() {
         const all = Array.prototype.filter.call(body.children, c => c.title !== undefined && c.available === true)
         if (!screenOrder) return all
@@ -66,9 +66,9 @@ Item {
         if (wide || picking) categoryList.itemAtIndex(current)?.forceActiveFocus()
         else groups[current]?.focusHeader()
     }
-    // Opens one category (by its title).
+    // Opens one category (by its English title).
     function openGroup(title) {
-        const index = groups.findIndex(g => g.title === title)
+        const index = groups.findIndex(g => g.title === qsTr(title))
         if (index < 0) return
         pick(index)
         picking = false
@@ -88,7 +88,7 @@ Item {
     property var importAsks: []     // ...to the add-ons and folders it adds
 
     function finishImport(withAddonsAndFolders) {
-        panel.result = library.importFrom(panel.importFile, withAddonsAndFolders) || "Imported."
+        panel.result = library.importFrom(panel.importFile, withAddonsAndFolders) || qsTr("Imported.")
         panel.importAsks = []
         panel.importFile = ""
     }
@@ -126,7 +126,8 @@ Item {
             && (palette[2] === "custom" ? paletteKey(palette[1]) === liveKey : !colorEdits[palette[2]])
     }
     // The name of the palette in use, for the TV's palette row.
-    readonly property string paletteName: (palettes.find(inUse) || ["Custom"])[0]
+    function nameOf(palette) { return palette[3] ? palette[0] : qsTr(palette[0]) }   // the built-in names are translated
+    readonly property string paletteName: nameOf(palettes.find(inUse) || [QT_TR_NOOP("Custom")])
 
     // --- The categories ------------------------------------------------------
     component CategoryEntry: ItemDelegate {
@@ -136,20 +137,25 @@ Item {
         readonly property bool picked: panel.wide && panel.current === index
         width: ListView.view ? ListView.view.width : Theme.s(240)
         height: panel.wide ? Theme.s(44) : Theme.s(73)
-        leftPadding: Theme.s(panel.wide ? 14 : 19)
-        rightPadding: Theme.s(panel.wide ? 14 : 17)
+        leftPadding: Theme.s(panel.wide ? 14 : mirrored ? 17 : 19)
+        rightPadding: Theme.s(panel.wide ? 14 : mirrored ? 19 : 17)
         focusPolicy: Qt.StrongFocus
         Accessible.name: modelData.title
         Accessible.role: Accessible.Button
         onClicked: { Theme.buzz("press"); panel.wide ? panel.pick(index) : panel.enter(index) }
         // Arrows walk the list; on a wide page the right arrow goes into
         // the picked category's rows.
-        Keys.onRightPressed: event => { if (panel.wide && !panel.tv) { panel.groups[panel.current].focusHeader(); event.accepted = true } else event.accepted = false }
+        Keys.onRightPressed: event => goIn(event, !Theme.rtl)
+        Keys.onLeftPressed: event => goIn(event, Theme.rtl)
+        function goIn(event, inward) {
+            event.accepted = inward && panel.wide && !panel.tv
+            if (event.accepted) panel.groups[panel.current].focusHeader()
+        }
         onActiveFocusChanged: if (activeFocus && panel.wide && panel.current !== index) panel.pick(index)
         contentItem: Item {
             Icon {
                 id: entryIcon
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 name: entry.modelData.iconName
                 size: Theme.s(panel.wide ? 18 : 26)
                 color: entry.picked ? Theme.text : panel.wide ? Theme.muted : Theme.accent
@@ -157,8 +163,7 @@ Item {
             Column {
                 anchors { left: entryIcon.right; leftMargin: Theme.s(panel.wide ? 12 : 18); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
                 spacing: Theme.s(2)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: entry.modelData.title
                     color: entry.picked || !panel.wide ? Theme.text : Theme.muted
@@ -166,8 +171,7 @@ Item {
                     font.weight: !panel.wide ? Font.Bold : entry.picked ? Font.DemiBold : Font.Medium
                     elide: Text.ElideRight
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     visible: !panel.wide && text !== ""
                     text: entry.modelData.summary
@@ -208,8 +212,7 @@ Item {
         // Down goes into the picked category's rows.
         Keys.onDownPressed: panel.groups[panel.current].focusHeader()
         onActiveFocusChanged: if (activeFocus && panel.current !== index) panel.pick(index)
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: tab.modelData.shortTitle
             font.pixelSize: Theme.s(14)
             font.weight: Font.Medium
@@ -225,12 +228,11 @@ Item {
     }
     Component { id: categoryEntry; CategoryEntry {} }
     Component { id: categoryTab; CategoryTab {} }
-    Text {
+    PlainText {
         id: tvTitle
         visible: panel.tv
-        textFormat: Text.PlainText
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-        text: "Settings"
+        text: qsTr("Settings")
         color: Theme.text
         font.pixelSize: Theme.s(29)
         font.weight: Font.ExtraBold
@@ -243,7 +245,7 @@ Item {
         function focusEntry() { return itemAtIndex(panel.current) }
         visible: panel.wide || panel.picking
         orientation: panel.tv ? ListView.Horizontal : ListView.Vertical
-        x: panel.tv ? Math.round((panel.width - width) / 2) : 0
+        x: panel.tv ? Math.round((panel.width - width) / 2) : Theme.rtl ? panel.width - width : 0
         y: panel.tv ? tvTitle.height + Theme.s(15) : 0
         height: panel.tv ? Theme.s(31) : panel.height
         width: panel.tv ? Math.min(contentWidth, panel.width) : panel.wide ? Math.min(Theme.s(250), panel.width * 0.3) : panel.width
@@ -263,15 +265,15 @@ Item {
         visible: !panel.wide && !panel.picking
         anchors { left: parent.left; top: parent.top }
         height: visible ? Theme.s(40) : 0
-        leftPadding: Theme.s(4); rightPadding: Theme.s(12)
+        leftPadding: Theme.s(mirrored ? 12 : 4); rightPadding: Theme.s(mirrored ? 4 : 12)
         focusPolicy: Qt.StrongFocus
-        Accessible.name: "All settings"
+        Accessible.name: qsTr("All settings")
         onClicked: { panel.picking = true; Qt.callLater(panel.takeFocus) }
         Keys.onBackPressed: clicked()
         contentItem: Row {
             spacing: Theme.s(6)
             Icon { anchors.verticalCenter: parent.verticalCenter; name: "back"; size: Theme.s(18); color: Theme.link }
-            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "All settings"; color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
+            PlainText { anchors.verticalCenter: parent.verticalCenter; text: qsTr("All settings"); color: Theme.link; font.pixelSize: Theme.bodySize; font.weight: Font.DemiBold }
         }
         background: Rectangle {
             radius: height / 2
@@ -296,7 +298,7 @@ Item {
         Column {
             id: body
             width: panel.tv ? Math.min(Theme.s(667), flick.width - Theme.s(40)) : Math.min(Theme.s(920), flick.width - Theme.s(14))
-            x: panel.tv ? (flick.width - width) / 2 : 0
+            x: panel.tv ? (flick.width - width) / 2 : Theme.rtl ? flick.width - width : 0
             topPadding: panel.tv ? Theme.s(6) : 0
             spacing: 0
 
@@ -304,19 +306,27 @@ Item {
             SettingsGroup {
                 id: appearanceGroup
                 objectName: "settingsAppearance"
-                title: "Appearance"
+                title: qsTr("Appearance")
                 iconName: "palette"
-                summary: "Size, colors, player halo"
+                summary: qsTr("Size, language, colors, player halo")
                 // How big everything is. Auto follows the window's size
                 // (Main.qml, docs/GUI_SCALING.md).
                 SettingChoice {
                     objectName: "interfaceSize"
-                    title: Theme.tenFoot ? "Interface size" : "Interface Scaling"
-                    detail: "Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling."
-                    options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
+                    title: Theme.tenFoot ? qsTr("Interface size") : qsTr("Interface Scaling")
+                    detail: qsTr("Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling.")
+                    options: [["auto", qsTr("Auto (fit the window)")], ["tv", qsTr("TV (across the room)")], ["90", "90%"], ["100", "100%"], ["115", "115%"],
                               ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
                     value: preferences.interfaceSize
                     onPicked: v => preferences.interfaceSize = v
+                }
+                SettingChoice {
+                    objectName: "languageChoice"
+                    title: qsTr("Language")
+                    detail: qsTr("The words of the app. Titles, plots and subtitles come from your add-ons in their own languages.")
+                    options: languages.choices
+                    value: languages.current
+                    onPicked: v => preferences.language = v
                 }
                 // One list: the built-in looks, the ready-made palettes and
                 // the ones the person saved. Commando Jackie and OLED black
@@ -328,8 +338,8 @@ Item {
                     tvExpands: true
                     tvValue: panel.paletteName
                     tvDots: [Theme.accent, Theme.canvas, Theme.text]
-                    title: Theme.tenFoot ? "Color palette" : "Color Palettes"
-                    detail: "Saved and imported palettes appear here."
+                    title: Theme.tenFoot ? qsTr("Color palette") : qsTr("Color Palettes")
+                    detail: qsTr("Saved and imported palettes appear here.")
                     Flow {
                         // Four tiles to a row at every size. The width is the
                         // tiles' own, each rounded as it is drawn: 440 x scale
@@ -358,7 +368,7 @@ Item {
                                 scale: tvLit ? 1.1 : 1
                                 z: tvLit ? 1 : 0
                                 Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
-                                Accessible.name: modelData[0] + " palette" + (chosen ? ", chosen" : "")
+                                Accessible.name: (chosen ? qsTr("%1 palette, chosen") : qsTr("%1 palette")).arg(panel.nameOf(modelData))
                                 onClicked: panel.usePalette(modelData)
                                 background: Rectangle {
                                     radius: Theme.s(7)
@@ -383,10 +393,9 @@ Item {
                                             color: paletteButton.colors.text
                                         }
                                     }
-                                    Text {
-                                        textFormat: Text.PlainText
+                                    PlainText {
                                         anchors { left: parent.left; right: parent.right; leftMargin: Theme.s(8); rightMargin: Theme.s(6); bottom: parent.bottom; bottomMargin: Theme.s(4) }
-                                        text: paletteButton.modelData[0]
+                                        text: panel.nameOf(paletteButton.modelData)
                                         color: paletteButton.colors.text
                                         font.pixelSize: Theme.s(11)
                                         lineHeight: 0.95
@@ -398,11 +407,12 @@ Item {
                                 // A saved palette can be taken off the list.
                                 IconButton {
                                     visible: paletteButton.modelData[3] === true && paletteButton.hovered
-                                    x: parent.width - width + Theme.s(6); y: -Theme.s(6)
+                                    anchors { right: parent.right; rightMargin: -Theme.s(6) }
+                                    y: -Theme.s(6)
                                     width: Theme.s(22); height: Theme.s(22)
                                     iconName: "close"
                                     iconSize: Theme.s(11)
-                                    tip: "Remove " + paletteButton.modelData[0]
+                                    tip: qsTr("Remove %1").arg(paletteButton.modelData[0])
                                     background: Rectangle { radius: Theme.s(11); color: Theme.panel; border.color: Theme.line }
                                     onClicked: preferences.removePalette(paletteButton.modelData[0])
                                 }
@@ -412,14 +422,14 @@ Item {
                 }
                 SettingRow {
                     visible: !Theme.tenFoot   // colour pickers want a mouse
-                    title: "Customize"
-                    detail: "Adjust the color palette of the interface and player."
+                    title: qsTr("Customize")
+                    detail: qsTr("Adjust the color palette of the interface and player.")
                     Grid {
                         columns: panel.narrow ? 1 : 2
                         columnSpacing: Theme.s(18)
                         rowSpacing: Theme.s(8)
                         Repeater {
-                            model: [["accent", "Accent"], ["canvas", "Background"], ["panel", "Panels"], ["text", "Text"]]
+                            model: [["accent", qsTr("Accent")], ["canvas", qsTr("Background")], ["panel", qsTr("Panels")], ["text", qsTr("Text")]]
                             Row {
                                 id: swatchRow
                                 required property var modelData
@@ -431,8 +441,8 @@ Item {
                                     objectName: "swatch-" + swatchRow.modelData[0]
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
-                                    Accessible.name: swatchRow.modelData[1] + " color"
-                                    Tip { shown: swatch.hovered; text: "Change the " + swatchRow.modelData[1].toLowerCase() + " color" }
+                                    Accessible.name: qsTr("%1 color").arg(swatchRow.modelData[1])
+                                    Tip { shown: swatch.hovered; text: qsTr("Change color: %1").arg(swatchRow.modelData[1]) }
                                     background: Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.canvas
@@ -442,19 +452,17 @@ Item {
                                     }
                                     onClicked: { colorPopup.key = swatchRow.modelData[0]; colorPopup.parent = swatch; colorPopup.open() }
                                 }
-                                Text {
-                                    textFormat: Text.PlainText
+                                PlainText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: Theme.s(86)
                                     text: swatchRow.modelData[1]
                                     color: Theme.text
                                     font.pixelSize: Theme.smallSize + 1
                                 }
-                                Text {
-                                    textFormat: Text.PlainText
+                                PlainText {
                                     anchors.verticalCenter: parent.verticalCenter
                                     readonly property string presetName: Format.colorName(Theme[swatchRow.modelData[0]])
-                                    text: presetName !== "" ? presetName : Theme[swatchRow.modelData[0]].toString().toUpperCase()
+                                    text: presetName !== "" ? qsTr(presetName) : Theme[swatchRow.modelData[0]].toString().toUpperCase()
                                     color: Theme.muted
                                     font.family: presetName !== "" ? Qt.application.font.family : "monospace"
                                     font.pixelSize: Theme.smallSize
@@ -465,9 +473,9 @@ Item {
                 }
                 SettingActions {
                     visible: !Theme.tenFoot
-                    title: "Restore palette's colors"
+                    title: qsTr("Restore palette's colors")
                     AppButton {
-                        text: "Restore defaults"
+                        text: qsTr("Restore defaults")
                         enabled: !!panel.colorEdits[Theme.mode] && Theme.mode !== "custom"
                         onClicked: preferences.colorEdits = panel.editsWithout(Theme.mode)
                     }
@@ -475,8 +483,8 @@ Item {
                 SettingRow {
                     id: saveRow
                     visible: !Theme.tenFoot
-                    title: "Save Palette"
-                    detail: saveRow.result || "Name it to add it to Color Palettes, or export it to a file to share."
+                    title: qsTr("Save Palette")
+                    detail: saveRow.result || qsTr("Name it to add it to Color Palettes, or export it to a file to share.")
                     property string result: ""
                     Flow {
                         // Field, Save and Export on one line where they fit.
@@ -486,25 +494,25 @@ Item {
                             id: paletteName
                             objectName: "paletteName"
                             width: Theme.s(170)
-                            placeholderText: "Palette Name"
+                            placeholderText: qsTr("Palette Name")
                             maximumLength: 40
                             onAccepted: saveButton.clicked()
                         }
                         AppButton {
                             id: saveButton
                             objectName: "savePalette"
-                            text: "Save"
+                            text: qsTr("Save")
                             enabled: paletteName.text.trim() !== ""
                             onClicked: {
                                 const name = paletteName.text.trim()
                                 const error = preferences.savePalette(name, panel.currentColors())
                                 if (error === "") panel.usePalette([name, panel.currentColors(), "custom"])
-                                saveRow.result = error || "Saved as " + name + "."
+                                saveRow.result = error || qsTr("Saved as %1.").arg(name)
                             }
                         }
                         AppButton {
                             objectName: "exportColors"
-                            text: "Export…"
+                            text: qsTr("Export…")
                             onClicked: colorsExportDialog.open()
                         }
                     }
@@ -512,81 +520,81 @@ Item {
                 SettingActions {
                     id: importRow
                     visible: !Theme.tenFoot
-                    title: "Import a Palette"
-                    detail: importRow.result || "Load a palette file someone shared. It is added to Color Palettes and used."
+                    title: qsTr("Import a Palette")
+                    detail: importRow.result || qsTr("Load a palette file someone shared. It is added to Color Palettes and used.")
                     property string result: ""
                     AppButton {
                         objectName: "importColors"
-                        text: "Import…"
+                        text: qsTr("Import…")
                         onClicked: colorsImportDialog.open()
                     }
                 }
                 SettingChoice {
                     objectName: "playerHalo"
-                    title: Theme.tenFoot ? "Player control halo" : "Player Control Halo"
-                    detail: "Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast."
-                    options: [["full", "Full"], ["half", "Half"], ["little", "Just a little"], ["off", "Off"]]
+                    title: Theme.tenFoot ? qsTr("Player control halo") : qsTr("Player Control Halo")
+                    detail: qsTr("Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast.")
+                    options: [["full", qsTr("Full")], ["half", qsTr("Half")], ["little", qsTr("Just a little")], ["off", qsTr("Off")]]
                     value: preferences.playerHalo
                     onPicked: v => preferences.playerHalo = v
                 }
             }
 
             // --- Picture ------------------------------------------------------------
-            PictureSettings { id: pictureGroup; iconName: "picture"; summary: "Decoding, upscaling, lighter video drawing" }
+            PictureSettings { id: pictureGroup; iconName: "picture"; summary: qsTr("Decoding, upscaling, lighter video drawing") }
 
             // --- Subtitles ------------------------------------------------------------
-            SubtitleSettings { id: subtitlesGroup; iconName: "captions"; summary: "Size, color, language" }
+            SubtitleSettings { id: subtitlesGroup; iconName: "captions"; summary: qsTr("Size, color, language") }
 
             // --- Torrents and copyright -----------------------------------------
-            TorrentPermissions { id: torrentsGroup; iconName: "magnet"; summary: "Play torrents, uploads" }
+            TorrentPermissions { id: torrentsGroup; iconName: "magnet"; summary: qsTr("Play torrents, uploads") }
 
             // --- What may be contacted ------------------------------------------
-            PrivacySettings { id: privacyGroup; iconName: "shield"; summary: "Built-in add-ons, DHT, trackers" }
+            PrivacySettings { id: privacyGroup; iconName: "shield"; summary: qsTr("Built-in add-ons, DHT, trackers") }
 
             // --- Torrents --------------------------------------------------------
-            TorrentStorageSettings { iconName: "drive"; summary: "Memory or disk"; available: !Theme.lightVersion }
+            TorrentStorageSettings { iconName: "drive"; summary: qsTr("Memory or disk"); available: !Theme.lightVersion }
 
             // --- Downloads ---------------------------------------------------------
-            DownloadSettings { iconName: "downloads"; summary: "Folder, speed" }
+            DownloadSettings { iconName: "downloads"; summary: qsTr("Folder, speed") }
 
             // --- Images ------------------------------------------------------------
             SettingsGroup {
                 id: imagesGroup
-                title: "Posters and images"
-                shortTitle: "Posters"
+                title: qsTr("Posters and images")
+                shortTitle: qsTr("Posters")
                 iconName: "picture"
-                summary: "Poster disk space"
+                summary: qsTr("Poster disk space")
                 SettingChoice {
-                    title: "Disk space for posters"
-                    options: [[100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"]]
+                    title: qsTr("Disk space for posters")
+                    options: [[100, qsTr("100 MB")], [250, qsTr("250 MB")], [500, qsTr("500 MB")], [1000, qsTr("1 GB")]]
                     value: caches.imageCacheMB
                     onPicked: v => caches.imageCacheMB = v
                 }
                 SettingActions {
-                    title: "Image cache"
-                    detail: caches.busy ? "Measuring…" : caches.imageCacheUsed !== "" ? "Using " + caches.imageCacheUsed + ". Posters are kept so lists show quickly." : ""
-                    AppButton { text: "Clear image cache"; enabled: !caches.busy; onClicked: caches.clearImages() }
+                    title: qsTr("Image cache")
+                    detail: caches.busy ? qsTr("Measuring…") : caches.imageCacheUsed !== "" ? qsTr("Using %1. Posters are kept so lists show quickly.").arg(caches.imageCacheUsed) : ""
+                    AppButton { text: qsTr("Clear image cache"); enabled: !caches.busy; onClicked: caches.clearImages() }
                 }
             }
 
             // --- History and library -------------------------------------------------
             SettingsGroup {
                 id: historyGroup
-                title: "History and backup"
-                shortTitle: "Backup"
+                title: qsTr("History and backup")
+                shortTitle: qsTr("Backup")
                 iconName: "history"
-                summary: "Watch history, export, import"
+                summary: qsTr("Watch history, export, import")
                 SettingSwitch {
-                    title: "Save watch history"
-                    detail: "When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared."
+                    title: qsTr("Save watch history")
+                    detail: qsTr("When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared.")
                     checked: library.keepHistory
                     onToggled: on => library.keepHistory = on
                 }
                 SettingActions {
-                    title: "Watch history"
-                    detail: (library.historyCount === 1 ? "1 video" : library.historyCount + " videos") + ". Continue Watching comes from this. Clearing it also clears the log files, which name what played."
+                    title: qsTr("Watch history")
+                    detail: qsTr("%n video(s). Continue Watching comes from this. Clearing it also clears the log files, which name what played.", "", library.historyCount)
                     AppButton {
-                        text: panel.confirmClear ? "Clear all history?" : "Clear watch history"
+                        text: panel.confirmClear ? qsTr("Clear all history?") : qsTr("Clear watch history")
                         onClicked: {
                             if (!panel.confirmClear) { panel.confirmClear = true; return }
                             library.clearHistory()
@@ -595,10 +603,10 @@ Item {
                     }
                 }
                 SettingActions {
-                    title: "Back up or move"
-                    detail: "Export your library, history, add-ons and folders to a single file. Importing merges data with your existing collection. Credentials, signed stream URLs and add-on settings are excluded. Add-ons requiring configuration are listed for manual setup."
-                    AppButton { text: "Export…"; onClicked: exportDialog.open() }
-                    AppButton { text: "Import…"; onClicked: importDialog.open() }
+                    title: qsTr("Back up or move")
+                    detail: qsTr("Export your library, history, add-ons and folders to a single file. Importing merges data with your existing collection. Credentials, signed stream URLs and add-on settings are excluded. Add-ons requiring configuration are listed for manual setup.")
+                    AppButton { text: qsTr("Export…"); onClicked: exportDialog.open() }
+                    AppButton { text: qsTr("Import…"); onClicked: importDialog.open() }
                 }
                 // An export can come from someone else, so the add-ons and folders
                 // it would add are listed for a yes or no first (an add-on decides
@@ -609,16 +617,17 @@ Item {
                     spacing: Theme.s(8)
                     visible: panel.importAsks.length > 0
                     bottomPadding: Theme.s(8)
-                    SettingNote { text: "This file also adds these. Add them only if you know where the file came from:" }
+                    SettingNote { text: qsTr("This file also adds these. Add them only if you know where the file came from:") }
                     Repeater {
                         model: panel.importAsks
                         SettingNote { required property string modelData; text: "•  " + modelData }
                     }
                     Row {
+                        anchors.left: parent.left
                         spacing: Theme.s(8)
-                        AppButton { text: "Add them too"; onClicked: panel.finishImport(true) }
-                        AppButton { text: "Import without them"; onClicked: panel.finishImport(false) }
-                        AppButton { text: "Cancel"; onClicked: { panel.importAsks = []; panel.importFile = "" } }
+                        AppButton { text: qsTr("Add them too"); onClicked: panel.finishImport(true) }
+                        AppButton { text: qsTr("Import without them"); onClicked: panel.finishImport(false) }
+                        AppButton { text: qsTr("Cancel"); onClicked: { panel.importAsks = []; panel.importFile = "" } }
                     }
                 }
                 SettingNote { visible: panel.result !== ""; text: panel.result }
@@ -628,92 +637,100 @@ Item {
             // --- Misc ----------------------------------------------------------------
             SettingsGroup {
                 id: miscGroup
-                title: "Misc"
+                title: qsTr("Misc")
                 iconName: "more"
-                summary: desktop.available ? "Screenshots, next episode, Start menu, links" : Theme.device ? "Screenshots, next episode, vibration" : "Screenshots, next episode, controllers"
+                summary: desktop.available ? qsTr("Screenshots, next episode, Start menu, links") : Theme.device ? qsTr("Screenshots, next episode, vibration") : qsTr("Screenshots, next episode, controllers")
                 SettingSwitch {
                     objectName: "screenshotsToggle"
-                    title: "Screenshots"
-                    detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
+                    title: qsTr("Screenshots")
+                    detail: qsTr("Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both.")
                     checked: preferences.screenshots
                     onToggled: on => preferences.screenshots = on
                 }
                 SettingSwitch {
                     objectName: "autoNextToggle"
-                    title: "Play next episode by itself"
-                    detail: "Near the end of an episode, a card offers the next one. With this on, it counts down 10 seconds and plays the next episode from the same release, asking your add-ons for its streams by itself. Off, the card waits for Watch now."
+                    title: qsTr("Play next episode by itself")
+                    detail: qsTr("Near the end of an episode, a card offers the next one. With this on, it counts down 10 seconds and plays the next episode from the same release, asking your add-ons for its streams by itself. Off, the card waits for Watch now.")
                     checked: preferences.autoNextEpisode
                     onToggled: on => preferences.autoNextEpisode = on
                 }
                 SettingSwitch {
+                    objectName: "discoverPreviewsToggle"
+                    visible: Theme.device === null && !panel.tvChoices
+                    title: qsTr("Previews on Discover")
+                    detail: qsTr("Rest the pointer on a poster to see its details and trailer. The add-on that has the title is asked for its details, as when you open it.")
+                    checked: preferences.discoverPreviews
+                    onToggled: on => preferences.discoverPreviews = on
+                }
+                SettingSwitch {
                     objectName: "vibrationToggle"
                     visible: Theme.device !== null
-                    title: "Vibration"
-                    detail: "A short buzz when you tap a button or a switch. It also follows your phone's touch vibration setting: when that is off, nothing buzzes."
+                    title: qsTr("Vibration")
+                    detail: qsTr("A short buzz when you tap a button or a switch. It also follows your phone's touch vibration setting: when that is off, nothing buzzes.")
                     checked: preferences.vibration
                     onToggled: on => preferences.vibration = on
                 }
                 SettingSwitch {
                     objectName: "remoteBackToggle"
                     visible: Theme.device !== null
-                    title: "Back button goes back in the app"
-                    detail: "The remote's Back button (a phone's back gesture) closes the open panel, the player's bar, then the video, and goes to the page before. Off: Android's own Back."
+                    title: qsTr("Back button goes back in the app")
+                    detail: qsTr("The remote's Back button (a phone's back gesture) closes the open panel, the player's bar, then the video, and goes to the page before. Off: Android's own Back.")
                     checked: preferences.remoteBack
                     onToggled: on => preferences.remoteBack = on
                 }
                 SettingSwitch {
                     objectName: "upToSeekBarToggle"
                     visible: Theme.device !== null || (typeof input !== "undefined" && input.tvDevice)
-                    title: "Up in the player stops at the time bar"
-                    detail: "With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons."
+                    title: qsTr("Up in the player stops at the time bar")
+                    detail: qsTr("With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons.")
                     checked: preferences.upToSeekBar
                     onToggled: on => preferences.upToSeekBar = on
                 }
                 SettingSwitch {
                     objectName: "tvAnimationsToggle"
                     visible: panel.tvChoices
-                    title: "Animations"
-                    detail: "Buttons and posters move smoothly. Needs a strong TV box."
+                    title: qsTr("Animations")
+                    detail: qsTr("Buttons and posters move smoothly. Needs a strong TV box.")
                     checked: preferences.tvAnimations
                     onToggled: on => preferences.tvAnimations = on
                 }
                 SettingSwitch {
                     objectName: "tvPosterEffectsToggle"
                     visible: panel.tvChoices
-                    title: "Poster effects"
-                    detail: "Round corners, and a shadow behind the picked poster. Needs a strong TV box."
+                    title: qsTr("Poster effects")
+                    detail: qsTr("Round corners, and a shadow behind the picked poster. Needs a strong TV box.")
                     checked: preferences.tvPosterEffects
                     onToggled: on => preferences.tvPosterEffects = on
                 }
                 SettingSwitch {
                     objectName: "tvUpscalingToggle"
                     visible: panel.tvChoices
-                    title: "Upscaling"
-                    detail: "Sharpens videos smaller than the screen. It takes a strong graphics chip: most TV boxes stutter with it."
+                    title: qsTr("Upscaling")
+                    detail: qsTr("Sharpens videos smaller than the screen. It takes a strong graphics chip: most TV boxes stutter with it.")
                     checked: preferences.tvUpscaling
                     onToggled: on => preferences.tvUpscaling = on
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"
                     visible: desktop.available
-                    title: "Show in the Start menu"
-                    detail: "Adds Corporal Jackie to the Start menu, so Windows search finds it. If you move the app's folder, the shortcut follows the next time the app opens."
+                    title: qsTr("Show in the Start menu")
+                    detail: qsTr("Adds Corporal Jackie to the Start menu, so Windows search finds it. If you move the app's folder, the shortcut follows the next time the app opens.")
                     checked: desktop.startMenuShortcut
                     onToggled: on => desktop.startMenuShortcut = on
                 }
                 SettingSwitch {
                     objectName: "openLinksToggle"
                     visible: desktop.available
-                    title: "Open magnet and Stremio links from the browser"
-                    detail: "Clicking a magnet: or stremio:// link opens it in Corporal Jackie. Add-on links still ask before they install. Turning this off gives the links back to the app that had them."
+                    title: qsTr("Open magnet and Stremio links from the browser")
+                    detail: qsTr("Clicking a magnet: or stremio:// link opens it in Corporal Jackie. Add-on links still ask before they install. Turning this off gives the links back to the app that had them.")
                     checked: desktop.openLinks
                     onToggled: on => desktop.openLinks = on
                 }
                 SettingActions {
                     visible: desktop.available && desktop.linksNeedWindowsChoice
-                    title: "Windows sends these links to another app"
-                    detail: "Pick Corporal Jackie for MAGNET and STREMIO in Windows Settings › Default apps."
-                    AppButton { text: "Open Default apps"; onClicked: desktop.openWindowsDefaultApps() }
+                    title: qsTr("Windows sends these links to another app")
+                    detail: qsTr("Pick Corporal Jackie for MAGNET and STREMIO in Windows Settings › Default apps.")
+                    AppButton { text: qsTr("Open Default apps"); onClicked: desktop.openWindowsDefaultApps() }
                 }
                 // A short manual: no button pictures on the screens (Tomer,
                 // 2026-12-13: people know a controller by now). Part of Misc,
@@ -722,9 +739,9 @@ Item {
                 SettingRow {
                     id: controllerManual
                     objectName: "controllerManual"
-                    title: "Controller and remote"
+                    title: qsTr("Controller and remote")
                     tvExpands: true
-                    tvValue: "Show"
+                    tvValue: qsTr("Show")
                     onTvOpenChanged: if (tvOpen) Qt.callLater(() => {
                         const top = controllerManual.mapToItem(flick.contentItem, 0, 0).y - Theme.s(12)
                         flick.contentY = Math.max(0, Math.min(top, flick.contentHeight - flick.height))
@@ -734,9 +751,9 @@ Item {
                         spacing: Theme.s(4)
                         Repeater {
                             model: [
-                                "Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search.",
-                                "Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats.",
-                                "A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring."
+                                qsTr("Left stick or D-pad: move between buttons and lists. A: select. B: back. LB and RB: previous and next page. Y: search."),
+                                qsTr("Player: A pauses or plays and shows the bar. D-pad or left stick: move a ring over the player's buttons (along the bar, up to Back and Close), then A presses the ringed one; in an open panel they move through its rows. Right stick left and right: jump 10 seconds, held for more. Right stick up and down: volume. LT and RT: jump 1 minute. LB and RB: chapters. B: close the panel, then the ring, then the bar, then the video. X: audio and subtitles. View: volume. Menu: player settings. Right stick click: stats."),
+                                qsTr("A TV remote works the same way as the D-pad: arrows move, OK selects, Back goes back. In the player, while the bar is hidden, left and right jump 10 seconds; up, down or OK show the bar, and then the arrows move the ring.")
                             ]
                             SettingNote {
                                 required property string modelData
@@ -761,18 +778,19 @@ Item {
         Column {
             spacing: Theme.s(10)
             Grid {
+                anchors.left: parent.left
                 columns: 6
                 spacing: Theme.s(6)
                 Repeater {
-                    model: Format.colorPresets
+                    model: Format.colorPresets()
                     AbstractButton {
                         id: presetButton
                         required property var modelData
                         objectName: "colorPreset-" + modelData[1]
                         width: Theme.s(34); height: Theme.s(30)
                         hoverEnabled: true
-                        Accessible.name: modelData[1]
-                        Tip { shown: presetButton.hovered; text: presetButton.modelData[1] }
+                        Accessible.name: qsTr(modelData[1])
+                        Tip { shown: presetButton.hovered; text: presetButton.Accessible.name }
                         onClicked: { panel.setColor(colorPopup.key, modelData[0]); colorPopup.close() }
                         background: Rectangle {
                             radius: Theme.s(5)
@@ -784,7 +802,8 @@ Item {
                 }
             }
             AppButton {
-                text: "Other color…"
+                anchors.left: parent.left
+                text: qsTr("Other color…")
                 onClicked: { colorDialog.key = colorPopup.key; const color = Theme[colorPopup.key]; colorPopup.close(); colorDialog.show(color) }
             }
         }
@@ -800,16 +819,16 @@ Item {
     }
     FilePicker {
         id: exportDialog
-        title: "Export library and history"
+        title: qsTr("Export library and history")
         mode: FilePicker.SaveFile
         defaultSuffix: "json"
-        nameFilters: ["Corporal Jackie export (*.json)"]
-        onAccepted: panel.result = library.exportTo(selected) || "Exported."
+        nameFilters: [qsTr("Corporal Jackie export (*.json)")]
+        onAccepted: panel.result = library.exportTo(selected) || qsTr("Exported.")
     }
     FilePicker {
         id: importDialog
-        title: "Import library and history"
-        nameFilters: ["Corporal Jackie export (*.json)", "All files (*)"]
+        title: qsTr("Import library and history")
+        nameFilters: [qsTr("Corporal Jackie export (*.json)"), qsTr("All files (*)")]
         onAccepted: {
             panel.result = ""
             panel.importFile = selected
@@ -820,16 +839,16 @@ Item {
     }
     FilePicker {
         id: colorsExportDialog
-        title: "Export colors"
+        title: qsTr("Export colors")
         mode: FilePicker.SaveFile
         defaultSuffix: "json"
-        nameFilters: ["Corporal Jackie colors (*.json)"]
-        onAccepted: saveRow.result = preferences.exportColors(selected, paletteName.text, panel.currentColors()) || "Exported."
+        nameFilters: [qsTr("Corporal Jackie colors (*.json)")]
+        onAccepted: saveRow.result = preferences.exportColors(selected, paletteName.text, panel.currentColors()) || qsTr("Exported.")
     }
     FilePicker {
         id: colorsImportDialog
-        title: "Import colors"
-        nameFilters: ["Corporal Jackie colors (*.json)", "All files (*)"]
-        onAccepted: importRow.result = preferences.importColors(selected) || "Imported and added to Color Palettes."
+        title: qsTr("Import colors")
+        nameFilters: [qsTr("Corporal Jackie colors (*.json)"), qsTr("All files (*)")]
+        onAccepted: importRow.result = preferences.importColors(selected) || qsTr("Imported and added to Color Palettes.")
     }
 }

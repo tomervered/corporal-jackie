@@ -9,6 +9,11 @@ endfunction()
 
 cj_add_test(tst_common)
 
+# Every text of the app in each of its languages.
+cj_add_test(tst_languages)
+target_link_libraries(tst_languages PRIVATE cj_app)
+target_compile_definitions(tst_languages PRIVATE CJ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
 # Session against the fake target: no mpv needed.
 cj_add_test(tst_session FakeTarget.h)
 target_link_libraries(tst_session PRIVATE cj_session)

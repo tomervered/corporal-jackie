@@ -3,6 +3,7 @@
 #include "Logging.h"
 #include "PlaybackSession.h"
 #include "TorrentTransport.h"
+#include "Words.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -116,9 +117,9 @@ bool ExternalPlayer::canOpen() const
 QString ExternalPlayer::openLabel() const
 {
 #ifdef Q_OS_ANDROID
-    return QStringLiteral("Open with…");
+    return words("Open with…");
 #else
-    return m_vlc.isEmpty() ? QString() : QStringLiteral("Open in VLC");
+    return m_vlc.isEmpty() ? QString() : words("Open in VLC");
 #endif
 }
 
@@ -129,7 +130,7 @@ bool ExternalPlayer::copyLink()
         return false;
     QGuiApplication::clipboard()->setText(text);
     const bool torrent = m_session.playableSource().kind == PlayableSource::Kind::Torrent;
-    emit done(torrent ? QStringLiteral("Magnet link copied") : QStringLiteral("Link copied"), false);
+    emit done(torrent ? words("Magnet link copied") : words("Link copied"), false);
     return true;
 }
 
@@ -152,7 +153,7 @@ bool ExternalPlayer::open()
 #endif
     if (!started) {
         qCWarning(lcApp) << "The other player did not start";
-        emit done(QStringLiteral("The other player did not start"), true);
+        emit done(words("The other player did not start"), true);
         return false;
     }
     qCInfo(lcApp) << "Sent the video to another player";
