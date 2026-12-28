@@ -1,0 +1,69 @@
+diff --git a/player/video.c b/player/video.c
+index 7043f56580..e325ec23e1 100644
+--- a/player/video.c
++++ b/player/video.c
+@@ -460,6 +460,13 @@ static bool use_video_lookahead(struct MPContext *mpctx)
+            !mpctx->opts->video_latency_hacks;
+ }
+ 
++// A MediaCodec frame is one of the decoder's few output buffers until it is
++// drawn. A decoder with one to spare gives no other while it is held.
++static bool holds_decoder_buffer(struct mp_image *img)
++{
++    return img->imgfmt == IMGFMT_MEDIACODEC;
++}
++
+ static int get_req_frames(struct MPContext *mpctx, bool eof)
+ {
+     // On EOF, drain all frames.
+@@ -469,6 +476,9 @@ static int get_req_frames(struct MPContext *mpctx, bool eof)
+     if (!use_video_lookahead(mpctx))
+         return 1;
+ 
++    if (mpctx->num_next_frames && holds_decoder_buffer(mpctx->next_frames[0]))
++        return 1;
++
+     if (mpctx->vo_chain && mpctx->vo_chain->is_sparse)
+         return 1;
+ 
+@@ -573,7 +583,8 @@ static int video_output_image(struct MPContext *mpctx, bool *logical_eof)
+                                   mpctx->hrseek_lastframe))
+             {
+                 /* just skip - but save in case it was the last frame */
+-                mp_image_setrefp(&mpctx->saved_frame, img);
++                if (!holds_decoder_buffer(img))
++                    mp_image_setrefp(&mpctx->saved_frame, img);
+             } else {
+                 if (hrseek && mpctx->hrseek_backstep) {
+                     if (mpctx->saved_frame) {
+diff --git a/video/out/vo.c b/video/out/vo.c
+index 5ca16ce0e7..606820a4e2 100644
+--- a/video/out/vo.c
++++ b/video/out/vo.c
+@@ -1390,7 +1390,12 @@ static bool render_frame(struct vo *vo)
+         update_vsync_timing_after_swap(vo, display_time, grid, on_grid);
+     }
+ 
+-    if (vo->driver->caps & VO_CAP_NORETAIN) {
++    // A MediaCodec frame gives the decoder its output buffer back when it is
++    // drawn. A dropped one never is, and a decoder with one buffer to spare
++    // would wait for it forever.
++    bool holds_buffer = in->dropped_frame && frame->current &&
++                        frame->current->imgfmt == IMGFMT_MEDIACODEC;
++    if ((vo->driver->caps & VO_CAP_NORETAIN) || holds_buffer) {
+         talloc_free(in->current_frame);
+         in->current_frame = NULL;
+     }
+@@ -1436,6 +1441,12 @@ static void do_redraw(struct vo *vo)
+         return;
+     }
+ 
++    // Dropped and given back (render_frame): the last one drawn stays.
++    if (in->dropped_frame && !in->current_frame) {
++        mp_mutex_unlock(&in->lock);
++        return;
++    }
++
+     bool full_redraw = in->dropped_frame;
+     struct vo_frame *frame = vo_frame_ref(in->current_frame);
+     if (frame)

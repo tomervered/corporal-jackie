@@ -67,6 +67,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # MSYS2 with every package below already installed: pacman takes about
+      # 3.5 minutes to unpack them on a fresh runner. main saves a new copy
+      # once a week; every run starts from the newest one, and setup-msys2
+      # then only updates what changed since (--needed skips the rest).
+      - name: Week for the MSYS2 copy
+        id: msys2-week
+        shell: bash
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore MSYS2
+        id: msys2-tree
+        uses: actions/cache/restore@v6
+        with:
+          path: C:\msys64
+          key: msys2-tree-${{ steps.msys2-week.outputs.week }}
+          restore-keys: msys2-tree-
+
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -84,6 +101,20 @@ jobs:
             dav1d:p libass:p lcms2:p uchardet:p zimg:p libdovi:p libiconv:p
             shaderc:p spirv-cross:p
 
+      - name: Save MSYS2
+        if: github.ref == 'refs/heads/main' && steps.msys2-tree.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: C:\msys64
+          key: msys2-tree-${{ steps.msys2-week.outputs.week }}
+
+      # Everything the library builds read: the scripts, the patches, and the
+      # HarfBuzz version MSYS2 has now (build-mpv.sh builds the same one).
+      - name: Cache keys for the libraries
+        id: keys
+        run: |
+          echo "mpv=mpv-Windows-2-${{ hashFiles('packaging/windows/build-mpv.sh', 'packaging/windows/mpv-patches/**', 'packaging/player-parts.sh', 'packaging/give-needs.sh', 'packaging/*.patch') }}-$(pacman -Q mingw-w64-ucrt-x86_64-harfbuzz | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
       # Both builds are saved as soon as they are done, so a failing test
       # later in the job does not make the next run build them again.
       - name: Restore the mpv build
@@ -91,20 +122,11 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .deps
-          key: mpv-${{ runner.os }}-${{ hashFiles('packaging/windows/build-mpv.sh', 'packaging/windows/mpv-patches/**') }}
+          key: ${{ steps.keys.outputs.mpv }}
+          # The key before it named every input. build-mpv.sh's stamp still
+          # decides whether that build fits.
+          restore-keys: mpv-${{ runner.os }}-${{ hashFiles('packaging/windows/build-mpv.sh', 'packaging/windows/mpv-patches/**') }}
 
-      - name: Build FFmpeg, libplacebo and mpv (playback only)
-        timeout-minutes: 40
-        run: packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps"
-
-      - name: Save the mpv build
-        if: steps.mpv-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .deps
-          key: mpv-${{ runner.os }}-${{ hashFiles('packaging/windows/build-mpv.sh', 'packaging/windows/mpv-patches/**') }}
-
-      # libtorrent with our patch, as a static library (third_party/libtorrent).
       - name: Restore the libtorrent build
         id: lt-cache
         uses: actions/cache/restore@v6
@@ -112,6 +134,50 @@ jobs:
           path: .deps-torrent
           key: libtorrent-${{ runner.os }}-${{ hashFiles('third_party/libtorrent/**') }}
 
+      # When a library is built again, ccache keeps the compiles that did not
+      # change: a new FFmpeg option recompiles a few files, not all of FFmpeg.
+      - name: Restore the library compiler cache
+        if: steps.mpv-cache.outputs.cache-hit != 'true' || steps.lt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache-deps
+          key: deps-ccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: deps-ccache-${{ runner.os }}-
+
+      - name: Compile the libraries through ccache
+        if: steps.mpv-cache.outputs.cache-hit != 'true' || steps.lt-cache.outputs.cache-hit != 'true'
+        run: |
+          # The sources are in a new temporary folder each time: paths under it
+          # count as the same.
+          tmp=$(cygpath -m "$(dirname "$(mktemp -u)")")
+          {
+            echo "CCACHE_DIR=${{ github.workspace }}/.ccache-deps"
+            echo "CCACHE_BASEDIR=$tmp"
+            echo "CCACHE_MAXSIZE=1G"
+            echo "CCACHE_COMPRESS=true"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+          # Meson finds ccache by itself. FFmpeg's configure calls "gcc": this
+          # bash-only stand-in runs it through ccache (Windows programs
+          # never see a file without .exe).
+          mkdir -p "$RUNNER_TEMP/ccache-bin"
+          printf '#!/bin/sh\nexec ccache /ucrt64/bin/gcc "$@"\n' > "$RUNNER_TEMP/ccache-bin/gcc"
+          chmod +x "$RUNNER_TEMP/ccache-bin/gcc"
+          echo "CJ_CCACHE_BIN=$(cygpath -u "$RUNNER_TEMP")/ccache-bin" >> "$GITHUB_ENV"
+
+      - name: Build FFmpeg, libplacebo and mpv (playback only)
+        timeout-minutes: 40
+        run: PATH="${CJ_CCACHE_BIN:+$CJ_CCACHE_BIN:}$PATH" packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps"
+
+      - name: Save the mpv build
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .deps
+          key: ${{ steps.keys.outputs.mpv }}
+
+      # libtorrent with our patch, as a static library (third_party/libtorrent).
       - name: Build libtorrent
         run: third_party/libtorrent/build.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps-torrent"
 
@@ -121,6 +187,16 @@ jobs:
         with:
           path: .deps-torrent
           key: libtorrent-${{ runner.os }}-${{ hashFiles('third_party/libtorrent/**') }}
+
+      - name: Library compiler cache use
+        if: steps.mpv-cache.outputs.cache-hit != 'true' || steps.lt-cache.outputs.cache-hit != 'true'
+        run: ccache -s
+
+      - if: steps.mpv-cache.outputs.cache-hit != 'true' || steps.lt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ccache-deps
+          key: deps-ccache-${{ runner.os }}-${{ github.sha }}
 
       - uses: ./.github/actions/ccache
         with:
@@ -353,8 +429,11 @@ jobs:
           packaging/windows/updater/sign-manifest.ps1 -Folder dist -KeyXml $env:UPDATE_SIGNING_KEY
 
       # The release ships a .7z (LZMA2, about 30% smaller than a zip of the
-      # same files) next to the .zip. This shows both sizes on every build.
+      # same files) next to the .zip. This shows both sizes on main, where a
+      # release comes from; the Package step prints the app's own size on
+      # every build.
       - name: Compare download sizes
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           Push-Location dist
@@ -550,7 +629,10 @@ jobs:
         run: |
           # mpv and FFmpeg are built by packaging/macos/build-mpv.sh (LGPL,
           # playback only): Homebrew's are GPL builds. These are its dependencies.
-          brew install qt boost openssl@3 ninja pkgconf ccache meson nasm dav1d libass lcms2 uchardet zimg sdl3
+          # Only the Qt modules the app uses: Homebrew's "qt" is all 40 of
+          # them (WebEngine alone is 400 MB) and took 2 of these 3 minutes.
+          # macdeployqt comes with qtbase.
+          brew install qtbase qtdeclarative qtimageformats boost openssl@3 ninja pkgconf ccache meson nasm dav1d libass lcms2 uchardet zimg sdl3
           echo "PKG_CONFIG_PATH=$GITHUB_WORKSPACE/.deps/lib/pkgconfig:${PKG_CONFIG_PATH:-}" >> "$GITHUB_ENV"
 
       - name: Restore the mpv build
@@ -558,18 +640,50 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .deps
-          key: mpv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/macos/build-mpv.sh') }}
+          key: mpv-${{ runner.os }}-${{ runner.arch }}-2-${{ hashFiles('packaging/macos/build-mpv.sh', 'packaging/player-parts.sh', 'packaging/give-needs.sh', 'packaging/*.patch') }}
+          # The key before it named every input. build-mpv.sh's stamp still
+          # decides whether that build fits.
+          restore-keys: mpv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/macos/build-mpv.sh') }}
+
+      # When the libraries are built again, ccache keeps the compiles that did
+      # not change (Meson and CMake parts; FFmpeg's configure picks its own
+      # compiler).
+      - name: Restore the library compiler cache
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ccache-deps
+          key: deps-ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: deps-ccache-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Build FFmpeg, libplacebo and mpv (LGPL, playback only)
         timeout-minutes: 40
-        run: packaging/macos/build-mpv.sh "$GITHUB_WORKSPACE/.deps"
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache-deps
+          CCACHE_BASEDIR: ${{ runner.temp }}
+          CCACHE_MAXSIZE: 1G
+          CCACHE_COMPRESS: "true"
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          # The sources' temporary folder, under CCACHE_BASEDIR.
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          packaging/macos/build-mpv.sh "$GITHUB_WORKSPACE/.deps"
+          if [ "${{ steps.mpv-cache.outputs.cache-hit }}" != true ]; then ccache -s; fi
+
+      - name: Save the library compiler cache
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ccache-deps
+          key: deps-ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
 
       - name: Save the mpv build
         if: steps.mpv-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .deps
-          key: mpv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/macos/build-mpv.sh') }}
+          key: mpv-${{ runner.os }}-${{ runner.arch }}-2-${{ hashFiles('packaging/macos/build-mpv.sh', 'packaging/player-parts.sh', 'packaging/give-needs.sh', 'packaging/*.patch') }}
 
       - uses: ./.github/actions/ccache
         with:
@@ -578,7 +692,7 @@ jobs:
       - uses: ./.github/actions/libtorrent
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCJ_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$(brew --prefix qt);$(brew --prefix sdl3);$CJ_LT_PREFIX" -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON -DCJ_REQUIRE_SDL3=ON
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCJ_WARNINGS_AS_ERRORS=ON -DCMAKE_PREFIX_PATH="$(brew --prefix);$(brew --prefix sdl3);$CJ_LT_PREFIX" -DCJ_REQUIRE_PATCHED_LIBTORRENT=ON -DCJ_REQUIRE_SDL3=ON
 
       - name: Build
         run: cmake --build build
@@ -632,7 +746,7 @@ jobs:
         run: |
           mkdir -p dist
           cp -R build/src/app/CorporalJackie.app dist/
-          "$(brew --prefix qt)/bin/macdeployqt" dist/CorporalJackie.app -qmldir=src/ui -verbose=1
+          "$(brew --prefix)/bin/macdeployqt" dist/CorporalJackie.app -qmldir=src/ui -verbose=1
           # Image formats: the same four the Windows package keeps (see its
           # Package step). Posters come from add-on servers, so every image
           # plugin is a parser for files from the internet; TIFF, TGA, ICNS,

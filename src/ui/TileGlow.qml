@@ -13,8 +13,8 @@ Loader {
     anchors { fill: art; margins: -spread }
     scale: art.scale
     opacity: shown ? 1 : 0
-    active: !art.software && (shown || opacity > 0)
-    Behavior on opacity { NumberAnimation { duration: 140 } }
+    active: !art.software && Theme.posterEffects && (shown || opacity > 0)
+    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 140 } }
     sourceComponent: ShaderEffect {
         property size artSize: Qt.size(glow.art.width, glow.art.height)
         property real cornerRadius: glow.art.radius

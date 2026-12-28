@@ -21,6 +21,8 @@
 #endif
 
 #ifdef Q_OS_ANDROID
+#include "AndroidSupport.h"
+
 #include <QJniEnvironment>
 #include <QJniObject>
 #endif
@@ -321,22 +323,6 @@ void registerAndroidNatives()
     // The activity counts the gamepads already there once the hook is in.
     QJniObject::callStaticMethod<void>("com/tomervered/corporaljackie/JackieActivity", "nativesReady");
 }
-
-bool androidTv()
-{
-    const QJniObject context = QNativeInterface::QAndroidApplication::context();
-    if (!context.isValid())
-        return false;
-    // UiModeManager.getCurrentModeType() == UI_MODE_TYPE_TELEVISION, or a
-    // device that says it has the TV home screen (leanback).
-    const QJniObject uiMode = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
-                                                       QJniObject::fromString(QStringLiteral("uimode")).object());
-    if (uiMode.isValid() && uiMode.callMethod<jint>("getCurrentModeType") == 4)
-        return true;
-    const QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
-    return pm.isValid() && pm.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z",
-                                                  QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
-}
 } // namespace
 #endif
 
@@ -369,7 +355,7 @@ InputRouter::InputRouter(QObject* parent) : QObject(parent)
     if (qEnvironmentVariableIntValue("CJ_TV_LAYOUT") == 1)
         m_tvDevice = true;
 #ifdef Q_OS_ANDROID
-    m_tvDevice = m_tvDevice || androidTv();
+    m_tvDevice = m_tvDevice || isAndroidTv();
     registerAndroidNatives();
 #endif
 }

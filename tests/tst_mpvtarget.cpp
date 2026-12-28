@@ -96,6 +96,7 @@ private slots:
     {
         MpvPlayer target(MpvPlayer::Mode::Headless);
         PlaybackSession s(&target);
+        s.watchStats(true);   // as the open stats card does
         s.openPath(kTestPattern);
         QTRY_VERIFY_WITH_TIMEOUT(s.hasMedia(), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(qRound(s.duration()), 10, 5000);
@@ -265,6 +266,7 @@ private slots:
     {
         MpvPlayer target(MpvPlayer::Mode::Headless);
         PlaybackSession s(&target);
+        s.watchStats(true);
         QVERIFY(s.upscalers().contains(QStringLiteral("fsr")));
         QVERIFY(shaders(target).isEmpty());
 

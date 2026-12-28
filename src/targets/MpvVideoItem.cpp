@@ -8,9 +8,10 @@
 #include <QElapsedTimer>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
-#include <QOpenGLFramebufferObject>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
+#include <QSGRenderNode>
+#include <QScopeGuard>
 #include <QSurfaceFormat>
 #include <mpv/render_gl.h>
 
@@ -32,7 +33,7 @@ void* getProcAddress(void*, const char* name)
 }
 
 // Lives on Qt Quick's render thread, where the OpenGL context is current.
-class MpvRenderer : public QQuickFramebufferObject::Renderer
+class MpvRenderer : public QSGRenderNode
 {
 public:
     ~MpvRenderer() override
@@ -43,9 +44,9 @@ public:
 
     // Runs on the render thread while the GUI thread is blocked, so reading the
     // item is safe here. Only keep the render context while media is active.
-    void synchronize(QQuickFramebufferObject* item) override
+    void synchronize(MpvVideoItem* video)
     {
-        auto* video = static_cast<MpvVideoItem*>(item);
+        m_rect = {QPointF(), video->size()};
         MpvPlayer* t = video->target();
         const auto* session = video->session();
         // With mpv in its own window (NativeVideoWindow) there is nothing to draw here.
@@ -62,6 +63,7 @@ public:
         m_videoSize = t ? QSize(t->videoWidth(), t->videoHeight()) : QSize();
 
         auto* window = video->window();
+        m_pixels = window ? window->size() * window->effectiveDevicePixelRatio() : QSize();
         if (window && !m_swapConnection) {
             m_swapConnection = QObject::connect(window, &QQuickWindow::frameSwapped, window,
                                                 [this] { onFrameSwapped(); }, Qt::DirectConnection);
@@ -81,14 +83,16 @@ public:
         m_gapThreshold = threshold;
     }
 
-    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override
+    void releaseResources() override { releaseContext(); }
+    RenderingFlags flags() const override { return BoundedRectRendering | OpaqueRendering; }
+    QRectF rect() const override { return m_rect; }
+    StateFlags changedStates() const override
     {
-        QOpenGLFramebufferObjectFormat format;
-        format.setAttachment(QOpenGLFramebufferObject::NoAttachment);
-        return new QOpenGLFramebufferObject(size, format);
+        return DepthState | StencilState | ScissorState | ColorState | BlendState | CullState | ViewportState
+            | RenderTargetState;
     }
 
-    void render() override
+    void render(const RenderState*) override
     {
         if (!m_hasVideoOutput) {
             if (m_ctx) {
@@ -100,10 +104,12 @@ public:
         }
         if (!m_ctx)
             return;
-        QOpenGLFramebufferObject* target = framebufferObject();
-        if (m_target && (target->height() != m_reportedHeight
+        // The window's, or a texture when the window is being grabbed.
+        GLint target = 0;
+        QOpenGLContext::currentContext()->functions()->glGetIntegerv(GL_FRAMEBUFFER_BINDING, &target);
+        if (m_target && (m_pixels.height() != m_reportedHeight
                          || (m_pendingLoadId != 0 && m_pendingLoadId != m_reportedLoadId))) {
-            m_reportedHeight = target->height();
+            m_reportedHeight = m_pixels.height();
             m_reportedLoadId = m_pendingLoadId;
             auto* player = m_target.data();
             QMetaObject::invokeMethod(player, [player, height = m_reportedHeight, loadId = m_reportedLoadId] {
@@ -132,21 +138,26 @@ public:
                 && !(frame.flags & (MPV_RENDER_FRAME_INFO_REDRAW | MPV_RENDER_FRAME_INFO_REPEAT)))
                 m_videoFramePending = true;
         }
+        // Qt goes on where it was.
+        const auto restore = qScopeGuard([target] {
+            QOpenGLContext::currentContext()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, GLuint(target));
+        });
 #ifdef Q_OS_MACOS
         if (m_metalFx && renderWithMetalFx(target))
             return;
         if (!m_metalFx)
             m_upscaler.reset();  // off: give back its textures
 #endif
-        draw(int(target->handle()), target->size());
+        draw(target, m_pixels, true);
     }
 
 private:
     // mpv expects default GL state, and Qt Quick expects its own back.
-    void draw(int framebuffer, QSize size)
+    // bottomUp: the window's own picture has its first line at the bottom.
+    void draw(int framebuffer, QSize size, bool bottomUp)
     {
         mpv_opengl_fbo fbo{framebuffer, size.width(), size.height(), 0};
-        int flipY = 0;
+        int flipY = bottomUp;
         mpv_render_param params[] = {
             {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
             {MPV_RENDER_PARAM_FLIP_Y, &flipY},
@@ -189,9 +200,9 @@ private:
     // mpv draws the frame small, about at the video's own size, and MetalFX
     // scales it up to the surface (or to the chosen height, then stretched).
     // False when there is nothing to scale up: draw as usual.
-    bool renderWithMetalFx(QOpenGLFramebufferObject* target)
+    bool renderWithMetalFx(GLint target)
     {
-        const QSize out = target->size();
+        const QSize out = m_pixels;
         if (m_videoSize.width() <= 0 || m_videoSize.height() <= 0 || out.isEmpty())
             return false;
         // Height the video is shown at inside the surface (letterboxed).
@@ -208,8 +219,8 @@ private:
             m_upscaler = std::make_unique<MetalFxUpscaler>();
         bool ok = m_upscaler->prepare(drawn, made);
         if (ok) {
-            draw(int(m_upscaler->inputFramebuffer()), drawn);
-            ok = m_upscaler->upscaleInto(target->handle(), out);
+            draw(int(m_upscaler->inputFramebuffer()), drawn, false);
+            ok = m_upscaler->upscaleInto(GLuint(target), out);
             QQuickOpenGLUtils::resetOpenGLState();
         }
         if (!ok) {
@@ -251,6 +262,8 @@ private:
     }
 
     mpv_render_context* m_ctx = nullptr;
+    QRectF m_rect;     // the item
+    QSize m_pixels;    // the window
     int m_reportedHeight = 0;
     uint64_t m_pendingLoadId = 0;
     uint64_t m_reportedLoadId = 0;
@@ -274,8 +287,9 @@ private:
 } // namespace
 
 MpvVideoItem::MpvVideoItem(QQuickItem* parent)
-    : QQuickFramebufferObject(parent)
+    : QQuickItem(parent)
 {
+    setFlag(ItemHasContents);
 }
 
 void MpvVideoItem::setSession(PlaybackSession* session)
@@ -306,9 +320,14 @@ MpvPlayer* MpvVideoItem::target() const
     return m_session ? qobject_cast<MpvPlayer*>(m_session->target()) : nullptr;
 }
 
-QQuickFramebufferObject::Renderer* MpvVideoItem::createRenderer() const
+QSGNode* MpvVideoItem::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {
-    return new MpvRenderer;
+    auto* renderer = static_cast<MpvRenderer*>(node);
+    if (!renderer)
+        renderer = new MpvRenderer;
+    renderer->synchronize(this);
+    renderer->markDirty(QSGNode::DirtyMaterial);
+    return renderer;
 }
 
 void MpvVideoItem::useOpenGL()

@@ -30,6 +30,9 @@ struct BrokerSettings
     // torrents. A torrent's own trackers are always asked. Off: only those.
     bool publicTrackers = true;
     int connectionsLimit = 200;
+    // A weak processor (the light version): new peers come in more slowly
+    // and one thread checks the pieces, so the video keeps the rest.
+    bool weakDevice = false;
     int downloadLimit = 0;                   // bytes/s, 0 = unlimited
     int uploadLimit = 0;                     // bytes/s, 0 = unlimited
     // Off: no piece data is sent to anyone (UploadGuard). Pieces still come

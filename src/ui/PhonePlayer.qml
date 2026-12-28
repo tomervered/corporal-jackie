@@ -73,7 +73,7 @@ Item {
         readonly property bool opening: player.phoneLayout && player.streamOpening && !player.pagesVisible
         visible: (player.phonePlaying || opening) && opacity > 0
         opacity: opening || (player.controlsVisible && !player.tapSeeking) ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
         TopButton {
             id: phoneBack
             objectName: "phoneBack"
@@ -154,7 +154,7 @@ Item {
         y: player.phoneUpright ? bar.y + bar.middleTop + (bar.middleRoom - height) / 2 : (parent.height - height) / 2
         visible: player.phonePlaying && opacity > 0
         opacity: player.controlsVisible || player.tapSeeking ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
         spacing: player.phoneUpright ? Theme.s(36) : Theme.s(50)
         component BigButton: IconButton {
             onPlayer: true
@@ -168,7 +168,7 @@ Item {
                 radius: width / 2
                 color: player.phoneUpright ? Theme.pDiscSolid : Qt.rgba(1, 1, 1, 0.2)
             }
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 150 } }
         }
         component SkipButton: BigButton {
             id: skip

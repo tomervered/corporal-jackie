@@ -51,7 +51,7 @@ Item {
         progress: tile.progress
         scale: tile.lift ? 1.08 : 1
         highlight: tileHover.hovered && !Theme.tenFoot ? 0.08 : 0
-        Behavior on highlight { NumberAnimation { duration: 120 } }
+        Behavior on highlight { enabled: Theme.animations; NumberAnimation { duration: 120 } }
         onStatusChanged: if (status === Image.Error && tile.attempt < 4) retry.start()
         Timer {
             id: retry
@@ -67,32 +67,38 @@ Item {
         HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tile.activated() }
     }
-    Text {
-        textFormat: Text.PlainText
-        id: tileName
-        visible: !tile.artOnly
+    Loader {
+        id: words
+        active: !tile.artOnly
         // Moves down as the focused poster grows, so the poster never
         // covers its own name (Tomer, 2026-12-15).
         anchors { top: art.bottom; topMargin: Theme.s(8) + (art.scale - 1) * art.height / 2 }
         width: parent.width
-        text: tile.item.name || ""
-        color: Theme.text
-        font.pixelSize: Theme.bodySize - 1
-        font.weight: Theme.big ? Font.Normal : Font.DemiBold
-        wrapMode: Text.Wrap
-        maximumLineCount: 2
-        elide: Text.ElideRight
-        lineHeight: 0.95
+        sourceComponent: Column {
+            readonly property bool truncated: tileName.truncated
+            spacing: Theme.s(2)
+            Text {
+                id: tileName
+                textFormat: Text.PlainText
+                width: parent.width
+                text: tile.item.name || ""
+                color: Theme.text
+                font.pixelSize: Theme.bodySize - 1
+                font.weight: Theme.big ? Font.Normal : Font.DemiBold
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                lineHeight: 0.95
+            }
+            Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                text: tile.detail
+                color: Theme.muted
+                font.pixelSize: Theme.big ? Theme.s(12) : Theme.smallSize
+                elide: Text.ElideRight
+            }
+        }
     }
-    Text {
-        textFormat: Text.PlainText
-        anchors { top: tileName.bottom; topMargin: Theme.s(2) }
-        visible: !tile.artOnly
-        width: parent.width
-        text: tile.detail
-        color: Theme.muted
-        font.pixelSize: Theme.big ? Theme.s(12) : Theme.smallSize
-        elide: Text.ElideRight
-    }
-    Tip { shown: tileHover.hovered && (tile.artOnly || tileName.truncated); delay: 600; text: tile.item.name || "" }
+    Tip { shown: tileHover.hovered && (tile.artOnly || (words.item?.truncated ?? false)); delay: 600; text: tile.item.name || "" }
 }

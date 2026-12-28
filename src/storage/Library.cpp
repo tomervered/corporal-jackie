@@ -2,6 +2,7 @@
 
 #include "CatalogBrowser.h"
 #include "Logging.h"
+#include "PickedFile.h"
 #include "PlaybackSession.h"
 #include "WriteFile.h"
 
@@ -14,8 +15,6 @@
 namespace cj {
 
 namespace {
-
-QString pathOf(const QUrl& file) { return file.isLocalFile() ? file.toLocalFile() : file.toString(); }
 
 QString episodeLabel(const HistoryEntry& e)
 {
@@ -415,9 +414,9 @@ void Library::open(const QString& key)
 QString Library::exportTo(const QUrl& file, bool everything) const
 {
     const auto mode = everything ? LibraryDatabase::ExportMode::Full : LibraryDatabase::ExportMode::Shareable;
-    if (const QString error = writeFile(pathOf(file), m_storage.exportJson(mode)); !error.isEmpty())
+    if (const QString error = writeFile(pickedPath(file), m_storage.exportJson(mode)); !error.isEmpty())
         return QStringLiteral("Could not save the file (%1).").arg(error);
-    qCInfo(lcStorage).noquote() << "Exported to" << pathOf(file);
+    qCInfo(lcStorage).noquote() << "Exported to" << pickedPath(file);
     return {};
 }
 
@@ -443,14 +442,14 @@ std::optional<QByteArray> readExport(const QString& path, QString* error)
 QStringList Library::importAsks(const QUrl& file) const
 {
     QString error;
-    const auto json = readExport(pathOf(file), &error);
+    const auto json = readExport(pickedPath(file), &error);
     return json ? m_storage.importExtras(*json) : QStringList();
 }
 
 QString Library::importFrom(const QUrl& file, bool withAddonsAndFolders)
 {
     QString error;
-    const auto json = readExport(pathOf(file), &error);
+    const auto json = readExport(pickedPath(file), &error);
     if (!json)
         return error;
     return m_storage.importJson(*json, withAddonsAndFolders ? LibraryDatabase::ImportExtras::Include : LibraryDatabase::ImportExtras::Skip);

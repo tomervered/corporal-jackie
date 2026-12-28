@@ -10,10 +10,13 @@ class QPlatformFileDialogHelper;
 
 namespace cj {
 
+class FileList;
+
 // The system's own file dialog (the `FilePicker` QML type): opens a file,
 // names a file to save, or picks a folder. Qt Quick Dialogs does the same but
 // brings its own drawn dialogs and every Qt control style with it; this asks
-// the same Qt platform code for the system dialog and nothing else.
+// the same Qt platform code for the system dialog and nothing else. An Android
+// TV has no such dialog: there the app's own FileList answers.
 class FilePicker : public QObject
 {
     Q_OBJECT
@@ -32,7 +35,16 @@ public:
     explicit FilePicker(QObject* parent = nullptr);
     ~FilePicker() override;
 
+    Mode mode() const { return m_mode; }
+    QString title() const { return m_title; }
+    QStringList nameFilters() const { return m_nameFilters; }
+    QString defaultSuffix() const { return m_defaultSuffix; }
     QUrl selected() const { return m_selected; }
+
+    // Every picker opens this list from now on (a TV); null: the system's.
+    static void setList(FileList* list) { s_list = list; }
+    // The answer from the list.
+    void take(const QUrl& file);
 
     Q_INVOKABLE void open();
 
@@ -45,6 +57,8 @@ signals:
 
 private:
     void finish(bool taken);
+
+    static FileList* s_list;
 
     Mode m_mode = OpenFile;
     QString m_title;

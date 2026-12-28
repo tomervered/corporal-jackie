@@ -1,7 +1,7 @@
 #pragma once
 #include "PlaybackSession.h"
 #include <QPointer>
-#include <QQuickFramebufferObject>
+#include <QQuickItem>
 
 namespace cj {
 
@@ -9,12 +9,17 @@ class MpvPlayer;
 
 // The video surface the UI places in its window (QML name: VideoSurface).
 // It shows the video of the PlaybackSession's target when that target is this
-// computer's mpv, and nothing otherwise (e.g. while casting). It renders through
-// mpv's OpenGL render API into a framebuffer that Qt Quick composites like any
-// other item, so QML controls can be drawn on top without flicker.
+// computer's mpv, and nothing otherwise (e.g. while casting). mpv draws through
+// its OpenGL render API straight into the window's picture, under the items
+// above this one (a QSGRenderNode). Until 0.4.5 it drew into a framebuffer of
+// its own, which Qt Quick then drew again over the whole window.
+//
+// mpv fills the whole window, so the surface has to as well: at 0, 0, the
+// window's size. Where it cannot, the phone, the video has a layer of its own
+// (AndroidVideo) and this draws nothing.
 //
 // Needs Qt Quick to run on OpenGL: call useOpenGL() before the first window.
-class MpvVideoItem : public QQuickFramebufferObject
+class MpvVideoItem : public QQuickItem
 {
     Q_OBJECT
     Q_PROPERTY(cj::PlaybackSession* playbackSession READ session WRITE setSession NOTIFY sessionChanged)
@@ -29,8 +34,6 @@ public:
     void setCovered(bool covered);
     MpvPlayer* target() const;
 
-    Renderer* createRenderer() const override;
-
     // Selects OpenGL for Qt Quick (and a core profile on macOS). Call after
     // QGuiApplication exists and before any QML window is created.
     static void useOpenGL();
@@ -38,6 +41,9 @@ public:
 signals:
     void sessionChanged();
     void coveredChanged();
+
+protected:
+    QSGNode* updatePaintNode(QSGNode* node, UpdatePaintNodeData*) override;
 
 private:
     QPointer<PlaybackSession> m_session;

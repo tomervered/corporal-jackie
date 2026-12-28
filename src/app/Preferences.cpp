@@ -1,5 +1,7 @@
 #include "Preferences.h"
 
+#include "PickedFile.h"
+
 #include "Assign.h"
 #include "Logging.h"
 #include "LibraryDatabase.h"
@@ -65,6 +67,9 @@ const QString kUpscalerBadge = QStringLiteral("ui/showUpscalerBadge");
 const QString kScreenshots = QStringLiteral("ui/screenshots");
 const QString kRemoteBack = QStringLiteral("input/remoteBack");
 const QString kUpToSeekBar = QStringLiteral("input/upToSeekBar");
+const QString kTvAnimations = QStringLiteral("tv/animations");
+const QString kTvPosterEffects = QStringLiteral("tv/posterEffects");
+const QString kTvUpscaling = QStringLiteral("tv/upscaling");
 const Choice kPlayerHalo = {QStringLiteral("ui/playerHalo"),
                             {QStringLiteral("full"), QStringLiteral("half"), QStringLiteral("little"), QStringLiteral("off")}};
 const Choice kInterfaceSize = {QStringLiteral("ui/interfaceSize"),
@@ -171,6 +176,9 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_screenshots = value(kScreenshots, true).toBool();
     m_remoteBack = value(kRemoteBack, true).toBool();
     m_upToSeekBar = value(kUpToSeekBar, true).toBool();
+    m_tvAnimations = value(kTvAnimations, false).toBool();
+    m_tvPosterEffects = value(kTvPosterEffects, false).toBool();
+    m_tvUpscaling = value(kTvUpscaling, false).toBool();
     m_findStreams = value(kFindStreams, false).toBool();
     m_vibration = value(kVibration, true).toBool();
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
@@ -316,6 +324,9 @@ void Preferences::setColorMode(const QString& mode)
 void Preferences::setScreenshots(bool on) { change(m_screenshots, on, kScreenshots, &Preferences::screenshotsChanged); }
 void Preferences::setRemoteBack(bool on) { change(m_remoteBack, on, kRemoteBack, &Preferences::remoteChanged); }
 void Preferences::setUpToSeekBar(bool on) { change(m_upToSeekBar, on, kUpToSeekBar, &Preferences::remoteChanged); }
+void Preferences::setTvAnimations(bool on) { change(m_tvAnimations, on, kTvAnimations, &Preferences::tvEffectsChanged); }
+void Preferences::setTvPosterEffects(bool on) { change(m_tvPosterEffects, on, kTvPosterEffects, &Preferences::tvEffectsChanged); }
+void Preferences::setTvUpscaling(bool on) { change(m_tvUpscaling, on, kTvUpscaling, &Preferences::tvEffectsChanged); }
 void Preferences::setSubtitleLanguagesFirst(bool on) { change(m_subtitleLanguagesFirst, on, kSubtitleLanguagesFirst, &Preferences::subtitleLanguagesFirstChanged); }
 void Preferences::setSideBarCollapsed(bool on) { change(m_sideBarCollapsed, on, kSideBarCollapsed, &Preferences::sideBarCollapsedChanged); }
 void Preferences::setLibrarySort(const QString& sort) { change(m_librarySort, sort, kLibrarySort, &Preferences::libraryViewChanged); }
@@ -419,23 +430,23 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
     const QVariantMap clean = cleanColors(colors);
     if (clean.isEmpty())
         return QStringLiteral("These colors could not be saved.");
-    if (!file.isLocalFile())
+    if (!isPickedFile(file))
         return QStringLiteral("Pick a file on this computer.");
     QJsonObject out = QJsonObject::fromVariantMap(clean);
     out.insert(kColorFileMark, 1);
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(QStringLiteral("name"), cleanedName);
-    if (!writeFile(file.toLocalFile(), QJsonDocument(out).toJson()).isEmpty())
+    if (!writeFile(pickedPath(file), QJsonDocument(out).toJson()).isEmpty())
         return QStringLiteral("Could not write ") + file.fileName() + QStringLiteral(".");
     return {};
 }
 
 QString Preferences::importColors(const QUrl& file)
 {
-    if (!file.isLocalFile())
+    if (!isPickedFile(file))
         return QStringLiteral("Pick a file on this computer.");
-    QFile f(file.toLocalFile());
+    QFile f(pickedPath(file));
     if (!f.open(QIODevice::ReadOnly))
         return QStringLiteral("Could not open ") + file.fileName() + QStringLiteral(".");
     if (f.size() > kColorFileMaxBytes)
@@ -448,7 +459,7 @@ QString Preferences::importColors(const QUrl& file)
         return QStringLiteral("That colors file is missing some colors.");
     QString name = cleanName(in.value(QStringLiteral("name")).toString());
     if (name.isEmpty())
-        name = cleanName(QFileInfo(file.toLocalFile()).completeBaseName());
+        name = cleanName(QFileInfo(pickedPath(file)).completeBaseName());
     if (!name.isEmpty())
         savePalette(name, clean);   // a full list just skips this
     QVariantMap edits = m_colorEdits;

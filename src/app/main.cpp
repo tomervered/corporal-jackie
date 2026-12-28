@@ -10,11 +10,16 @@
 #include "GraphicsCards.h"
 #include "Logging.h"
 #include "MpvPlayer.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidSupport.h"
+#include "AndroidVideo.h"
+#endif
 #include "MpvVideoItem.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
 #include "DesktopIntegration.h"
+#include "LightVersion.h"
 #include "LinkInbox.h"
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
@@ -418,6 +423,17 @@ int main(int argc, char* argv[])
         qCCritical(lcTargets) << "Could not start mpv:" << e.what();
         return 1;
     }
+#ifdef Q_OS_ANDROID
+    // What a TV box has little power for: a switch, off at first.
+    if (nativeVideo) {
+        const auto upscaling = [&core, &player] {
+            player->allowUpscaling(!cj::lightVersion()
+                                      && (!cj::isAndroidTv() || core.preferences().tvUpscaling()));
+        };
+        upscaling();
+        QObject::connect(&core.preferences(), &cj::Preferences::tvEffectsChanged, player.get(), upscaling);
+    }
+#endif
     core.start(player.get(), *transport, transport->registerWith(player->handle()));
     // Ask the add-ons for Home now: their answers travel while the window is
     // built (Qt's HTTP runs on its own thread). Not in the smoke test, and
@@ -434,9 +450,28 @@ int main(int argc, char* argv[])
     else
 #endif
         cj::MpvVideoItem::useOpenGL();
+    // The light version: Qt's plain text drawing (glyphs from the system's
+    // font engine, a simple texture) instead of its distance-field text,
+    // which costs more per pixel on an OpenGL ES 2 box.
+    if (cj::lightVersion()) {
+        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+        qCInfo(lcApp) << "Light version";
+    }
     registerQmlTypes();
+#ifdef Q_OS_ANDROID
+    if (nativeVideo)
+        cj::AndroidVideo::prepareGraphics();
+#endif
     QStringList qmlWarnings;  // declared first: the engine writes to it until it is gone
     QQmlApplicationEngine engine;
+#ifdef Q_OS_ANDROID
+    // The video's layer under the app window (docs/NATIVE_VIDEO.md).
+    std::unique_ptr<cj::AndroidVideo> videoLayer;
+    if (nativeVideo) {
+        videoLayer = std::make_unique<cj::AndroidVideo>(player.get());
+        engine.rootContext()->setContextProperty(QStringLiteral("androidVideo"), videoLayer.get());
+    }
+#endif
     if (!loadMainWindow(engine, core, qmlWarnings))
         return 1;
 #ifdef Q_OS_WIN

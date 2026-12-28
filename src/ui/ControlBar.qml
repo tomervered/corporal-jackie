@@ -33,6 +33,8 @@ Item {
     property real middleRoom: 0
     readonly property real middleTop: phonePlayed.y + phonePlayed.height + Theme.s(12)
     readonly property bool desktop: !phone && !tv
+    // The video goes to the screen untouched (AndroidVideo).
+    readonly property bool pictureFixed: typeof androidVideo !== "undefined" && androidVideo.pictureFixed
     // "", "chapters", "volume", "tracks", "settings", "picture",
     // "episodes" or "shortcuts".
     property string openPanel: ""
@@ -174,7 +176,7 @@ Item {
 
     height: phone ? Theme.s(112) + middleRoom : tv ? Theme.s(212) : Theme.s(84)
     opacity: shown ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 200 } }
+    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
 
     // How far the fade reaches past the bar's sides: a phone keeps its
@@ -355,7 +357,7 @@ Item {
             width: seek.availableWidth
             height: controlBar.tv ? Theme.s(6) : controlBar.phone ? Theme.s(5)
                   : seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
-            Behavior on height { NumberAnimation { duration: 100 } }
+            Behavior on height { enabled: Theme.animations; NumberAnimation { duration: 100 } }
             // The track in pieces, one per chapter, with a thin gap where
             // each chapter starts (Tomer, 2026-12-15: every chapter, as gaps,
             // not ticks over the bar). No chapters: one piece.
@@ -416,7 +418,7 @@ Item {
             x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
             y: seek.topPadding + seek.availableHeight / 2 - height / 2
             width: controlBar.phone ? Theme.s(18) : seekHover.hovered || seek.pressed ? Theme.s(15) : Theme.s(13)
-            Behavior on width { NumberAnimation { duration: 100 } }
+            Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 100 } }
         }
         // A TV: the time played, in a white bubble over where it is.
         Rectangle {
@@ -531,7 +533,7 @@ Item {
         iconSize: Theme.s(22)
         iconColor: ringed ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
         scale: ringed ? 1.08 : touch && down ? 0.9 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         background: Disc { button: disc; lit: disc.lit }
     }
     // A TV's labelled button: an icon and its words in a pill.
@@ -547,7 +549,7 @@ Item {
         leftPadding: Theme.s(18)
         rightPadding: Theme.s(18)
         scale: ringed ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         Accessible.name: text
         contentItem: Row {
             spacing: Theme.s(10)
@@ -954,6 +956,21 @@ Item {
             }
         }
         Text {
+            objectName: "pictureSubtitleTooBig"
+            visible: controlBar.tracksTab === "subtitles" && session.pictureSubtitle
+                     && typeof androidVideo !== "undefined" && androidVideo.pictureSubtitleHidden
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
+        Text {
             objectName: "pictureSubtitleNote"
             visible: tracksPanel.style && session.pictureSubtitle
             textFormat: Text.PlainText
@@ -1160,7 +1177,7 @@ Item {
             key: "upscaler"
             label: "Upscaler"
             chevron: false
-            visible: session.upscalers.length > 1
+            visible: Theme.upscaling && session.upscalers.length > 1
             options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
             current: session.upscaler
             onPicked: v => session.upscaler = v
@@ -1290,7 +1307,7 @@ Item {
         BarChoices {
             key: "crop"
             label: "Crop"
-            enabled: session.supports("Crop")
+            enabled: session.supports("Crop") && !controlBar.pictureFixed
             options: session.crops.map(r => [r, r === "" ? "None" : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
@@ -1298,16 +1315,30 @@ Item {
         BarChoices {
             key: "upscaleTo"
             label: "Upscale Resolution"
-            visible: session.upscalers.length > 1
+            visible: Theme.upscaling && session.upscalers.length > 1
             enabled: session.upscaler !== "off"
             options: Format.upscaleTargets
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
         CardLine {}
+        Text {
+            objectName: "pictureFixedNote"
+            visible: controlBar.pictureFixed
+            textFormat: Text.PlainText
+            width: parent ? parent.width : implicitWidth
+            leftPadding: Theme.s(10)
+            rightPadding: Theme.s(10)
+            bottomPadding: Theme.s(6)
+            text: "This device shows a 4K video as it is. Crop and colours work up to 1080p."
+            color: Theme.pText
+            opacity: 0.75
+            font.pixelSize: Theme.smallSize
+            wrapMode: Text.WordWrap
+        }
         Column {
             width: parent.width
-            enabled: session.supports("VideoEqualizer")
+            enabled: session.supports("VideoEqualizer") && !controlBar.pictureFixed
             opacity: enabled ? 1 : 0.45
             PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
             PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
@@ -1408,6 +1439,9 @@ Item {
         : phone ? [phoneEpisodesButton, phoneChaptersButton, phoneNextButton, phoneVolumeButton]
         : [playButton, nextChapterButton, chaptersButton, episodesButton, speaker, tracksButton, gearButton, fullScreenButton]
     // The nearest target that way, its sideways offset counted three times.
+    // Up and down, that offset is the gap between the two: a card's rows are
+    // as wide as the card, so all of a row is under a tab above it, wherever
+    // its middle is. The middles only choose between equals.
     // A press while the bar is still fading in (it counts as hidden until
     // its opacity leaves 0) lands once it shows.
     property string padPending: ""
@@ -1465,8 +1499,10 @@ Item {
             let along, side
             if (direction === "left") { along = ax - bx; side = Math.abs(by - ay) }
             else if (direction === "right") { along = bx - ax; side = Math.abs(by - ay) }
-            else if (direction === "up") { along = ay - by; side = Math.abs(bx - ax) }
-            else { along = by - ay; side = Math.abs(bx - ax) }
+            else {
+                along = direction === "up" ? ay - by : by - ay
+                side = Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w)) + Math.abs(bx - ax) / 100
+            }
             if (along <= 1) continue
             const score = along + side * 3
             if (score < bestScore) { bestScore = score; best = t }

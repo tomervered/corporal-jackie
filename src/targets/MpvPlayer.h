@@ -3,10 +3,12 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QSize>
 #include <QUrl>
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <vector>
@@ -37,8 +39,8 @@ class MpvPlayer : public PlaybackTarget
 public:
     enum class Mode {
         Video,         // renders through the VideoSurface item (vo=libmpv)
-        NativeWindow,  // Windows: mpv draws in a window of its own under the
-                       // app window (docs/NATIVE_VIDEO.md)
+        NativeWindow,  // the video has a window (Windows) or a layer
+                       // (Android) of its own under the app window (docs/NATIVE_VIDEO.md)
         Headless,      // no video or audio output; for tests
     };
 
@@ -49,10 +51,24 @@ public:
     mpv_handle* handle() const { return m_mpv; }
 
     // Whether to play in Mode::NativeWindow: the person's setting, unless
-    // CJ_NATIVE_VIDEO=on or off says otherwise. Always false off Windows.
+    // CJ_NATIVE_VIDEO=on or off says otherwise. Windows only; Android
+    // always does, the others never.
     static bool nativeWindowWanted(bool preference);
     // Hands mpv the window to draw in (its HWND). Call before the first load.
     void setNativeWindow(int64_t wid);
+    // Android: the layer's android.view.Surface (a JNI global reference),
+    // or 0 when Android takes it away. From any thread; returns once mpv has
+    // let go of the one before.
+    void setSurface(int64_t surface, QSize size);
+    // Android: the decoder chip fills the layer by itself, so the app
+    // shapes the layer to the picture and writes the subtitles. Otherwise
+    // mpv draws in the layer, subtitles and shape included.
+    bool drawsDirectly() const { return m_direct; }
+    QSize displaySize() const { return {m_displayWidth, m_displayHeight}; }
+    QString screenFit() const { return m_screenFit; }
+    // Upscalers, colour adjustments, crop and careful scaling. A TV box has
+    // little power for them: off, what was picked waits, unused.
+    void allowUpscaling(bool on);
     bool usesNativeWindow() const { return m_mode == Mode::NativeWindow; }
     // Stops playback and waits (handling window messages) until mpv has
     // closed its video output, which lives in a window of this thread.
@@ -65,6 +81,7 @@ public:
     Upscaler upscaler() const { return m_upscaler; }
     int upscaleHeight() const { return m_upscaleHeight; }
     int videoWidth() const { return m_videoWidth; }
+    bool tooBigToDraw() const;
     int videoHeight() const { return m_videoHeight; }
     double videoFps() const { return m_fps; }
     uint64_t presentationEpoch() const { return m_presentationEpoch; }
@@ -113,6 +130,7 @@ public:
     void setUpscaler(Upscaler upscaler, int targetHeight) override;
     void setIntelVsrCopyback(bool on) override;
     bool keyEvent(int key, Qt::KeyboardModifiers modifiers, const QString& text, bool pressed) override;
+    void watchStats(bool on) override;
     void setFullScreen(bool on) override;
 
     // A Qt key as mpv's input.conf names it ("SPACE", "Ctrl+s", "Shift+LEFT",
@@ -134,12 +152,23 @@ public:
 
 signals:
     void renderLoadRequested();
+    // Android: who draws, the picture's size or its fit changed.
+    void outputChanged();
+    // The first frame of a file or after a seek is on screen (true); a new
+    // file is opening or none is there (false).
+    void pictureShown(bool shown);
+    void subtitleTextChanged(const QString& text);
 
 private:
     // The steps of the constructor, in order.
     void chooseOutput(Mode mode);
     const char* hwdecOn() const;
     void findUpscalers(Mode mode);
+    void useFastScaling(bool on);
+    void chooseSurfaceOutput();
+    bool needsRenderer() const;
+    void onDecoderChanged();
+    bool refuseTooHeavy(int width);
     void setPlayerBehaviour();
     void setSafetyLimits();
     void setScreenshotNaming();
@@ -169,6 +198,7 @@ private:
     void startLoad(const QByteArray& target, const QString& shown, double startSeconds);
     void applyLoadPolicy(const QByteArray& target);
     void onLoadHook(uint64_t hookId);
+    void prepareVideoOutput();
     void prepareVsrFilter();
     void addSubtitleNow(const SubtitleSource& subtitle, const char* flag);
     void addSubtitleFile(const QByteArray& path, const char* flag, const SubtitleSource& subtitle);
@@ -177,6 +207,7 @@ private:
     void applyCrop();
     void bindAppKeys();
     void emitStats();
+    bool m_statsWatched = false;
     QString upscalerLabel() const;
     void applyVsrFilter();
     void turnUpscalerOff(const QString& why);
@@ -222,6 +253,22 @@ private:
     QByteArray m_appliedCrop;     // the video-crop last sent to mpv
     QString m_upscalerStatus;     // the line last sent by upscalerStatusChanged
     QTimer* m_vsrTimer = nullptr; // re-sizes the filter once a resize settles
+    // Android's layer. m_surface and m_direct are changed under the lock:
+    // Android's own thread gives and takes the layer.
+    std::mutex m_surfaceLock;
+    std::atomic<int64_t> m_surface = 0;
+    std::atomic_bool m_direct = true;
+    bool m_rendererForFile = false;  // the file playing needs mpv's renderer: no chip decodes it, or it is turned
+    bool m_pictureSubtitle = false;  // PGS, DVD or DVB subtitles are on
+    bool m_styledSubtitle = false;   // ASS: placed and coloured text, which only mpv draws
+    int m_displayWidth = 0;          // the picture as shown: aspect ratio and rotation applied
+    int m_displayHeight = 0;
+    QString m_screenFit;
+    bool m_upscalingAllowed = true;
+    // As asked; used while m_upscalingAllowed.
+    Upscaler m_askedUpscaler = Upscaler::Off;
+    int m_askedUpscaleHeight = 0;
+    QHash<QByteArray, QByteArray> m_carefulScaling;   // mpv's own values, while fast scaling is on
     // The shaders mpv has now (see applyShaders).
     struct Shader {
         QByteArray text;
