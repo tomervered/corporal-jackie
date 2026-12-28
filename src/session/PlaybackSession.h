@@ -171,7 +171,6 @@ public:
     Q_INVOKABLE void previousChapter();
     Q_INVOKABLE void frameStep(bool forward);
     Q_INVOKABLE void screenshot();
-    // First call marks A at the current position, second marks B, third clears.
     Q_INVOKABLE void setAspectRatio(const QString& ratio);  // one of aspectRatios
     Q_INVOKABLE void setCrop(const QString& ratio);         // one of crops
     Q_INVOKABLE void setScreenFit(const QString& fit);      // "", "crop" or "stretch" (a phone's picture chips and pinch)

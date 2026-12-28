@@ -179,7 +179,7 @@ GraphicsCards::GraphicsCards(QObject* parent)
             m_otherCard.insert(upscaler, preference);
         if (m_vsrHint.isEmpty())
             m_vsrHint = u"%1 can run Video Super Resolution, but the app runs on %2. "
-                                       "Picking it under Upscaling moves the app to %1 after a restart."_s
+                          "Picking it under Upscaling moves the app to %1 after a restart."_s
                             .arg(card.name, active.name.isEmpty() ? u"another card"_s : active.name);
     }
     qCInfo(lcTargets).noquote() << "Graphics cards:" << cards.size() << "; preference" << m_preference;

@@ -52,6 +52,8 @@ Item {
         { key: "largest", label: "Largest" },
         { key: "smallest", label: "Smallest" }
     ]
+    // Kept here: every row of a long list asks for the first one.
+    readonly property var providers: browser.streamProviders
     // The streams to list. Reads streamCount so it follows the answers.
     readonly property var shown: browser.streamCount >= 0 ? browser.sortedStreams(nav.streamSort, nav.hiddenProviders) : []
     readonly property int hiddenCount: browser.streamCount - shown.length
@@ -136,10 +138,10 @@ Item {
             width: parent.width
             spacing: Theme.s(6)
             // Shown when there is a choice, or when a filter hides something.
-            visible: browser.streamProviders.length > 1 || streamPane.hiddenCount > 0
+            visible: streamPane.providers.length > 1 || streamPane.hiddenCount > 0
             Muted { text: "Add-ons"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
             Repeater {
-                model: browser.streamProviders
+                model: streamPane.providers
                 Chip {
                     required property var modelData
                     text: modelData.name + " (" + modelData.count + ")"
@@ -211,7 +213,7 @@ Item {
             // The add-on's two letters at the left, and "Play" at the right
             // (Gallery mock-ups 05).
             badge: Format.initials(modelData.provider)
-            badgeStrength: browser.streamProviders.length > 0 && modelData.provider === browser.streamProviders[0].name ? 0.3 : 0.14
+            badgeStrength: streamPane.providers.length > 0 && modelData.provider === streamPane.providers[0].name ? 0.3 : 0.14
             readonly property bool playWord: streamList.width >= Theme.s(560)
             rightPadding: (canSave ? Theme.s(64) : Theme.s(12)) + (playWord ? Theme.s(74) : 0)
             Row {
