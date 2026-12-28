@@ -39,10 +39,10 @@ InputRouter* g_router = nullptr;   // for the Android callbacks
 // The arrow key a pages' action stands for, or 0.
 int arrowOf(const QString& action)
 {
-    return action == QLatin1String("up")    ? Qt::Key_Up
-         : action == QLatin1String("down")  ? Qt::Key_Down
-         : action == QLatin1String("left")  ? Qt::Key_Left
-         : action == QLatin1String("right") ? Qt::Key_Right
+    return action == "up"_L1    ? Qt::Key_Up
+         : action == "down"_L1  ? Qt::Key_Down
+         : action == "left"_L1  ? Qt::Key_Left
+         : action == "right"_L1 ? Qt::Key_Right
                                             : 0;
 }
 
@@ -439,41 +439,41 @@ void InputRouter::setFocusRoot(QQuickItem* item)
 
 QString InputRouter::actionFor(const QString& context, Button button)
 {
-    if (context == QLatin1String("player")) {
+    if (context == "player"_L1) {
         switch (button) {
-        case A: return QStringLiteral("playPause");       // and show the bar
-        case B: return QStringLiteral("back");            // hide the bar, then leave
-        case X: return QStringLiteral("audioSubtitles");
+        case A: return u"playPause"_s;       // and show the bar
+        case B: return u"back"_s;            // hide the bar, then leave
+        case X: return u"audioSubtitles"_s;
         // The D-pad and the left stick move the ring: along the bar, up to
         // Back and Close, through a panel's rows (Tomer, 2026-12-14; the
         // right stick jumps the time and sets the volume).
-        case Left: return QStringLiteral("barLeft");
-        case Right: return QStringLiteral("barRight");
-        case Up: return QStringLiteral("barUp");
-        case Down: return QStringLiteral("barDown");
-        case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
-        case RT: return QStringLiteral("jumpForward");
-        case LB: return QStringLiteral("prevChapter");
-        case RB: return QStringLiteral("nextChapter");
-        case View: return QStringLiteral("volume");
-        case Menu: return QStringLiteral("playerSettings");
-        case RightStick: return QStringLiteral("stats");
+        case Left: return u"barLeft"_s;
+        case Right: return u"barRight"_s;
+        case Up: return u"barUp"_s;
+        case Down: return u"barDown"_s;
+        case LT: return u"jumpBack"_s;       // 1 min, on while held
+        case RT: return u"jumpForward"_s;
+        case LB: return u"prevChapter"_s;
+        case RB: return u"nextChapter"_s;
+        case View: return u"volume"_s;
+        case Menu: return u"playerSettings"_s;
+        case RightStick: return u"stats"_s;
         default: return {};
         }
     }
     switch (button) {
-    case A: return QStringLiteral("select");
-    case B: return QStringLiteral("back");
-    case Up: return QStringLiteral("up");
-    case Down: return QStringLiteral("down");
-    case Left: return QStringLiteral("left");
-    case Right: return QStringLiteral("right");
-    case LB: return QStringLiteral("prevPage");
-    case RB: return QStringLiteral("nextPage");
-    case LT: return QStringLiteral("pageUp");
-    case RT: return QStringLiteral("pageDown");
-    case Y: return QStringLiteral("search");
-    case Menu: return QStringLiteral("menu");     // Start: continue on the first-run screen
+    case A: return u"select"_s;
+    case B: return u"back"_s;
+    case Up: return u"up"_s;
+    case Down: return u"down"_s;
+    case Left: return u"left"_s;
+    case Right: return u"right"_s;
+    case LB: return u"prevPage"_s;
+    case RB: return u"nextPage"_s;
+    case LT: return u"pageUp"_s;
+    case RT: return u"pageDown"_s;
+    case Y: return u"search"_s;
+    case Menu: return u"menu"_s;     // Start: continue on the first-run screen
     default: return {};
     }
 }
@@ -541,7 +541,7 @@ void InputRouter::fire(Button button, int repeat)
         // A TV remote's left and right: jumps while the bar is hidden
         // (Main.qml), the ring while it shows.
         if (m_lastFromRemote && (button == Left || button == Right))
-            emit action(button == Left ? QStringLiteral("remoteLeft") : QStringLiteral("remoteRight"), repeat);
+            emit action(button == Left ? u"remoteLeft"_s : u"remoteRight"_s, repeat);
         else
             emit action(name, repeat);
         return;
@@ -558,9 +558,9 @@ void InputRouter::fire(Button button, int repeat)
             arrowKey(arrow, Qt::NoModifier);
         else
             focusFirst();
-    } else if (name == QLatin1String("select")) {
+    } else if (name == "select"_L1) {
         sendKey(Qt::Key_Return);
-    } else if (name == QLatin1String("back")) {
+    } else if (name == "back"_L1) {
         sendKey(Qt::Key_Escape);
     } else {
         emit action(name, repeat);
@@ -683,7 +683,7 @@ bool InputRouter::focusFirst()
     // The top left one on screen: the page's first control. The side bar
     // comes after the page (the page is where the eye is).
     const QRectF view(QPointF(0, 0), QSizeF(m_window->size()));
-    QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(QStringLiteral("sideBar"));
+    QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(u"sideBar"_s);
     QQuickItem* best = cheapest(controlsIn(m_focusRoot), [&](QQuickItem* item) {
         const QRectF r = sceneRect(item);
         return view.intersects(r) ? r.top() * 4 + r.left() + (side && isAncestor(side, item) ? 1e6 : 0) : kNotThatWay;
@@ -979,9 +979,9 @@ void InputRouter::rightStick()
     QString want;
     if (inPlayer() && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
         if (std::abs(x) >= std::abs(y))
-            want = x < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward");
+            want = x < 0 ? u"seekBack"_s : u"seekForward"_s;
         else
-            want = y < 0 ? QStringLiteral("volumeUp") : QStringLiteral("volumeDown");
+            want = y < 0 ? u"volumeUp"_s : u"volumeDown"_s;
     }
     if (!assign(m_rightAction, want))
         return;
@@ -990,7 +990,7 @@ void InputRouter::rightStick()
     if (want.isEmpty())
         return;
     emit action(want, 0);
-    m_rightRepeat.start(want.startsWith(QLatin1String("seek")) ? 300 : 150);
+    m_rightRepeat.start(want.startsWith("seek"_L1) ? 300 : 150);
 }
 
 void InputRouter::setGamepads(int count, const QString& name)

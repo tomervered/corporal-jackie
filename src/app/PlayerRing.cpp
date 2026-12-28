@@ -31,7 +31,7 @@ QList<QQuickItem*> rowsOf(QQuickItem* panel)
 QQuickItem* startOf(const QList<QQuickItem*>& buttons)
 {
     const auto play = std::find_if(buttons.begin(), buttons.end(), [](const QQuickItem* b) {
-        return b->objectName() == QLatin1String("playPause") || b->objectName() == QLatin1String("tvPlayPause");
+        return b->objectName() == "playPause"_L1 || b->objectName() == "tvPlayPause"_L1;
     });
     return play != buttons.end() ? *play : buttons.first();
 }
@@ -140,8 +140,8 @@ bool PlayerRing::move(const QString& way)
         m_pending = way;
         return true;
     }
-    const bool left = way == QLatin1String("left"), right = way == QLatin1String("right");
-    const bool up = way == QLatin1String("up"), down = way == QLatin1String("down");
+    const bool left = way == "left"_L1, right = way == "right"_L1;
+    const bool up = way == "up"_L1, down = way == "down"_L1;
     const QList<QQuickItem*> corner = m_panel ? QList<QQuickItem*>() : pressable(m_cornerButtons);
     const QList<QQuickItem*> buttons = m_panel ? rowsOf(m_panel) : pressable(m_buttons);
     QList<QQuickItem*> targets = buttons + corner;
@@ -247,8 +247,8 @@ bool PlayerRing::press()
 
 bool PlayerRing::slide(const QString& way)
 {
-    const bool left = way == QLatin1String("left");
-    if (!m_item || !m_item->inherits("QQuickSlider") || (!left && way != QLatin1String("right"))
+    const bool left = way == "left"_L1;
+    if (!m_item || !m_item->inherits("QQuickSlider") || (!left && way != "right"_L1)
         || m_item->property("orientation").toInt() == Qt::Vertical)
         return false;
     if (m_item == m_seekBar) {

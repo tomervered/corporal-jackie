@@ -56,12 +56,12 @@ bool isAndroidTv()
     // UiModeManager.getCurrentModeType() == UI_MODE_TYPE_TELEVISION, or a
     // device that says it has the TV home screen (leanback).
     const QJniObject uiMode = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
-                                                       QJniObject::fromString(QStringLiteral("uimode")).object());
+                                                       QJniObject::fromString(u"uimode"_s).object());
     if (uiMode.isValid() && uiMode.callMethod<jint>("getCurrentModeType") == 4)
         return true;
     const QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
     return pm.isValid() && pm.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z",
-                                                  QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
+                                                  QJniObject::fromString(u"android.software.leanback"_s).object());
 }
 
 QList<std::pair<QString, QString>> androidDrives()

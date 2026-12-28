@@ -10,7 +10,7 @@
 namespace cj {
 
 namespace {
-const QString kImageCacheKey = QStringLiteral("cache/imagesMB");
+const QString kImageCacheKey = u"cache/imagesMB"_s;
 
 qint64 folderSize(const QString& path)
 {
@@ -99,10 +99,10 @@ void Caches::setImageCacheMB(int mb)
 QString Caches::describe(qint64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return QStringLiteral("under 1 MB");
+        return u"under 1 MB"_s;
     if (bytes < qint64(1024) * 1024 * 1024)
-        return QStringLiteral("%1 MB").arg(bytes / (1024 * 1024));
-    return QStringLiteral("%1 GB").arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);
+        return u"%1 MB"_s.arg(bytes / (1024 * 1024));
+    return u"%1 GB"_s.arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);
 }
 
 void Caches::runInBackground(std::function<void()> job)

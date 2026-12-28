@@ -150,13 +150,13 @@ QString upscalerName(Upscaler u)
 {
     switch (u) {
     case Upscaler::Off:       break;
-    case Upscaler::Fsr:       return QStringLiteral("AMD FSR 1");
-    case Upscaler::Sgsr:      return QStringLiteral("Snapdragon GSR");
-    case Upscaler::Cas:       return QStringLiteral("AMD CAS");
-    case Upscaler::Anime4k:   return QStringLiteral("Anime4K");
-    case Upscaler::NvidiaVsr: return QStringLiteral("NVIDIA VSR");
-    case Upscaler::IntelVsr:  return QStringLiteral("Intel VSR");
-    case Upscaler::MetalFx:   return QStringLiteral("Apple MetalFX");
+    case Upscaler::Fsr:       return u"AMD FSR 1"_s;
+    case Upscaler::Sgsr:      return u"Snapdragon GSR"_s;
+    case Upscaler::Cas:       return u"AMD CAS"_s;
+    case Upscaler::Anime4k:   return u"Anime4K"_s;
+    case Upscaler::NvidiaVsr: return u"NVIDIA VSR"_s;
+    case Upscaler::IntelVsr:  return u"Intel VSR"_s;
+    case Upscaler::MetalFx:   return u"Apple MetalFX"_s;
     }
     return {};
 }
@@ -176,7 +176,7 @@ bool isShader(Upscaler u)
 Capabilities MpvPlayer::vsrCapabilities(unsigned vendorId, const QString& adapterName)
 {
     // NVIDIA: RTX 20 series and later (a GTX has no VSR).
-    if (vendorId == 0x10DE && adapterName.contains(QLatin1String("RTX"), Qt::CaseInsensitive))
+    if (vendorId == 0x10DE && adapterName.contains("RTX"_L1, Qt::CaseInsensitive))
         return Capability::UpscaleNvidiaVsr;
     // Intel: the Xe generation (11th gen Core and later): Arc, Iris Xe, UHD
     // Graphics 7xx, and the plain "UHD Graphics" of 12th to 14th gen laptop
@@ -185,8 +185,7 @@ Capabilities MpvPlayer::vsrCapabilities(unsigned vendorId, const QString& adapte
     // fails on first use, and the target turns VSR off and says so.
     if (vendorId == 0x8086) {
         static const QRegularExpression xe(
-            QStringLiteral("\\bArc\\b|Iris(\\(R\\))? Xe|UHD Graphics( 7\\d\\d)?$"),
-            QRegularExpression::CaseInsensitiveOption);
+            u"\\bArc\\b|Iris(\\(R\\))? Xe|UHD Graphics( 7\\d\\d)?$"_s, QRegularExpression::CaseInsensitiveOption);
         if (xe.match(adapterName.trimmed()).hasMatch())
             return Capability::UpscaleIntelVsr;
     }
@@ -204,12 +203,12 @@ QString MpvPlayer::vsrFilter(Upscaler upscaler, int videoHeight, int targetHeigh
     // a 1440p screen, and mpv shrank it again, ~5 points of NVIDIA load over
     // VLC (2026-12-13). A resize applies once it settles (m_vsrTimer).
     const double factor = qBound(1.05, std::ceil(10000.0 * target / videoHeight) / 10000.0, 4.0);
-    QString filter = QStringLiteral("d3d11vpp=scaling-mode=%1:scale=%2")
-        .arg(upscaler == Upscaler::NvidiaVsr ? QStringLiteral("nvidia") : QStringLiteral("intel"))
+    QString filter = u"d3d11vpp=scaling-mode=%1:scale=%2"_s
+        .arg(upscaler == Upscaler::NvidiaVsr ? u"nvidia"_s : u"intel"_s)
         .arg(factor, 0, 'f', 4);
     // Only Intel VSR has the compatibility mode; NVIDIA keeps its own path.
     if (upscaler == Upscaler::IntelVsr && intelCopyback)
-        filter += QStringLiteral(":intel-copyback=yes");
+        filter += u":intel-copyback=yes"_s;
     return filter;
 }
 
@@ -220,15 +219,15 @@ QString MpvPlayer::upscalerStatus(Upscaler upscaler, int videoHeight, int target
     if (name.isEmpty() || videoHeight <= 0)
         return {};
     if (target > 0 && target <= videoHeight)
-        return QStringLiteral("%1 idle · the video is already %2p").arg(name).arg(videoHeight);
+        return u"%1 idle · the video is already %2p"_s.arg(name).arg(videoHeight);
     if (isShader(upscaler))
-        return target > 0 ? QStringLiteral("%1 on · %2p → %3p").arg(name).arg(videoHeight).arg(target)
-                          : QStringLiteral("%1 on · %2p → screen size").arg(name).arg(videoHeight);
+        return target > 0 ? u"%1 on · %2p → %3p"_s.arg(name).arg(videoHeight).arg(target)
+                          : u"%1 on · %2p → screen size"_s.arg(name).arg(videoHeight);
     // VSR: only the size of the frames the filter hands on shows that the
     // driver did the scaling.
     if (filterSet && outHeight > videoHeight)
-        return QStringLiteral("%1 on · %2p → %3p").arg(name).arg(videoHeight).arg(outHeight);
-    return QStringLiteral("%1 starting…").arg(name);
+        return u"%1 on · %2p → %3p"_s.arg(name).arg(videoHeight).arg(outHeight);
+    return u"%1 starting…"_s.arg(name);
 }
 
 MpvPlayer::MpvPlayer(Mode mode, QObject* parent)
@@ -471,9 +470,9 @@ void MpvPlayer::chooseSurfaceOutput()
 void MpvPlayer::onDecoderChanged()
 {
     if (m_mode != Mode::NativeWindow || !m_direct || m_surface == 0 || m_hwdecCurrent.isEmpty()
-        || m_hwdecCurrent == QLatin1String("mediacodec"))
+        || m_hwdecCurrent == "mediacodec"_L1)
         return;
-    if (m_hwdecCurrent == QLatin1String("no") && refuseTooHeavy(m_videoWidth))
+    if (m_hwdecCurrent == "no"_L1 && refuseTooHeavy(m_videoWidth))
         return;
     m_rendererForFile = true;
     chooseSurfaceOutput();
@@ -488,7 +487,7 @@ bool MpvPlayer::refuseTooHeavy(int width)
         return false;
     qCWarning(lcTargets) << "No chip decodes this video and it is" << width << "wide: not played";
     stop();
-    emit errorOccurred(PlaybackError::TooHeavy, QStringLiteral("no hardware decoder for this video"));
+    emit errorOccurred(PlaybackError::TooHeavy, u"no hardware decoder for this video"_s);
     return true;
 }
 
@@ -856,7 +855,7 @@ void MpvPlayer::prepareVideoOutput()
         return;
     for (int i = 0; tracks.format == MPV_FORMAT_NODE_ARRAY && i < tracks.u.list->num; ++i) {
         const mpv_node& track = tracks.u.list->values[i];
-        if (nodeString(track, "type") != QLatin1String("video") || nodeFlag(track, "image"))
+        if (nodeString(track, "type") != "video"_L1 || nodeFlag(track, "image"))
             continue;
         // needsRenderer() asks before the first frame tells.
         if (const int width = int(nodeInt(track, "demux-w")); width > 0)
@@ -887,7 +886,7 @@ void MpvPlayer::prepareVsrFilter()
             int videoTracks = 0;
             for (int i = 0; i < tracks.u.list->num; ++i) {
                 const auto& track = tracks.u.list->values[i];
-                if (nodeString(track, "type") == QLatin1String("video") && !nodeFlag(track, "image")) {
+                if (nodeString(track, "type") == "video"_L1 && !nodeFlag(track, "image")) {
                     ++videoTracks;
                     height = int(nodeInt(track, "demux-h"));
                 }
@@ -1014,7 +1013,7 @@ void MpvPlayer::setSubtitleStyle(const SubtitleStyle& style)
     setProperty("sub-ass-override", style.restyleAll ? "force" : "scale");
     // A picture subtitle (PGS, DVD) can't take a colour, but White makes it
     // grey-white, so a yellow one turns white.
-    setProperty("sub-gray", style.color.compare(QLatin1String("#FFFFFF"), Qt::CaseInsensitive) == 0 ? "yes" : "no");
+    setProperty("sub-gray", style.color.compare("#FFFFFF"_L1, Qt::CaseInsensitive) == 0 ? "yes" : "no");
 }
 
 void MpvPlayer::setAudioDelay(double seconds)    { setProperty("audio-delay", number(seconds)); }
@@ -1050,8 +1049,8 @@ void MpvPlayer::setScreenFit(const QString& fit)
 {
     if (assign(m_screenFit, fit))
         emit outputChanged();
-    setProperty("panscan", QByteArray(fit == QLatin1String("crop") ? "1.0" : "0.0"));
-    setProperty("keepaspect", QByteArray(fit == QLatin1String("stretch") ? "no" : "yes"));
+    setProperty("panscan", QByteArray(fit == "crop"_L1 ? "1.0" : "0.0"));
+    setProperty("keepaspect", QByteArray(fit == "stretch"_L1 ? "no" : "yes"));
 }
 
 void MpvPlayer::setCrop(const QString& ratio)
@@ -1079,7 +1078,7 @@ void MpvPlayer::applyCrop()
             h = int(w / r);
             y = (m_outHeight - h) / 2;
         }
-        crop = QStringLiteral("%1x%2+%3+%4").arg(w).arg(h).arg(x).arg(y).toUtf8();
+        crop = u"%1x%2+%3+%4"_s.arg(w).arg(h).arg(x).arg(y).toUtf8();
     }
     // Setting it again with the same value changes nothing, and mpv reports
     // the size again after a crop: do not go round in circles.
@@ -1183,7 +1182,7 @@ void MpvPlayer::setHardwareDecoding(bool enabled)
 
 std::unique_ptr<QTemporaryFile> MpvPlayer::writeShader(const QByteArray& text)
 {
-    auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + QStringLiteral("/cj-shader-XXXXXX.glsl"));
+    auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + u"/cj-shader-XXXXXX.glsl"_s);
     if (!file->open() || file->write(text) != text.size() || !file->flush())
         return nullptr;
     file->close();  // the file stays until the object goes
@@ -1196,10 +1195,10 @@ QByteArray MpvPlayer::upscalerShader(Upscaler upscaler, int targetHeight)
 {
     if (!isShader(upscaler))
         return {};
-    QFile source(upscaler == Upscaler::Sgsr      ? QStringLiteral(":/cj/shaders/sgsr1.glsl")
-                 : upscaler == Upscaler::Cas     ? QStringLiteral(":/cj/shaders/cas.glsl")
-                 : upscaler == Upscaler::Anime4k ? QStringLiteral(":/cj/shaders/anime4k_upscale_s.glsl")
-                                                 : QStringLiteral(":/cj/shaders/fsr1.glsl"));
+    QFile source(upscaler == Upscaler::Sgsr      ? u":/cj/shaders/sgsr1.glsl"_s
+                 : upscaler == Upscaler::Cas     ? u":/cj/shaders/cas.glsl"_s
+                 : upscaler == Upscaler::Anime4k ? u":/cj/shaders/anime4k_upscale_s.glsl"_s
+                                                 : u":/cj/shaders/fsr1.glsl"_s);
     if (!source.open(QIODevice::ReadOnly))
         return {};
     // mpv reads "//!" lines up to '\n'; a '\r' from a Windows checkout would
@@ -1287,7 +1286,7 @@ void MpvPlayer::applyVsrFilter()
 void MpvPlayer::renderUpscalerFailed()
 {
     if (m_upscaler == Upscaler::MetalFx)
-        turnUpscalerOff(QStringLiteral("MetalFX failed on this Mac"));
+        turnUpscalerOff(u"MetalFX failed on this Mac"_s);
 }
 
 void MpvPlayer::turnUpscalerOff(const QString& why)
@@ -1295,8 +1294,8 @@ void MpvPlayer::turnUpscalerOff(const QString& why)
     const QString name = upscalerName(m_upscaler);
     qCWarning(lcTargets).noquote() << why << "; upscaling turned off";
     setUpscaler(Upscaler::Off, m_upscaleHeight);
-    emit settingChanged(QStringLiteral("upscaler"), QStringLiteral("off"));
-    m_upscalerStatus = QStringLiteral("%1 off · this graphics card or driver could not run it").arg(name);
+    emit settingChanged(u"upscaler"_s, u"off"_s);
+    m_upscalerStatus = u"%1 off · this graphics card or driver could not run it"_s.arg(name);
     emit upscalerStatusChanged(m_upscalerStatus, true);
 }
 
@@ -1306,7 +1305,7 @@ void MpvPlayer::updateUpscalerStatus()
     QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
     if (vsrPausedOnBattery() && !status.isEmpty()) {
         const QString standIn = upscalerStatus(Upscaler::Fsr, m_videoHeight, target, m_outHeight, false);
-        status = QStringLiteral("NVIDIA VSR paused on battery · %1").arg(standIn);
+        status = u"NVIDIA VSR paused on battery · %1"_s.arg(standIn);
     }
     if (!assign(m_upscalerStatus, status))
         return;
@@ -1385,7 +1384,7 @@ void MpvPlayer::processEvents()
         }
         case MPV_EVENT_SHUTDOWN:
             qCWarning(lcTargets) << "mpv shut down unexpectedly";
-            emit errorOccurred(PlaybackError::Internal, QStringLiteral("mpv shut down"));
+            emit errorOccurred(PlaybackError::Internal, u"mpv shut down"_s);
             return;
         default:
             break;
@@ -1424,7 +1423,7 @@ void MpvPlayer::onFileEnded(const mpv_event_end_file* end)
     const bool stopped = end->reason == MPV_END_FILE_REASON_STOP || end->reason == MPV_END_FILE_REASON_QUIT;
     if (m_fileLoaded)
         qCInfo(lcTiming).noquote() << "Playback ended: decoder"
-                                   << (decodesInHardware() ? m_hwdecCurrent : QStringLiteral("software"))
+                                   << (decodesInHardware() ? m_hwdecCurrent : u"software"_s)
                                    << "| dropped" << m_dropped << "drawing," << m_decoderDropped << "decoding";
     if (!failed && !stopped)
         return;  // the end of the file or a redirect: nothing to do here
@@ -1483,17 +1482,17 @@ void MpvPlayer::onMpvLog(const mpv_event_log_message* message)
     // (The renderer logs as "vo/..." or, through the render API, "libmpv_render".)
     const bool fromRenderer = qstrncmp(message->prefix, "vo", 2) == 0
                               || qstrncmp(message->prefix, "libmpv_render", 13) == 0;
-    const bool aboutShader = text.contains(QLatin1String("shader"), Qt::CaseInsensitive)
-                             || text.contains(QLatin1String("error"), Qt::CaseInsensitive);
+    const bool aboutShader = text.contains("shader"_L1, Qt::CaseInsensitive)
+                             || text.contains("error"_L1, Qt::CaseInsensitive);
     if (isShader(m_upscaler) && fromRenderer && aboutShader)
-        turnUpscalerOff(QStringLiteral("The upscaler's shader failed on this graphics driver"));
+        turnUpscalerOff(u"The upscaler's shader failed on this graphics driver"_s);
 
     // The same for VSR: the driver refused it, or the filter could
     // not start (no Direct3D 11 device: another GPU drives the window).
-    const bool aboutVsr = text.contains(QLatin1String("Super Resolution")) || text.contains(QLatin1String("d3d11vpp"))
+    const bool aboutVsr = text.contains("Super Resolution"_L1) || text.contains("d3d11vpp"_L1)
                           || QByteArray(message->prefix).contains("d3d11vpp");
     if (isVsr(m_upscaler) && aboutVsr)
-        turnUpscalerOff(QStringLiteral("Video Super Resolution failed on this graphics card"));
+        turnUpscalerOff(u"Video Super Resolution failed on this graphics card"_s);
 }
 
 // Every mpv property the app follows, and what a change of it does. Most
@@ -1597,7 +1596,7 @@ std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
         {"ab-loop-b", MPV_FORMAT_DOUBLE, [](P& p, Value v) { p.passOn("abLoopB", v, -1); }},
         // "16:9", "1.777778", or "-1"/"no" for the file's own.
         {"video-aspect-override", MPV_FORMAT_STRING, [](P& p, Value v) {
-             emit p.settingChanged(QStringLiteral("aspectRatio"), qMax(0.0, parseRatio(stringOf(v))));
+             emit p.settingChanged(u"aspectRatio"_s, qMax(0.0, parseRatio(stringOf(v))));
          }},
         {"brightness", MPV_FORMAT_INT64, [](P& p, Value v) { p.equalizerReported("brightness", p.m_eq.brightness, v); }},
         {"contrast", MPV_FORMAT_INT64, [](P& p, Value v) { p.equalizerReported("contrast", p.m_eq.contrast, v); }},
@@ -1608,11 +1607,11 @@ std::span<const MpvPlayer::ObservedProperty> MpvPlayer::observedProperties()
              const QString hwdec = stringOf(v);
              if (hwdec.isEmpty())
                  return;
-             if (assign(p.m_hwdecEnabled, hwdec != QLatin1String("no")))
+             if (assign(p.m_hwdecEnabled, hwdec != "no"_L1))
                  p.emitStats();
-             emit p.settingChanged(QStringLiteral("hardwareDecoding"), p.m_hwdecEnabled);
+             emit p.settingChanged(u"hardwareDecoding"_s, p.m_hwdecEnabled);
          }},
-        {"fullscreen", MPV_FORMAT_FLAG, [](P& p, Value v) { emit p.settingChanged(QStringLiteral("fullScreen"), flagOf(v)); }},
+        {"fullscreen", MPV_FORMAT_FLAG, [](P& p, Value v) { emit p.settingChanged(u"fullScreen"_s, flagOf(v)); }},
     };
     return observed;
 }
@@ -1651,13 +1650,13 @@ void MpvPlayer::colorKeyPressed(const char* setting, int& value, const mpv_event
     emit settingChanged(QLatin1String(setting), value);
 }
 
-bool MpvPlayer::decodesInHardware() const { return !m_hwdecCurrent.isEmpty() && m_hwdecCurrent != QLatin1String("no"); }
+bool MpvPlayer::decodesInHardware() const { return !m_hwdecCurrent.isEmpty() && m_hwdecCurrent != "no"_L1; }
 
 QString MpvPlayer::upscalerLabel() const
 {
     if (m_upscaler == Upscaler::Off)
-        return QStringLiteral("off");
-    return upscalerName(m_upscaler) + (m_upscaleHeight > 0 ? QStringLiteral(" to %1p").arg(m_upscaleHeight) : QStringLiteral(" to window size"));
+        return u"off"_s;
+    return upscalerName(m_upscaler) + (m_upscaleHeight > 0 ? u" to %1p"_s.arg(m_upscaleHeight) : u" to window size"_s);
 }
 
 void MpvPlayer::reportPresentationGap(uint64_t epoch, qint64 milliseconds)
@@ -1686,21 +1685,21 @@ void MpvPlayer::emitStats()
     if (!m_statsWatched)
         return;
     emit statsChanged({
-        {QStringLiteral("Decoder"), decodesInHardware() ? m_hwdecCurrent + QStringLiteral(" (hardware)") : QStringLiteral("software")},
-        {QStringLiteral("HW decoding"), m_hwdecEnabled ? QStringLiteral("allowed") : QStringLiteral("off")},
-        {QStringLiteral("Codec"), m_videoCodec.isEmpty() ? QStringLiteral("-") : m_videoCodec},
-        {QStringLiteral("Resolution"), m_videoWidth > 0 ? QStringLiteral("%1×%2").arg(m_videoWidth).arg(m_videoHeight) : QStringLiteral("-")},
-        {QStringLiteral("Upscaler"), upscalerLabel()},
-        {QStringLiteral("Upscaler now"), m_upscalerStatus.isEmpty() ? QStringLiteral("-") : m_upscalerStatus},
-        {QStringLiteral("FPS"), m_fps > 0 ? QString::number(m_fps, 'f', 2) : QStringLiteral("-")},
+        {u"Decoder"_s, decodesInHardware() ? m_hwdecCurrent + u" (hardware)"_s : u"software"_s},
+        {u"HW decoding"_s, m_hwdecEnabled ? u"allowed"_s : u"off"_s},
+        {u"Codec"_s, m_videoCodec.isEmpty() ? u"-"_s : m_videoCodec},
+        {u"Resolution"_s, m_videoWidth > 0 ? u"%1×%2"_s.arg(m_videoWidth).arg(m_videoHeight) : u"-"_s},
+        {u"Upscaler"_s, upscalerLabel()},
+        {u"Upscaler now"_s, m_upscalerStatus.isEmpty() ? u"-"_s : m_upscalerStatus},
+        {u"FPS"_s, m_fps > 0 ? QString::number(m_fps, 'f', 2) : u"-"_s},
         // Dropped by the output (too slow to draw, or timing), dropped by
         // the decoder (too slow to decode), late, and shown at the wrong
         // refresh: which one grows says why playback stutters.
-        {QStringLiteral("Dropped frames"), QStringLiteral("%1 drawing, %2 decoding").arg(m_dropped).arg(m_decoderDropped)},
-        {QStringLiteral("Late frames"), QStringLiteral("%1 delayed, %2 mistimed").arg(m_delayed).arg(m_mistimed)},
-        {QStringLiteral("Qt presentation gaps"), m_mode == Mode::Video
-            ? QStringLiteral("%1 (%2 ms longest)").arg(m_presentationGaps).arg(m_longestPresentationGap)
-            : QStringLiteral("-")},
+        {u"Dropped frames"_s, u"%1 drawing, %2 decoding"_s.arg(m_dropped).arg(m_decoderDropped)},
+        {u"Late frames"_s, u"%1 delayed, %2 mistimed"_s.arg(m_delayed).arg(m_mistimed)},
+        {u"Qt presentation gaps"_s, m_mode == Mode::Video
+            ? u"%1 (%2 ms longest)"_s.arg(m_presentationGaps).arg(m_longestPresentationGap)
+            : u"-"_s},
     });
 }
 
@@ -1713,9 +1712,9 @@ QList<Track> MpvPlayer::parseTracks(const mpv_node* node)
         const mpv_node& t = node->u.list->values[i];
         const QString type = nodeString(t, "type");
         Track track;
-        if (type == QLatin1String("video"))      track.type = Track::Type::Video;
-        else if (type == QLatin1String("audio")) track.type = Track::Type::Audio;
-        else if (type == QLatin1String("sub"))   track.type = Track::Type::Subtitle;
+        if (type == "video"_L1)      track.type = Track::Type::Video;
+        else if (type == "audio"_L1) track.type = Track::Type::Audio;
+        else if (type == "sub"_L1)   track.type = Track::Type::Subtitle;
         else continue;
         track.id = int(nodeInt(t, "id"));
         track.title = nodeString(t, "title");

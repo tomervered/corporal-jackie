@@ -3,6 +3,9 @@
 // the common parts of C++ and of Qt's core, the log and assign(). Every header
 // includes this, itself or through another; parts used in one place (Quick,
 // Network, libtorrent, mpv) stay in the file that uses them.
+//
+// Fixed text is written u"words"_s (a QString) or "words"_L1 (to compare with
+// or look up); both are made by the compiler and cost nothing at run time.
 
 #include "Assign.h"
 #include "Logging.h"
@@ -56,3 +59,5 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+using namespace Qt::StringLiterals;

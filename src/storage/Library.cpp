@@ -13,9 +13,9 @@ QString episodeLabel(const HistoryEntry& e)
 {
     QString label;
     if (e.season > 0 || e.episode > 0)
-        label = QStringLiteral("S%1 E%2").arg(e.season).arg(e.episode);
+        label = u"S%1 E%2"_s.arg(e.season).arg(e.episode);
     if (!e.videoTitle.isEmpty() && e.videoTitle != e.itemName)
-        label += (label.isEmpty() ? QString() : QStringLiteral(" · ")) + e.videoTitle;
+        label += (label.isEmpty() ? QString() : u" · "_s) + e.videoTitle;
     return label;
 }
 
@@ -25,20 +25,20 @@ QString episodeLabel(const HistoryEntry& e)
 // episodes.metahub.space. Other posters get none (Home blurs the poster).
 QRegularExpression metahubPoster()
 {
-    static const QRegularExpression re(QStringLiteral("^https://images\\.metahub\\.space/poster/[a-z]+/(tt\\d{1,10})/img$"));
+    static const QRegularExpression re(u"^https://images\\.metahub\\.space/poster/[a-z]+/(tt\\d{1,10})/img$"_s);
     return re;
 }
 QString backdropFor(const HistoryEntry& e)
 {
     const QRegularExpressionMatch m = metahubPoster().match(e.poster);
-    return m.hasMatch() ? QStringLiteral("https://images.metahub.space/background/medium/%1/img").arg(m.captured(1)) : QString();
+    return m.hasMatch() ? u"https://images.metahub.space/background/medium/%1/img"_s.arg(m.captured(1)) : QString();
 }
 QString stillFor(const HistoryEntry& e)
 {
     const QRegularExpressionMatch m = metahubPoster().match(e.poster);
     if (!m.hasMatch() || e.season <= 0 || e.episode <= 0)
         return {};
-    return QStringLiteral("https://episodes.metahub.space/%1/%2/%3/w780.jpg").arg(m.captured(1)).arg(e.season).arg(e.episode);
+    return u"https://episodes.metahub.space/%1/%2/%3/w780.jpg"_s.arg(m.captured(1)).arg(e.season).arg(e.episode);
 }
 } // namespace
 
@@ -134,7 +134,7 @@ void Library::save(const PlayableSource& source, double position, double duratio
     if (m_current && m_current->url == source.url) {
         e = m_current->entry;
     } else {
-        e.key = QStringLiteral("url:") + LibraryDatabase::sourceKey(source);
+        e.key = u"url:"_s + LibraryDatabase::sourceKey(source);
         e.itemName = source.title;
     }
     e.source = source;
@@ -156,7 +156,7 @@ QVariantList Library::continueWatching() const
             {"videoId", e.videoId},
             {"upNext", row.upNext},
             {"name", e.itemName.isEmpty() ? e.source.title : e.itemName},
-            {"subtitle", row.upNext ? QStringLiteral("Next: ") + episodeLabel(e) : episodeLabel(e)},
+            {"subtitle", row.upNext ? u"Next: "_s + episodeLabel(e) : episodeLabel(e)},
             {"poster", e.poster},
             {"backdrop", backdropFor(e)},
             {"still", stillFor(e)},
@@ -194,18 +194,18 @@ QVariantList Library::sortedItems(const QString& type, const QString& order, con
     const auto text = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toString(); };
     const auto time = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toLongLong(); };
     const auto seen = [&](const QVariant& i) {
-        return text(i, "type") == QLatin1String("movie") ? progress(text(i, "key") + QLatin1Char(':') + text(i, "id")) >= 1
+        return text(i, "type") == "movie"_L1 ? progress(text(i, "key") + QLatin1Char(':') + text(i, "id")) >= 1
                                                          : time(i, "watchedAt") > 0;
     };
     out.removeIf([&](const QVariant& i) {
         return (!type.isEmpty() && text(i, "type") != type)
-            || (!watched.isEmpty() && seen(i) != (watched == QLatin1String("watched")));
+            || (!watched.isEmpty() && seen(i) != (watched == "watched"_L1));
     });
-    if (order == QLatin1String("name"))
+    if (order == "name"_L1)
         std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
             return QString::localeAwareCompare(text(a, "name"), text(b, "name")) < 0;
         });
-    else if (order == QLatin1String("watched"))
+    else if (order == "watched"_L1)
         std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
             return std::pair(time(a, "watchedAt"), time(a, "addedAt")) > std::pair(time(b, "watchedAt"), time(b, "addedAt"));
         });
@@ -422,7 +422,7 @@ QString Library::exportTo(const QUrl& file, bool everything) const
 {
     const auto mode = everything ? LibraryDatabase::ExportMode::Full : LibraryDatabase::ExportMode::Shareable;
     if (const QString error = writeFile(pickedPath(file), m_storage.exportJson(mode)); !error.isEmpty())
-        return QStringLiteral("Could not save the file (%1).").arg(error);
+        return u"Could not save the file (%1)."_s.arg(error);
     qCInfo(lcStorage).noquote() << "Exported to" << pickedPath(file);
     return {};
 }
@@ -434,11 +434,11 @@ std::optional<QByteArray> readExport(const QString& path, QString* error)
 {
     QFile in(path);
     if (!in.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("Could not open the file (%1).").arg(in.errorString());
+        *error = u"Could not open the file (%1)."_s.arg(in.errorString());
         return std::nullopt;
     }
     if (in.size() > 256 * 1024 * 1024) {
-        *error = QStringLiteral("That file is too large to be an export.");
+        *error = u"That file is too large to be an export."_s;
         return std::nullopt;
     }
     return in.readAll();

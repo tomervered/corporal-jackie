@@ -9,12 +9,12 @@ namespace {
 QString codecName(const QString& codec)
 {
     static const QHash<QString, QString> names{
-        {QStringLiteral("subrip"), QStringLiteral("SRT")}, {QStringLiteral("ass"), QStringLiteral("ASS")},
-        {QStringLiteral("ssa"), QStringLiteral("SSA")}, {QStringLiteral("webvtt"), QStringLiteral("WebVTT")},
-        {QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("PGS")}, {QStringLiteral("dvd_subtitle"), QStringLiteral("VobSub")},
-        {QStringLiteral("mov_text"), QStringLiteral("Text")}, {QStringLiteral("eac3"), QStringLiteral("E-AC-3")},
-        {QStringLiteral("ac3"), QStringLiteral("AC-3")}, {QStringLiteral("truehd"), QStringLiteral("TrueHD")},
-        {QStringLiteral("opus"), QStringLiteral("Opus")}, {QStringLiteral("vorbis"), QStringLiteral("Vorbis")}};
+        {u"subrip"_s, u"SRT"_s}, {u"ass"_s, u"ASS"_s},
+        {u"ssa"_s, u"SSA"_s}, {u"webvtt"_s, u"WebVTT"_s},
+        {u"hdmv_pgs_subtitle"_s, u"PGS"_s}, {u"dvd_subtitle"_s, u"VobSub"_s},
+        {u"mov_text"_s, u"Text"_s}, {u"eac3"_s, u"E-AC-3"_s},
+        {u"ac3"_s, u"AC-3"_s}, {u"truehd"_s, u"TrueHD"_s},
+        {u"opus"_s, u"Opus"_s}, {u"vorbis"_s, u"Vorbis"_s}};
     return names.value(codec.toLower(), codec.toUpper());
 }
 
@@ -25,12 +25,12 @@ QString trackFormat(const Track& t)
     const QString codec = t.codec.isEmpty() ? QString() : codecName(t.codec);
     if (t.type != Track::Type::Audio || t.channels <= 0)
         return codec;
-    const QString layout = t.channels == 1   ? QStringLiteral("Mono")
-                           : t.channels == 2 ? QStringLiteral("Stereo")
-                           : t.channels == 6 ? QStringLiteral("5.1")
-                           : t.channels == 8 ? QStringLiteral("7.1")
-                                             : QStringLiteral("%1 ch").arg(t.channels);
-    return codec.isEmpty() ? layout : layout + QStringLiteral(" · ") + codec;
+    const QString layout = t.channels == 1   ? u"Mono"_s
+                           : t.channels == 2 ? u"Stereo"_s
+                           : t.channels == 6 ? u"5.1"_s
+                           : t.channels == 8 ? u"7.1"_s
+                                             : u"%1 ch"_s.arg(t.channels);
+    return codec.isEmpty() ? layout : layout + u" · "_s + codec;
 }
 
 } // namespace
@@ -45,7 +45,7 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
             continue;
         QString label = t.title;
         if (!t.language.isEmpty())
-            label = label.isEmpty() ? t.language : QStringLiteral("%1 (%2)").arg(label, t.language);
+            label = label.isEmpty() ? t.language : u"%1 (%2)"_s.arg(label, t.language);
         if (label.isEmpty())
             label = tr("Track %1").arg(t.id);
         if (t.external)
@@ -54,13 +54,12 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
         // track's own title when it says more ("English · SDH"), and where
         // the track comes from underneath.
         const QLocale locale(t.language);
-        const bool known = !t.language.isEmpty() && locale.language() != QLocale::C
-                           && t.language != QLatin1String("und");
+        const bool known = !t.language.isEmpty() && locale.language() != QLocale::C && t.language != "und"_L1;
         const QString languageName = known ? QLocale::languageToString(locale.language()) : QString();
         QString name = languageName;
         if (!t.title.isEmpty() && t.title.compare(languageName, Qt::CaseInsensitive) != 0
             && t.title.compare(t.language, Qt::CaseInsensitive) != 0)
-            name = name.isEmpty() ? t.title : name + QStringLiteral(" · ") + t.title;
+            name = name.isEmpty() ? t.title : name + u" · "_s + t.title;
         if (name.isEmpty())
             name = tr("Track %1").arg(t.id);
         QStringList detail{t.external ? tr("From a file") : tr("Embedded")};
@@ -68,14 +67,14 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
             detail << codecName(t.codec);
         if (t.isDefault)
             detail << tr("Default");
-        list.append(QVariantMap{{QStringLiteral("id"), t.id},
-                                {QStringLiteral("label"), label},
-                                {QStringLiteral("name"), name},
-                                {QStringLiteral("detail"), detail.join(QStringLiteral(" · "))},
-                                {QStringLiteral("format"), trackFormat(t)},
-                                {QStringLiteral("language"), t.language},
-                                {QStringLiteral("codec"), t.codec},
-                                {QStringLiteral("selected"), t.selected}});
+        list.append(QVariantMap{{u"id"_s, t.id},
+                                {u"label"_s, label},
+                                {u"name"_s, name},
+                                {u"detail"_s, detail.join(u" · "_s)},
+                                {u"format"_s, trackFormat(t)},
+                                {u"language"_s, t.language},
+                                {u"codec"_s, t.codec},
+                                {u"selected"_s, t.selected}});
     }
     return list;
 }
@@ -144,7 +143,7 @@ void PlaybackSession::setSubtitleStyle(const SubtitleStyle& style)
     SubtitleStyle s = style;
     s.outline = qBound(0.0, s.outline, 10.0);
     s.background = qBound(0, s.background, 100);
-    static const QRegularExpression rgb(QStringLiteral("^#[0-9A-Fa-f]{6}$"));
+    static const QRegularExpression rgb(u"^#[0-9A-Fa-f]{6}$"_s);
     if (!rgb.match(s.color).hasMatch())
         s.color = SubtitleStyle().color;
     if (require(Capability::SubtitleStyle, "Subtitle style"))
@@ -161,7 +160,7 @@ QVariantList PlaybackSession::chapters() const
 {
     QVariantList list;
     for (const Chapter& c : m_chapters)
-        list.append(QVariantMap{{QStringLiteral("start"), c.start}, {QStringLiteral("title"), c.title}});
+        list.append(QVariantMap{{u"start"_s, c.start}, {u"title"_s, c.title}});
     return list;
 }
 
@@ -203,7 +202,7 @@ QString PlaybackSession::screenshotFolder()
     QString dir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
     if (dir.isEmpty())
         dir = QDir::homePath();
-    return QDir(dir).filePath(QStringLiteral("Corporal Jackie"));
+    return QDir(dir).filePath(u"Corporal Jackie"_s);
 }
 
 void PlaybackSession::screenshot()
@@ -212,10 +211,10 @@ void PlaybackSession::screenshot()
         return;
     const QString dir = screenshotFolder();
     QDir().mkpath(dir);
-    QString name = m_title.isEmpty() ? QStringLiteral("screenshot") : m_title;
-    name.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")), QStringLiteral("_"));
+    QString name = m_title.isEmpty() ? u"screenshot"_s : m_title;
+    name.replace(QRegularExpression(uR"([\\/:*?"<>|])"_s), u"_"_s);
     const int secs = int(m_position);
-    const QString file = QStringLiteral("%1 %2-%3-%4.png")
+    const QString file = u"%1 %2-%3-%4.png"_s
                              .arg(name)
                              .arg(secs / 3600, 2, 10, QLatin1Char('0'))
                              .arg(secs / 60 % 60, 2, 10, QLatin1Char('0'))

@@ -151,8 +151,8 @@ std::shared_ptr<Torrent> Engine::find(const lt::torrent_handle& h)
 bool parseRequest(const QString& uri, lt::add_torrent_params& atp)
 {
     lt::error_code ec;
-    static const QRegularExpression hex40(QStringLiteral("^[0-9a-fA-F]{40}$"));
-    if (uri.startsWith(QLatin1String("magnet:"), Qt::CaseInsensitive)) {
+    static const QRegularExpression hex40(u"^[0-9a-fA-F]{40}$"_s);
+    if (uri.startsWith("magnet:"_L1, Qt::CaseInsensitive)) {
         atp = lt::parse_magnet_uri(uri.toStdString(), ec);
     } else if (hex40.match(uri).hasMatch()) {
         atp = lt::parse_magnet_uri("magnet:?xt=urn:btih:" + uri.toStdString(), ec);

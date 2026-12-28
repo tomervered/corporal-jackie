@@ -52,7 +52,7 @@ void handler(QtMsgType type, const QMessageLogContext& ctx, const QString& msg)
 
 QString formatLine(QtMsgType type, const char* category, const QString& message)
 {
-    return QStringLiteral("%1 %2 [%3] %4")
+    return u"%1 %2 [%3] %4"_s
         .arg(QDateTime::currentDateTime().toString(Qt::ISODateWithMs),
              QString::fromLatin1(levelName(type)),
              QString::fromLatin1(category),
@@ -62,31 +62,30 @@ QString formatLine(QtMsgType type, const char* category, const QString& message)
 QString redactUrl(const QUrl& url)
 {
     if (url.isLocalFile())
-        return QStringLiteral("file:…/") + QFileInfo(url.toLocalFile()).fileName();
+        return u"file:…/"_s + QFileInfo(url.toLocalFile()).fileName();
     const QString scheme = url.scheme().toLower();
-    if (scheme == QLatin1String("magnet")) {
+    if (scheme == "magnet"_L1) {
         // Trackers (tr=) of private sites carry a personal passkey.
-        static const QRegularExpression hash(QStringLiteral("xt=urn:btih:([0-9A-Za-z]+)"));
+        static const QRegularExpression hash(u"xt=urn:btih:([0-9A-Za-z]+)"_s);
         const auto m = hash.match(url.toString());
-        return QStringLiteral("magnet:?xt=urn:btih:") + (m.hasMatch() ? m.captured(1) : QStringLiteral("…"));
+        return u"magnet:?xt=urn:btih:"_s + (m.hasMatch() ? m.captured(1) : u"…"_s);
     }
-    if (scheme == QLatin1String("torrent"))
+    if (scheme == "torrent"_L1)
         return url.toString(QUrl::RemoveUserInfo | QUrl::RemoveQuery | QUrl::RemoveFragment);
     if (scheme.isEmpty() || url.host().isEmpty())
-        return QStringLiteral("(link)");
-    QString out = scheme + QStringLiteral("://") + url.host().toLower();
+        return u"(link)"_s;
+    QString out = scheme + u"://"_s + url.host().toLower();
     if (url.port() >= 0)
         out += QLatin1Char(':') + QString::number(url.port());
-    if ((!url.path().isEmpty() && url.path() != QLatin1String("/")) || url.hasQuery())
-        out += QStringLiteral("/…");
+    if ((!url.path().isEmpty() && url.path() != "/"_L1) || url.hasQuery())
+        out += u"/…"_s;
     return out;
 }
 
 QString redactText(const QString& text)
 {
     // scheme://anything up to whitespace or a quote.
-    static const QRegularExpression link(
-        QStringLiteral(R"(\b(?:[A-Za-z][A-Za-z0-9+.-]*://|magnet:\?)[^\s'"<>]+)"));
+    static const QRegularExpression link(uR"(\b(?:[A-Za-z][A-Za-z0-9+.-]*://|magnet:\?)[^\s'"<>]+)"_s);
     QString out;
     qsizetype last = 0;
     auto it = link.globalMatch(text);
@@ -104,8 +103,8 @@ bool init(const QString& logDir)
     if (!QDir().mkpath(logDir))
         return false;
 
-    const QString current  = QDir(logDir).filePath(QStringLiteral("corporal-jackie.log"));
-    const QString previous = QDir(logDir).filePath(QStringLiteral("corporal-jackie.1.log"));
+    const QString current  = QDir(logDir).filePath(u"corporal-jackie.log"_s);
+    const QString previous = QDir(logDir).filePath(u"corporal-jackie.1.log"_s);
 
     QMutexLocker lock(&g_mutex);
     if (!g_file) {
@@ -139,7 +138,7 @@ void clearFiles()
     if (!g_file)
         return;
     const QFileInfo current(g_file->fileName());
-    QFile::remove(current.dir().filePath(QStringLiteral("corporal-jackie.1.log")));
+    QFile::remove(current.dir().filePath(u"corporal-jackie.1.log"_s));
     g_file->resize(0);
     g_file->seek(0);
 }

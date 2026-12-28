@@ -137,7 +137,7 @@ public:
     // A file name from text that came from outside (a torrent's file name, a
     // link): no folders, no characters Windows refuses, not a reserved
     // Windows name, not empty, at most 180 characters. Public for tests.
-    static QString safeFileName(const QString& name, const QString& fallback = QStringLiteral("video"));
+    static QString safeFileName(const QString& name, const QString& fallback = u"video"_s);
 
 signals:
     void folderChanged();

@@ -115,7 +115,7 @@ private:
     bool arrowKey(int key, Qt::KeyboardModifiers modifiers);
     void light(QQuickItem* item);
     void reveal(QQuickItem* item);
-    bool inPlayer() const { return m_context == QLatin1String("player"); }
+    bool inPlayer() const { return m_context == "player"_L1; }
     void pollGamepads();
 
     QPointer<QQuickWindow> m_window;
@@ -123,7 +123,7 @@ private:
     // window is torn down it is no longer a QQuickWindow (UBSan).
     QObject* m_watched = nullptr;
     QPointer<QQuickItem> m_focusRoot;
-    QString m_context = QStringLiteral("browse");
+    QString m_context = u"browse"_s;
     QString m_gamepadName;
     int m_gamepads = 0;
     bool m_focusMode = false;

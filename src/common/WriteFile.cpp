@@ -7,7 +7,7 @@ namespace cj {
 QString writeFile(const QString& path, const QByteArray& bytes)
 {
     // An Android document: its folder is not ours, so no copy beside it.
-    if (path.startsWith(QLatin1String("content:"))) {
+    if (path.startsWith("content:"_L1)) {
         QFile document(path);
         const bool saved = document.open(QIODevice::WriteOnly | QIODevice::Truncate) && document.write(bytes) == bytes.size()
             && document.flush();

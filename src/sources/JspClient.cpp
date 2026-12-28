@@ -10,8 +10,7 @@ namespace {
 // Streams and subtitles may not: their links can be signed and expire.
 bool staleAllowed(const QString& path)
 {
-    return path.startsWith(QLatin1String("/catalog/")) || path.startsWith(QLatin1String("/meta/"))
-        || path.startsWith(QLatin1String("/search"));
+    return path.startsWith("/catalog/"_L1) || path.startsWith("/meta/"_L1) || path.startsWith("/search"_L1);
 }
 
 QString coolKey(const QString& sourceId, const QString& base)
@@ -81,7 +80,7 @@ void JspClient::get(const QString& sourceId, const QStringList& bases, const QSt
         const int generation = m_generation.value(sourceId);
         QTimer::singleShot(0, this, [this, done, data, sourceId, generation] {
             if (generation != m_generation.value(sourceId))
-                done({}, QStringLiteral("cancelled"), false);
+                done({}, u"cancelled"_s, false);
             else
                 done(data, {}, false);
         });
@@ -103,7 +102,7 @@ void JspClient::get(const QString& sourceId, const QStringList& bases, const QSt
         if (!order.contains(b))
             order << b;
     if (order.isEmpty()) {
-        QTimer::singleShot(0, this, [attempt] { attempt->done({}, QStringLiteral("no address"), false); });
+        QTimer::singleShot(0, this, [attempt] { attempt->done({}, u"no address"_s, false); });
         return;
     }
     if (order.size() == 1)
@@ -113,7 +112,7 @@ void JspClient::get(const QString& sourceId, const QStringList& bases, const QSt
     // The one deadline of this request, whatever the tries are doing.
     QTimer::singleShot(attempt->budgetMs, this, [this, attempt] {
         if (!attempt->finished)
-            fail(attempt, QStringLiteral("timed out"));
+            fail(attempt, u"timed out"_s);
     });
     // Never answers inside get(): callers do not expect it.
     QTimer::singleShot(0, this, [this, attempt] { start(attempt); });
@@ -150,7 +149,7 @@ void JspClient::fail(const std::shared_ptr<Attempt>& attempt, const QString& err
 bool JspClient::isOver(const std::shared_ptr<Attempt>& attempt)
 {
     if (!attempt->finished && attempt->generation != m_generation.value(attempt->sourceId))
-        complete(attempt, {}, QStringLiteral("cancelled"), false);
+        complete(attempt, {}, u"cancelled"_s, false);
     return attempt->finished;
 }
 
@@ -164,17 +163,17 @@ void JspClient::start(const std::shared_ptr<Attempt>& attempt)
         const qint64 until = m_cooldown.value(coolKey(attempt->sourceId, attempt->order.at(attempt->next)));
         if (until <= now)
             break;
-        attempt->lastError = QStringLiteral("rate_limited: try again in %1 s").arg(int((until - now + 999) / 1000));
+        attempt->lastError = u"rate_limited: try again in %1 s"_s.arg(int((until - now + 999) / 1000));
         ++attempt->next;
     }
     if (attempt->next >= attempt->order.size()) {
         if (attempt->pending == 0)
-            fail(attempt, attempt->lastError.isEmpty() ? QStringLiteral("unavailable") : attempt->lastError);
+            fail(attempt, attempt->lastError.isEmpty() ? u"unavailable"_s : attempt->lastError);
         return;   // otherwise a try in flight may still answer
     }
     const int remaining = attempt->budgetMs - int(attempt->clock.elapsed());
     if (remaining <= 0) {
-        fail(attempt, QStringLiteral("timed out"));
+        fail(attempt, u"timed out"_s);
         return;
     }
     const QString base = attempt->order.at(attempt->next++);
@@ -206,15 +205,15 @@ void JspClient::handle(const std::shared_ptr<Attempt>& attempt, const QString& b
         if (reply.isJson) {
             e = jsp::parseEnvelope(reply.json);
         } else {
-            e.code = QStringLiteral("unavailable");   // an HTML error page, or anything else that is not ours
-            e.message = reply.status >= 400 ? QStringLiteral("HTTP %1").arg(reply.status) : QStringLiteral("not a Jackie answer");
+            e.code = u"unavailable"_s;   // an HTML error page, or anything else that is not ours
+            e.message = reply.status >= 400 ? u"HTTP %1"_s.arg(reply.status) : u"not a Jackie answer"_s;
         }
         const bool httpOk = reply.status >= 200 && reply.status < 300;
         if (e.ok && httpOk && !jsp::validData(attempt->path, e.data)) {
             // Says ok but the data is not what the resource promises: not cached, and another mirror is asked.
             e.ok = false;
-            e.code = QStringLiteral("unavailable");
-            e.message = QStringLiteral("malformed answer");
+            e.code = u"unavailable"_s;
+            e.message = u"malformed answer"_s;
         }
         if (e.ok && httpOk) {
             const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -228,14 +227,14 @@ void JspClient::handle(const std::shared_ptr<Attempt>& attempt, const QString& b
         }
         if (e.ok) {   // an answer that says ok under an error status is not trusted
             e.ok = false;
-            e.code = QStringLiteral("unavailable");
-            e.message = QStringLiteral("HTTP %1").arg(reply.status);
+            e.code = u"unavailable"_s;
+            e.message = u"HTTP %1"_s.arg(reply.status);
         }
         if (jsp::isDefinitive(e)) {
             complete(attempt, {}, jsp::describe(e), false);
             return;
         }
-        if (e.code == QLatin1String("rate_limited")) {
+        if (e.code == "rate_limited"_L1) {
             const int seconds = qBound(1, e.retryAfter > 0 ? e.retryAfter : kDefaultCooldownS, kMaxCooldownS);
             m_cooldown.insert(coolKey(attempt->sourceId, base), QDateTime::currentMSecsSinceEpoch() + qint64(seconds) * 1000);
         }

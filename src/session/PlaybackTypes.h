@@ -116,7 +116,7 @@ struct PlayableSource {
         s.title = title;
         const QString scheme = url.scheme().toLower();
         s.kind = url.isLocalFile() ? Kind::LocalFile
-               : (scheme == QLatin1String("magnet") || scheme == QLatin1String("torrent")) ? Kind::Torrent
+               : (scheme == "magnet"_L1 || scheme == "torrent"_L1) ? Kind::Torrent
                : Kind::Http;
         return s;
     }
@@ -134,7 +134,7 @@ struct SubtitleStyle {
     Q_PROPERTY(bool restyleAll MEMBER restyleAll)
 public:
     QString font;                    // a font family; empty = the player's default
-    QString color = QStringLiteral("#FFFFFF");
+    QString color = u"#FFFFFF"_s;
     double outline = 3;              // thickness of the dark outline, 0 = none
     int background = 0;              // opacity of a dark box behind the text, 0-100
     bool restyleAll = false;         // also restyle subtitles that bring their own look (ASS)
@@ -155,9 +155,9 @@ struct Track {
     bool isPicture() const  // a subtitle drawn as pictures (PGS, DVD, DVB), not text; mpv's names
     {
         static const QStringList pictures = {
-            QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("pgssub"), QStringLiteral("dvd_subtitle"),
-            QStringLiteral("dvdsub"), QStringLiteral("dvb_subtitle"), QStringLiteral("dvbsub"),
-            QStringLiteral("xsub"), QStringLiteral("vobsub")};
+            u"hdmv_pgs_subtitle"_s, u"pgssub"_s, u"dvd_subtitle"_s,
+            u"dvdsub"_s, u"dvb_subtitle"_s, u"dvbsub"_s,
+            u"xsub"_s, u"vobsub"_s};
         return type == Type::Subtitle && pictures.contains(codec.toLower());
     }
 };

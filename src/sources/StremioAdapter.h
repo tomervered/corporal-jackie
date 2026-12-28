@@ -49,8 +49,8 @@ public:
     // with the default add-ons (installDefaults()).
     explicit StremioAdapter(const QString& storeFile = {}, bool preinstall = true, QObject* parent = nullptr);
 
-    QString id() const override { return QStringLiteral("stremio"); }
-    QString name() const override { return QStringLiteral("Add-ons"); }
+    QString id() const override { return u"stremio"_s; }
+    QString name() const override { return u"Add-ons"_s; }
 
     QList<CatalogRef> catalogs() const override;
     void fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done) override;

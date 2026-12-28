@@ -31,25 +31,25 @@ constexpr qint64 kChunk = 1024 * 1024;
 QString stateName(State s)
 {
     switch (s) {
-    case State::Starting:  return QStringLiteral("starting");
-    case State::Running:   return QStringLiteral("downloading");
-    case State::Paused:    return QStringLiteral("paused");
-    case State::Seeding:   return QStringLiteral("seeding");
-    case State::Done:      return QStringLiteral("done");
-    case State::Failed:    return QStringLiteral("failed");
-    case State::Cancelled: return QStringLiteral("cancelled");
+    case State::Starting:  return u"starting"_s;
+    case State::Running:   return u"downloading"_s;
+    case State::Paused:    return u"paused"_s;
+    case State::Seeding:   return u"seeding"_s;
+    case State::Done:      return u"done"_s;
+    case State::Failed:    return u"failed"_s;
+    case State::Cancelled: return u"cancelled"_s;
     }
     return {};
 }
 
 QString modeName(Mode m)
 {
-    return m == Mode::Stream ? QStringLiteral("stream") : m == Mode::Normal ? QStringLiteral("normal") : QStringLiteral("web");
+    return m == Mode::Stream ? u"stream"_s : m == Mode::Normal ? u"normal"_s : u"web"_s;
 }
 
 Mode modeFromName(const QString& name)
 {
-    return name == QLatin1String("stream") ? Mode::Stream : name == QLatin1String("normal") ? Mode::Normal : Mode::Web;
+    return name == "stream"_L1 ? Mode::Stream : name == "normal"_L1 ? Mode::Normal : Mode::Web;
 }
 
 bool running(State s) { return s == State::Starting || s == State::Running; }
@@ -64,7 +64,7 @@ QString isPlaylistLink() { return Downloads::tr("This link is a streaming playli
 QString sizeText(qint64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return QStringLiteral("%1 KB").arg(bytes / 1024);
+        return u"%1 KB"_s.arg(bytes / 1024);
     return Caches::describe(bytes);
 }
 
@@ -72,20 +72,20 @@ QString sizeText(qint64 bytes)
 QString extensionFor(const QString& contentType)
 {
     const QString t = contentType.section(QLatin1Char(';'), 0, 0).trimmed().toLower();
-    if (t == QLatin1String("video/x-matroska")) return QStringLiteral(".mkv");
-    if (t == QLatin1String("video/webm")) return QStringLiteral(".webm");
-    if (t == QLatin1String("video/quicktime")) return QStringLiteral(".mov");
-    if (t == QLatin1String("video/x-msvideo")) return QStringLiteral(".avi");
-    if (t == QLatin1String("video/mp2t")) return QStringLiteral(".ts");
-    return QStringLiteral(".mp4");
+    if (t == "video/x-matroska"_L1) return u".mkv"_s;
+    if (t == "video/webm"_L1) return u".webm"_s;
+    if (t == "video/quicktime"_L1) return u".mov"_s;
+    if (t == "video/x-msvideo"_L1) return u".avi"_s;
+    if (t == "video/mp2t"_L1) return u".ts"_s;
+    return u".mp4"_s;
 }
 
 bool isPlaylist(const QUrl& url, const QString& contentType)
 {
     const QString path = url.path().toLower();
     const QString type = contentType.toLower();
-    return path.endsWith(QLatin1String(".m3u8")) || path.endsWith(QLatin1String(".mpd"))
-        || type.contains(QLatin1String("mpegurl")) || type.contains(QLatin1String("dash+xml"));
+    return path.endsWith(".m3u8"_L1) || path.endsWith(".mpd"_L1)
+        || type.contains("mpegurl"_L1) || type.contains("dash+xml"_L1);
 }
 
 } // namespace
@@ -211,27 +211,27 @@ void Downloads::save()
             const State s = j.state;
             // One that runs comes back paused (the app closed, or stopped).
             const bool unfinished = running(s) || s == State::Paused;
-            QJsonObject o{{QStringLiteral("name"), j.text(&Job::name)},
-                          {QStringLiteral("state"), unfinished ? stateName(State::Paused)
+            QJsonObject o{{u"name"_s, j.text(&Job::name)},
+                          {u"state"_s, unfinished ? stateName(State::Paused)
                                                     : s == State::Seeding ? stateName(State::Done) : stateName(s)},
-                          {QStringLiteral("path"), j.text(&Job::path)},
-                          {QStringLiteral("error"), j.text(&Job::error)},
-                          {QStringLiteral("size"), qint64(j.size)},
-                          {QStringLiteral("torrent"), j.torrent},
-                          {QStringLiteral("mode"), modeName(j.mode)},
-                          {QStringLiteral("folder"), j.folder}};
+                          {u"path"_s, j.text(&Job::path)},
+                          {u"error"_s, j.text(&Job::error)},
+                          {u"size"_s, qint64(j.size)},
+                          {u"torrent"_s, j.torrent},
+                          {u"mode"_s, modeName(j.mode)},
+                          {u"folder"_s, j.folder}};
             if (unfinished) {
-                o.insert(QStringLiteral("part"), j.text(&Job::part));
-                o.insert(QStringLiteral("done"), qint64(j.done));
+                o.insert(u"part"_s, j.text(&Job::part));
+                o.insert(u"done"_s, qint64(j.done));
             }
             if (j.linkCanBeKept()) {
-                o.insert(QStringLiteral("url"), j.source.url.toString(QUrl::FullyEncoded));
-                o.insert(QStringLiteral("title"), j.source.title);
+                o.insert(u"url"_s, j.source.url.toString(QUrl::FullyEncoded));
+                o.insert(u"title"_s, j.source.title);
                 if (j.torrent)
-                    o.insert(QStringLiteral("origin"), j.source.origin);
+                    o.insert(u"origin"_s, j.source.origin);
             }
             if (!j.videoId.isEmpty())
-                o.insert(QStringLiteral("video"), j.videoId);
+                o.insert(u"video"_s, j.videoId);
             list.append(o);
         }
     }
@@ -250,51 +250,51 @@ void Downloads::load()
         const QJsonObject o = value.toObject();
         auto job = std::make_shared<Job>();
         job->id = m_nextId++;
-        job->torrent = o.value(QStringLiteral("torrent")).toBool();
-        job->mode = modeFromName(o.value(QStringLiteral("mode")).toString());
-        job->size = qint64(o.value(QStringLiteral("size")).toDouble(-1));
-        job->set(&Job::name, o.value(QStringLiteral("name")).toString());
-        job->folder = o.value(QStringLiteral("folder")).toString();
+        job->torrent = o.value(u"torrent"_s).toBool();
+        job->mode = modeFromName(o.value(u"mode"_s).toString());
+        job->size = qint64(o.value(u"size"_s).toDouble(-1));
+        job->set(&Job::name, o.value(u"name"_s).toString());
+        job->folder = o.value(u"folder"_s).toString();
         if (job->folder.isEmpty())
             job->folder = effectiveFolder();
-        job->videoId = o.value(QStringLiteral("video")).toString();
+        job->videoId = o.value(u"video"_s).toString();
         job->nameFixed = true;
-        const QUrl link(o.value(QStringLiteral("url")).toString(), QUrl::StrictMode);
+        const QUrl link(o.value(u"url"_s).toString(), QUrl::StrictMode);
         if (link.isValid() && !link.isEmpty()) {
-            job->source = PlayableSource::fromUrl(link, o.value(QStringLiteral("title")).toString());
+            job->source = PlayableSource::fromUrl(link, o.value(u"title"_s).toString());
             job->source.kind = job->torrent ? PlayableSource::Kind::Torrent : PlayableSource::Kind::Http;
-            job->source.origin = o.value(QStringLiteral("origin")).toString();
+            job->source.origin = o.value(u"origin"_s).toString();
         }
-        const QString path = o.value(QStringLiteral("path")).toString();
-        const QString state = o.value(QStringLiteral("state")).toString();
-        if (state == QLatin1String("done") && QFileInfo::exists(path)) {
+        const QString path = o.value(u"path"_s).toString();
+        const QString state = o.value(u"state"_s).toString();
+        if (state == "done"_L1 && QFileInfo::exists(path)) {
             job->set(&Job::path, path);
             job->done = job->size.load();
             job->state = State::Done;
-        } else if (state == QLatin1String("done")) {
+        } else if (state == "done"_L1) {
             job->set(&Job::error, tr("The file is no longer there."));
             job->state = State::Failed;
-        } else if (state == QLatin1String("cancelled")) {
+        } else if (state == "cancelled"_L1) {
             job->state = State::Cancelled;
-        } else if (state == QLatin1String("paused") && job->hasSource()) {
-            QString part = o.value(QStringLiteral("part")).toString();
+        } else if (state == "paused"_L1 && job->hasSource()) {
+            QString part = o.value(u"part"_s).toString();
             if (!part.isEmpty() && !QFileInfo::exists(part))
                 part.clear();
             job->set(&Job::part, part);
-            job->done = job->mode == Mode::Normal ? qint64(o.value(QStringLiteral("done")).toDouble())
+            job->done = job->mode == Mode::Normal ? qint64(o.value(u"done"_s).toDouble())
                                                   : part.isEmpty() ? 0 : QFileInfo(part).size();
             job->state = State::Paused;
-        } else if (state == QLatin1String("paused")) {
+        } else if (state == "paused"_L1) {
             // A link with a password or headers was not kept.
-            const QString part = o.value(QStringLiteral("part")).toString();
+            const QString part = o.value(u"part"_s).toString();
             if (!part.isEmpty())
                 QFile::remove(part);
             job->set(&Job::error, tr("Interrupted: the app was closed. Download it again from its page."));
             job->state = State::Failed;
         } else {
-            job->set(&Job::error, state == QLatin1String("interrupted")
+            job->set(&Job::error, state == "interrupted"_L1
                                       ? tr("Interrupted: the app was closed before it finished.")
-                                      : o.value(QStringLiteral("error")).toString());
+                                      : o.value(u"error"_s).toString());
             job->state = State::Failed;
         }
         m_jobs.push_back(job);
@@ -411,7 +411,7 @@ QString Downloads::torrentLink(const PlayableSource& source, QString* uri, int* 
     *uri = source.origin;
     *fileIndex = -1;
     QUrl url = source.url;
-    if (url.scheme() == QLatin1String("magnet")) {
+    if (url.scheme() == "magnet"_L1) {
         *uri = url.toString(QUrl::FullyEncoded);
         const std::optional<PlayableSource> resolved = m_torrents->resolve(*uri);
         if (!resolved)
@@ -610,7 +610,7 @@ namespace {
 QString webFileName(const PlayableSource& source, bool* fromLink)
 {
     const QString name = Downloads::safeFileName(QUrl::fromPercentEncoding(source.url.fileName().toUtf8()));
-    *fromLink = !QFileInfo(name).suffix().isEmpty() && name != QLatin1String("video");
+    *fromLink = !QFileInfo(name).suffix().isEmpty() && name != "video"_L1;
     return *fromLink ? name : Downloads::safeFileName(source.title);
 }
 
@@ -815,7 +815,7 @@ void Downloads::refresh()
                 j->state = st.seeding ? State::Seeding : State::Done;
                 break;
             case DownloadStatus::Phase::Failed:
-                j->set(&Job::error, st.error == QLatin1String("no such file") ? tr("That file is not in this torrent.")
+                j->set(&Job::error, st.error == "no such file"_L1 ? tr("That file is not in this torrent.")
                                                                              : torrentStopped());
                 j->state = State::Failed;
                 break;
@@ -850,9 +850,9 @@ QVariantMap Downloads::disk() const
     for (QString up = QFileInfo(path).absolutePath(); !QFileInfo::exists(path) && up != path; up = QFileInfo(path).absolutePath())
         path = up;
     const QStorageInfo place(path);
-    return QVariantMap{{QStringLiteral("used"), used},
-                       {QStringLiteral("free"), place.isValid() ? place.bytesAvailable() : qint64(0)},
-                       {QStringLiteral("total"), place.isValid() ? place.bytesTotal() : qint64(0)}};
+    return QVariantMap{{u"used"_s, used},
+                       {u"free"_s, place.isValid() ? place.bytesAvailable() : qint64(0)},
+                       {u"total"_s, place.isValid() ? place.bytesTotal() : qint64(0)}};
 }
 
 QVariantList Downloads::items() const
@@ -873,13 +873,13 @@ QVariantList Downloads::items() const
         case State::Running:
             detail = size > 0 ? tr("%1 of %2").arg(sizeText(done), sizeText(size)) : sizeText(done);
             if (j.rate > 0)
-                detail += QStringLiteral(" · %1/s").arg(sizeText(j.rate));
+                detail += u" · %1/s"_s.arg(sizeText(j.rate));
             if (j.torrent)
                 detail += peersText;
             if (j.torrent && j.sharing && j.uploaded > 0)
                 detail += tr(" · %1 sent").arg(sizeText(j.uploaded));
             if (!j.note.isEmpty())
-                detail += QStringLiteral(" · ") + j.note;
+                detail += u" · "_s + j.note;
             break;
         case State::Paused:
             detail = size > 0 ? tr("Paused · %1 of %2").arg(sizeText(done), sizeText(size)) : tr("Paused");
@@ -898,21 +898,21 @@ QVariantList Downloads::items() const
             break;
         }
         const bool finished = complete(s) && QFileInfo::exists(j.text(&Job::path));
-        out << QVariantMap{{QStringLiteral("id"), j.id},
-                           {QStringLiteral("name"), j.text(&Job::name)},
-                           {QStringLiteral("state"), stateName(s)},
-                           {QStringLiteral("percent"), s == State::Done ? 100 : percent},
-                           {QStringLiteral("canPause"), running(s)},
-                           {QStringLiteral("canResume"), s == State::Paused && j.hasSource()},
-                           {QStringLiteral("canRestart"), !running(s) && !complete(s) && j.hasSource()},
-                           {QStringLiteral("canPlay"), finished},
-                           {QStringLiteral("detail"), detail},
-                           {QStringLiteral("path"), j.text(&Job::path)},
-                           {QStringLiteral("torrent"), j.torrent},
-                           {QStringLiteral("mode"), modeName(j.mode)},
-                           {QStringLiteral("sharing"), j.sharing.load()},
+        out << QVariantMap{{u"id"_s, j.id},
+                           {u"name"_s, j.text(&Job::name)},
+                           {u"state"_s, stateName(s)},
+                           {u"percent"_s, s == State::Done ? 100 : percent},
+                           {u"canPause"_s, running(s)},
+                           {u"canResume"_s, s == State::Paused && j.hasSource()},
+                           {u"canRestart"_s, !running(s) && !complete(s) && j.hasSource()},
+                           {u"canPlay"_s, finished},
+                           {u"detail"_s, detail},
+                           {u"path"_s, j.text(&Job::path)},
+                           {u"torrent"_s, j.torrent},
+                           {u"mode"_s, modeName(j.mode)},
+                           {u"sharing"_s, j.sharing.load()},
                            // A streamable download shares only while it runs.
-                           {QStringLiteral("canShare"), j.torrent && (running(s) || (j.mode == Mode::Normal && s == State::Seeding))}};
+                           {u"canShare"_s, j.torrent && (running(s) || (j.mode == Mode::Normal && s == State::Seeding))}};
     }
     return out;
 }

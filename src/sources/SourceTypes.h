@@ -66,8 +66,8 @@ struct VideoEntry
     QString thumbnail;  // a still of the episode (web images only), or empty
 
     // "3. The Logbook", and the season it is listed under.
-    QString label() const { return episode > 0 ? QStringLiteral("%1. ").arg(episode) + title : title; }
-    QString seasonLabel() const { return season > 0 ? QStringLiteral("Season %1").arg(season) : QStringLiteral("Specials"); }
+    QString label() const { return episode > 0 ? u"%1. "_s.arg(episode) + title : title; }
+    QString seasonLabel() const { return season > 0 ? u"Season %1"_s.arg(season) : u"Specials"_s; }
 };
 
 struct MetaDetail

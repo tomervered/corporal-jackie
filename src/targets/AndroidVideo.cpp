@@ -96,9 +96,9 @@ void AndroidVideo::setArea(const QRectF& area)
 
 QRectF AndroidVideo::place(QRectF area, QSizeF picture, const QString& fit)
 {
-    if (picture.isEmpty() || fit == QLatin1String("stretch"))
+    if (picture.isEmpty() || fit == "stretch"_L1)
         return area;
-    QRectF placed({}, picture.scaled(area.size(), fit == QLatin1String("crop") ? Qt::KeepAspectRatioByExpanding
+    QRectF placed({}, picture.scaled(area.size(), fit == "crop"_L1 ? Qt::KeepAspectRatioByExpanding
                                                                                  : Qt::KeepAspectRatio));
     placed.moveCenter(area.center());
     return placed;

@@ -96,8 +96,8 @@ PlayableSource LibraryDatabase::sourceFromJson(const QJsonObject& json)
     source.url = QUrl(json.value("url").toString());
     source.title = json.value("title").toString();
     const QString kind = json.value("kind").toString();
-    source.kind = kind == QLatin1String("torrent") ? PlayableSource::Kind::Torrent
-           : kind == QLatin1String("http")    ? PlayableSource::Kind::Http
+    source.kind = kind == "torrent"_L1 ? PlayableSource::Kind::Torrent
+           : kind == "http"_L1    ? PlayableSource::Kind::Http
                                               : PlayableSource::Kind::LocalFile;
     source.origin = json.value("origin").toString();
     const QJsonObject headers = json.value("headers").toObject();

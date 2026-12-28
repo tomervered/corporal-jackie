@@ -30,8 +30,8 @@ void CatalogBrowser::openVideo(int index)
         const VideoEntry& v = m_detail->videos[index];
         m_streamsVideo = v;
         videoId = v.id;
-        title = v.season > 0 ? QStringLiteral("%1 %2x%3").arg(title).arg(v.season).arg(v.episode, 2, 10, QLatin1Char('0'))
-                             : title + QStringLiteral(" · ") + v.title;
+        title = v.season > 0 ? u"%1 %2x%3"_s.arg(title).arg(v.season).arg(v.episode, 2, 10, QLatin1Char('0'))
+                             : title + u" · "_s + v.title;
     }
     const QString type = m_detail->preview.type;
     const quint64 gen = ++m_streamsGen;
@@ -46,9 +46,9 @@ void CatalogBrowser::openVideo(int index)
     if (const QString path = m_downloadedFile ? m_downloadedFile(videoId) : QString(); !path.isEmpty()) {
         StreamOption s;
         s.source = PlayableSource::fromUrl(QUrl::fromLocalFile(path), title);
-        s.source.adapter = QStringLiteral("local");
+        s.source.adapter = u"local"_s;
         s.providerName = QString::fromLatin1(kOnThisComputer);
-        s.name = QStringLiteral("Downloaded");
+        s.name = u"Downloaded"_s;
         s.description = QFileInfo(path).fileName();
         s.sizeBytes = QFileInfo(path).size();
         m_streams << s;
@@ -66,7 +66,7 @@ void CatalogBrowser::openVideo(int index)
                 if (gen != m_streamsGen)
                     return;
                 if (!error.isEmpty())
-                    m_streamProblems << provider + QStringLiteral(": ") + error;
+                    m_streamProblems << provider + u": "_s + error;
                 for (StreamOption s : streams) {
                     if (s.source.title.isEmpty())
                         s.source.title = title;
@@ -98,14 +98,14 @@ QVariantMap CatalogBrowser::streamRow(int index) const
     const StreamOption& s = m_streams[index];
     QStringList facts;
     if (s.seeders >= 0)
-        facts << QStringLiteral("%1 seeders").arg(s.seeders);
+        facts << u"%1 seeders"_s.arg(s.seeders);
     if (s.sizeBytes > 0)
         facts << sizeText(s.sizeBytes);
-    facts << (s.source.kind == PlayableSource::Kind::Torrent ? QStringLiteral("torrent")
-              : s.source.kind == PlayableSource::Kind::Http  ? QStringLiteral("web")
-                                                             : QStringLiteral("file"));
+    facts << (s.source.kind == PlayableSource::Kind::Torrent ? u"torrent"_s
+              : s.source.kind == PlayableSource::Kind::Http  ? u"web"_s
+                                                             : u"file"_s);
     if (!s.source.subtitles.isEmpty())
-        facts << QStringLiteral("%1 subtitles").arg(s.source.subtitles.size());
+        facts << u"%1 subtitles"_s.arg(s.source.subtitles.size());
     // index: what play() takes. The page can sort and filter the list, so
     // each row carries its place in the best-first order.
     return {{"index", index},
@@ -116,7 +116,7 @@ QVariantMap CatalogBrowser::streamRow(int index) const
             {"provider", s.providerName},
             {"name", QString(s.name).replace(QLatin1Char('\n'), QLatin1Char(' '))},
             {"description", s.description},
-            {"facts", facts.join(QStringLiteral(" · "))}};
+            {"facts", facts.join(u" · "_s)}};
 }
 
 QVariantList CatalogBrowser::streams() const
@@ -147,11 +147,11 @@ QVariantList CatalogBrowser::sortedStreams(const QString& order, const QStringLi
         std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return comesFirst(m_streams[a], m_streams[b]); });
     };
     using S = const StreamOption&;
-    if (order == QLatin1String("seeders"))
+    if (order == "seeders"_L1)
         sortBy([](S a, S b) { return a.seeders > b.seeders; });
-    else if (order == QLatin1String("largest"))
+    else if (order == "largest"_L1)
         sortBy([](S a, S b) { return a.sizeBytes > b.sizeBytes; });
-    else if (order == QLatin1String("smallest"))
+    else if (order == "smallest"_L1)
         sortBy([](S a, S b) { return std::pair(a.sizeBytes <= 0, a.sizeBytes) < std::pair(b.sizeBytes <= 0, b.sizeBytes); });
     QVariantList out;
     for (const int i : std::as_const(rows))

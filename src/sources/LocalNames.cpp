@@ -11,23 +11,23 @@ constexpr int kMaxSubtitles = 50;
 
 // Where the title ends in a release name: quality, source, codec and the like.
 const QRegularExpression kJunk(
-    QStringLiteral(R"(\b(2160p|1440p|1080p|1080i|720p|576p|480p|4k|uhd|hdr10?|dv|bluray|blu-ray|bdrip|brrip|)"
+    uR"(\b(2160p|1440p|1080p|1080i|720p|576p|480p|4k|uhd|hdr10?|dv|bluray|blu-ray|bdrip|brrip|)"
                    R"(web-?dl|web-?rip|webrip|web|hdtv|dvdrip|dvd|hdrip|remux|x264|x265|h\.?264|h\.?265|hevc|avc|)"
-                   R"(xvid|aac|ac3|dts|ddp?5\.1|atmos|proper|repack|extended|unrated|remastered|imax|multi|complete)\b)"),
+                   R"(xvid|aac|ac3|dts|ddp?5\.1|atmos|proper|repack|extended|unrated|remastered|imax|multi|complete)\b)"_s,
     QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kSxxEyy(QStringLiteral(R"(\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:-?E\d{1,3})?\b)"),
+const QRegularExpression kSxxEyy(uR"(\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:-?E\d{1,3})?\b)"_s,
                                  QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kNxNN(QStringLiteral(R"(\b(\d{1,2})x(\d{2,3})\b)"), QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kSeasonEpisodeWords(QStringLiteral(R"(\bSeason[ ._-]*(\d{1,2})[ ._-]*Episode[ ._-]*(\d{1,3})\b)"),
+const QRegularExpression kNxNN(uR"(\b(\d{1,2})x(\d{2,3})\b)"_s, QRegularExpression::CaseInsensitiveOption);
+const QRegularExpression kSeasonEpisodeWords(uR"(\bSeason[ ._-]*(\d{1,2})[ ._-]*Episode[ ._-]*(\d{1,3})\b)"_s,
                                              QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kYear(QStringLiteral(R"([\(\[]?\b(19[0-9]{2}|20[0-9]{2})\b[\)\]]?)"));
-const QRegularExpression kSeasonFolder(QStringLiteral(R"(^(?:season|series|s)[ ._-]*(\d{1,2})\b)"),
+const QRegularExpression kYear(uR"([\(\[]?\b(19[0-9]{2}|20[0-9]{2})\b[\)\]]?)"_s);
+const QRegularExpression kSeasonFolder(uR"(^(?:season|series|s)[ ._-]*(\d{1,2})\b)"_s,
                                        QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kSpecialsFolder(QStringLiteral(R"(^(specials|extras)$)"), QRegularExpression::CaseInsensitiveOption);
+const QRegularExpression kSpecialsFolder(uR"(^(specials|extras)$)"_s, QRegularExpression::CaseInsensitiveOption);
 // "03 - Title", "E03", "Episode 3", "Ep.3"
-const QRegularExpression kBareEpisode(QStringLiteral(R"(^(?:e|ep|episode)?[ ._-]*(\d{1,3})\b(?:[ ._-]+(.*))?$)"),
+const QRegularExpression kBareEpisode(uR"(^(?:e|ep|episode)?[ ._-]*(\d{1,3})\b(?:[ ._-]+(.*))?$)"_s,
                                       QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression kLeadingTag(QStringLiteral(R"(^\s*[\[\(][^\]\)]*[\]\)]\s*)"));
+const QRegularExpression kLeadingTag(uR"(^\s*[\[\(][^\]\)]*[\]\)]\s*)"_s);
 
 QString spaced(QString s)
 {
@@ -44,10 +44,10 @@ QString cleanTitle(QString s)
         const QString before = s;
         s.remove(kLeadingTag);   // "[Group] Name"
         s = s.trimmed();
-        while (!s.isEmpty() && QStringLiteral("-–:,([").contains(s.back()))
+        while (!s.isEmpty() && u"-–:,(["_s.contains(s.back()))
             s.chop(1);
         s = s.trimmed();
-        while (!s.isEmpty() && QStringLiteral("-–:,)]").contains(s.front()))
+        while (!s.isEmpty() && u"-–:,)]"_s.contains(s.front()))
             s.remove(0, 1);
         s = s.trimmed();
         if (s == before)
@@ -168,9 +168,9 @@ QList<SubtitleSource> findSubtitlesFor(const QString& videoPath)
         SubtitleSource s;
         s.url = QUrl::fromLocalFile(f.absoluteFilePath());
         // "en", "English.forced", "2_English" -> language "en"/"English", label the rest.
-        static const QRegularExpression leadingSeparators(QStringLiteral(R"(^[ ._-]+)"));
-        static const QRegularExpression trackNumber(QStringLiteral(R"(^\d+[ _-]+)"));
-        static const QRegularExpression separator(QStringLiteral("[ ._-]"));
+        static const QRegularExpression leadingSeparators(uR"(^[ ._-]+)"_s);
+        static const QRegularExpression trackNumber(uR"(^\d+[ _-]+)"_s);
+        static const QRegularExpression separator(u"[ ._-]"_s);
         QString tags = rest;
         tags.remove(leadingSeparators);
         tags.remove(trackNumber);
@@ -207,7 +207,7 @@ QList<SubtitleSource> findSubtitlesFor(const QString& videoPath)
     };
     for (const QFileInfo& sub : dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
         const QString name = sub.fileName().toLower();
-        if (name != QLatin1String("subs") && name != QLatin1String("subtitles") && name != QLatin1String("sub"))
+        if (name != "subs"_L1 && name != "subtitles"_L1 && name != "sub"_L1)
             continue;
         const QDir subs(sub.absoluteFilePath());
         const QDir own(subs.filePath(stem));

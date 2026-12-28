@@ -40,9 +40,9 @@ public:
     explicit LocalLibrary(const QString& storeFile = {}, QObject* parent = nullptr);
     ~LocalLibrary() override;
 
-    QString id() const override { return QStringLiteral("local"); }
+    QString id() const override { return u"local"_s; }
     bool idsArePrivate() const override { return true; }  // ids are file paths
-    QString name() const override { return QStringLiteral("This computer"); }
+    QString name() const override { return u"This computer"_s; }
 
     QList<CatalogRef> catalogs() const override;
     void fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done) override;

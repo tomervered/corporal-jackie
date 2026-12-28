@@ -42,7 +42,7 @@ private:
     QString keyOf(const QVariant& value) const;
 
     QVariantList m_values;
-    QString m_keyRole = QStringLiteral("key");
+    QString m_keyRole = u"key"_s;
 };
 
 } // namespace cj

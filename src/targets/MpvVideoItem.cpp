@@ -251,7 +251,7 @@ private:
         if (QOpenGLContext* ctx = QOpenGLContext::currentContext())
             renderer = reinterpret_cast<const char*>(ctx->functions()->glGetString(GL_RENDERER));
         qCInfo(lcTargets).noquote() << "mpv render context ready on"
-                                    << (renderer ? QString::fromUtf8(renderer) : QStringLiteral("an unknown GPU"));
+                                    << (renderer ? QString::fromUtf8(renderer) : u"an unknown GPU"_s);
     }
 
     mpv_render_context* m_ctx = nullptr;

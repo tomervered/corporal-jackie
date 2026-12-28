@@ -87,8 +87,8 @@ signals:
 
 private:
     bool m_canChoose = false;
-    QString m_preference = QStringLiteral("auto");
-    QString m_startPreference = QStringLiteral("auto");
+    QString m_preference = u"auto"_s;
+    QString m_startPreference = u"auto"_s;
     QString m_savingName;
     QString m_performanceName;
     QString m_activeName;

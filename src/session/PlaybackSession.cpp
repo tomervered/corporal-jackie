@@ -91,7 +91,7 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         emit upscalerStatusChanged();
     });
     connect(target, &PlaybackTarget::appActionRequested, this, [this](const QString& action) {
-        if (action == QLatin1String("stop"))
+        if (action == "stop"_L1)
             stop();
         else
             emit appActionRequested(action);
@@ -196,7 +196,7 @@ void PlaybackSession::openPath(const QString& pathOrUrl, double startSeconds)
         return;
     }
     // "scheme://..." is a URL; anything else, including C:\..., is a local path.
-    static const QRegularExpression scheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]+://"));
+    static const QRegularExpression scheme(u"^[A-Za-z][A-Za-z0-9+.-]+://"_s);
     if (scheme.match(pathOrUrl).hasMatch())
         open(QUrl(pathOrUrl), startSeconds);
     else

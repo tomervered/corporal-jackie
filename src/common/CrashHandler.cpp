@@ -45,7 +45,7 @@ void onTerminate()
 
 QString reportPath(const QString& crashDir)
 {
-    return QDir(crashDir).filePath(QStringLiteral("last-crash.txt"));
+    return QDir(crashDir).filePath(u"last-crash.txt"_s);
 }
 
 } // namespace

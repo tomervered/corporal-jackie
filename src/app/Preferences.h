@@ -241,7 +241,7 @@ private:
     bool m_torrents = false;
     bool m_uploads = false;
     QVariantMap m_earlier;
-    QString m_colorMode = QStringLiteral("dark");
+    QString m_colorMode = u"dark"_s;
     QVariantMap m_colorEdits;
     bool m_upscalerBadge = true;
     bool m_screenshots = true;
@@ -250,14 +250,14 @@ private:
     bool m_tvAnimations = false;
     bool m_tvPosterEffects = false;
     bool m_tvUpscaling = false;
-    QString m_playerHalo = QStringLiteral("full");
-    QString m_interfaceSize = QStringLiteral("auto");
+    QString m_playerHalo = u"full"_s;
+    QString m_interfaceSize = u"auto"_s;
     QVariantList m_savedPalettes;
     bool m_findStreams = false;
     bool m_vibration = true;
     bool m_subtitleLanguagesFirst = true;
     bool m_sideBarCollapsed = false;
-    QString m_librarySort = QStringLiteral("added");
+    QString m_librarySort = u"added"_s;
     QString m_libraryType;
     QStringList m_subtitleLanguages;
     void storePalettes();
