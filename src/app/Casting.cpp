@@ -24,6 +24,13 @@ bool needsCredentials(const PlayableSource& s)
     return !s.headers.isEmpty() || !s.url.userName().isEmpty() || !s.url.password().isEmpty();
 }
 
+CastMedia failed(const QString& why)
+{
+    CastMedia m;
+    m.error = why;
+    return m;
+}
+
 } // namespace
 
 Casting::Casting(PlaybackSession& session, PlaybackTarget& local, TorrentTransport* torrents, PackedTransport* packed,
@@ -47,8 +54,8 @@ Casting::Casting(PlaybackSession& session, PlaybackTarget& local, TorrentTranspo
         if (m_active)
             backHere(tr("Casting stopped: %1").arg(why));
     });
-    connect(m_target.get(), &cast::CastTarget::stateChanged, this, [this](PlaybackState) {
-        if (m_active && !m_ready && m_target->connected()) {
+    connect(m_target.get(), &cast::CastTarget::deviceReady, this, [this] {
+        if (m_active && !m_ready) {
             m_ready = true;
             emit activeChanged();
         }
@@ -131,10 +138,13 @@ CastMedia Casting::mediaFor(const PlayableSource& s) const
         m.name = url.fileName();
         m.treeFirst = url.toString(QUrl::FullyEncoded).mid(folder.toString(QUrl::FullyEncoded).size());
         m.openTree = [http, folder, headers, url](const QString& rest) -> ByteReaderPtr {
-            const QUrl target = QUrl(folder.toString(QUrl::FullyEncoded) + rest);
-            // Only below the link's own folder, on its own server.
-            if (!target.isValid() || target.host() != url.host() || target.port() != url.port()
-                || !target.path().startsWith(folder.path()) || target.path().contains(QLatin1String("/../")))
+            // Only below the link's own folder, on its own server: "..", also
+            // spelled %2e%2e, is resolved before the check.
+            QUrl target = QUrl(folder.toString(QUrl::FullyEncoded) + rest);
+            target.setPath(target.path(QUrl::FullyDecoded));
+            target = target.adjusted(QUrl::NormalizePathSegments);
+            if (!target.isValid() || target.scheme() != url.scheme() || target.host() != url.host()
+                || target.port() != url.port() || !target.path().startsWith(folder.path()) || target.path() == folder.path())
                 return nullptr;
             QUrl withLogin = target;
             withLogin.setUserInfo(url.userInfo());
@@ -144,13 +154,13 @@ CastMedia Casting::mediaFor(const PlayableSource& s) const
     }
     case PlayableSource::Kind::Torrent: {
         if (!m_torrents)
-            { m.error = tr("Torrents can't be cast here."); return m; }
+            return failed(tr("Torrents can't be cast here."));
         TorrentTransport* torrents = m_torrents;
         const QUrl url = s.url;
         QString why;
         m.first = torrents->openReader(url, &m.name, &why);
         if (!m.first)
-            { m.error = why; return m; }
+            return failed(why);
         m.open = [torrents, url]() -> ByteReaderPtr {
             QString name, why;
             return torrents->openReader(url, &name, &why);
@@ -160,13 +170,13 @@ CastMedia Casting::mediaFor(const PlayableSource& s) const
     case PlayableSource::Kind::Archive:
     case PlayableSource::Kind::Usenet: {
         if (!m_packed)
-            { m.error = tr("This video can't be cast."); return m; }
+            return failed(tr("This video can't be cast."));
         PackedTransport* packed = m_packed;
         const QUrl url = s.url;
         QString why;
         m.first = packed->openReader(url, &why, &m.name);
         if (!m.first)
-            { m.error = why; return m; }
+            return failed(why);
         m.open = [packed, url]() -> ByteReaderPtr {
             QString why;
             return packed->openReader(url, &why);
@@ -174,18 +184,20 @@ CastMedia Casting::mediaFor(const PlayableSource& s) const
         return m;
     }
     case PlayableSource::Kind::LocalFile: {
-        if (isPickedFile(s.url))
-            { m.error = tr("A file picked this way can't be cast; open it from a folder instead."); return m; }
-        const QString path = s.url.toLocalFile();
-        m.name = QFileInfo(path).fileName();
+        // A path, or on Android a document the person picked ("content:"),
+        // which QFile opens by its whole link.
+        const QString path = pickedPath(s.url);
+        m.name = s.url.isLocalFile() ? QFileInfo(path).fileName() : QString();
+        if (m.name.isEmpty())
+            m.name = QStringLiteral("video");
         m.first = FileReader::openPath(path);
         if (!m.first)
-            { m.error = tr("Could not open %1.").arg(m.name); return m; }
+            return failed(tr("Could not open %1.").arg(m.name));
         m.open = [path] { return FileReader::openPath(path); };
         return m;
     }
     }
-    { m.error = tr("This video can't be cast."); return m; }
+    return failed(tr("This video can't be cast."));
 }
 
 } // namespace cj

@@ -434,6 +434,7 @@ private slots:
             [](const QUrl&) { return ByteReaderPtr(); });
         QSignalSpy states(&target, &PlaybackTarget::stateChanged);
         QSignalSpy durations(&target, &PlaybackTarget::durationChanged);
+        QSignalSpy ready(&target, &CastTarget::deviceReady);
 
         Device d;
         d.id = "fake";
@@ -445,6 +446,7 @@ private slots:
         target.load(source, 4);
 
         QTRY_VERIFY_WITH_TIMEOUT(!device.lastLoad.isEmpty(), 5000);
+        QCOMPARE(ready.size(), 1);
         QVERIFY(device.types.contains("CONNECT"));
         QVERIFY(device.types.contains("LAUNCH"));
         const QJsonObject media = device.lastLoad.value("media").toObject();

@@ -58,6 +58,7 @@ CastTarget::CastTarget(MediaProvider media, SubtitleOpener subtitles, QObject* p
             m_channel.sendMedia({{"type", "GET_STATUS"}, {"mediaSessionId", m_mediaSessionId}});
     });
     connect(&m_channel, &CastChannel::ready, this, [this] {
+        emit deviceReady();
         if (m_loadPending)
             sendLoad();
     });

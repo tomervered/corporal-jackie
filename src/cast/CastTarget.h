@@ -86,6 +86,8 @@ public:
     CastServer& server() { return m_server; }
 
 signals:
+    // Connected, with the device's media player started.
+    void deviceReady();
     // The device went away or another sender took it over.
     void lost(const QString& why);
 

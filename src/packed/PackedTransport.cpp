@@ -412,8 +412,9 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
             *why = reason;
         } else {
             *fileName = index.entries[pick].name;
-            qCInfo(lcTransports).noquote() << "Playing" << index.entries[pick].name << "from a"
-                                           << formatName(index.format) << "archive of" << volumes.size() << "volumes";
+            // No file names in the log (docs/PRIVACY.md): what kind of source, only.
+            qCInfo(lcTransports).noquote() << "Playing a file from a" << formatName(index.format) << "archive of"
+                                           << volumes.size() << "volumes";
         }
         return r;
     }
@@ -516,7 +517,7 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
         if (!r)
             return *why = tr("Could not download from Usenet: %1.").arg(pool->lastError()), nullptr;
         *fileName = files[bestVideo].name;
-        qCInfo(lcTransports).noquote() << "Playing" << files[bestVideo].name << "from Usenet over"
+        qCInfo(lcTransports).noquote() << "Playing a video from Usenet over"
                                        << pool->connections() << "connections";
         return r;
     }
@@ -554,7 +555,7 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
         return nullptr;
     }
     *fileName = index.entries[pick].name;
-    qCInfo(lcTransports).noquote() << "Playing" << index.entries[pick].name << "from a" << volumes.size()
+    qCInfo(lcTransports).noquote() << "Playing a file from a" << volumes.size()
                                    << "volume archive on Usenet over" << pool->connections() << "connections";
     return r;
 }
