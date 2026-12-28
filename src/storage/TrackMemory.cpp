@@ -47,14 +47,18 @@ TrackMemory::TrackMemory(LibraryDatabase& storage, PlaybackSession& session, Cat
     // An episode opened from Continue Watching learns its show a moment
     // after it starts.
     connect(&browser, &CatalogBrowser::playingShowChanged, this, &TrackMemory::apply);
+    connect(&storage, &LibraryDatabase::historyCleared, this, [this] {
+        m_unsaved.clear();
+        m_storage.setSetting(kSettingKey, QVariantMap());
+    });
 }
 
-int TrackMemory::bestMatch(const QList<Track>& tracks, Track::Type type, const Pick& pick)
+std::optional<int> TrackMemory::bestMatch(const QList<Track>& tracks, Track::Type type, const Pick& pick)
 {
     if (pick.off)
         return -1;
     const QString language = languageCode(pick.language);
-    int best = -2;
+    std::optional<int> best;
     int bestScore = -1;
     for (const Track& t : tracks) {
         if (t.type != type)
@@ -83,10 +87,17 @@ QString TrackMemory::showKey() const
     return show->preview.adapter + QLatin1Char(':') + show->preview.id;
 }
 
-TrackMemory::Pick TrackMemory::stored(const QString& show, bool subtitle) const
+QVariantMap TrackMemory::picks() const
 {
-    const QVariantMap all = m_storage.keepsHistory() ? m_storage.setting(kSettingKey).toMap() : m_unsaved;
-    return fromMap(all.value(show).toMap().value(subtitle ? "subtitle" : "audio").toMap());
+    return m_storage.keepsHistory() ? m_storage.setting(kSettingKey).toMap() : m_unsaved;
+}
+
+void TrackMemory::setPicks(const QVariantMap& all)
+{
+    if (m_storage.keepsHistory())
+        m_storage.setSetting(kSettingKey, all);
+    else
+        m_unsaved = all;
 }
 
 void TrackMemory::onPicked(bool subtitle, int id)
@@ -116,22 +127,17 @@ void TrackMemory::onPicked(bool subtitle, int id)
         if (!pick.isSet())
             return;
     }
-    QVariantMap all = m_storage.keepsHistory() ? m_storage.setting(kSettingKey).toMap() : m_unsaved;
+    QVariantMap all = picks();
     QVariantMap entry = all.take(show).toMap();
     entry.insert(subtitle ? "subtitle" : "audio", toMap(pick));
     entry.insert("at", QDateTime::currentSecsSinceEpoch());
     all.insert(show, entry);
-    while (all.size() > kMaxShows) {
-        auto oldest = all.begin();
-        for (auto it = all.begin(); it != all.end(); ++it)
-            if (it.value().toMap().value("at").toLongLong() < oldest.value().toMap().value("at").toLongLong())
-                oldest = it;
-        all.erase(oldest);
-    }
-    if (m_storage.keepsHistory())
-        m_storage.setSetting(kSettingKey, all);
-    else
-        m_unsaved = all;
+    const auto older = [](const QVariant& a, const QVariant& b) {
+        return a.toMap().value("at").toLongLong() < b.toMap().value("at").toLongLong();
+    };
+    while (all.size() > kMaxShows)
+        all.erase(std::min_element(all.begin(), all.end(), older));
+    setPicks(all);
 }
 
 void TrackMemory::apply()
@@ -145,35 +151,28 @@ void TrackMemory::apply()
     const QString show = showKey();
     if (show.isEmpty())
         return;
-    const QList<Track> tracks = m_session.tracks();
+    const QVariantMap picked = picks().value(show).toMap();
     m_applying = true;
     for (const bool subtitle : {false, true}) {
         bool& done = subtitle ? m_subtitleDone : m_audioDone;
         if (done)
             continue;
-        const Pick pick = stored(show, subtitle);
+        const Pick pick = fromMap(picked.value(subtitle ? "subtitle" : "audio").toMap());
         if (!pick.isSet()) {
             done = true;
             continue;
         }
         const Track::Type type = subtitle ? Track::Type::Subtitle : Track::Type::Audio;
-        const int id = bestMatch(tracks, type, pick);
-        if (id == -2)
+        const std::optional<int> id = bestMatch(m_session.tracks(), type, pick);
+        if (!id)
             continue;   // an add-on's subtitles can still come
         done = true;
-        const int now = subtitle ? m_session.subtitleTrack() : m_session.audioTrack();
-        if (id == now)
+        if (*id == (subtitle ? m_session.subtitleTrack() : m_session.audioTrack()))
             continue;
-        qCInfo(lcStorage) << (subtitle ? "Subtitles" : "Audio") << "as picked earlier in the show:" << id;
-        subtitle ? m_session.setSubtitleTrack(id) : m_session.setAudioTrack(id);
+        qCInfo(lcStorage) << (subtitle ? "Subtitles" : "Audio") << "as picked earlier in the show:" << *id;
+        subtitle ? m_session.setSubtitleTrack(*id) : m_session.setAudioTrack(*id);
     }
     m_applying = false;
-}
-
-void TrackMemory::forgetAll()
-{
-    m_unsaved.clear();
-    m_storage.setSetting(kSettingKey, QVariantMap());
 }
 
 } // namespace cj
