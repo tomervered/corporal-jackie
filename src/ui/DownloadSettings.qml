@@ -31,8 +31,7 @@ SettingsGroup {
         objectName: "normalTorrentsToggle"
         title: "Download torrents in standard mode"
         detail: "Prioritize rare pieces and save directly to the download folder. Completed downloads can continue seeding. When disabled, prioritize sequential downloading to allow playback before the download finishes."
-        checked: downloads.normalTorrents
-        onToggled: on => downloads.normalTorrents = on
+        store: downloads; key: "normalTorrents"
     }
 
     FilePicker {

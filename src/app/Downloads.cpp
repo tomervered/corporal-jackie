@@ -147,6 +147,20 @@ struct Downloads::Job
         this->*field = value;
     }
 
+    // Waits for a torrent stream's reader, if there is one.
+    void join()
+    {
+        if (thread.joinable())
+            thread.join();
+    }
+    // Before it runs again after a pause.
+    void clearStop()
+    {
+        cancelled = false;
+        pausing = false;
+        set(&Job::error, {});
+    }
+
     void deletePart()
     {
         if (const QString file = text(&Job::part); !file.isEmpty())
@@ -686,7 +700,6 @@ void closeWebFile(Downloads::Job& job, QNetworkReply& reply)
             job.set(&Downloads::Job::error, cannotWriteFile());
         job.done += rest.size();
     }
-    job.file->close();
     job.file.reset();
 }
 
@@ -766,8 +779,7 @@ void Downloads::beginWebTransfer(const std::shared_ptr<Job>& job, qint64 from)
 
 void Downloads::finish(const std::shared_ptr<Job>& job)
 {
-    if (job->thread.joinable())
-        job->thread.join();
+    job->join();
     // A streamable download shares only while it runs.
     if (job->mode == Mode::Stream && job->sharing)
         m_torrents->broker().setSharing(job->hash, false);
@@ -1013,30 +1025,25 @@ QString Downloads::resume(int id)
         return tr("This one can't be resumed.");
     if (m_stopped)
         return tr("The app is closing.");
-    if (job->thread.joinable())
-        job->thread.join();   // the reader that paused has ended
+    job->join();   // the reader that paused has ended
     if (!QDir().mkpath(job->folder))
         return tr("The download folder can't be written to. Pick another in Settings.");
-    QString error;
     if (job->torrent) {
         QString uri, hash;
         int fileIndex = -1;
-        error = torrentLink(job->source, &uri, &fileIndex, &hash);
-        if (error.isEmpty()) {
-            job->hash = hash;
-            job->cancelled = false;
-            job->pausing = false;
-            job->set(&Job::error, {});
-            if (job->mode == Mode::Normal) {
-                error = startNormal(job, uri, fileIndex);
-                if (error.isEmpty())
-                    job->state = State::Starting;
-            } else {
-                if (job->sharing)
-                    m_torrents->broker().setSharing(job->hash, true);
-                job->state = State::Starting;
-                runStream(job, uri, fileIndex);
-            }
+        if (const QString error = torrentLink(job->source, &uri, &fileIndex, &hash); !error.isEmpty())
+            return error;
+        job->hash = hash;
+        job->clearStop();
+        if (job->mode == Mode::Normal) {
+            if (const QString error = startNormal(job, uri, fileIndex); !error.isEmpty())
+                return error;
+            job->state = State::Starting;
+        } else {
+            if (job->sharing)
+                m_torrents->broker().setSharing(job->hash, true);
+            job->state = State::Starting;
+            runStream(job, uri, fileIndex);
         }
     } else {
         QString part = job->text(&Job::part);
@@ -1051,13 +1058,9 @@ QString Downloads::resume(int id)
             job->file.reset();
             return cannotWriteFolder();
         }
-        job->cancelled = false;
-        job->pausing = false;
-        job->set(&Job::error, {});
+        job->clearStop();
         beginWebTransfer(job, from);
     }
-    if (!error.isEmpty())
-        return error;
     qCInfo(lcApp) << "Download" << job->id << "resumed";
     m_refresh.start();
     emit itemsChanged();
@@ -1069,8 +1072,7 @@ QString Downloads::restart(int id)
     const auto job = find(id);
     if (!job || running(job->state) || complete(job->state) || !job->hasSource())
         return tr("This one can't be restarted.");
-    if (job->thread.joinable())
-        job->thread.join();
+    job->join();
     leaveEngine(*job, false);   // a failed one may still be in it
     job->deletePart();
     job->done = 0;
@@ -1182,17 +1184,12 @@ void Downloads::stop()
             cancelJob(job);
     }
     for (const auto& j : m_jobs)
-        if (j->thread.joinable())
-            j->thread.join();
+        j->join();
     m_normalEngine.reset();   // seeding stops with the app
     // A web download paused above has finished by now (abort() emits
     // finished at once); close anything still open.
-    for (const auto& j : m_jobs) {
-        if (j->file) {
-            j->file->close();
-            j->file.reset();
-        }
-    }
+    for (const auto& j : m_jobs)
+        j->file.reset();
     save();
     m_storage.flush();   // to disk now: the app is closing
 }

@@ -1,10 +1,15 @@
 import QtQuick
 
+// One of a few choices: `store[key]` (preferences, "interfaceSize"), or without
+// those what `value` says.
 SettingRow {
     id: choice
     property var options: []      // [[value, label], ...]
-    property var value
+    property var store: null
+    property string key
+    property var value: store ? store[key] : undefined
     signal picked(var value)
+    onPicked: v => { if (store) store[key] = v }
     tvValue: { const o = options.find(o => o[0] === value); return o ? o[1] : "" }
     AppCombo {
         width: Theme.s(220)

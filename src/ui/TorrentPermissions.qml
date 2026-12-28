@@ -20,14 +20,12 @@ SettingsGroup {
         title: Notices.uploadsTitle
         detail: Notices.uploadsDetail
         enabledHere: preferences.useTorrents
-        checked: preferences.allowUploads
-        onToggled: on => preferences.allowUploads = on
+        store: preferences; key: "allowUploads"
     }
     SettingSwitch {
         objectName: "settingsFindStreams"
         title: "Automatically search for streams"
         detail: "When enabled, add-ons are queried when you open a movie. Otherwise, select Find streams manually. In both cases, add-ons receive your IP address and the movie ID."
-        checked: preferences.findStreamsAutomatically
-        onToggled: on => preferences.findStreamsAutomatically = on
+        store: preferences; key: "findStreamsAutomatically"
     }
 }

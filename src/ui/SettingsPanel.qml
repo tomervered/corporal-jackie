@@ -311,8 +311,7 @@ Item {
                     detail: "Auto adjusts the interface to the window size and optimizes it for viewing from a distance on displays of 45 inches or larger. TV mode applies this layout to any display. Select a fixed size to disable automatic scaling."
                     options: [["auto", "Auto (fit the window)"], ["tv", "TV (across the room)"], ["90", "90%"], ["100", "100%"], ["115", "115%"],
                               ["130", "130%"], ["150", "150%"], ["175", "175%"], ["200", "200%"], ["250", "250%"]]
-                    value: preferences.interfaceSize
-                    onPicked: v => preferences.interfaceSize = v
+                    store: preferences; key: "interfaceSize"
                 }
                 // One list: the built-in looks, the ready-made palettes and
                 // the ones the person saved. Commando Jackie and OLED black
@@ -519,8 +518,7 @@ Item {
                     title: Theme.tenFoot ? "Player control halo" : "Player Control Halo"
                     detail: "Customize the gradient behind the playback controls. Light panel colors use charcoal controls for contrast."
                     options: [["full", "Full"], ["half", "Half"], ["little", "Just a little"], ["off", "Off"]]
-                    value: preferences.playerHalo
-                    onPicked: v => preferences.playerHalo = v
+                    store: preferences; key: "playerHalo"
                 }
             }
 
@@ -552,8 +550,7 @@ Item {
                 SettingChoice {
                     title: "Disk space for posters"
                     options: [[100, "100 MB"], [250, "250 MB"], [500, "500 MB"], [1000, "1 GB"]]
-                    value: caches.imageCacheMB
-                    onPicked: v => caches.imageCacheMB = v
+                    store: caches; key: "imageCacheMB"
                 }
                 SettingActions {
                     title: "Image cache"
@@ -572,8 +569,7 @@ Item {
                 SettingSwitch {
                     title: "Save watch history"
                     detail: "When disabled, new activity is not added to History or Continue Watching. Existing entries remain until manually cleared."
-                    checked: library.keepHistory
-                    onToggled: on => library.keepHistory = on
+                    store: library; key: "keepHistory"
                 }
                 SettingActions {
                     title: "Watch history"
@@ -628,72 +624,63 @@ Item {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
                     detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
-                    checked: preferences.screenshots
-                    onToggled: on => preferences.screenshots = on
+                    store: preferences; key: "screenshots"
                 }
                 SettingSwitch {
                     objectName: "vibrationToggle"
                     visible: Theme.device !== null
                     title: "Vibration"
                     detail: "A short buzz when you tap a button or a switch. It also follows your phone's touch vibration setting: when that is off, nothing buzzes."
-                    checked: preferences.vibration
-                    onToggled: on => preferences.vibration = on
+                    store: preferences; key: "vibration"
                 }
                 SettingSwitch {
                     objectName: "remoteBackToggle"
                     visible: Theme.device !== null
                     title: "Back button goes back in the app"
                     detail: "The remote's Back button (a phone's back gesture) closes the open panel, the player's bar, then the video, and goes to the page before. Off: Android's own Back."
-                    checked: preferences.remoteBack
-                    onToggled: on => preferences.remoteBack = on
+                    store: preferences; key: "remoteBack"
                 }
                 SettingSwitch {
                     objectName: "upToSeekBarToggle"
                     visible: Theme.device !== null || (typeof input !== "undefined" && input.tvDevice)
                     title: "Up in the player stops at the time bar"
                     detail: "With the player's bar showing, Up from its buttons lands on the time bar: left and right then jump 10 seconds, Down goes back to the buttons."
-                    checked: preferences.upToSeekBar
-                    onToggled: on => preferences.upToSeekBar = on
+                    store: preferences; key: "upToSeekBar"
                 }
                 SettingSwitch {
                     objectName: "tvAnimationsToggle"
                     visible: panel.tvChoices
                     title: "Animations"
                     detail: "Buttons and posters move smoothly. Needs a strong TV box."
-                    checked: preferences.tvAnimations
-                    onToggled: on => preferences.tvAnimations = on
+                    store: preferences; key: "tvAnimations"
                 }
                 SettingSwitch {
                     objectName: "tvPosterEffectsToggle"
                     visible: panel.tvChoices
                     title: "Poster effects"
                     detail: "Round corners, and a shadow behind the picked poster. Needs a strong TV box."
-                    checked: preferences.tvPosterEffects
-                    onToggled: on => preferences.tvPosterEffects = on
+                    store: preferences; key: "tvPosterEffects"
                 }
                 SettingSwitch {
                     objectName: "tvUpscalingToggle"
                     visible: panel.tvChoices
                     title: "Upscaling"
                     detail: "Sharpens videos smaller than the screen. It takes a strong graphics chip: most TV boxes stutter with it."
-                    checked: preferences.tvUpscaling
-                    onToggled: on => preferences.tvUpscaling = on
+                    store: preferences; key: "tvUpscaling"
                 }
                 SettingSwitch {
                     objectName: "startMenuToggle"
                     visible: desktop.available
                     title: "Show in the Start menu"
                     detail: "Adds Corporal Jackie to the Start menu, so Windows search finds it. If you move the app's folder, the shortcut follows the next time the app opens."
-                    checked: desktop.startMenuShortcut
-                    onToggled: on => desktop.startMenuShortcut = on
+                    store: desktop; key: "startMenuShortcut"
                 }
                 SettingSwitch {
                     objectName: "openLinksToggle"
                     visible: desktop.available
                     title: "Open magnet and Stremio links from the browser"
                     detail: "Clicking a magnet: or stremio:// link opens it in Corporal Jackie. Add-on links still ask before they install. Turning this off gives the links back to the app that had them."
-                    checked: desktop.openLinks
-                    onToggled: on => desktop.openLinks = on
+                    store: desktop; key: "openLinks"
                 }
                 SettingActions {
                     visible: desktop.available && desktop.linksNeedWindowsChoice

@@ -7,8 +7,7 @@ SettingsGroup {
         title: "Hardware decoding"
         detail: "Uses the GPU to decode the video. Disable if playback shows visual glitches."
         enabledHere: session.supports("HardwareDecoding")
-        checked: session.hardwareDecoding
-        onToggled: on => session.hardwareDecoding = on
+        store: session; key: "hardwareDecoding"
     }
     SettingSwitch {
         visible: Qt.platform.os === "windows"
@@ -16,8 +15,7 @@ SettingsGroup {
         title: "Lighter video drawing"
         detail: (preferences.nativeVideoRestartNeeded ? "Restart the app to switch. " : "")
               + "The video gets a window of its own under the controls, which takes about half the graphics power. Turn it off if the picture or the controls misbehave."
-        checked: preferences.nativeVideo
-        onToggled: on => preferences.nativeVideo = on
+        store: preferences; key: "nativeVideo"
     }
     // Laptops with two graphics cards (Windows): which one the app runs on.
     SettingChoice {
@@ -27,8 +25,7 @@ SettingsGroup {
               + "Power saving: " + graphics.savingName + ". High performance: " + graphics.performanceName + "."
               + (graphics.activeName !== "" ? " Now running on " + graphics.activeName + "." : "")
         options: [["auto", "Automatic"], ["saving", "Power saving"], ["performance", "High performance"]]
-        value: graphics.preference
-        onPicked: v => graphics.preference = v
+        store: graphics; key: "preference"
     }
     SettingNote {
         visible: graphics.vsrHint !== ""
@@ -68,23 +65,20 @@ SettingsGroup {
         objectName: "intelVsrCopybackToggle"
         title: "Intel VSR compatibility mode"
         detail: "Prevents tearing and visual artifacts on some displays at the cost of performance. Enabled by default. If upscaling causes stuttering, disable this option or switch to AMD FSR."
-        checked: session.intelVsrCopyback
-        onToggled: on => session.intelVsrCopyback = on
+        store: session; key: "intelVsrCopyback"
     }
     SettingChoice {
         visible: Theme.upscaling && session.upscaler !== "off"
         title: "Upscale Resolution"
         options: Format.upscaleTargets
-        value: session.upscaleHeight
-        onPicked: v => session.upscaleHeight = v
+        store: session; key: "upscaleHeight"
     }
     SettingSwitch {
         visible: Theme.upscaling && session.upscalers.length > 1
         objectName: "upscalerBadgeToggle"
         title: "Show upscaling indicator."
         detail: "Display upscaling status in the top-left corner of the video."
-        checked: preferences.showUpscalerBadge
-        onToggled: on => preferences.showUpscalerBadge = on
+        store: preferences; key: "showUpscalerBadge"
     }
     SettingNote { text: "Press I during playback to view dropped and late frame statistics." }
 }
