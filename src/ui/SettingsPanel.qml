@@ -619,12 +619,19 @@ Item {
                 id: miscGroup
                 title: "Misc"
                 iconName: "more"
-                summary: desktop.available ? "Screenshots, Start menu, links, controllers" : Theme.device ? "Screenshots, vibration, controllers" : "Screenshots, controllers"
+                summary: desktop.available ? "Screenshots, next episode, Start menu, links" : Theme.device ? "Screenshots, next episode, vibration" : "Screenshots, next episode, controllers"
                 SettingSwitch {
                     objectName: "screenshotsToggle"
                     title: "Screenshots"
                     detail: "Save the current video frame to Pictures › Corporal Jackie using the S key or Take screenshot menu item. Disabling this option removes both."
                     store: preferences; key: "screenshots"
+                }
+                SettingSwitch {
+                    objectName: "autoNextToggle"
+                    title: "Play next episode by itself"
+                    detail: "Near the end of an episode, a card offers the next one. With this on, it counts down 10 seconds and plays the next episode from the same release, asking your add-ons for its streams by itself. Off, the card waits for Watch now."
+                    checked: preferences.autoNextEpisode
+                    onToggled: on => preferences.autoNextEpisode = on
                 }
                 SettingSwitch {
                     objectName: "vibrationToggle"

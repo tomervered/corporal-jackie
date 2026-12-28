@@ -27,6 +27,10 @@ void askAndroidStorage();
 // The app steps behind the home screen (Activity.moveTaskToBack).
 void leaveAndroidApp();
 
+// Android's "Open with" list for a web link to a video (an ACTION_VIEW
+// intent of type video/*, in a chooser). False if it could not be shown.
+bool openAndroidWith(const QString& url, const QString& title);
+
 // Keeps the screen on while a video plays (FLAG_KEEP_SCREEN_ON on the window).
 void keepAndroidScreenOn(bool on);
 

@@ -22,6 +22,8 @@
 #include "LibraryDatabase.h"
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
+#include "TrackMemory.h"
+#include "ExternalPlayer.h"
 
 #include <QGuiApplication>
 #include <QQmlContext>
@@ -36,6 +38,7 @@ const QString kUpscaleHeight = u"playback/upscaleHeight"_s;
 const QString kIntelCopyback = u"playback/intelVsrCopyback"_s;
 const QString kSubtitleStyle = u"subtitles/style"_s;
 const QString kSubtitleScale = u"subtitles/scale"_s;
+const QString kScreenFit = u"player/screenFit"_s;
 const QString kCinemetaRetired = u"addons/cinemetaRetired"_s;
 // Bumped when a default add-on is added, so installs that kept the defaults
 // get the new one once. 2: Public Domain Movies (0.3.1).
@@ -175,6 +178,8 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     // A YouTube adapter would be added here with m_browser->addAdapter().
 
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
+    m_trackMemory = std::make_unique<TrackMemory>(*m_storage, *session, *m_browser);
+    m_externalPlayer = std::make_unique<ExternalPlayer>(*session);
     // The choices apply as they are made.
     connect(m_preferences.get(), &Preferences::privacyChanged, this,
             [this] { m_torrents->setNetwork(brokerSettings()); });
@@ -227,6 +232,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(u"browser"_s, m_browser.get());
     context->setContextProperty(u"preferences"_s, m_preferences.get());
     context->setContextProperty(u"library"_s, m_library.get());
+    context->setContextProperty(u"externalPlayer"_s, m_externalPlayer.get());
     context->setContextProperty(u"caches"_s, m_caches.get());
     context->setContextProperty(u"downloads"_s, m_downloads.get());
     context->setContextProperty(u"graphics"_s, m_graphics.get());
@@ -298,6 +304,7 @@ void PlayerApplication::restorePlaybackSettings()
     session->setUpscaler(storage->setting(kUpscaler, u"off"_s).toString());
     session->setSubtitleStyle(styleFromMap(storage->setting(kSubtitleStyle).toMap()));
     session->setSubtitleScale(storage->setting(kSubtitleScale, 1.0).toDouble());
+    session->setScreenFit(storage->setting(kScreenFit).toString());
 
     connect(session, &PlaybackSession::hardwareDecodingChanged, this,
             [session, storage] { storage->setSetting(kHwdec, session->hardwareDecoding()); });
@@ -311,6 +318,8 @@ void PlayerApplication::restorePlaybackSettings()
             [session, storage] { storage->setSetting(kSubtitleStyle, styleToMap(session->subtitleStyle())); });
     connect(session, &PlaybackSession::subtitleScaleChanged, this,
             [session, storage] { storage->setSetting(kSubtitleScale, session->subtitleScale()); });
+    connect(session, &PlaybackSession::screenFitChanged, this,
+            [session, storage] { storage->setSetting(kScreenFit, session->screenFit()); });
 }
 
 // The add-on and folder lists live in the database; a fresh install starts

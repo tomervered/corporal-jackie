@@ -149,6 +149,11 @@ public:
     // An episode of the series that is playing: its streams, as openVideo
     // finds them for the open item.
     Q_INVOKABLE void openPlayingEpisode(int index);
+    // Watch now on the next-episode card (or its countdown): the next
+    // streams opened go on with the release playing now. When one with the
+    // same add-on and binge group (Stremio's "bingeGroup" hint) turns up, it
+    // plays; when none does, the list stays for the person to pick from.
+    Q_INVOKABLE void followBinge();
     // Something started outside the browse panel (Continue Watching) is
     // this item's video: fetch its episodes for the player. Call after the
     // PlaybackSession has the new source.
@@ -188,6 +193,8 @@ signals:
     void playingShowChanged();
     // Short messages for the panel: "Example installed", "Not an add-on link".
     void notice(const QString& text, bool isError);
+    // An add-on to set up on its own page (in a browser) before installing.
+    void addonSetupNeeded(const QString& name, const QString& page);
     // A choice is about to be handed to the PlaybackSession, then was.
     void aboutToPlay(const cj::PlayContext& context);
     void playStarted(const QString& title);
@@ -252,9 +259,17 @@ private:
     // another source of the same video.
     QString m_playingVideoId;
     QUrl m_playingUrl;
+    // The stream playing now, as followBinge() looks for it again.
+    QString m_playingProvider;
+    QString m_playingBinge;
+    bool m_bingeNext = false;    // the next openVideo() follows it
+    quint64 m_bingeGen = 0;      // the streams generation that does
+    QString m_bingeProvider;
+    QString m_bingeGroup;
 
     // The series of the video that plays, and where it plays from: another
     // source in the PlaybackSession clears it.
+    void playBingeMatch(quint64 gen);
     std::optional<MetaDetail> m_playingShow;
     QUrl m_playingShowUrl;
     quint64 m_playingGen = 0;

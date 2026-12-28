@@ -37,6 +37,8 @@ class SleepBlocker;
 class LibraryDatabase;
 class StremioAdapter;
 class TorrentTransport;
+class TrackMemory;
+class ExternalPlayer;
 
 class PlayerApplication : public QObject
 {
@@ -82,6 +84,7 @@ public:
 
     LibraryDatabase& storage() const { return *m_storage; }
     Preferences& preferences() const { return *m_preferences; }
+    ExternalPlayer& externalPlayer() const { return *m_externalPlayer; }
     GraphicsCards& graphics() const { return *m_graphics; }
     // The saved upscaler needs the other graphics card: moves the app's
     // preference there. True when the app must start again for it.
@@ -122,6 +125,8 @@ private:
     std::unique_ptr<LocalLibrary> m_localFiles;
     std::unique_ptr<CatalogBrowser> m_browser;
     std::unique_ptr<Library> m_library;
+    std::unique_ptr<TrackMemory> m_trackMemory;
+    std::unique_ptr<ExternalPlayer> m_externalPlayer;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
     std::unique_ptr<DeviceScreen> m_deviceScreen;

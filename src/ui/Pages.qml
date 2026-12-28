@@ -130,6 +130,18 @@ Rectangle {
         else if (top + item.height > flick.contentY + flick.height)
             flick.contentY = Math.min(flick.contentHeight - flick.height, top + item.height - flick.height + Theme.s(12))
     }
+    // An add-on's own setup page (Configure, or an add-on that needs setting
+    // up before it installs): in the browser. Its Install button gives a
+    // stremio:// link, which comes back here and replaces the add-on in
+    // place. A TV has no browser to send it to: its address is shown.
+    function openAddonSetup(name, page) {
+        if (Theme.tenFoot) {
+            pages.message("Set up " + name + " on a phone or computer at " + page + ", then install the link it gives you.", false)
+            return
+        }
+        Qt.openUrlExternally(page)
+        pages.message("Opened " + name + "'s setup page in your browser. Its Install button sends the new link here.", false)
+    }
     function typeWord(type) {
         return type === "movie" ? "Movies" : type === "series" ? "Series" : type === "tv" ? "TV"
              : type === "channel" ? "Channels" : type === "" ? "All" : type.charAt(0).toUpperCase() + type.slice(1)
@@ -138,6 +150,7 @@ Rectangle {
     Connections {
         target: browser
         function onNotice(text, isError) { pages.message(text, isError) }
+        function onAddonSetupNeeded(name, page) { pages.openAddonSetup(name, page) }
         function onPlayStarted(title) { pages.closeRequested() }
         // Details arrive after the page opens: then it is known whether
         // there are episodes to move through.

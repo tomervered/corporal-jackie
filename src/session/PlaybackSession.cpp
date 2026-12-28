@@ -256,13 +256,13 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     m_tracks.clear();
     m_chapters.clear();
     m_stats.clear();
-    // Per-item settings start fresh; speed, volume and subtitle size carry over.
+    // Per-item settings start fresh; speed, volume, subtitle size and the
+    // screen fit (Original, Crop, Fit) carry over.
     m_subtitleDelay = 0;
     m_audioDelay = 0;
     m_abLoopA = m_abLoopB = -1;
     m_aspectRatio.clear();
     m_crop.clear();
-    m_screenFit.clear();
     m_seekTarget = -1;
     m_sourceErrorReported = false;
     const bool streamWasSet = m_stream.phase != StreamPhase::Inactive;

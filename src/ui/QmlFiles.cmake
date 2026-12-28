@@ -11,7 +11,7 @@ set(CJ_QML_FILES
     # player
     ControlBar.qml SeekBar.qml PlayerCard.qml TracksCard.qml PlaybackSettingsCard.qml PictureCard.qml VolumeCard.qml
     SliderKnob.qml CardLine.qml CardNote.qml PlayerPanel.qml PanelRow.qml PlayerPill.qml PhonePlayer.qml
-    CornerMask.qml PanelChoices.qml EpisodesPanel.qml LinkPopup.qml FileListPopup.qml Toast.qml SubtitleLine.qml StatsOverlay.qml ShortcutsOverlay.qml Format.js Notices.js
+    CornerMask.qml PanelChoices.qml EpisodesPanel.qml LinkPopup.qml FileListPopup.qml Toast.qml UpNextCard.qml SubtitleLine.qml StatsOverlay.qml ShortcutsOverlay.qml Format.js Notices.js
     # pages
     HomePage.qml SearchPage.qml DiscoverPage.qml DetailPage.qml StreamsPage.qml StreamList.qml
     LibraryPage.qml AddonsPage.qml FoldersPage.qml DownloadsPage.qml MorePage.qml

@@ -203,6 +203,7 @@ Column {
                     spacing: Theme.s(4)
                     IconButton { iconName: "up"; iconColor: addonCard.ink; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
                     IconButton { iconName: "down"; iconColor: addonCard.ink; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
+                    AppButton { visible: modelData.configureUrl !== ""; text: "Configure"; onClicked: addonsPage.nav.openAddonSetup(modelData.name, modelData.configureUrl) }
                     AppButton { text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
                 }
                 Column {
@@ -240,6 +241,12 @@ Column {
                 }
                 IconButton { visible: !addonsPage.brief; iconName: "up"; takesFocus: true; enabled: index > 0; tip: "Move Up"; onClicked: browser.moveAddon(modelData.id, -1) }
                 IconButton { visible: !addonsPage.brief; iconName: "down"; takesFocus: true; enabled: index < browser.addons.length - 1; tip: "Move Down"; onClicked: browser.moveAddon(modelData.id, 1) }
+                AppButton {
+                    objectName: "addonConfigure-" + modelData.id
+                    visible: !addonsPage.brief && modelData.configureUrl !== ""
+                    text: "Configure"
+                    onClicked: addonsPage.nav.openAddonSetup(modelData.name, modelData.configureUrl)
+                }
                 AppButton { visible: !addonsPage.brief; text: "Remove"; onClicked: browser.removeAddon(modelData.id) }
                 // A TV (mock-up 09): the gear shows the add-on's order,
                 // Remove and its lists in the card.

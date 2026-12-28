@@ -726,9 +726,14 @@ private slots:
             style.restyleAll = true;
             s.setSubtitleStyle(style);
             s.setSubtitleScale(1.4);
+            s.setScreenFit(QStringLiteral("stretch"));
+            QVERIFY(!run.core.preferences().autoNextEpisode());   // off until switched on
+            run.core.preferences().setAutoNextEpisode(true);
         }
         Run run(m_root->path());
         const PlaybackSession& s = run.core.session();
+        QCOMPARE(s.screenFit(), QStringLiteral("stretch"));
+        QVERIFY(run.core.preferences().autoNextEpisode());
         QVERIFY(!s.hardwareDecoding());
         QCOMPARE(s.subtitleStyle().font, QStringLiteral("Arial"));
         QCOMPARE(s.subtitleStyle().color, QStringLiteral("#FFFF00"));

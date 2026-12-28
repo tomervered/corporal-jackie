@@ -75,3 +75,13 @@ function size(bytes) {
     if (gb >= 1) return gb.toFixed(1) + " GB"
     return Math.max(0, Math.round(bytes / (1024 * 1024))) + " MB"
 }
+
+// The player's speed as it is said on screen: "2× speed", "1.25× speed".
+function speedLabel(factor) {
+    return (Math.round(factor * 100) / 100) + "× speed"
+}
+
+// The screen fits, as the Picture chips name them.
+function screenFitLabel(fit) {
+    return fit === "crop" ? "Crop to screen" : fit === "stretch" ? "Fit to screen" : "Original"
+}

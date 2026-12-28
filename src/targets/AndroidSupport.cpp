@@ -86,6 +86,36 @@ void leaveAndroidApp()
     });
 }
 
+bool openAndroidWith(const QString& url, const QString& title)
+{
+    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (!activity.isValid())
+        return false;
+    const QJniObject uri = QJniObject::callStaticObjectMethod("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
+                                                              QJniObject::fromString(url).object<jstring>());
+    const QJniObject action = QJniObject::fromString(QStringLiteral("android.intent.action.VIEW"));
+    QJniObject intent("android/content/Intent", "(Ljava/lang/String;)V", action.object<jstring>());
+    if (!uri.isValid() || !intent.isValid())
+        return false;
+    intent.callObjectMethod("setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                            uri.object(), QJniObject::fromString(QStringLiteral("video/*")).object<jstring>());
+    intent.callObjectMethod("putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+                            QJniObject::fromString(QStringLiteral("title")).object<jstring>(),
+                            QJniObject::fromString(title).object<jstring>());
+    const QJniObject chooser = QJniObject::callStaticObjectMethod(
+        "android/content/Intent", "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+        intent.object(), QJniObject::fromString(QStringLiteral("Open with")).object<jstring>());
+    if (!chooser.isValid())
+        return false;
+    QJniEnvironment env;
+    activity.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", chooser.object());
+    if (env.checkAndClearExceptions()) {
+        qCWarning(lcTargets) << "No app took the video";
+        return false;
+    }
+    return true;
+}
+
 void keepAndroidScreenOn(bool on)
 {
     withWindow([on](const QJniObject&, const QJniObject& window) {

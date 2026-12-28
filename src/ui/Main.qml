@@ -354,6 +354,24 @@ Window {
     readonly property var pinchHandler: pinch
     Timer { id: tapCueTimer; interval: 800; onTriggered: { root.tapSide = 0; root.tapTotal = 0 } }
 
+    // The next-episode card: the last 30 seconds of an episode that has a
+    // next one (and once it has ended), until dismissed. Not over the
+    // pages or the Episodes sheet.
+    property bool upNextDismissed: false
+    readonly property var nextEpisode: controlBar && controlBar.hasNextEpisode ? browser.playingEpisodes[controlBar.episodeIndex + 1] : null
+    readonly property bool upNextShown: nextEpisode !== null && !upNextDismissed && session.hasMedia
+        && session.duration > 60 && (session.duration - session.position <= 30 || session.state === Playback.Ended)
+        && !root.browseVisible && !root.episodesVisible
+    // Watch now (or the countdown): the next episode's ways to play, in the
+    // Episodes sheet; the same release plays from there when it turns up.
+    function playNextEpisode() {
+        if (!controlBar || !controlBar.hasNextEpisode) return
+        root.upNextDismissed = true
+        browser.followBinge()
+        root.showControls()
+        controlBar.openNextEpisode()
+    }
+
     function showControls() {
         root.controlsVisible = true
         hideTimer.restart()
@@ -394,6 +412,7 @@ Window {
             root.lastPosition = now
         }
         function onScreenshotSaved(path) { root.osd("Screenshot saved to Pictures › Corporal Jackie") }
+        function onSourceChanged() { root.upNextDismissed = false }
         function onFullScreenChanged() {
             if ((root.visibility === Window.FullScreen) !== session.fullScreen)
                 root.visibility = session.fullScreen ? Window.FullScreen : root.windowedVisibility
@@ -570,6 +589,13 @@ Window {
                 root.toggleFullscreen()
                 return
             }
+            // The next-episode card: Enter plays it, Esc puts it away.
+            if (root.upNextShown && root.barPanel === "" && event.modifiers === Qt.NoModifier
+                && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Escape)) {
+                if (event.key === Qt.Key_Escape) { root.upNextDismissed = true; inputLayer.escapeHandled = true }
+                else root.playNextEpisode()
+                return
+            }
             // Esc closes the open panel before it leaves full screen.
             if (event.key === Qt.Key_Escape) {
                 inputLayer.escapeHandled = root.barPanel !== "" || session.fullScreen
@@ -580,6 +606,20 @@ Window {
             // mpv's own screenshot keys, when the Misc switch has them off.
             if (!preferences.screenshots && event.key === Qt.Key_S)
                 return
+            if (event.modifiers === Qt.NoModifier && session.hasMedia) {
+                // A: Original, Crop to screen, Fit to screen in turn, kept
+                // for the next video.
+                if (event.key === Qt.Key_A && session.supports("Crop")) {
+                    session.cycleScreenFit()
+                    root.osd(Format.screenFitLabel(session.screenFit))
+                    return
+                }
+                // Space: a tap pauses, a hold plays at 2x until let go.
+                if (event.key === Qt.Key_Space) {
+                    spaceHold.restart()
+                    return
+                }
+            }
             session.keyEvent(event.key, event.modifiers, event.text, true)
         }
         Keys.onReleased: event => {
@@ -589,11 +629,44 @@ Window {
                 inputLayer.escapeHandled = false
                 return
             }
+            if (event.key === Qt.Key_Space && (spaceHold.running || spaceHold.holding)) {
+                spaceHold.letGo(true)
+                return
+            }
             session.keyEvent(event.key, event.modifiers, event.text, false)
         }
         // A key held while a panel opens is never released here: stop mpv
-        // repeating it.
-        onActiveFocusChanged: if (!activeFocus) session.keyEvent(0, 0, "", false)
+        // repeating it, and end a held Space's 2x.
+        onActiveFocusChanged: if (!activeFocus) { session.keyEvent(0, 0, "", false); spaceHold.letGo(false) }
+
+        // Space held past 0.3 s plays at 2x while held, like Stremio; let go,
+        // the speed before comes back. A paused video just plays.
+        Timer {
+            id: spaceHold
+            interval: 300
+            property bool holding: false
+            property real speedBefore: 1
+            onTriggered: {
+                if (session.paused || session.state === Playback.Ended) {
+                    session.togglePause()
+                    return
+                }
+                holding = true
+                speedBefore = session.speed
+                session.speed = 2
+            }
+            // tapped: the key came up (a short press pauses); otherwise focus
+            // left and only the 2x ends.
+            function letGo(tapped) {
+                if (running) {
+                    stop()
+                    if (tapped) session.togglePause()
+                } else if (holding) {
+                    holding = false
+                    session.speed = speedBefore
+                }
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -759,11 +832,14 @@ Window {
             // The player.
             case "playPause":
                 root.remoteJumping = false
+                // The next-episode card, with the bar hidden: A (OK) plays it.
+                if (root.upNextShown && !root.controlsVisible) { root.playNextEpisode(); break }
                 // A on the bar's ring presses that button; else pause or play.
                 if (root.controlsVisible && controlBar?.ring.press()) { root.showControls(); break }
                 session.togglePause(); root.showControls(); break
             case "back":
-                if (root.barPanel !== "") controlBar?.closePanel()
+                if (root.upNextShown && !root.controlsVisible) root.upNextDismissed = true
+                else if (root.barPanel !== "") controlBar?.closePanel()
                 else if (controlBar?.padItem && !root.tvDevice) controlBar.ring.clear()
                 else if (root.controlsVisible && session.hasMedia && !session.paused) { controlBar?.ring.clear(); root.controlsVisible = false }
                 else root.leavePlayer()
@@ -822,16 +898,42 @@ Window {
     Connections {
         target: browser
         function onPlayingShowChanged() { if (browser.playingEpisodes.length === 0 && root.episodesVisible) controlBar?.closePanel() }
+        // The next episode's release, found and played from the sheet.
+        function onPlayStarted(title) { if (root.episodesVisible) controlBar?.closePanel() }
     }
 
     // --- Overlays ------------------------------------------------------------
 
-    // Short messages, top centre
+    // Short messages, top centre. While Space is held: the 2x it plays at.
     Toast {
+        objectName: "osdToast"
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: Theme.s(24) }
-        visible: root.osdText !== "" && root.errorText === ""
-        text: root.osdText
+        visible: (root.osdText !== "" || spaceHold.holding) && root.errorText === ""
+        text: spaceHold.holding ? Format.speedLabel(session.speed) : root.osdText
         fontSize: Theme.s(16)
+    }
+    UpNextCard {
+        id: upNext
+        // A phone's controls cover the middle of the picture: the card waits
+        // until they hide (their own Next button is there meanwhile).
+        visible: root.upNextShown && !(root.phoneLayout && root.controlsVisible)
+        episode: root.nextEpisode
+        countdown: preferences.autoNextEpisode
+        // Over the bar when it shows, in the corner when it does not.
+        anchors { right: parent.right; rightMargin: root.phoneLayout ? Theme.s(12) : Theme.s(24); bottom: parent.bottom
+                  bottomMargin: root.controlsVisible && controlBar ? controlBar.height + Theme.s(24) : Theme.s(32) }
+        onWatchNow: root.playNextEpisode()
+        onDismissed: root.upNextDismissed = true
+    }
+    Connections {
+        target: externalPlayer
+        function onDone(message, isError) { if (isError) { root.errorText = message; errorTimer.restart() } else root.osd(message) }
+    }
+    // The speed, said for a moment when it changes (mpv's own [ and ] keys
+    // too). The held Space shows its own.
+    Connections {
+        target: session
+        function onSpeedChanged() { if (session.hasMedia && !spaceHold.holding) root.osd(Format.speedLabel(session.speed)) }
     }
 
     // What the upscaler is doing ("NVIDIA VSR on · 720p → 1440p"), top left:

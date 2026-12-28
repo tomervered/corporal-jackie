@@ -86,6 +86,21 @@ PlayerCard {
         selected: bar.statsShown
         onClicked: bar.statsRequested()
     }
+    // The video elsewhere: its link (a magnet for a torrent), or VLC
+    // (Android: the apps that open videos). A TV has no clipboard to use.
+    PanelRow {
+        objectName: "copyLinkItem"
+        visible: externalPlayer.link !== "" && !bar.tv
+        label: bar.desktop ? "Copy Link" : "Copy link"
+        onClicked: { bar.closePanel(); externalPlayer.copyLink() }
+    }
+    PanelRow {
+        objectName: "openElsewhereItem"
+        visible: externalPlayer.canOpen
+        label: externalPlayer.openLabel
+        value: bar.desktop ? "↗" : ""
+        onClicked: { bar.closePanel(); externalPlayer.open() }
+    }
     CardLine { visible: bar.desktop }
     PanelRow {
         visible: preferences.screenshots && bar.desktop

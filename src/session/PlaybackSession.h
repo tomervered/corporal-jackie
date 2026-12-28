@@ -174,6 +174,7 @@ public:
     Q_INVOKABLE void setAspectRatio(const QString& ratio);  // one of aspectRatios
     Q_INVOKABLE void setCrop(const QString& ratio);         // one of crops
     Q_INVOKABLE void setScreenFit(const QString& fit);      // "", "crop" or "stretch" (a phone's picture chips and pinch)
+    Q_INVOKABLE QString cycleScreenFit();                   // the A key: the next of the three; empty if it can't
     // name: brightness, contrast, saturation, gamma or hue; value -100…100.
     Q_INVOKABLE void setEqualizer(const QString& name, int value);
     Q_INVOKABLE void resetEqualizer();
@@ -193,6 +194,9 @@ signals:
     void volumeChanged();
     void speedChanged();
     void tracksChanged();
+    // setAudioTrack or setSubtitleTrack was called (id -1: none): a pick by
+    // the person, from the panels, or by TrackMemory.
+    void trackPicked(bool subtitle, int id);
     void chaptersChanged();
     void subtitleDelayChanged();
     void subtitleScaleChanged();

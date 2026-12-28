@@ -39,6 +39,7 @@ struct Manifest
     QList<Resource> resources;
     QList<Catalog> catalogs;
     bool configurationRequired = false;
+    bool configurable = false;  // has a /configure page (behaviorHints)
 
     // Does this add-on answer `resource` for this type and id?
     bool serves(const QString& resource, const QString& type, const QString& id) const;
@@ -51,6 +52,10 @@ Manifest readNames(const QJsonObject& json);
 Catalog readCatalogNames(const QJsonObject& json);
 
 std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error);
+
+// An add-on's setup page: "https://host/path/configure" for
+// "https://host/path/manifest.json", the convention Stremio's add-ons follow.
+QUrl configureUrl(const QUrl& manifestUrl);
 
 // "stremio://host/path/manifest.json" -> "https://host/path/manifest.json".
 // Returns an invalid URL for anything that is not a manifest link.

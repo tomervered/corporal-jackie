@@ -9,6 +9,7 @@ Rectangle {
     readonly property var groups: [
         ["Playback", [
             ["Play / pause", "Space · P"],
+            ["2× speed while held", "Hold Space"],
             ["Seek 5 seconds", "← / →"],
             ["Volume", "↑ / ↓"],
             ["Fine seek", "Shift + arrows"],
@@ -34,6 +35,7 @@ Rectangle {
             ["Full screen", "F"],
             ["Close panel / leave full screen", "Esc"],
             ["Close video", "Q"],
+            ["Original / crop / fit to screen", "A"],
             ["Aspect ratio", "Shift + A"],
             ["Zoom", "W / E"],
             ["Picture adjustments", "1–8"],

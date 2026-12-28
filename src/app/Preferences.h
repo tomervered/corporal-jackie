@@ -68,6 +68,10 @@ class Preferences : public QObject
     CJ_PROPERTY(QString, colorMode, setColorMode, themeChanged)
     CJ_PROPERTY(QVariantMap, colorEdits, setColorEdits, themeChanged)
     CJ_SETTING(bool, screenshots, setScreenshots, screenshotsChanged, "ui/screenshots", true)
+    // The next-episode card counts down and plays the next episode, asking
+    // the add-ons for its streams by itself. Off until switched on: no
+    // stream search the person did not ask for (Tomer, 2026-11-15).
+    CJ_SETTING(bool, autoNextEpisode, setAutoNextEpisode, autoNextEpisodeChanged, "player/autoNextEpisode", false)
     // A TV remote (Tomer, 2026-12-25): its Back button goes back in the app
     // (closes a panel, the bar, the video, a page) instead of leaving it;
     // and in the player Up from the bar's buttons stops on the time bar,
@@ -167,6 +171,7 @@ signals:
     void themeChanged();
     void upscalerBadgeChanged();
     void screenshotsChanged();
+    void autoNextEpisodeChanged();
     void remoteChanged();
     void tvEffectsChanged();
     void playerHaloChanged();
