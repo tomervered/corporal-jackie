@@ -113,7 +113,7 @@ double Library::resumeAt(const PlayableSource& source) const
         e = m_storage.find(m_pending->key);
     if (!e)
         e = m_storage.findBySource(source);
-    return e && !e->finished && e->position >= LibraryDatabase::kMinResumeSeconds ? e->position : 0;
+    return e ? e->resumeAt() : 0;
 }
 
 void Library::bindPending()
@@ -230,9 +230,7 @@ void Library::resume(const QString& key)
         if (!e->adapter.isEmpty())
             m_pending = *e;
     };
-    // An item finished or barely started plays from the beginning.
-    const double start = !e->finished && e->position >= LibraryDatabase::kMinResumeSeconds ? e->position : 0;
-    if (!m_session.playSource(e->source, start, rememberEpisode))
+    if (!m_session.playSource(e->source, e->resumeAt(), rememberEpisode))
         return;
     // The player's episode list, and the subtitle add-ons, as when the
     // stream is picked from the item's page (resuming skipped them).

@@ -53,7 +53,6 @@ public:
     QStringList folders() const { return m_folders; }
     // The download folder; "" = none. Rescans when it changes.
     void setDownloadFolder(const QString& path);
-    QString downloadFolder() const { return m_downloadFolder; }
     // Videos found in the download folder.
     int downloadedCount() const { return int(m_downloadedMovies.size() + m_downloadedEpisodes); }
     bool addFolder(const QString& path);

@@ -259,8 +259,8 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     // Per-item settings start fresh; speed, volume and subtitle size carry over.
     m_subtitleDelay = 0;
     m_audioDelay = 0;
-    m_abA = m_abB = -1;
-    m_aspect.clear();
+    m_abLoopA = m_abLoopB = -1;
+    m_aspectRatio.clear();
     m_crop.clear();
     m_screenFit.clear();
     m_seekTarget = -1;
@@ -315,7 +315,7 @@ void PlaybackSession::applyItemSettings()
     if (m_target->supports(Capability::SubtitleDelay)) m_target->setSubtitleDelay(m_subtitleDelay);
     if (m_target->supports(Capability::AudioDelay))    m_target->setAudioDelay(m_audioDelay);
     if (m_target->supports(Capability::AbLoop))        m_target->setAbLoop(-1, -1);
-    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspect);
+    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspectRatio);
     if (m_target->supports(Capability::Crop))          m_target->setCrop(m_crop);
     if (m_target->supports(Capability::Crop))          m_target->setScreenFit(m_screenFit);
 }

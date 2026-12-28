@@ -21,17 +21,17 @@ class InputRouter : public QObject
     // A gamepad is plugged in or paired. The pages show button hints only then
     // (a TV remote shows none; Tomer, 2026-12-13).
     Q_PROPERTY(bool gamepadConnected READ gamepadConnected NOTIFY gamepadsChanged)
-    Q_PROPERTY(QString gamepadName READ gamepadName NOTIFY gamepadsChanged)
+    CJ_VALUE(QString, gamepadName, gamepadsChanged)
     // This build can read gamepads (SDL3 on the desktop; always on Android).
     Q_PROPERTY(bool gamepadSupport READ gamepadSupport CONSTANT)
     // The last input was a gamepad, a remote or an arrow key: the focused
     // control shows its ring. The mouse, a touch or a wheel turns it off.
-    Q_PROPERTY(bool focusMode READ focusMode WRITE setFocusMode NOTIFY focusModeChanged)
+    CJ_PROPERTY(bool, focusMode, setFocusMode, focusModeChanged)
     // An Android TV (or a TV box): the pages get their TV layout, top tabs.
     // Writable for tests and the picture tool.
-    Q_PROPERTY(bool tvDevice READ tvDevice WRITE setTvDevice NOTIFY tvDeviceChanged)
+    CJ_PROPERTY(bool, tvDevice, setTvDevice, tvDeviceChanged)
     // "browse" (the pages) or "player" (the video). Main.qml sets it.
-    Q_PROPERTY(QString context READ context WRITE setContext NOTIFY contextChanged)
+    CJ_PROPERTY(QString, context, setContext, contextChanged, u"browse"_s)
     // Where the arrow keys move the focus among (the pages). Main.qml sets it.
     Q_PROPERTY(QQuickItem* focusRoot READ focusRoot WRITE setFocusRoot NOTIFY focusRootChanged)
 
@@ -52,17 +52,10 @@ public:
     Q_INVOKABLE void attach(QQuickWindow* window);
 
     bool gamepadConnected() const { return m_gamepads > 0; }
-    QString gamepadName() const { return m_gamepadName; }
     bool gamepadSupport() const;
-    bool focusMode() const { return m_focusMode; }
-    void setFocusMode(bool on);
-    bool tvDevice() const { return m_tvDevice; }
-    void setTvDevice(bool on);
     // Android's Back (a TV remote's Back button, a phone's back gesture) goes
     // back in the app, as a gamepad's B does (Preferences::remoteBack).
     void setRemoteBack(bool on) { m_remoteBack = on; }
-    QString context() const { return m_context; }
-    void setContext(const QString& context);
     QQuickItem* focusRoot() const;
     void setFocusRoot(QQuickItem* item);
 
@@ -123,11 +116,7 @@ private:
     // window is torn down it is no longer a QQuickWindow (UBSan).
     QObject* m_watched = nullptr;
     QPointer<QQuickItem> m_focusRoot;
-    QString m_context = u"browse"_s;
-    QString m_gamepadName;
     int m_gamepads = 0;
-    bool m_focusMode = false;
-    bool m_tvDevice = false;
     bool m_remoteBack = true;
     bool m_resending = false;
     QPointF m_lastMouse{-1, -1};

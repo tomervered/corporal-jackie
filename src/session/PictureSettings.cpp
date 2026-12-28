@@ -9,11 +9,6 @@ const QStringList kPictureShapes = {QString(), u"16:9"_s, u"4:3"_s,
                                    u"1:1"_s, u"1.85:1"_s, u"2:1"_s,
                                    u"21:9"_s, u"2.35:1"_s, u"2.39:1"_s};
 
-QString shapeAfter(const QString& current)
-{
-    return kPictureShapes.at((kPictureShapes.indexOf(current) + 1) % kPictureShapes.size());
-}
-
 // "16:9" or "2.35:1" -> width/height.
 double ratioOf(const QString& text)
 {
@@ -22,8 +17,8 @@ double ratioOf(const QString& text)
     return b > 0 ? parts.at(0).toDouble() / b : 0.0;
 }
 
-// A ratio the target reports, as one of the names the app cycles through
-// when it is one of them, else as a number.
+// A ratio the target reports, as one of the shapes the app offers when
+// it is one of them, else as a number.
 QString aspectName(double ratio)
 {
     if (ratio <= 0)
@@ -73,13 +68,10 @@ int* equalizerValue(VideoEqualizer& eq, const QString& name)
 QStringList PlaybackSession::aspectRatios() const { return kPictureShapes; }
 QStringList PlaybackSession::crops() const { return kPictureShapes; }
 
-void PlaybackSession::cycleAspectRatio() { setAspectRatio(shapeAfter(m_aspect)); }
-void PlaybackSession::cycleCrop() { setCrop(shapeAfter(m_crop)); }
-
 void PlaybackSession::setAspectRatio(const QString& ratio)
 {
     if (hasMedia() && kPictureShapes.contains(ratio) && require(Capability::AspectRatio, "Aspect ratio"))
-        send(m_aspect, ratio, &PlaybackTarget::setAspectRatio, &PlaybackSession::aspectRatioChanged);
+        send(m_aspectRatio, ratio, &PlaybackTarget::setAspectRatio, &PlaybackSession::aspectRatioChanged);
 }
 
 void PlaybackSession::setCrop(const QString& ratio)
@@ -144,11 +136,11 @@ void PlaybackSession::applyTargetSetting(const QString& name, const QVariant& va
     else if (name == "subtitleScale"_L1)
         take(m_subtitleScale, number, &PlaybackSession::subtitleScaleChanged);
     else if (name == "abLoopA"_L1)
-        take(m_abA, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
+        take(m_abLoopA, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
     else if (name == "abLoopB"_L1)
-        take(m_abB, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
+        take(m_abLoopB, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
     else if (name == "aspectRatio"_L1)
-        take(m_aspect, aspectName(number), &PlaybackSession::aspectRatioChanged);
+        take(m_aspectRatio, aspectName(number), &PlaybackSession::aspectRatioChanged);
     else if (name == "hardwareDecoding"_L1)
         take(m_hardwareDecoding, value.toBool(), &PlaybackSession::hardwareDecodingChanged);
     else if (name == "fullScreen"_L1)

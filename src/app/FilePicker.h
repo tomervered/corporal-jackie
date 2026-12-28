@@ -22,7 +22,7 @@ class FilePicker : public QObject
     Q_PROPERTY(QStringList nameFilters MEMBER m_nameFilters)
     // Added to a saved file's name when it has none.
     Q_PROPERTY(QString defaultSuffix MEMBER m_defaultSuffix)
-    Q_PROPERTY(QUrl selected READ selected NOTIFY accepted)
+    CJ_VALUE(QUrl, selected, accepted)
 
 public:
     enum Mode { OpenFile, SaveFile, Folder };
@@ -35,7 +35,6 @@ public:
     QString title() const { return m_title; }
     QStringList nameFilters() const { return m_nameFilters; }
     QString defaultSuffix() const { return m_defaultSuffix; }
-    QUrl selected() const { return m_selected; }
 
     // Every picker opens this list from now on (a TV); null: the system's.
     static void setList(FileList* list) { s_list = list; }
@@ -60,7 +59,6 @@ private:
     QString m_title;
     QStringList m_nameFilters;
     QString m_defaultSuffix;
-    QUrl m_selected;
     bool m_open = false;
     std::unique_ptr<QPlatformFileDialogHelper> m_dialog;
 };

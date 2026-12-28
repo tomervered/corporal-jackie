@@ -66,11 +66,10 @@ void ImageCacheFactory::clear()
 
 Caches::Caches(LibraryDatabase& storage, TorrentTransport& torrents, const QString& imageFolder, QObject* parent)
     : QObject(parent)
+    , m_imageCacheMB(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
     , m_storage(storage)
     , m_torrents(torrents)
-    , m_factory(imageFolder, qint64(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
-                                 * 1024 * 1024)
-    , m_imageCacheMB(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
+    , m_factory(imageFolder, qint64(m_imageCacheMB) * 1024 * 1024)
 {
 }
 
@@ -123,8 +122,8 @@ void Caches::runInBackground(std::function<void()> job)
         QMetaObject::invokeMethod(this, [this, alive, images, torrents] {
             if (!*alive)
                 return;
-            m_imageUsed = describe(images);
-            m_torrentUsed = describe(torrents);
+            m_imageCacheUsed = describe(images);
+            m_torrentCacheUsed = describe(torrents);
             m_busy = false;
             emit usageChanged();
         }, Qt::QueuedConnection);

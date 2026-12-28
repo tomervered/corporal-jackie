@@ -55,10 +55,10 @@ DesktopIntegration::Places DesktopIntegration::places()
 
 DesktopIntegration::DesktopIntegration(LibraryDatabase& storage, Places places, QObject* parent)
     : QObject(parent)
+    , m_startMenuShortcut(storage.setting(kStartMenuSetting, true).toBool())
+    , m_openLinks(storage.setting(kOpenLinksSetting, false).toBool())
     , m_storage(storage)
     , m_places(std::move(places))
-    , m_startMenu(storage.setting(kStartMenuSetting, true).toBool())
-    , m_openLinks(storage.setting(kOpenLinksSetting, false).toBool())
 {
 }
 
@@ -73,7 +73,7 @@ bool DesktopIntegration::available() const
 
 void DesktopIntegration::setStartMenuShortcut(bool on)
 {
-    if (!assign(m_startMenu, on))
+    if (!assign(m_startMenuShortcut, on))
         return;
     m_storage.setSetting(kStartMenuSetting, on);
     if (on)
@@ -99,7 +99,7 @@ void DesktopIntegration::applyAtStart()
 {
     if (!available())
         return;
-    if (m_startMenu)
+    if (m_startMenuShortcut)
         writeShortcut();
     // Only when on: an install that never turned it on writes nothing.
     if (m_openLinks)

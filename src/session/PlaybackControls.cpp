@@ -222,20 +222,4 @@ void PlaybackSession::screenshot()
     m_target->screenshot(QDir(dir).filePath(file));
 }
 
-void PlaybackSession::toggleAbLoop()
-{
-    if (!hasMedia() || !require(Capability::AbLoop, "A-B repeat"))
-        return;
-    if (m_abA < 0) {
-        m_abA = m_position;
-    } else if (m_abB < 0 && m_position > m_abA) {
-        m_abB = m_position;
-        m_target->setAbLoop(m_abA, m_abB);
-    } else {
-        m_abA = m_abB = -1;
-        m_target->setAbLoop(-1, -1);
-    }
-    emit abLoopChanged();
-}
-
 } // namespace cj

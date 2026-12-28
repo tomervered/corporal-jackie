@@ -190,7 +190,7 @@ Downloads::Downloads(LibraryDatabase& storage, Preferences& preferences, Torrent
     , m_defaultFolder(defaultFolder)
 {
     m_folder = storage.setting(QString::fromLatin1(kFolderKey), QString()).toString();
-    m_normal = storage.setting(QString::fromLatin1(kNormalKey), false).toBool();
+    m_normalTorrents = storage.setting(QString::fromLatin1(kNormalKey), false).toBool();
     m_refresh.setInterval(500);
     connect(&m_refresh, &QTimer::timeout, this, &Downloads::refresh);
     load();
@@ -327,7 +327,7 @@ void Downloads::resetFolder()
 
 void Downloads::setNormalTorrents(bool on)
 {
-    if (!assign(m_normal, on))
+    if (!assign(m_normalTorrents, on))
         return;
     m_storage.setSetting(QString::fromLatin1(kNormalKey), on);
     emit normalTorrentsChanged();
@@ -456,7 +456,7 @@ QString Downloads::startTorrent(const PlayableSource& source, const QString& vid
     job->hash = hash;
     job->name = source.title.isEmpty() ? hash.left(12) : source.title;
     job->sharing = m_preferences.allowUploads();
-    if (m_normal) {
+    if (m_normalTorrents) {
         const QString error = startNormal(job, uri, fileIndex);
         if (error.isEmpty())
             m_jobs.push_back(job);

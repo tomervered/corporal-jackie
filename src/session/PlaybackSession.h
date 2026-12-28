@@ -10,21 +10,21 @@ namespace cj {
 class PlaybackSession : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(cj::PlaybackState state READ state NOTIFY stateChanged)
+    CJ_VALUE(cj::PlaybackState, state, stateChanged, PlaybackState::Idle)
     Q_PROPERTY(bool hasMedia READ hasMedia NOTIFY stateChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
     Q_PROPERTY(QString targetName READ targetName CONSTANT)
     Q_PROPERTY(QUrl source READ source NOTIFY sourceChanged)
-    Q_PROPERTY(QString title READ title NOTIFY titleChanged)
-    Q_PROPERTY(double position READ position NOTIFY positionChanged)
-    Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
-    Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
-    Q_PROPERTY(int bufferPercent READ bufferPercent NOTIFY bufferingChanged)
-    Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
-    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
+    CJ_VALUE(QString, title, titleChanged)
+    CJ_VALUE(double, position, positionChanged)
+    CJ_VALUE(double, duration, durationChanged)
+    CJ_VALUE(bool, buffering, bufferingChanged)
+    CJ_VALUE(int, bufferPercent, bufferingChanged)
+    CJ_PROPERTY(double, volume, setVolume, volumeChanged, 100)
+    CJ_PROPERTY(bool, muted, setMuted, volumeChanged)
     Q_PROPERTY(double maxVolume READ maxVolume CONSTANT)
-    Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
+    CJ_PROPERTY(double, speed, setSpeed, speedChanged, 1.0)
     Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(int audioTrack READ audioTrack NOTIFY tracksChanged)
@@ -34,34 +34,37 @@ class PlaybackSession : public QObject
     Q_PROPERTY(bool pictureSubtitle READ pictureSubtitle NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList chapters READ chapters NOTIFY chaptersChanged)
     Q_PROPERTY(int currentChapter READ currentChapter NOTIFY positionChanged)
-    Q_PROPERTY(double subtitleDelay READ subtitleDelay WRITE setSubtitleDelay NOTIFY subtitleDelayChanged)
-    Q_PROPERTY(double subtitleScale READ subtitleScale WRITE setSubtitleScale NOTIFY subtitleScaleChanged)
-    Q_PROPERTY(cj::SubtitleStyle subtitleStyle READ subtitleStyle WRITE setSubtitleStyle NOTIFY subtitleStyleChanged)
-    Q_PROPERTY(double audioDelay READ audioDelay WRITE setAudioDelay NOTIFY audioDelayChanged)
-    Q_PROPERTY(double abLoopA READ abLoopA NOTIFY abLoopChanged)
-    Q_PROPERTY(double abLoopB READ abLoopB NOTIFY abLoopChanged)
-    Q_PROPERTY(QString aspectRatio READ aspectRatio NOTIFY aspectRatioChanged)
-    Q_PROPERTY(QString crop READ crop NOTIFY cropChanged)
+    CJ_PROPERTY(double, subtitleDelay, setSubtitleDelay, subtitleDelayChanged)
+    CJ_PROPERTY(double, subtitleScale, setSubtitleScale, subtitleScaleChanged, 1.0)
+    CJ_PROPERTY(cj::SubtitleStyle, subtitleStyle, setSubtitleStyle, subtitleStyleChanged)
+    CJ_PROPERTY(double, audioDelay, setAudioDelay, audioDelayChanged)
+    CJ_VALUE(double, abLoopA, abLoopChanged, -1)
+    CJ_VALUE(double, abLoopB, abLoopChanged, -1)
+    CJ_VALUE(QString, aspectRatio, aspectRatioChanged)
+    CJ_VALUE(QString, crop, cropChanged)
     Q_PROPERTY(QStringList aspectRatios READ aspectRatios CONSTANT)   // "" = automatic
     Q_PROPERTY(QStringList crops READ crops CONSTANT)                 // "" = none
-    Q_PROPERTY(QString screenFit READ screenFit NOTIFY screenFitChanged)
+    CJ_VALUE(QString, screenFit, screenFitChanged)
     Q_PROPERTY(int brightness READ brightness NOTIFY equalizerChanged)
     Q_PROPERTY(int contrast READ contrast NOTIFY equalizerChanged)
     Q_PROPERTY(int saturation READ saturation NOTIFY equalizerChanged)
     Q_PROPERTY(int gamma READ gamma NOTIFY equalizerChanged)
     Q_PROPERTY(int hue READ hue NOTIFY equalizerChanged)
-    Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY hardwareDecodingChanged)
+    CJ_PROPERTY(bool, hardwareDecoding, setHardwareDecoding, hardwareDecodingChanged, true)
     // "off", "sgsr", "cas", "fsr", "anime4k", "nvidia", "intel" or "metalfx"; upscalers lists the ones this target can run.
     Q_PROPERTY(QString upscaler READ upscaler WRITE setUpscaler NOTIFY upscalerChanged)
     Q_PROPERTY(QStringList upscalers READ upscalers CONSTANT)
-    // The height to upscale to, in pixels; 0 = the size the video is shown at.
-    Q_PROPERTY(int upscaleHeight READ upscaleHeight WRITE setUpscaleHeight NOTIFY upscalerChanged)
-    Q_PROPERTY(bool intelVsrCopyback READ intelVsrCopyback WRITE setIntelVsrCopyback NOTIFY intelVsrCopybackChanged)
+    // The height to upscale to, in pixels, 480–4320 (anything else is
+    // ignored); 0 = the size the video is shown at.
+    CJ_PROPERTY(int, upscaleHeight, setUpscaleHeight, upscalerChanged)
+    // Intel VSR compatibility mode (copy-back); on by default. Kept even when
+    // this computer has no Intel VSR, so it is still there after a card change.
+    CJ_PROPERTY(bool, intelVsrCopyback, setIntelVsrCopyback, intelVsrCopybackChanged, true)
     // What the upscaler is doing, as the target says ("NVIDIA VSR on · 720p → 1440p");
     // empty when none runs. upscalerProblem: it could not run, and the line says so.
-    Q_PROPERTY(QString upscalerStatus READ upscalerStatus NOTIFY upscalerStatusChanged)
-    Q_PROPERTY(bool upscalerProblem READ upscalerProblem NOTIFY upscalerStatusChanged)
-    Q_PROPERTY(bool fullScreen READ fullScreen WRITE setFullScreen NOTIFY fullScreenChanged)
+    CJ_VALUE(QString, upscalerStatus, upscalerStatusChanged)
+    CJ_VALUE(bool, upscalerProblem, upscalerStatusChanged)
+    CJ_PROPERTY(bool, fullScreen, setFullScreen, fullScreenChanged)
     Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)   // filled while watchStats is on
     Q_PROPERTY(cj::StreamPhase streamPhase READ streamPhase NOTIFY streamStatusChanged)
     Q_PROPERTY(int streamPercent READ streamPercent NOTIFY streamStatusChanged)
@@ -75,22 +78,13 @@ public:
 
     PlaybackTarget* target() const { return m_target; }
 
-    PlaybackState state() const { return m_state; }
     bool hasMedia() const;
     bool loading() const { return m_state == PlaybackState::Loading; }
     bool paused() const { return m_state == PlaybackState::Paused; }
     QString targetName() const { return m_target->name(); }
     QUrl source() const { return m_source.url; }
     const PlayableSource& playableSource() const { return m_source; }
-    QString title() const { return m_title; }
-    double position() const { return m_position; }
-    double duration() const { return m_duration; }
-    bool buffering() const { return m_buffering; }
-    int bufferPercent() const { return m_bufferPercent; }
-    double volume() const { return m_volume; }
     double maxVolume() const { return PlaybackTarget::kMaxVolume; }
-    bool muted() const { return m_muted; }
-    double speed() const { return m_speed; }
     QVariantList audioTracks() const { return tracksOf(Track::Type::Audio); }
     QVariantList subtitleTracks() const { return tracksOf(Track::Type::Subtitle); }
     int audioTrack() const { return selectedOf(Track::Type::Audio); }
@@ -99,15 +93,6 @@ public:
     QList<Track> tracks() const { return m_tracks; }
     QVariantList chapters() const;
     int currentChapter() const;
-    double subtitleDelay() const { return m_subtitleDelay; }
-    double subtitleScale() const { return m_subtitleScale; }
-    SubtitleStyle subtitleStyle() const { return m_subtitleStyle; }
-    double audioDelay() const { return m_audioDelay; }
-    double abLoopA() const { return m_abA; }
-    double abLoopB() const { return m_abB; }
-    QString aspectRatio() const { return m_aspect; }
-    QString crop() const { return m_crop; }
-    QString screenFit() const { return m_screenFit; }
     QStringList aspectRatios() const;
     QStringList crops() const;
     int brightness() const { return m_eq.brightness; }
@@ -115,14 +100,8 @@ public:
     int saturation() const { return m_eq.saturation; }
     int gamma() const { return m_eq.gamma; }
     int hue() const { return m_eq.hue; }
-    bool hardwareDecoding() const { return m_hardwareDecoding; }
-    bool fullScreen() const { return m_fullScreen; }
     QString upscaler() const { return upscalerName(m_upscaler); }
     QStringList upscalers() const;
-    int upscaleHeight() const { return m_upscaleHeight; }
-    bool intelVsrCopyback() const { return m_intelVsrCopyback; }
-    QString upscalerStatus() const { return m_upscalerStatus; }
-    bool upscalerProblem() const { return m_upscalerProblem; }
     static QString upscalerName(Upscaler u);
     StreamPhase streamPhase() const { return m_stream.phase; }
     int streamPercent() const { return m_stream.percent; }
@@ -188,37 +167,20 @@ public:
     Q_INVOKABLE void setSubtitleTrack(int id);
     Q_INVOKABLE void addExternalSubtitle(const QUrl& url);
     Q_INVOKABLE void addExternalAudio(const QUrl& url);   // a file on this computer
-    void setVolume(double volume);
-    void setMuted(bool muted);
-    void setSpeed(double factor);
-    void setSubtitleDelay(double seconds);
-    void setSubtitleScale(double factor);
-    void setSubtitleStyle(const SubtitleStyle& style);
-    void setAudioDelay(double seconds);
     Q_INVOKABLE void nextChapter();
     Q_INVOKABLE void goToChapter(int index);
     Q_INVOKABLE void previousChapter();
     Q_INVOKABLE void frameStep(bool forward);
     Q_INVOKABLE void screenshot();
     // First call marks A at the current position, second marks B, third clears.
-    Q_INVOKABLE void toggleAbLoop();
-    Q_INVOKABLE void cycleAspectRatio();
-    Q_INVOKABLE void cycleCrop();
     Q_INVOKABLE void setAspectRatio(const QString& ratio);  // one of aspectRatios
     Q_INVOKABLE void setCrop(const QString& ratio);         // one of crops
     Q_INVOKABLE void setScreenFit(const QString& fit);      // "", "crop" or "stretch" (a phone's picture chips and pinch)
     // name: brightness, contrast, saturation, gamma or hue; value -100…100.
     Q_INVOKABLE void setEqualizer(const QString& name, int value);
     Q_INVOKABLE void resetEqualizer();
-    void setHardwareDecoding(bool enabled);
-    void setFullScreen(bool on);
     // Unknown names and upscalers the target cannot run are ignored.
     void setUpscaler(const QString& name);
-    // 0 or 480–4320; anything else is ignored.
-    void setUpscaleHeight(int height);
-    // Intel VSR compatibility mode (copy-back); on by default. Kept even when
-    // this computer has no Intel VSR, so it is still there after a card change.
-    void setIntelVsrCopyback(bool on);
     // A key over the video, passed to the target's own bindings (mpv's).
     // modifiers is Qt::KeyboardModifiers. False if the target has none.
     Q_INVOKABLE bool keyEvent(int key, int modifiers, const QString& text, bool pressed);
@@ -285,39 +247,15 @@ private:
     std::optional<PlayableSource> resolve(const QString& input) const;
 
     QPointer<PlaybackTarget> m_target;
-    PlaybackState m_state = PlaybackState::Idle;
     PlayableSource m_source;
-    QString m_title;
-    double m_position = 0;
     // The position the last positionChanged() told the window about.
     double m_notifiedPosition = -1;
     // Smallest move, in seconds, that is passed on to the window at once.
     static constexpr double kPositionNoticeStep = 0.25;
-    double m_duration = 0;
-    bool m_buffering = false;
-    int m_bufferPercent = 0;
-    double m_volume = 100;
-    bool m_muted = false;
-    double m_speed = 1.0;
     QList<Track> m_tracks;
     QList<Chapter> m_chapters;
-    double m_subtitleDelay = 0;
-    double m_subtitleScale = 1.0;
-    SubtitleStyle m_subtitleStyle;
-    double m_audioDelay = 0;
-    double m_abA = -1;
-    double m_abB = -1;
-    QString m_aspect;
-    QString m_crop;
-    QString m_screenFit;
     VideoEqualizer m_eq;
-    bool m_hardwareDecoding = true;
-    bool m_fullScreen = false;
     Upscaler m_upscaler = Upscaler::Off;
-    int m_upscaleHeight = 0;
-    bool m_intelVsrCopyback = true;
-    QString m_upscalerStatus;
-    bool m_upscalerProblem = false;
     QVariantMap m_stats;
     StreamStatus m_stream;
     bool m_sourceErrorReported = false;

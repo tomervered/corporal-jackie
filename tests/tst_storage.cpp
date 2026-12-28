@@ -263,7 +263,7 @@ private slots:
         QVERIFY(!json.contains("passkey123"));
         LibraryDatabase to({});
         QCOMPARE(to.importJson(json), QString());
-        QCOMPARE(to.resumePosition(magnet), 300.0);
+        QCOMPARE(to.findBySource(magnet)->resumeAt(), 300.0);
     }
 
     // A magnet without a v1 hash keeps no tracker either, and a torrent
@@ -615,7 +615,7 @@ private slots:
         // A magnet link resumes even though its stream URL is new this run.
         PlayableSource again = torrent;
         again.url = QUrl(QStringLiteral("http://127.0.0.1:6666/stream/abc"));
-        QCOMPARE(s.resumePosition(again), 90.0);
+        QCOMPARE(s.findBySource(again)->resumeAt(), 90.0);
     }
 
     void emptyListsAreRememberedAsSaved()
@@ -678,9 +678,9 @@ private slots:
         QVERIFY(!rows.at(1).upNext);
         QCOMPARE(s.continueWatching(1).size(), 1);
 
-        QCOMPARE(s.resumePosition(rows.at(0).entry.source), 120.0);
-        QCOMPARE(s.resumePosition(done.source), 0.0);
-        QCOMPARE(s.resumePosition(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {})), 0.0);
+        QCOMPARE(s.findBySource(rows.at(0).entry.source)->resumeAt(), 120.0);
+        QCOMPARE(s.findBySource(done.source)->resumeAt(), 0.0);
+        QCOMPARE(s.findBySource(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {}))->resumeAt(), 0.0);
 
         s.forget(QStringLiteral("stremio:tt100"));
         QCOMPARE(s.history().size(), 3);

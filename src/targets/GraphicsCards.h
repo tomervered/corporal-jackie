@@ -19,18 +19,18 @@ namespace cj {
 class GraphicsCards : public QObject {
     Q_OBJECT
     // Two or more hardware graphics cards, on Windows.
-    Q_PROPERTY(bool canChoose READ canChoose CONSTANT)
+    CJ_CONSTANT(bool, canChoose)
     // "auto", "saving" (power saving) or "performance" (high performance).
-    Q_PROPERTY(QString preference READ preference WRITE setPreference NOTIFY preferenceChanged)
+    CJ_PROPERTY(QString, preference, setPreference, preferenceChanged, u"auto"_s)
     Q_PROPERTY(bool restartNeeded READ restartNeeded NOTIFY preferenceChanged)
     // The cards Windows gives "saving" and "performance", and the one this
     // run uses for video (empty when not known).
-    Q_PROPERTY(QString savingName READ savingName CONSTANT)
-    Q_PROPERTY(QString performanceName READ performanceName CONSTANT)
-    Q_PROPERTY(QString activeName READ activeName CONSTANT)
+    CJ_CONSTANT(QString, savingName)
+    CJ_CONSTANT(QString, performanceName)
+    CJ_CONSTANT(QString, activeName)
     // A card here has Video Super Resolution but this run is not on it:
     // the line says which one and what to pick. Empty otherwise.
-    Q_PROPERTY(QString vsrHint READ vsrHint CONSTANT)
+    CJ_CONSTANT(QString, vsrHint)
     // Upscalers ("nvidia", "intel") that another card here has and this
     // run's card has not. Picking one moves the app to that card.
     Q_PROPERTY(QStringList otherCardUpscalers READ otherCardUpscalers CONSTANT)
@@ -38,14 +38,7 @@ class GraphicsCards : public QObject {
 public:
     explicit GraphicsCards(QObject* parent = nullptr);
 
-    bool canChoose() const { return m_canChoose; }
-    QString preference() const { return m_preference; }
-    void setPreference(const QString& preference);
     bool restartNeeded() const { return m_preference != m_startPreference; }
-    QString savingName() const { return m_savingName; }
-    QString performanceName() const { return m_performanceName; }
-    QString activeName() const { return m_activeName; }
-    QString vsrHint() const { return m_vsrHint; }
     QStringList otherCardUpscalers() const { return m_otherCard.keys(); }
 
     // An upscaler from otherCardUpscalers was picked: the app moves to the
@@ -86,13 +79,7 @@ signals:
     void restartRequested();
 
 private:
-    bool m_canChoose = false;
-    QString m_preference = u"auto"_s;
     QString m_startPreference = u"auto"_s;
-    QString m_savingName;
-    QString m_performanceName;
-    QString m_activeName;
-    QString m_vsrHint;
     QMap<QString, QString> m_otherCard;  // upscaler -> the preference that runs the app on its card
 };
 

@@ -54,6 +54,8 @@ void noteError(sqlite3* db, const char* what = nullptr)
     qCWarning(lcStorage).noquote() << "SQL error:" << t_lastError;
 }
 
+QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
+
 // A prepared statement: binds its values in order, reads Qt types, and
 // finalizes itself.
 class Statement
@@ -64,12 +66,15 @@ public:
     {
         if (sqlite3_prepare_v2(db, sql, -1, &m_s, nullptr) != SQLITE_OK)
             noteError(db);
-        [[maybe_unused]] int index = 0;
-        (bind(++index, values), ...);
+        (add(values), ...);
     }
     ~Statement() { sqlite3_finalize(m_s); }
     Statement(const Statement&) = delete;
     Statement& operator=(const Statement&) = delete;
+
+    // Binds the next value.
+    template <typename Value>
+    void add(const Value& value) { bind(++m_bound, value); }
 
     bool step() { return m_s && sqlite3_step(m_s) == SQLITE_ROW; }
     bool run()
@@ -92,7 +97,20 @@ public:
     }
     QJsonDocument json(int col) const { return QJsonDocument::fromJson(text(col).toUtf8()); }
     qint64 integer(int col) const { return sqlite3_column_int64(m_s, col); }
-    double real(int col) const { return sqlite3_column_double(m_s, col); }
+    void read(int col, QString& out) const { out = text(col); }
+    void read(int col, double& out) const { out = sqlite3_column_double(m_s, col); }
+    void read(int col, PlayableSource& out) const { out = LibraryDatabase::sourceFromJson(json(col).object()); }
+    template <std::integral Number>
+    void read(int col, Number& out) const { out = Number(integer(col)); }
+    // One row as a T: its fields in the order of backup::eachField.
+    template <typename T>
+    T row() const
+    {
+        T out;
+        int col = 0;
+        backup::eachField(out, [&](const char*, auto& field) { read(col++, field); });
+        return out;
+    }
 
 private:
     void bind(int i, const QString& v)
@@ -103,11 +121,11 @@ private:
     void bind(int i, double v) { sqlite3_bind_double(m_s, i, v); }
     void bind(int i, qint64 v) { sqlite3_bind_int64(m_s, i, v); }
     void bind(int i, int v) { sqlite3_bind_int(m_s, i, v); }
+    void bind(int i, const PlayableSource& v) { bind(i, compactJson(QJsonDocument(LibraryDatabase::sourceToJson(v)))); }
 
     sqlite3_stmt* m_s = nullptr;
+    int m_bound = 0;
 };
-
-QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
 
 bool exec(sqlite3* db, const char* sql)
 {
@@ -322,21 +340,19 @@ void mergeNewestFirst(QList<T>& list, const QList<T>& incoming)
 
 bool writeEntry(sqlite3* db, const HistoryEntry& e)
 {
-    return Statement(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
-                         " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
-                         " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
-                     e.key, e.adapter, e.provider, e.itemId, e.itemType, e.itemName, e.poster, e.videoId, e.videoTitle,
-                     e.season, e.episode, compactJson(QJsonDocument(LibraryDatabase::sourceToJson(e.source))),
-                     e.position, e.duration, e.updatedAt, int(e.finished))
-        .run();
+    Statement s(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
+                    " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
+                    " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)");
+    backup::eachField(e, [&](const char*, const auto& field) { s.add(field); });
+    return s.run();
 }
 
 bool writeItem(sqlite3* db, const LibraryItem& i)
 {
-    return Statement(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
-                         " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                     i.key(), i.adapter, i.provider, i.itemId, i.type, i.name, i.poster, i.releaseInfo, i.addedAt)
-        .run();
+    Statement s(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
+                    " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", i.key());
+    backup::eachField(i, [&](const char*, const auto& field) { s.add(field); });
+    return s.run();
 }
 
 QString seriesEpisodesJson(const QList<SeriesEpisode>& episodes)
@@ -577,24 +593,9 @@ QList<HistoryEntry> loadHistory(sqlite3* db)
                     " video_title, season, episode, source, position, duration, updated_at, finished"
                     " FROM history ORDER BY updated_at DESC");
     while (s.step()) {
-        HistoryEntry e;
-        e.key = s.text(0);
-        e.adapter = s.text(1);
-        e.provider = s.text(2);
-        e.itemId = s.text(3);
-        e.itemType = s.text(4);
-        e.itemName = s.text(5);
+        auto e = s.row<HistoryEntry>();
         // Rows saved before posters were checked may hold any link.
-        e.poster = links::imageLinkOrEmpty(s.text(6));
-        e.videoId = s.text(7);
-        e.videoTitle = s.text(8);
-        e.season = int(s.integer(9));
-        e.episode = int(s.integer(10));
-        e.source = LibraryDatabase::sourceFromJson(s.json(11).object());
-        e.position = s.real(12);
-        e.duration = s.real(13);
-        e.updatedAt = s.integer(14);
-        e.finished = s.integer(15) != 0;
+        e.poster = links::imageLinkOrEmpty(e.poster);
         history.append(e);
     }
     return history;
@@ -624,15 +625,8 @@ QList<LibraryItem> loadLibrary(sqlite3* db)
     Statement s(db, "SELECT adapter, provider, item_id, type, name, poster, release_info, added_at"
                     " FROM library ORDER BY added_at DESC");
     while (s.step()) {
-        LibraryItem i;
-        i.adapter = s.text(0);
-        i.provider = s.text(1);
-        i.itemId = s.text(2);
-        i.type = s.text(3);
-        i.name = s.text(4);
-        i.poster = links::imageLinkOrEmpty(s.text(5));
-        i.releaseInfo = s.text(6);
-        i.addedAt = s.integer(7);
+        auto i = s.row<LibraryItem>();
+        i.poster = links::imageLinkOrEmpty(i.poster);
         library.append(i);
     }
     return library;
@@ -943,7 +937,7 @@ QList<ContinueRow> LibraryDatabase::continueWatching(int limit, const QDate& tod
             newest.insert(item, &e);
             order << item;
         }
-        if (!e.finished && e.position >= kMinResumeSeconds && !resumable.contains(item))
+        if (e.resumeAt() > 0 && !resumable.contains(item))
             resumable.insert(item, &e);
     }
     QList<ContinueRow> out;
@@ -1078,12 +1072,6 @@ void LibraryDatabase::trimSeries()
     for (const QString& key : std::as_const(gone))
         m_series.remove(key);
     write([gone](sqlite3* db) { return writeAll(db, gone, deleteSeries); });
-}
-
-double LibraryDatabase::resumePosition(const PlayableSource& source) const
-{
-    const auto e = findBySource(source);
-    return e && !e->finished && e->position >= kMinResumeSeconds ? e->position : 0;
 }
 
 // --- Library -------------------------------------------------------------------------------

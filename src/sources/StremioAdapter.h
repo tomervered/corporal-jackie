@@ -101,7 +101,6 @@ public:
     static constexpr int kSubtitleTimeoutMs = 45000;
     static constexpr int kSubtitleDeadlineMs = 90000;
     JsonFetcher& subtitleFetcher() { return m_subtitleFetcher; }
-    JspClient& jspClient() { return m_jsp; }
 
 signals:
     void addonsChanged();
