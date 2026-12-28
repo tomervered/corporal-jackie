@@ -108,6 +108,7 @@ public:
     qint64 read(char* data, qint64 maxBytes) override;
     void cancel() override;
     QString error() const override;
+    ByteReaderPtr clone() const override { return std::make_unique<ArchiveFileReader>(m_volumes, m_entry); }
 
 private:
     ByteReader* volumeAt(int volume, qint64 offset);

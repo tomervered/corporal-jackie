@@ -17,8 +17,19 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
     Q_ASSERT(target);
     m_resumeTimer.setInterval(5000);
     connect(&m_resumeTimer, &QTimer::timeout, this, &PlaybackSession::emitResumePoint);
+    connectTarget(target);
+    target->setVolume(m_volume);
+    target->setSpeed(m_speed);
+    qCInfo(lcSession).noquote() << "Session using target" << target->name();
+}
 
+void PlaybackSession::connectTarget(PlaybackTarget* target)
+{
     connect(target, &PlaybackTarget::stateChanged, this, [this](PlaybackState s) {
+        if (s == PlaybackState::Playing && m_pauseAfterMove) {
+            m_pauseAfterMove = false;
+            m_target->pause();
+        }
         setState(s);
         if (s == PlaybackState::Ended)
             emit ended();
@@ -103,10 +114,68 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         else
             emit appActionRequested(action);
     });
+}
 
-    target->setVolume(m_volume);
+void PlaybackSession::setTarget(PlaybackTarget* target)
+{
+    if (!target || target == m_target)
+        return;
+    const bool resume = hasMedia() || m_state == PlaybackState::Loading;
+    const bool wasPaused = paused();
+    const bool ended = m_state == PlaybackState::Ended;
+    const double at = m_position;
+    const PlayableSource source = m_source;
+    emitResumePoint();
+    if (m_target) {
+        disconnect(m_target, nullptr, this, nullptr);
+        m_target->stop();
+    }
+    const bool leavingDevice = m_target && m_target->hasOwnVolume();
+    if (!leavingDevice)
+        m_ownVolume = {m_volume, m_muted};  // this computer's, for when playback comes back
+    m_target = target;
+    connectTarget(target);
+    if (!target->hasOwnVolume()) {
+        m_volume = m_ownVolume.first;
+        m_muted = m_ownVolume.second;
+        target->setVolume(m_volume);
+        target->setMuted(m_muted);
+        emit volumeChanged();
+    }
     target->setSpeed(m_speed);
-    qCInfo(lcSession).noquote() << "Session using target" << target->name();
+    qCInfo(lcSession).noquote() << "Playback moves to" << target->name();
+    emit targetChanged();
+    if (!resume || ended || source.url.isEmpty()) {
+        setState(PlaybackState::Idle);
+        return;
+    }
+    // The same item, where it was. Subtitles the person added come along
+    // with the source; settings the new target lacks are not sent.
+    m_seekTarget = -1;
+    m_sourceErrorReported = false;
+    m_tracks.clear();
+    m_chapters.clear();
+    m_buffering = false;
+    setState(PlaybackState::Loading);
+    target->load(source, at);
+    applyItemSettings();
+    if (wasPaused)
+        m_pauseAfterMove = true;
+    emit tracksChanged();
+    emit chaptersChanged();
+    emit bufferingChanged();
+}
+
+QStringList PlaybackSession::capabilityNames() const
+{
+    QStringList out;
+    const QMetaEnum e = QMetaEnum::fromType<Capability>();
+    for (int i = 0; i < e.keyCount(); ++i) {
+        const auto c = static_cast<Capability>(e.value(i));
+        if (c != Capability::None && m_target && m_target->supports(c))
+            out << QString::fromLatin1(e.key(i));
+    }
+    return out;
 }
 
 bool PlaybackSession::hasMedia() const
@@ -272,6 +341,7 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     m_crop.clear();
     m_seekTarget = -1;
     m_sourceErrorReported = false;
+    m_pauseAfterMove = false;
     const bool streamWasSet = m_stream.phase != StreamPhase::Inactive;
     m_stream = {};
 

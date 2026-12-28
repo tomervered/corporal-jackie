@@ -638,6 +638,17 @@ bool UsenetFileReader::open()
     return m_partSize > 0;
 }
 
+ByteReaderPtr UsenetFileReader::clone() const
+{
+    auto r = std::make_unique<UsenetFileReader>(m_pool, m_file);
+    r->m_name = m_name;
+    r->m_size = m_size;
+    r->m_partSize = m_partSize;
+    r->m_current = m_current;
+    r->m_currentIndex = m_currentIndex;
+    return r;
+}
+
 bool UsenetFileReader::seek(qint64 offset)
 {
     if (offset < 0 || m_size < 0 || offset > m_size)

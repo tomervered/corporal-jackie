@@ -443,7 +443,7 @@ int main(int argc, char* argv[])
     packed = std::make_unique<cj::PackedTransport>([http](const QUrl& url) { return http->openReader(url); });
     if (!packed->registerWith(player->handle()))
         packed.reset();
-    core.start(player.get(), *transport, transport->registerWith(player->handle()), packed.get());
+    core.start(player.get(), *transport, transport->registerWith(player->handle()), packed.get(), http);
     // Ask the add-ons for Home now: their answers travel while the window is
     // built (Qt's HTTP runs on its own thread). Not in the smoke test, and
     // not when the app starts with a file or link: that plays first.

@@ -6,7 +6,7 @@ SettingsGroup {
     SettingSwitch {
         title: "Hardware decoding"
         detail: "Uses the GPU to decode the video. Disable if playback shows visual glitches."
-        enabledHere: session.supports("HardwareDecoding")
+        enabledHere: session.capabilities.includes("HardwareDecoding")
         checked: session.hardwareDecoding
         onToggled: on => session.hardwareDecoding = on
     }

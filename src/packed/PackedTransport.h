@@ -58,7 +58,7 @@ public:
 
     // The packed file for a cjpack:// link, as a reader (blocks while the
     // archive is indexed or the first article arrives). For casting.
-    ByteReaderPtr openReader(const QUrl& url, QString* why);
+    ByteReaderPtr openReader(const QUrl& url, QString* why, QString* fileName = nullptr);
 
     // How much memory a Usenet stream keeps (the light version keeps less).
     void setUsenetCacheBytes(qint64 bytes) { m_usenetCache = bytes; }
@@ -80,7 +80,7 @@ private:
     int open(const char* uri, mpv_stream_cb_info* info);
     std::optional<PackPlan> planFor(const QUrl& url) const;
     ByteReaderPtr openPlan(const PackPlan& plan, const std::shared_ptr<OpenState>& state, QString* why,
-                           PlaybackError* kind);
+                           PlaybackError* kind, QString* fileName = nullptr);
     std::shared_ptr<OpenState> stateFor(const QUrl& url);
 
     WebOpener m_openWeb;

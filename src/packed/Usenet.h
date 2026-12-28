@@ -169,6 +169,7 @@ public:
     void cancel() override { m_pool->cancel(); }
     QString error() const override { return m_error; }
     QString name() const { return m_name; }
+    ByteReaderPtr clone() const override;
 
 private:
     UsenetPool::ArticlePtr locate(qint64 offset, int* index);

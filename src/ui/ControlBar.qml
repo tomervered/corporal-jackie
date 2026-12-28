@@ -1062,8 +1062,8 @@ Item {
         footer: Item {
             id: timing
             readonly property bool forAudio: tracksPanel.audio
-            visible: (tracksPanel.subtitles && session.supports("SubtitleDelay"))
-                     || (tracksPanel.audio && session.supports("AudioDelay"))
+            visible: (tracksPanel.subtitles && session.capabilities.includes("SubtitleDelay"))
+                     || (tracksPanel.audio && session.capabilities.includes("AudioDelay"))
             width: tracksPanel.width
             height: visible ? timingColumn.y + timingColumn.height : 0
             Rectangle { x: Theme.s(12); width: parent.width - Theme.s(24); height: 1; color: Theme.pDivider }
@@ -1163,7 +1163,7 @@ Item {
             itemName: "fitChip"
             options: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
             current: session.screenFit
-            enabled: session.supports("Crop")
+            enabled: session.capabilities.includes("Crop")
             onPicked: v => session.setScreenFit(v)
         }
         Item { width: 1; height: Theme.s(8) }
@@ -1209,7 +1209,7 @@ Item {
             visible: preferences.screenshots && controlBar.desktop
             label: "Take Screenshot"
             value: "S"
-            enabled: session.supports("Screenshot")
+            enabled: session.capabilities.includes("Screenshot")
             onClicked: session.screenshot()
         }
         PanelRow {
@@ -1313,7 +1313,7 @@ Item {
         BarChoices {
             key: "aspect"
             label: "Aspect Ratio"
-            enabled: session.supports("AspectRatio")
+            enabled: session.capabilities.includes("AspectRatio")
             options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
                      .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
             current: session.aspectRatio
@@ -1322,7 +1322,7 @@ Item {
         BarChoices {
             key: "crop"
             label: "Crop"
-            enabled: session.supports("Crop") && !controlBar.pictureFixed
+            enabled: session.capabilities.includes("Crop") && !controlBar.pictureFixed
             options: session.crops.map(r => [r, r === "" ? "None" : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
@@ -1353,7 +1353,7 @@ Item {
         }
         Column {
             width: parent.width
-            enabled: session.supports("VideoEqualizer") && !controlBar.pictureFixed
+            enabled: session.capabilities.includes("VideoEqualizer") && !controlBar.pictureFixed
             opacity: enabled ? 1 : 0.45
             PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
             PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
@@ -1367,9 +1367,9 @@ Item {
             label: "Reset Picture"
             enabled: controlBar.pictureChanged
             onClicked: {
-                if (session.supports("AspectRatio")) session.setAspectRatio("")
-                if (session.supports("Crop")) session.setCrop("")
-                if (session.supports("VideoEqualizer")) session.resetEqualizer()
+                if (session.capabilities.includes("AspectRatio")) session.setAspectRatio("")
+                if (session.capabilities.includes("Crop")) session.setCrop("")
+                if (session.capabilities.includes("VideoEqualizer")) session.resetEqualizer()
             }
         }
     }

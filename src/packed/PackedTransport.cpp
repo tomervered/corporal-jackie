@@ -1,6 +1,7 @@
 #include "PackedTransport.h"
 
 #include "Archives.h"
+#include "FileReader.h"
 #include "Logging.h"
 #include "Usenet.h"
 
@@ -25,27 +26,6 @@ namespace {
 
 const QString kScheme = QStringLiteral("cjpack");
 constexpr qint64 kMaxNzbBytes = 32 * 1024 * 1024;
-
-class LocalFileReader : public ByteReader
-{
-public:
-    explicit LocalFileReader(const QString& path) : m_file(path) {}
-    bool open() { return m_file.open(QIODevice::ReadOnly); }
-    qint64 size() const override { return m_file.size(); }
-    bool seek(qint64 offset) override { return m_file.seek(offset); }
-    qint64 read(char* data, qint64 maxBytes) override
-    {
-        if (m_cancelled)
-            return -1;
-        return m_file.read(data, maxBytes);
-    }
-    void cancel() override { m_cancelled = true; }
-    QString error() const override { return m_file.errorString(); }
-
-private:
-    QFile m_file;
-    std::atomic<bool> m_cancelled{false};
-};
 
 QString nameOf(const QUrl& url)
 {
@@ -101,6 +81,11 @@ public:
     void cancel() override { m_inner->cancel(); }
     QString error() const override { return m_inner->error(); }
     QByteArray contentType() const override { return m_inner->contentType(); }
+    ByteReaderPtr clone() const override
+    {
+        ByteReaderPtr c = m_inner->clone();
+        return c ? std::make_unique<GuardedReader>(std::move(c), m_state) : nullptr;
+    }
 
 private:
     ByteReaderPtr m_inner;
@@ -310,13 +295,13 @@ void PackedTransport::abort()
         s->cancel();
 }
 
-ByteReaderPtr PackedTransport::openReader(const QUrl& url, QString* why)
+ByteReaderPtr PackedTransport::openReader(const QUrl& url, QString* why, QString* fileName)
 {
     const auto plan = planFor(url);
     if (!plan)
         return *why = QStringLiteral("unknown packed file"), nullptr;
     PlaybackError kind = PlaybackError::LoadFailed;
-    return openPlan(*plan, stateFor(url), why, &kind);
+    return openPlan(*plan, stateFor(url), why, &kind, fileName);
 }
 
 int PackedTransport::openCallback(void* self, char* uri, mpv_stream_cb_info* info)
@@ -375,18 +360,19 @@ int PackedTransport::open(const char* uri, mpv_stream_cb_info* info)
 }
 
 ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_ptr<OpenState>& state, QString* why,
-                                        PlaybackError* kind)
+                                        PlaybackError* kind, QString* fileName)
 {
+    QString ignored;
+    if (!fileName)
+        fileName = &ignored;
     // A reader for a link (a web link through the opener, or a file here),
     // which a cancel of this play reaches.
     const WebOpener openWeb = m_openWeb;
     auto openLink = [openWeb, state](const QUrl& url) -> ByteReaderPtr {
         ByteReaderPtr r;
-        if (url.isLocalFile()) {
-            auto f = std::make_unique<LocalFileReader>(url.toLocalFile());
-            if (f->open())
-                r = std::move(f);
-        } else if (openWeb) {
+        if (url.isLocalFile())
+            r = FileReader::openPath(url.toLocalFile());
+        else if (openWeb) {
             r = openWeb(url);
         }
         return r ? std::make_unique<GuardedReader>(std::move(r), state) : nullptr;
@@ -425,6 +411,7 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
             *kind = PlaybackError::UnsupportedFile;
             *why = reason;
         } else {
+            *fileName = index.entries[pick].name;
             qCInfo(lcTransports).noquote() << "Playing" << index.entries[pick].name << "from a"
                                            << formatName(index.format) << "archive of" << volumes.size() << "volumes";
         }
@@ -528,6 +515,7 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
         ByteReaderPtr r = openPost(files[bestVideo]);
         if (!r)
             return *why = tr("Could not download from Usenet: %1.").arg(pool->lastError()), nullptr;
+        *fileName = files[bestVideo].name;
         qCInfo(lcTransports).noquote() << "Playing" << files[bestVideo].name << "from Usenet over"
                                        << pool->connections() << "connections";
         return r;
@@ -565,6 +553,7 @@ ByteReaderPtr PackedTransport::openPlan(const PackPlan& plan, const std::shared_
         *why = reason;
         return nullptr;
     }
+    *fileName = index.entries[pick].name;
     qCInfo(lcTransports).noquote() << "Playing" << index.entries[pick].name << "from a" << volumes.size()
                                    << "volume archive on Usenet over" << pool->connections() << "connections";
     return r;

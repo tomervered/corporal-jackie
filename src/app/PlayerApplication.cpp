@@ -6,6 +6,7 @@
 #include "DeviceScreen.h"
 #include "FileList.h"
 #include "FilePicker.h"
+#include "Casting.h"
 #include "LightVersion.h"
 #include "InputRouter.h"
 #include "DesktopIntegration.h"
@@ -146,7 +147,7 @@ BrokerSettings PlayerApplication::brokerSettings() const
 }
 
 void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
-                              PackedTransport* packed)
+                              PackedTransport* packed, ScopedHttp* http)
 {
     m_torrents = &torrents;
     m_packed = packed;
@@ -207,6 +208,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
     m_trackMemory = std::make_unique<TrackMemory>(*m_storage, *session, *m_browser);
     m_externalPlayer = std::make_unique<ExternalPlayer>(*session);
+    m_casting = std::make_unique<Casting>(*session, *target, registerTorrents ? &torrents : nullptr, packed, http);
     // The choices apply as they are made.
     connect(m_preferences.get(), &Preferences::privacyChanged, this,
             [this] { m_torrents->setNetwork(brokerSettings()); });
@@ -251,6 +253,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("preferences"), m_preferences.get());
     context->setContextProperty(QStringLiteral("library"), m_library.get());
     context->setContextProperty(QStringLiteral("externalPlayer"), m_externalPlayer.get());
+    context->setContextProperty(QStringLiteral("cast"), m_casting.get());
     context->setContextProperty(QStringLiteral("caches"), m_caches.get());
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());

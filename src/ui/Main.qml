@@ -333,7 +333,7 @@ Window {
     // A phone's pinch: fill the screen (the picture's overflowing sides are
     // cut) or show all of it.
     function fillScreen(fill) {
-        if (!session.supports("Crop")) return
+        if (!session.capabilities.includes("Crop")) return
         session.setScreenFit(fill ? "crop" : "")
         osd(fill ? "Crop to screen" : "Original")
     }
@@ -614,7 +614,7 @@ Window {
             if (event.modifiers === Qt.NoModifier && session.hasMedia) {
                 // A: Original, Crop to screen, Fit to screen in turn, kept
                 // for the next video.
-                if (event.key === Qt.Key_A && session.supports("Crop")) {
+                if (event.key === Qt.Key_A && session.capabilities.includes("Crop")) {
                     session.cycleScreenFit()
                     root.osd(Format.screenFitLabel(session.screenFit))
                     return

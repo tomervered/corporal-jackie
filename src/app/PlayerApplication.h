@@ -43,6 +43,8 @@ class LibraryDatabase;
 class StremioAdapter;
 class TorrentTransport;
 class PackedTransport;
+class ScopedHttp;
+class Casting;
 class TrackMemory;
 class ExternalPlayer;
 
@@ -68,8 +70,9 @@ public:
     // `registerTorrents`: the transport was added to the target as a stream
     // protocol, so magnet links can be resolved.
     // packed: archives and Usenet (src/packed), when the target plays them.
+    // http: mpv's web reader, which casting uses for links with credentials.
     void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
-               PackedTransport* packed = nullptr);
+               PackedTransport* packed = nullptr, ScopedHttp* http = nullptr);
 
     // Gives QML its context properties: session, browser, preferences,
     // library, caches, downloads, desktop, inbox, appVersion and nativeVideo.
@@ -87,6 +90,7 @@ public:
     LibraryDatabase& storage() const { return *m_storage; }
     Preferences& preferences() const { return *m_preferences; }
     ExternalPlayer& externalPlayer() const { return *m_externalPlayer; }
+    Casting& casting() const { return *m_casting; }
     GraphicsCards& graphics() const { return *m_graphics; }
     // The saved upscaler needs the other graphics card: moves the app's
     // preference there. True when the app must start again for it.
@@ -130,6 +134,7 @@ private:
     std::unique_ptr<Library> m_library;
     std::unique_ptr<TrackMemory> m_trackMemory;
     std::unique_ptr<ExternalPlayer> m_externalPlayer;
+    std::unique_ptr<Casting> m_casting;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
     std::unique_ptr<DeviceScreen> m_deviceScreen;

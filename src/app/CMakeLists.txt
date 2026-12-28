@@ -2,9 +2,10 @@
 add_library(cj_app STATIC PlayerApplication.cpp PlayerApplication.h KeyedListModel.cpp KeyedListModel.h Preferences.cpp Preferences.h Caches.cpp Caches.h
             Downloads.cpp Downloads.h DownloadFiles.cpp DownloadFiles.h DeviceScreen.cpp DeviceScreen.h
             DesktopIntegration.cpp DesktopIntegration.h LinkInbox.cpp LinkInbox.h InputRouter.cpp InputRouter.h
-            FilePicker.cpp FilePicker.h FileList.cpp FileList.h ExternalPlayer.cpp ExternalPlayer.h)
+            FilePicker.cpp FilePicker.h FileList.cpp FileList.h ExternalPlayer.cpp ExternalPlayer.h
+            Casting.cpp Casting.h)
 target_include_directories(cj_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_packed cj_sources cj_storage
+target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_packed cj_cast cj_sources cj_storage
                       Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick)
 if(TARGET SDL3::SDL3)   # gamepads (cmake/Dependencies.cmake)
     target_link_libraries(cj_app PRIVATE SDL3::SDL3)

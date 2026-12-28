@@ -32,6 +32,10 @@ public:
     virtual QString error() const { return {}; }
     // The MIME type the source gave, when it gave one.
     virtual QByteArray contentType() const { return {}; }
+    // Another reader of the same file, at its start, when one is cheap to
+    // make (no new index or handshake); nullptr otherwise. A Cast device
+    // reads a file over several connections at once.
+    virtual std::unique_ptr<ByteReader> clone() const { return nullptr; }
 
     // Reads exactly maxBytes unless the file ends first. -1 on an error.
     qint64 readFully(char* data, qint64 maxBytes)
