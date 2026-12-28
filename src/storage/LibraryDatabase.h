@@ -223,6 +223,7 @@ public:
 
 signals:
     void historyChanged();
+    void historyCleared();   // all of it, by the person
     void libraryChanged();
     void addonsImported();   // import added add-ons or folders: adapters reload
     void foldersImported();

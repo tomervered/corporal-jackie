@@ -322,7 +322,7 @@ private slots:
         TrackMemory::Pick hebrew{false, QStringLiteral("Hebrew"), QStringLiteral("other.srt"), true, false};
         QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, hebrew), 6);
         TrackMemory::Pick french{false, QStringLiteral("fre"), QString(), false, false};
-        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, french), -2);   // none: leave it
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, french), std::nullopt);   // none: leave it
         TrackMemory::Pick off{true, {}, {}, false, false};
         QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, off), -1);
     }
@@ -379,8 +379,16 @@ private slots:
         QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
         // History off: kept for this run only, nothing written.
         storage.setKeepsHistory(false);
-        session.setAudioTrack(1);
+        play(4, {track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})});
+        session.setAudioTrack(2);
         QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
+        const QList<Track> next{track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})};
+        play(5, next);
+        QVERIFY(target.sent(QStringLiteral("audioTrack 2")));
+        // Clearing the history clears those picks too.
+        library.clearHistory();
+        play(6, next);
+        QVERIFY(!target.sent(QStringLiteral("audioTrack 2")));
     }
 
     // A private tracker's announce link carries a passkey: the export keeps
