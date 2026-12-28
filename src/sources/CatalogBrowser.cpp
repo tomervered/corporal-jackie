@@ -627,7 +627,7 @@ QVariantList CatalogBrowser::videos() const
         const QString number = v.episode > 0 ? QStringLiteral("%1. ").arg(v.episode) : QString();
         out << QVariantMap{{"id", v.id},
                            {"label", number + v.title},
-                           {"season", v.season > 0 ? words("Season %1").arg(v.season) : words("Specials")},
+                           {"season", seasonName(v.season)},
                            {"released", v.released}};
     }
     return out;

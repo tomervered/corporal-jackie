@@ -284,7 +284,7 @@ Item {
         footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? qsTr("Loading more…") : "" }
     }
 
-    // Resting the pointer on a poster shows what it is (Settings > Misc).
+    // Resting the pointer on a poster shows what it is (Settings > Posters and images).
     // For a pointer only: a TV and a phone open the title instead.
     readonly property bool previews: preferences.discoverPreviews && !nav.phone && !nav.tv
     DiscoverPreview {

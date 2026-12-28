@@ -247,7 +247,7 @@ QVariantList CatalogBrowser::playingEpisodes() const
         // show's running time under it ("52 min").
         out << QVariantMap{{"id", v.id},
                            {"label", number + v.title},
-                           {"season", v.season > 0 ? words("Season %1").arg(v.season) : words("Specials")},
+                           {"season", seasonName(v.season)},
                            {"seasonNumber", v.season},
                            {"episode", v.episode},
                            {"title", v.title},

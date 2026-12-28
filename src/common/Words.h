@@ -12,4 +12,10 @@ inline QString words(const char* english, int count = -1)
     return QCoreApplication::translate("CorporalJackie", english, nullptr, count);
 }
 
+// A season's name; season 0 holds the specials.
+inline QString seasonName(int season)
+{
+    return season > 0 ? words("Season %1").arg(season) : words("Specials");
+}
+
 }

@@ -19,6 +19,7 @@
 //                     button, a poster's preview and the language setting
 //   CJ_GALLERY_MIRROR 1: also lists what does not turn for a right-to-left
 //                     language (MirrorCheck.h)
+//   CJ_GALLERY_CUT    1: also lists the texts that do not fit and end in "…"
 //   CJ_GALLERY_LANG   the app's language (en, he, ...; default en)
 //
 // The interface size is set through a property, so the same file also builds
@@ -830,6 +831,9 @@ private slots:
             if (qEnvironmentVariableIntValue("CJ_GALLERY_MIRROR") == 1 && pages->isVisible())
                 for (const QString& line : test::notMirrored(window, pages, theme))
                     qInfo().noquote() << "MIRROR" << page << line;
+            if (qEnvironmentVariableIntValue("CJ_GALLERY_CUT") == 1)
+                for (const QString& text : test::cutShort(window->contentItem()))
+                    qInfo().noquote() << "CUT" << page << text;
             QVERIFY(window->grabWindow().save(QDir(out).filePath(size.at(0) + QLatin1Char('-') + page + QStringLiteral(".png"))));
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));

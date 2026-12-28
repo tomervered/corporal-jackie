@@ -365,8 +365,15 @@ void Preferences::setSubtitleLanguage(const QString& code, bool ticked)
 
 QVariantList Preferences::subtitleLanguageChoices() const
 {
+    // English first, then by name in the app's language.
+    QList<subtitleLanguages::Language> list = subtitleLanguages::all();
+    for (subtitleLanguages::Language& l : list)
+        l.name = words(qUtf8Printable(l.name));
+    std::sort(list.begin() + 1, list.end(), [](const auto& a, const auto& b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
     QVariantList out;
-    for (const subtitleLanguages::Language& l : subtitleLanguages::all())
+    for (const subtitleLanguages::Language& l : std::as_const(list))
         out << QVariantMap{{QStringLiteral("code"), l.code}, {QStringLiteral("name"), l.name}};
     return out;
 }

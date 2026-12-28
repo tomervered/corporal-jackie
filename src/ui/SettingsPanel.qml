@@ -442,7 +442,7 @@ Item {
                                     width: Theme.s(34); height: Theme.s(30)
                                     enabled: !swatchRow.locked
                                     Accessible.name: qsTr("%1 color").arg(swatchRow.modelData[1])
-                                    Tip { shown: swatch.hovered; text: qsTr("Change the %1 color").arg(swatchRow.modelData[1].toLowerCase()) }
+                                    Tip { shown: swatch.hovered; text: qsTr("Change color: %1").arg(swatchRow.modelData[1]) }
                                     background: Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.canvas

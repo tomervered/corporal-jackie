@@ -47,17 +47,17 @@ const DefaultAddon kDefaults[] = {
     {StremioAdapter::kPublicDomainId, StremioAdapter::kPublicDomainUrl, kPublicDomainManifest},
 };
 
-QString typeWord(const QString& type)
+// A type inside a name or sentence: "movies". Languages write these their
+// own way (German keeps the capital), so they are texts of their own.
+QString typeInText(const QString& type)
 {
     if (type == QLatin1String("movie"))
-        return words("Movies");
+        return words("movies");
     if (type == QLatin1String("series"))
-        return words("Series");
-    if (type == QLatin1String("tv"))
-        return QStringLiteral("TV");
+        return words("series");
     if (type == QLatin1String("channel"))
-        return words("Channels");
-    return type.isEmpty() ? QString() : type.at(0).toUpper() + type.mid(1);
+        return words("channels");
+    return type;
 }
 
 } // namespace
@@ -290,7 +290,7 @@ QList<CatalogRef> StremioAdapter::catalogs() const
             // "WikiMaze · Trending"-style names keep lists from
             // different add-ons apart.
             ref.name = a.manifest.name + QStringLiteral(" · ") + c.name + QLatin1Char(' ')
-                     + typeWord(c.type).toLower();
+                     + typeInText(c.type);
             ref.searchable = c.searchable;
             ref.searchOnly = c.searchRequired;
             ref.genres = c.genres;

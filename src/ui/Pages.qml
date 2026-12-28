@@ -142,6 +142,10 @@ Rectangle {
         Qt.openUrlExternally(page)
         pages.message(qsTr("Opened %1's setup page in your browser. Its Install button sends the new link here.").arg(name), false)
     }
+    // The same inside a sentence; German keeps the capital there.
+    function typeInText(type) {
+        return type === "movie" ? qsTr("movies") : type === "series" ? qsTr("series") : type === "channel" ? qsTr("channels") : type
+    }
     function typeWord(type) {
         return type === "movie" ? qsTr("Movies") : type === "series" ? qsTr("Series") : type === "tv" ? qsTr("TV")
              : type === "channel" ? qsTr("Channels") : type === "" ? qsTr("All") : type.charAt(0).toUpperCase() + type.slice(1)

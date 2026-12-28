@@ -13,6 +13,11 @@
 namespace cj {
 
 namespace {
+
+// The one name QLocale gives that the list of subtitle languages (the other
+// translated names) writes in another way.
+[[maybe_unused]] constexpr const char* kChinese = QT_TR_NOOP("Chinese");
+
 // A codec as people know it ("subrip" is SRT).
 QString codecName(const QString& codec)
 {
@@ -64,9 +69,10 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
         const QLocale locale(t.language);
         const bool known = !t.language.isEmpty() && locale.language() != QLocale::C
                            && t.language != QLatin1String("und");
-        const QString languageName = known ? QLocale::languageToString(locale.language()) : QString();
-        QString name = languageName;
-        if (!t.title.isEmpty() && t.title.compare(languageName, Qt::CaseInsensitive) != 0
+        const QString english = known ? QLocale::languageToString(locale.language()) : QString();
+        QString name = known ? words(qUtf8Printable(english)) : QString();
+        if (!t.title.isEmpty() && t.title.compare(english, Qt::CaseInsensitive) != 0
+            && t.title.compare(name, Qt::CaseInsensitive) != 0
             && t.title.compare(t.language, Qt::CaseInsensitive) != 0)
             name = name.isEmpty() ? t.title : name + QStringLiteral(" · ") + t.title;
         if (name.isEmpty())

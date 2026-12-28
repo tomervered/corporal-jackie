@@ -69,9 +69,9 @@ Item {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: Theme.s(4)
             Muted { anchors.verticalCenter: parent.verticalCenter; visible: calendar.loading; text: qsTr("Checking…"); rightPadding: Theme.s(8); leftPadding: rightPadding }
-            IconButton { objectName: "calendarBack"; iconName: "back"; takesFocus: true; tip: qsTr("Previous month"); onClicked: page.turnMonth(-1) }
-            AppButton { objectName: "calendarToday"; text: qsTr("Today"); onClicked: page.goToday() }
-            IconButton { objectName: "calendarNext"; iconName: "chevronRight"; takesFocus: true; tip: qsTr("Next month"); onClicked: page.turnMonth(1) }
+            IconButton { anchors.verticalCenter: parent.verticalCenter; objectName: "calendarBack"; iconName: "back"; takesFocus: true; tip: qsTr("Previous month"); onClicked: page.turnMonth(-1) }
+            AppButton { anchors.verticalCenter: parent.verticalCenter; objectName: "calendarToday"; text: qsTr("Today"); onClicked: page.goToday() }
+            IconButton { anchors.verticalCenter: parent.verticalCenter; objectName: "calendarNext"; iconName: "chevronRight"; takesFocus: true; tip: qsTr("Next month"); onClicked: page.turnMonth(1) }
         }
     }
     Row {

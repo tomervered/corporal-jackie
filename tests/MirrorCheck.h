@@ -82,4 +82,17 @@ inline QStringList notMirrored(QQuickWindow* window, QQuickItem* page, QObject* 
     return wrong;
 }
 
+// The words of a page that do not fit their place and end in "…".
+inline QStringList cutShort(QQuickItem* page)
+{
+    QStringList out;
+    if (!page->isVisible())
+        return out;
+    if (page->property("truncated").toBool())
+        out << page->property("text").toString().left(60);
+    for (QQuickItem* child : page->childItems())
+        out += cutShort(child);
+    return out;
+}
+
 } // namespace cj::test

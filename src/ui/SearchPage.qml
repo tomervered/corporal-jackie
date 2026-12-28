@@ -178,7 +178,7 @@ Flickable {
             visible: text !== ""
             text: browser.searchAllText === "" ? ""
                 : browser.searchRows.length === 0 && searchPage.wmOn ? ""
-                : browser.searchRows.length === 0 ? (nav.searchType ? qsTr("None of your add-ons can search %1.").arg(nav.typeWord(nav.searchType).toLowerCase()) : qsTr("None of your add-ons can search."))
+                : browser.searchRows.length === 0 ? (nav.searchType ? qsTr("None of your add-ons can search %1.").arg(nav.typeInText(nav.searchType)) : qsTr("None of your add-ons can search."))
                 : browser.searchRows.every(r => !r.loading && r.items.length === 0)
                   && !(searchPage.wmOn && (searchPage.wm.loading || searchPage.wm.results.length > 0)) ? qsTr("Nothing found for “%1”.").arg(browser.searchAllText)
                 : ""

@@ -276,16 +276,6 @@ double Library::progress(const QString& key) const
     return m_progress->value(key, -1);
 }
 
-namespace {
-
-// The season label CatalogBrowser::videos() shows for an episode.
-QString seasonLabel(const VideoEntry& v)
-{
-    return v.season > 0 ? words("Season %1").arg(v.season) : words("Specials");
-}
-
-} // namespace
-
 QList<PlayContext> Library::detailVideos(const QString& season, const QString& videoId) const
 {
     QList<PlayContext> out;
@@ -298,7 +288,7 @@ QList<PlayContext> Library::detailVideos(const QString& season, const QString& v
         return out;
     }
     for (const VideoEntry& v : detail->videos)
-        if (season.isEmpty() ? v.id == videoId : seasonLabel(v) == season)
+        if (season.isEmpty() ? v.id == videoId : seasonName(v.season) == season)
             out << PlayContext{detail->preview, v};
     return out;
 }

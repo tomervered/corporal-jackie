@@ -88,11 +88,12 @@ class Preferences : public QObject
     // Settings > Subtitles: put the ticked languages first and turn one on.
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
-    // The side bar folded to its icons by its own button (a narrow window
-    // shows only the icons anyway).
+    // Discover shows what a title is while the pointer rests on its poster.
     Q_PROPERTY(bool discoverPreviews READ discoverPreviews WRITE setDiscoverPreviews NOTIFY discoverPreviewsChanged)
     // "" until picked; else a code from Languages (src/app/Languages.h).
     Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
+    // The side bar folded to its icons by its own button (a narrow window
+    // shows only the icons anyway).
     Q_PROPERTY(bool sideBarCollapsed READ sideBarCollapsed WRITE setSideBarCollapsed NOTIFY sideBarCollapsedChanged)
     // Subtitle languages shown from add-ons (OpenSubtitles' codes, see
     // SubtitleLanguages.h). At first WikiMaze's 11 languages.
