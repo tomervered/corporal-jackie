@@ -22,6 +22,8 @@
 // adds to mpv through its stream callback API, with a size limit, so an
 // add-on cannot make mpv download an endless "subtitle".
 
+#include "ByteReader.h"
+
 #include <QHash>
 #include <QMap>
 #include <QString>
@@ -77,6 +79,13 @@ public:
     // the video's origin.
     QUrl routeSubtitle(const QUrl& url, qint64 maxBytes);
 
+    // A web link read by the app itself (an archive's volume, an NZB, a
+    // video sent to a Cast device), with the same rules: the headers and any
+    // user:password go only to the link's own server, redirects are followed
+    // by hand. Blocks until the server answers; nullptr when it does not.
+    // Callable from any thread.
+    ByteReaderPtr openReader(const QUrl& url, const QMap<QString, QString>& headers = {}, qint64 maxBytes = -1);
+
     // Every open and read gives up now (before mpv is destroyed).
     void abort();
 
@@ -97,6 +106,7 @@ private:
     };
     static int openCallback(void* self, char* uri, mpv_stream_cb_info* info);
     int open(const char* uri, mpv_stream_cb_info* info);
+    std::shared_ptr<Stream> openStream(const Route& route);
     QUrl toProtocol(const QUrl& url) const;
 
     QThread* m_thread = nullptr;   // runs the network requests

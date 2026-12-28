@@ -294,6 +294,49 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
     return d;
 }
 
+std::optional<PackPlan> packPlanOf(const QJsonObject& o)
+{
+    static const std::pair<const char*, const char*> lists[] = {
+        {"rarUrls", "rar"}, {"zipUrls", "zip"}, {"tarUrls", "tar"}, {"7zipUrls", "7z"}, {"tgzUrls", "tgz"}};
+    PackPlan plan;
+    if (o.contains("fileIdx") && o.value("fileIdx").isDouble())
+        plan.fileIdx = o.value("fileIdx").toInt(-1);
+    plan.mustInclude = o.value("fileMustInclude").toString();
+    if (plan.mustInclude.isEmpty() && o.value("fileMustInclude").isArray())
+        plan.mustInclude = stringList(o.value("fileMustInclude")).join(QLatin1Char('|'));
+    const QString nzb = o.value("nzbUrl").toString();
+    if (!nzb.isEmpty()) {
+        const QUrl url(nzb, QUrl::StrictMode);
+        if (!links::isWebLink(url))
+            return std::nullopt;
+        plan.kind = PackPlan::Kind::Usenet;
+        plan.nzb = url;
+        for (const QString& server : stringList(o.value("servers")))
+            if (server.startsWith(QLatin1String("nntp://")) || server.startsWith(QLatin1String("nntps://")))
+                plan.servers << server;
+        return plan;
+    }
+    for (const auto& [key, format] : lists) {
+        const QJsonArray list = o.value(QLatin1String(key)).toArray();
+        if (list.isEmpty())
+            continue;
+        plan.format = QLatin1String(format);
+        for (const QJsonValue& v : list) {
+            // {url, bytes}, or [url, bytes] as Stremio's own code writes it.
+            const QJsonArray pair = v.toArray();
+            const QJsonObject obj = v.toObject();
+            const QUrl url(v.isString() ? v.toString() : !pair.isEmpty() ? pair.at(0).toString() : obj.value("url").toString(),
+                           QUrl::StrictMode);
+            const double bytes = !pair.isEmpty() ? pair.at(1).toDouble(-1) : obj.value("bytes").toDouble(-1);
+            if (!links::isWebLink(url))
+                return std::nullopt;
+            plan.volumes.append({url, bytes >= 0 && bytes <= 1125899906842624.0 ? qint64(bytes) : -1});
+        }
+        return plan.volumes.isEmpty() ? std::nullopt : std::optional<PackPlan>(plan);
+    }
+    return std::nullopt;
+}
+
 QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId, const QString& addonName)
 {
     QList<StreamOption> out;
@@ -346,6 +389,20 @@ QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId
                     s.source.headers.insert(it.key(), it.value().toString());
                 else
                     qCWarning(lcSources) << "Dropping a stream header with control characters from" << addonId;
+            }
+        } else if (auto plan = packPlanOf(o)) {
+            // A file in archives, or a Usenet post: played in place
+            // (src/packed). The player turns the plan into a cjpack:// link.
+            s.source.kind = plan->kind == PackPlan::Kind::Usenet ? PlayableSource::Kind::Usenet
+                                                                 : PlayableSource::Kind::Archive;
+            s.source.origin = plan->toOrigin();
+            s.source.url = plan->url();
+            if (s.sizeBytes < 0 && plan->kind == PackPlan::Kind::Archive) {
+                qint64 total = 0;
+                for (const auto& v : plan->volumes)
+                    total = v.second >= 0 && total >= 0 ? total + v.second : -1;
+                if (total > 0)
+                    s.sizeBytes = total;
             }
         } else {
             continue;  // ytId, externalUrl, or nothing playable

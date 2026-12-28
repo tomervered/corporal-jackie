@@ -42,6 +42,7 @@ class SleepBlocker;
 class LibraryDatabase;
 class StremioAdapter;
 class TorrentTransport;
+class PackedTransport;
 class TrackMemory;
 class ExternalPlayer;
 
@@ -66,7 +67,9 @@ public:
     // Builds the PlaybackSession around `target` and everything that depends on it.
     // `registerTorrents`: the transport was added to the target as a stream
     // protocol, so magnet links can be resolved.
-    void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents);
+    // packed: archives and Usenet (src/packed), when the target plays them.
+    void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
+               PackedTransport* packed = nullptr);
 
     // Gives QML its context properties: session, browser, preferences,
     // library, caches, downloads, desktop, inbox, appVersion and nativeVideo.
@@ -113,6 +116,7 @@ private:
     QString m_dataDir;
     QString m_cacheDir;
     TorrentTransport* m_torrents = nullptr;
+    PackedTransport* m_packed = nullptr;
     bool m_nativeVideo = false;
     // Destroyed in reverse: the library and browser go before the PlaybackSession,
     // the PlaybackSession before the adapters' data, the database last.

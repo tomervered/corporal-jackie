@@ -254,6 +254,17 @@ std::optional<HistoryEntry> shareable(const HistoryEntry& e)
     }
     if (isMagnet(s.url.toString()))
         s.url = QUrl(shareableMagnet(s.url.toString()));
+    // Archives and Usenet posts: the plan names web links (often signed) and
+    // Usenet logins. The add-on finds the stream again; with none (a local
+    // archive) only links to files on this computer are kept.
+    if (s.kind == PlayableSource::Kind::Usenet
+        || (s.kind == PlayableSource::Kind::Archive && (!e.adapter.isEmpty() || s.origin.contains(QLatin1String("http"))))) {
+        if (e.adapter.isEmpty())
+            return std::nullopt;
+        const QString title = s.title;
+        s = PlayableSource();
+        s.title = title;
+    }
     if (s.kind == PlayableSource::Kind::Http || isWeb(s.url)) {
         if (!e.adapter.isEmpty()) {
             // The add-on finds a stream again from the item's ids; the
@@ -293,8 +304,11 @@ bool isImportableLink(const QString& text)
         return true;
     const QUrl url(text);
     const QString scheme = url.scheme().toLower();
+    if (text.startsWith(QLatin1String("cjpack:{")))
+        return true;  // an archive or Usenet plan; the player checks it when it opens
     return url.isValid()
-        && (isWeb(url) || scheme == QLatin1String("file") || scheme == QLatin1String("torrent"));
+        && (isWeb(url) || scheme == QLatin1String("file") || scheme == QLatin1String("torrent")
+            || scheme == QLatin1String("cjpack"));
 }
 
 QString keyOf(const HistoryEntry& e) { return e.key; }

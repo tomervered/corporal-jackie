@@ -20,6 +20,7 @@
 #include "SleepBlocker.h"
 #include "LibraryDatabase.h"
 #include "StremioAdapter.h"
+#include "PackedTransport.h"
 #include "TorrentTransport.h"
 #include "TrackMemory.h"
 #include "ExternalPlayer.h"
@@ -144,9 +145,11 @@ BrokerSettings PlayerApplication::brokerSettings() const
     return s;
 }
 
-void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents)
+void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
+                              PackedTransport* packed)
 {
     m_torrents = &torrents;
+    m_packed = packed;
     // The UI talks only to the PlaybackSession (rule 1).
     m_session = std::make_unique<PlaybackSession>(target);
     PlaybackSession* session = m_session.get();
@@ -172,6 +175,20 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
         });
         connect(&torrents, &TorrentTransport::statusChanged, session, &PlaybackSession::setStreamStatus);
         connect(&torrents, &TorrentTransport::openFailed, session, &PlaybackSession::reportSourceError);
+    }
+
+    if (packed) {
+        // Archives and Usenet posts: the plan an add-on's stream carries, or
+        // a local .rar/.zip/.tar, becomes a cjpack:// link.
+        session->addSourceResolver([packed](const QString& input) { return packed->resolve(input); });
+        packed->setUsenetCacheBytes(lightVersion() ? 32ll * 1024 * 1024 : 96ll * 1024 * 1024);
+        connect(session, &PlaybackSession::sourceChanged, packed, [session, packed] { packed->setCurrent(session->source()); });
+        connect(session, &PlaybackSession::stateChanged, packed, [session, packed] {
+            if (session->state() == PlaybackState::Idle)
+                packed->setCurrent({});
+        });
+        connect(packed, &PackedTransport::statusChanged, session, &PlaybackSession::setStreamStatus);
+        connect(packed, &PackedTransport::openFailed, session, &PlaybackSession::reportSourceError);
     }
 
     restorePlaybackSettings();
@@ -262,6 +279,8 @@ void PlayerApplication::shutDown()
     // for peers must not hold that up.
     if (m_torrents)
         m_torrents->abort();
+    if (m_packed)
+        m_packed->abort();  // a Usenet post or a web archive still opening, too
 }
 
 // The default add-ons (WikiMaze and Public Domain Movies) come installed:

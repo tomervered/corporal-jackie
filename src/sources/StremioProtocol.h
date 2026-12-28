@@ -4,6 +4,7 @@
 // every rule is unit-tested. Protocol: github.com/Stremio/stremio-addon-sdk
 // (docs/protocol.md and docs/api/responses).
 
+#include "PackPlan.h"
 #include "SourceTypes.h"
 
 #include <QJsonObject>
@@ -81,6 +82,10 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json);
 // becomes a magnet link with "so" set to the file, url stays a web link with
 // any request headers the add-on gives. Others (YouTube ids, external links)
 // are skipped: nothing in v1 plays them.
+// rarUrls, zipUrls, tarUrls, 7zipUrls, tgzUrls or nzbUrl (+ servers), with
+// fileIdx and fileMustInclude: what to open, or nothing.
+std::optional<PackPlan> packPlanOf(const QJsonObject& stream);
+
 QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId, const QString& addonName);
 
 // Only http and https subtitle links are kept. A subtitle file the user picks
