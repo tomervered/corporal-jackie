@@ -123,6 +123,8 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
                 cat.genreRequired = eo.value("isRequired").toBool() && !cat.genres.isEmpty();
             } else if (eo.value("name").toString() == QLatin1String("year")) {
                 cat.years = stringList(eo.value("options"));
+            } else if (eo.value("name").toString() == QLatin1String("date")) {
+                cat.guide = true;
             }
         }
         // Older form: "extraSupported" / "extraRequired" lists of names.
@@ -142,6 +144,7 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
     const QJsonObject hints = json.value("behaviorHints").toObject();
     m.configurationRequired = hints.value("configurationRequired").toBool();
     m.configurable = m.configurationRequired || hints.value("configurable").toBool();
+    m.epgProvider = hints.value("epgProvider").toBool();
     return m;
 }
 

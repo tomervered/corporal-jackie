@@ -343,6 +343,48 @@ void StremioAdapter::fetchCatalog(const CatalogRef& catalog, const QString& sear
     });
 }
 
+QList<StremioAdapter::GuideRef> StremioAdapter::guides() const
+{
+    QList<GuideRef> out;
+    for (const InstalledAddon& a : m_addons) {
+        if (a.disabled || a.jsp)
+            continue;
+        for (const stremio::Catalog& c : a.manifest.catalogs)
+            if (c.guide && (a.manifest.epgProvider || c.type == QLatin1String("tv"))
+                && !a.hiddenCatalogs.contains(c.type + QLatin1Char('/') + c.id))
+                out << GuideRef{a.manifest.id, a.manifest.name, c.type, c.id, c.name.isEmpty() ? a.manifest.name : c.name};
+    }
+    return out;
+}
+
+void StremioAdapter::fetchGuide(const GuideRef& guide, const QDate& dayUtc, int skip, GuideDone done)
+{
+    const InstalledAddon* addon = find(guide.addonId);
+    if (!addon || addon->disabled || addon->jsp) {
+        QTimer::singleShot(0, this, [done] { done({}, QStringLiteral("the add-on is not available")); });
+        return;
+    }
+    QList<QPair<QString, QString>> extras{{QStringLiteral("date"), dayUtc.toString(Qt::ISODate)}};
+    if (skip > 0)
+        extras << qMakePair(QStringLiteral("skip"), QString::number(skip));
+    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("catalog"),
+                                          guide.type, guide.catalogId, extras);
+    const QString addonId = addon->manifest.id;
+    m_fetcher.get(url, [this, addonId, done](const QJsonObject& json, const QString& error) {
+        noteResult(addonId, error);
+        if (!error.isEmpty()) {
+            done({}, error);
+            return;
+        }
+        QList<stremio::Channel> channels = stremio::parseGuide(json);
+        for (stremio::Channel& c : channels) {
+            c.meta.preview.adapter = id();
+            c.meta.preview.provider = addonId;
+        }
+        done(channels, {});
+    });
+}
+
 void StremioAdapter::fetchMeta(const MetaPreview& item, MetaDone done)
 {
     // The add-on the item came from first, then any other that has details

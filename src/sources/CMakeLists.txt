@@ -3,6 +3,8 @@
 add_library(cj_sources STATIC
     SourceTypes.h SourceAdapter.h Mailbox.h
     StremioProtocol.cpp StremioProtocol.h
+    StremioEpg.cpp StremioEpg.h
+    LiveGuide.cpp LiveGuide.h
     StreamRanking.cpp StreamRanking.h
     SubtitleLanguages.cpp SubtitleLanguages.h
     JsonFetcher.cpp JsonFetcher.h

@@ -483,6 +483,15 @@ void CatalogBrowser::openItem(int index)
     openPreview(m_items[index]);
 }
 
+void CatalogBrowser::showDetail(const MetaDetail& detail)
+{
+    const MetaPreview& item = detail.preview;
+    if (m_metaCache.size() >= kMetaCacheSize)
+        m_metaCache.clear();
+    m_metaCache.insert(item.adapter + QLatin1Char(':') + item.type + QLatin1Char(':') + item.id, detail);
+    openPreview(item);
+}
+
 void CatalogBrowser::openPreview(const MetaPreview& item)
 {
     SourceAdapter* adapter = adapterFor(item.adapter);

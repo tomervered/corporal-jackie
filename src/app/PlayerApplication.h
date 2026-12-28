@@ -41,6 +41,7 @@ class PlaybackSession;
 class SleepBlocker;
 class LibraryDatabase;
 class StremioAdapter;
+class LiveGuide;
 class TorrentTransport;
 class PackedTransport;
 class ScopedHttp;
@@ -99,6 +100,7 @@ public:
     StremioAdapter& addons() const { return *m_addons; }
     LocalLibrary& localFiles() const { return *m_localFiles; }
     CatalogBrowser& browser() const { return *m_browser; }
+    LiveGuide& liveGuide() const { return *m_liveGuide; }
     Library& library() const { return *m_library; }
     Caches& caches() const { return *m_caches; }
     Downloads& downloads() const { return *m_downloads; }
@@ -135,6 +137,7 @@ private:
     std::unique_ptr<TrackMemory> m_trackMemory;
     std::unique_ptr<ExternalPlayer> m_externalPlayer;
     std::unique_ptr<Casting> m_casting;
+    std::unique_ptr<LiveGuide> m_liveGuide;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
     std::unique_ptr<DeviceScreen> m_deviceScreen;

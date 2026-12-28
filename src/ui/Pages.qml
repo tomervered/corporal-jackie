@@ -27,13 +27,14 @@ Rectangle {
     readonly property string shownPage: settingsOpen ? "settings" : page
     readonly property var titles: ({
         home: "Home", discover: "Discover", search: "Search", library: "Library",
-        addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", more: "More", detail: ""
+        addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", more: "More", detail: "",
+        liveTv: qsTr("Live TV")
     })
     // What a way to a page looks like, in the side bar, the TV's tabs and
     // the phone's tab bar.
     readonly property var icons: ({
         home: "home", discover: "discover", library: "library",
-        downloads: "downloads", addons: "addons", folders: "local", more: "more"
+        downloads: "downloads", addons: "addons", folders: "local", more: "more", liveTv: "live"
     })
     function label(name) {
         return name === "downloads" && downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : titles[name]
@@ -210,7 +211,7 @@ Rectangle {
     readonly property var pageLoaders: ({
         search: searchPage, discover: discoverPage, detail: detailPage, streams: streamsPage,
         library: libraryPage, addons: addonsPage, folders: foldersPage, downloads: downloadsPage, settings: settingsPage,
-        more: morePage
+        more: morePage, liveTv: liveTvPage
     })
 
     // Incubate on first visit and retain scroll position on return.
@@ -262,7 +263,9 @@ Rectangle {
 
     // The top-level pages in the order LB and RB step through them, the
     // order of the side bar, the TV's tabs and the phone's tab bar.
-    readonly property var barPages: ["home", "discover", "library", "downloads", "addons", "folders"]
+    // Live TV, once an add-on brings a channel guide.
+    readonly property var barPages: ["home", "discover", "library"].concat(liveGuide.available ? ["liveTv"] : [])
+                                    .concat(["downloads", "addons", "folders"])
     readonly property var tabPages: ["home", "discover", "library", "downloads", "more"]
     readonly property var topPages: phone ? tabPages : barPages
     property string lastTop: "home"
@@ -813,6 +816,7 @@ Rectangle {
         PageLoader { id: foldersPage; route: "folders"; file: "FoldersPage.qml" }
         PageLoader { id: downloadsPage; route: "downloads"; file: "DownloadsPage.qml" }
         PageLoader { id: morePage; route: "more"; file: "MorePage.qml" }
+        PageLoader { id: liveTvPage; route: "liveTv"; file: "LiveTvPage.qml" }
         PageLoader {
             id: settingsPage
             route: "settings"

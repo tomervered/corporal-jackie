@@ -6,6 +6,7 @@
 #include "CatalogBrowser.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+#include "LiveGuide.h"
 #include "LocalLibrary.h"
 #include "SubtitleLanguages.h"
 #include "JspClient.h"
@@ -77,6 +78,108 @@ class TestSources : public QObject
     Q_OBJECT
 
 private slots:
+    // Live TV (stremio-addon-sdk docs/epg.md): the manifest's hint and the
+    // "date" catalog, the channels with their programmes, merged pages.
+    void liveTvGuideIsRead()
+    {
+        QString error;
+        const auto m = stremio::parseManifest(QJsonDocument::fromJson(manifest("org.tv", "TV", R"(["catalog","stream"])",
+            R"([{"type":"tv","id":"guide","name":"Guide","extra":[{"name":"date"},{"name":"skip"}]},{"type":"tv","id":"all","name":"All"}])",
+            R"(,"behaviorHints":{"epgProvider":true})")).object(), &error);
+        QVERIFY2(m, qPrintable(error));
+        QVERIFY(m->epgProvider);
+        QVERIFY(m->catalogs[0].guide);
+        QVERIFY(!m->catalogs[1].guide);
+
+        const QByteArray page = R"({"metasDetailed":[
+            {"id":"ch1","type":"tv","name":"News One","logo":"https:\/\/img.example/n1.png","videos":[
+                {"id":"p2","title":"Late","startTime":"2026-12-28T21:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"p1","title":"Evening","startTime":"2026-12-28T20:00:00Z","endTime":"2026-12-28T21:30:00Z","overview":"Today"},
+                {"id":"bad","title":"Backwards","startTime":"2026-12-28T23:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"none","title":"No times"}]},
+            {"id":"ch2","name":"Films","logo":"javascript:void","videos":[]},
+            {"id":"ch1","type":"tv","name":"Repeat"}]})";
+        const auto channels = stremio::parseGuide(QJsonDocument::fromJson(page).object());
+        QCOMPARE(channels.size(), 2);
+        QCOMPARE(channels[0].meta.preview.name, QStringLiteral("News One"));
+        QCOMPARE(channels[0].logo, QStringLiteral("https://img.example/n1.png"));
+        QVERIFY(channels[0].meta.videos.isEmpty());  // the details page streams the channel itself
+        QCOMPARE(channels[0].programmes.size(), 2);
+        QCOMPARE(channels[0].programmes[0].title, QStringLiteral("Evening"));
+        QCOMPARE(channels[0].programmes[0].overview, QStringLiteral("Today"));
+        // An overlap is cut where the next one starts.
+        QCOMPARE(channels[0].programmes[0].end, QDateTime::fromString("2026-12-28T21:00:00Z", Qt::ISODate));
+        QVERIFY(channels[1].logo.isEmpty());
+        QCOMPARE(channels[1].meta.preview.type, QStringLiteral("tv"));
+
+        // The next day's page: same channel, new and repeated programmes.
+        const QByteArray next = R"({"metasDetailed":[
+            {"id":"ch1","name":"News One","videos":[
+                {"id":"p2","title":"Late","startTime":"2026-12-28T21:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"p3","title":"Night","startTime":"2026-12-29T00:00:00Z","endTime":"2026-12-29T01:00:00Z"}]},
+            {"id":"ch3","name":"Sport","videos":[]}]})";
+        QList<stremio::Channel> merged = channels;
+        stremio::mergeGuide(merged, stremio::parseGuide(QJsonDocument::fromJson(next).object()));
+        QCOMPARE(merged.size(), 3);
+        QCOMPARE(merged[0].programmes.size(), 3);
+        QCOMPARE(merged[2].meta.preview.name, QStringLiteral("Sport"));
+
+        const QDateTime from = QDateTime::fromString("2026-12-28T23:00:00Z", Qt::ISODate);
+        QCOMPARE(stremio::guideDays(from, from.addSecs(26 * 3600)).size(), 3);
+        QCOMPARE(stremio::guideDays(from, from.addSecs(3600)), QList<QDate>{QDate(2026, 12, 28)});
+    }
+
+    // The guide asks for each UTC day it shows, page after page until an
+    // empty one, and a channel opens with its streams as a "tv" item.
+    void liveTvGuideFetchesDaysAndPages()
+    {
+        FakeHttpServer server;
+        server.setJson("/tv/manifest.json", manifest("org.tv", "TV", R"(["catalog",{"name":"stream","types":["tv"],"idPrefixes":["ch"]}])",
+            R"([{"type":"tv","id":"guide","name":"Guide","extra":[{"name":"date"},{"name":"skip"}]}])",
+            R"(,"behaviorHints":{"epgProvider":true})"));
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28.json", R"({"metasDetailed":[
+            {"id":"ch1","name":"One","videos":[{"id":"a","title":"Show A","startTime":"2026-12-28T22:00:00Z","endTime":"2026-12-28T23:00:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28&skip=1.json", R"({"metasDetailed":[
+            {"id":"ch2","name":"Two","videos":[{"id":"b","title":"Show B","startTime":"2026-12-28T22:30:00Z","endTime":"2026-12-29T00:30:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28&skip=2.json", R"({"metasDetailed":[]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-29.json", R"({"metasDetailed":[
+            {"id":"ch1","name":"One","videos":[{"id":"c","title":"Show C","startTime":"2026-12-29T01:00:00Z","endTime":"2026-12-29T02:00:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-29&skip=1.json", R"({"metasDetailed":[]})");
+        server.setJson("/tv/stream/tv/ch1.json", "{\"streams\":[{\"url\":\"https://live.example/one.m3u8\",\"name\":\"HD\"}]}");
+        QTemporaryDir data;
+        StremioAdapter addons(data.filePath("addons.json"), false);
+        Waiter<QString> w;
+        addons.install(server.base() + "/tv/manifest.json", [&](const QString& e) { w.value = e; });
+        QVERIFY(w.wait());
+        QCOMPARE(addons.guides().size(), 1);
+
+        CatalogBrowser browser(nullptr);
+        browser.setStremio(&addons);
+        LiveGuide guide(addons, browser);
+        guide.setClock([] { return QDateTime::fromString("2026-12-28T22:40:00Z", Qt::ISODate); });
+        QVERIFY(guide.available());
+        QVERIFY(server.requests.isEmpty() || !server.paths().join(' ').contains("/catalog/"));  // nothing before the page opens
+        guide.setActive(true);
+        QTRY_VERIFY(!guide.loading());
+        QVERIFY(guide.error().isEmpty());
+        QCOMPARE(guide.channelList().size(), 2);
+        QCOMPARE(guide.channelList()[0].programmes.size(), 2);  // A on the 28th, C on the 29th
+        // 21:30 to the next day's 21:30, UTC.
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(qint64(guide.windowStart())).toUTC(),
+                 QDateTime::fromString("2026-12-28T21:30:00Z", Qt::ISODate));
+        const QVariantList shown = guide.channels();
+        QCOMPARE(shown.size(), 2);
+        QCOMPARE(shown[1].toMap().value("programmes").toList().size(), 1);
+
+        guide.openChannel(0);
+        QTRY_COMPARE(browser.detail().value("id").toString(), QStringLiteral("ch1"));
+        QVERIFY(browser.videos().isEmpty());
+        browser.openVideo(-1);
+        QTRY_COMPARE(browser.streamList().size(), 1);
+        QCOMPARE(browser.streamList()[0].source.url, QUrl("https://live.example/one.m3u8"));
+        QVERIFY(server.paths().contains("/tv/stream/tv/ch1.json"));
+    }
+
     // --- Protocol -----------------------------------------------------------
 
     void parsesManifests()

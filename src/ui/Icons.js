@@ -72,6 +72,8 @@ var paths = {
     stripesLeft: ["M3 12 11 4.5h3.5L7 12l7.5 7.5H11zM10 12l8-7.5h3.5L14 12l7.5 7.5H18z", true],
     stripesRight: ["M21 12 13 4.5H9.5L17 12l-7.5 7.5H13zM14 12 6 4.5H2.5L10 12l-7.5 7.5H6z", true],
     folder: ["M3 6h7l2 3h9v11H3z", false],
+    // A TV with its aerial: Live TV.
+    live: ["M3 8h18v12H3zM8 3l4 5 4-5", false],
     // A screen with waves from its corner: Cast.
     cast: ["M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a8 8 0 0 1 8 8M2 16a4 4 0 0 1 4 4", false, "M2 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0z"]
 };

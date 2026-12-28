@@ -31,6 +31,7 @@ struct Catalog
     QStringList genres;          // the "genre" filter's options; empty = no filter
     bool genreRequired = false;  // answers only with a genre picked
     QStringList years;           // the "year" filter's options (2026, 2010s, Older...); empty = no filter
+    bool guide = false;          // takes a "date" extra: a Live TV guide (StremioEpg.h)
 };
 
 struct Manifest
@@ -46,6 +47,7 @@ struct Manifest
     QList<Catalog> catalogs;
     bool configurationRequired = false;
     bool configurable = false;  // has a /configure page (behaviorHints)
+    bool epgProvider = false;   // its "date" catalogs are a channel guide (behaviorHints)
 
     // Does this add-on answer `resource` for this type and id?
     bool serves(const QString& resource, const QString& type, const QString& id) const;

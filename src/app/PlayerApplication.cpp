@@ -20,6 +20,7 @@
 #include "PlaybackSession.h"
 #include "SleepBlocker.h"
 #include "LibraryDatabase.h"
+#include "LiveGuide.h"
 #include "StremioAdapter.h"
 #include "PackedTransport.h"
 #include "TorrentTransport.h"
@@ -203,6 +204,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     m_browser = std::make_unique<CatalogBrowser>(session);
     m_browser->setStremio(m_addons.get());
     m_browser->setLocal(m_localFiles.get());
+    m_liveGuide = std::make_unique<LiveGuide>(*m_addons, *m_browser);
     // A YouTube adapter would be added here with m_browser->addAdapter().
 
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
@@ -254,6 +256,7 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("library"), m_library.get());
     context->setContextProperty(QStringLiteral("externalPlayer"), m_externalPlayer.get());
     context->setContextProperty(QStringLiteral("cast"), m_casting.get());
+    context->setContextProperty(QStringLiteral("liveGuide"), m_liveGuide.get());
     context->setContextProperty(QStringLiteral("caches"), m_caches.get());
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
     context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());

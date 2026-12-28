@@ -40,6 +40,7 @@ Column {
         }
     }
     MoreEntry { id: addonsEntry; objectName: "moreAddons"; text: "Add-ons"; iconName: "addons"; onClicked: nav.go("addons") }
+    MoreEntry { objectName: "moreLiveTv"; visible: liveGuide.available; text: qsTr("Live TV"); iconName: "live"; onClicked: nav.go("liveTv") }
     MoreEntry { objectName: "moreLocal"; text: "Local"; iconName: "local"; onClicked: nav.go("folders") }
     MoreEntry { objectName: "moreLink"; text: "Open a link or magnet"; iconName: "link"; onClicked: nav.openLinkRequested() }
     MoreEntry { objectName: "moreFile"; text: "Open a file"; iconName: "file"; onClicked: nav.openFileRequested() }
