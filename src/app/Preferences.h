@@ -48,6 +48,10 @@ class Preferences : public QObject
     Q_PROPERTY(QVariantMap colorEdits READ colorEdits WRITE setColorEdits NOTIFY themeChanged)
     // The upscaler badge over the video (top left).
     Q_PROPERTY(bool screenshots READ screenshots WRITE setScreenshots NOTIFY screenshotsChanged)
+    // The next-episode card counts down and plays the next episode, asking
+    // the add-ons for its streams by itself. Off until switched on: no
+    // stream search the person did not ask for (Tomer, 2026-11-15).
+    Q_PROPERTY(bool autoNextEpisode READ autoNextEpisode WRITE setAutoNextEpisode NOTIFY autoNextEpisodeChanged)
     // A TV remote (Tomer, 2026-12-25): its Back button goes back in the app
     // (closes a panel, the bar, the video, a page) instead of leaving it;
     // and in the player Up from the bar's buttons stops on the time bar,
@@ -136,6 +140,8 @@ public:
     QString colorMode() const { return m_colorMode; }
     bool screenshots() const { return m_screenshots; }
     void setScreenshots(bool on);
+    bool autoNextEpisode() const { return m_autoNextEpisode; }
+    void setAutoNextEpisode(bool on);
     bool remoteBack() const { return m_remoteBack; }
     void setRemoteBack(bool on);
     bool upToSeekBar() const { return m_upToSeekBar; }
@@ -209,6 +215,7 @@ signals:
     void themeChanged();
     void upscalerBadgeChanged();
     void screenshotsChanged();
+    void autoNextEpisodeChanged();
     void remoteChanged();
     void tvEffectsChanged();
     void playerHaloChanged();
@@ -250,6 +257,7 @@ private:
     QVariantMap m_colorEdits;
     bool m_upscalerBadge = true;
     bool m_screenshots = true;
+    bool m_autoNextEpisode = false;
     bool m_remoteBack = true;
     bool m_upToSeekBar = true;
     bool m_tvAnimations = false;

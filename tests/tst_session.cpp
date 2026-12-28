@@ -521,6 +521,42 @@ private slots:
         QCOMPARE(s.title(), QStringLiteral("next"));
     }
 
+    void screenFitCarriesOver()
+    {
+        FakeTarget t;
+        PlaybackSession s(&t);
+        // Kept between runs: set with nothing playing, the first video gets it.
+        s.setScreenFit(QStringLiteral("crop"));
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+        startItem(s, t);
+        QVERIFY(t.sent(QStringLiteral("screenFit crop")));
+        // The A key's turn: Original, Crop, Fit, Original.
+        QCOMPARE(s.cycleScreenFit(), QStringLiteral("stretch"));
+        QCOMPARE(s.cycleScreenFit(), QString());
+        QCOMPARE(s.cycleScreenFit(), QStringLiteral("crop"));
+        t.commands.clear();
+        s.open(QUrl(QStringLiteral("file:///videos/next.mkv")));
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+        QVERIFY(t.sent(QStringLiteral("screenFit crop")));
+        s.setScreenFit(QStringLiteral("sideways"));   // not one of the three
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+    }
+
+    void trackPicksAreAnnounced()
+    {
+        FakeTarget t;
+        PlaybackSession s(&t);
+        QSignalSpy picked(&s, &PlaybackSession::trackPicked);
+        s.setSubtitleTrack(2);
+        QCOMPARE(picked.count(), 0);   // nothing playing
+        startItem(s, t);
+        s.setSubtitleTrack(2);
+        s.setAudioTrack(-1);
+        QCOMPARE(picked.count(), 2);
+        QCOMPARE(picked.at(0), (QList<QVariant>{true, 2}));
+        QCOMPARE(picked.at(1), (QList<QVariant>{false, -1}));
+    }
+
     void errorsPassThrough()
     {
         FakeTarget t;

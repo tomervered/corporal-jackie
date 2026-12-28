@@ -8,6 +8,7 @@
 #include "PlayerApplication.h"
 #include "LinkInbox.h"
 #include "CatalogBrowser.h"
+#include "ExternalPlayer.h"
 #include "Downloads.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
@@ -28,6 +29,7 @@
 #include <QJsonObject>
 #include <QScopeGuard>
 #include <QDateTime>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QLocale>
@@ -71,7 +73,7 @@ private:
 QByteArray manifest()
 {
     return R"({"id":"org.example.films","version":"1.0.0","name":"Films","types":["movie","series"],"idPrefixes":["tt"],
-               "resources":["catalog","meta","stream"],
+               "resources":["catalog","meta","stream"],"behaviorHints":{"configurable":true},
                "catalogs":[{"type":"movie","id":"top","name":"Top",
                             "extra":[{"name":"search"},{"name":"skip"},{"name":"genre","options":["Drama","Comedy"]}]}]})";
 }
@@ -118,9 +120,9 @@ private slots:
                                {"id":"tt9:1:1","season":1,"episode":1,"title":"Pilot"},
                                {"id":"tt9:1:2","season":1,"episode":2,"title":"Second"}]}})");
         m_server.setJson("/films/stream/series/tt9%3A1%3A1.json",
-                         R"({"streams":[{"name":"Films\n1080p","title":"ep1.mkv","url":"http:\/\/127.0.0.1:1\/ep1.mkv"}]})");
+                         R"({"streams":[{"name":"Films\n1080p","title":"ep1.mkv","url":"http:\/\/127.0.0.1:1\/ep1.mkv","behaviorHints":{"bingeGroup":"films-1080p"}}]})");
         m_server.setJson("/films/stream/series/tt9%3A1%3A2.json",
-                         R"({"streams":[{"name":"Films\n1080p","title":"ep2.mkv","url":"http:\/\/127.0.0.1:1\/ep2.mkv"}]})");
+                         R"({"streams":[{"name":"Films\n1080p","title":"ep2.mkv","url":"http:\/\/127.0.0.1:1\/ep2.mkv","behaviorHints":{"bingeGroup":"films-1080p"}}]})");
         m_server.setJson("/films/stream/movie/tt1.json",
                          R"({"streams":[{"name":"Films\n1080p","title":"first.mkv","url":"http:\/\/127.0.0.1:1\/first.mkv"},
                                         {"name":"Films\n720p","title":"small.mkv\n💾 2 GB","url":"http:\/\/127.0.0.1:1\/small.mkv"}]})");
@@ -652,6 +654,15 @@ private slots:
         click(install);
         QTRY_VERIFY(!m_server.requests.isEmpty());
         QTRY_VERIFY(!m_core->browser().installing());
+        // Its manifest says it can be configured: a Configure button, to the
+        // add-on's /configure page.
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "addonConfigure-org.example.films"));
+        const QVariantList list = m_core->browser().addons();
+        const auto films = std::find_if(list.begin(), list.end(), [](const QVariant& a) {
+            return a.toMap().value("id") == QStringLiteral("org.example.films");
+        });
+        QVERIFY(films != list.end());
+        QCOMPARE(films->toMap().value("configureUrl").toString(), m_server.base() + QStringLiteral("/films/configure"));
 
         // A stremio:// link clicked in the browser lands here with the same
         // question, from any page; nothing is contacted before Install.
@@ -1972,11 +1983,40 @@ private slots:
         QTRY_VERIFY(!m_pages->isVisible());   // the video shows
         m_target.commands.clear();
 
-        // Every key goes to the player's own bindings; the window acts on none.
+        // Space: a tap pauses; held, the video plays at 2x until let go
+        // (and the toast says so), then at the speed it had.
         QTest::keyClick(m_window, Qt::Key_Space);
-        QVERIFY(m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_Space))));
-        QVERIFY(m_target.sent(QStringLiteral("keyup")));
+        QVERIFY(!m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_Space))));
+        QTRY_VERIFY(m_target.sent(QStringLiteral("pause")));
+        m_target.setState(PlaybackState::Playing);
+        m_target.commands.clear();
+        QTest::keyPress(m_window, Qt::Key_Space);
+        QTRY_VERIFY(m_target.sent(QStringLiteral("speed 2")));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "osdToast"));
+        QTest::keyRelease(m_window, Qt::Key_Space);
+        QTRY_COMPARE(m_target.last(), QStringLiteral("speed 1"));
         QVERIFY(!m_target.sent(QStringLiteral("pause")));
+        // A: Original, Crop to screen, Fit to screen, Original; the next
+        // video starts with the last one.
+        m_target.commands.clear();
+        QTest::keyClick(m_window, Qt::Key_A);
+        QCOMPARE(session.screenFit(), QStringLiteral("crop"));
+        QTest::keyClick(m_window, Qt::Key_A);
+        QCOMPARE(session.screenFit(), QStringLiteral("stretch"));
+        QVERIFY(m_target.sent(QStringLiteral("screenFit stretch")));
+        QVERIFY(!m_target.sent(QStringLiteral("keydown %1").arg(int(Qt::Key_A))));
+        QTest::keyClick(m_window, Qt::Key_A);
+        QCOMPARE(session.screenFit(), QString());
+        // Copy Link puts the address on the clipboard; VLC gets the link,
+        // the time and the title (no VLC on this machine: no button).
+        ExternalPlayer& elsewhere = m_core->externalPlayer();
+        QCOMPARE(elsewhere.link(), QStringLiteral("http://127.0.0.1:1/clip.mkv"));
+        QVERIFY(elsewhere.copyLink());
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("http://127.0.0.1:1/clip.mkv"));
+        QCOMPARE(ExternalPlayer::vlcArguments(QStringLiteral("http://x/a.mkv"), 75.6, QStringLiteral("A")),
+                 (QStringList{QStringLiteral("--start-time=75"), QStringLiteral("--meta-title=A"), QStringLiteral("http://x/a.mkv")}));
+        QCOMPARE(elsewhere.canOpen(), !ExternalPlayer::findVlc().isEmpty());
+        // Every other key goes to the player's own bindings; the window acts on none.
         for (int key : {Qt::Key_B, Qt::Key_P, Qt::Key_BracketRight, Qt::Key_I}) {
             QTest::keyClick(m_window, Qt::Key(key));
             QVERIFY(m_target.sent(QStringLiteral("keydown %1").arg(key)));
@@ -2445,6 +2485,78 @@ private slots:
         session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
         QTRY_VERIFY(browser.playingEpisodes().isEmpty());
         QVERIFY(!QMetaObject::invokeMethod(m_window, "toggleEpisodes") || !panel->isVisible());
+    }
+
+    // The last 30 seconds of an episode: the next one's card. Its streams
+    // are asked for only on Watch now (or the countdown, when "Play next
+    // episode by itself" is on); the same release then plays.
+    void upNextCard()
+    {
+        CatalogBrowser& browser = m_core->browser();
+        PlaybackSession& session = m_core->session();
+        Preferences& prefs = m_core->preferences();
+        QVERIFY(!prefs.autoNextEpisode());   // off until switched on
+        const QVariantMap first = rows("homeRows").value(0).toMap().value("items").toList().value(0).toMap();
+        auto playFirst = [&] {
+            browser.openPreview(MetaPreview{first.value("adapter").toString(), first.value("provider").toString(),
+                                            QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("A Show"), {}, {}, {}, {}});
+            QTRY_VERIFY(!browser.detailLoading());
+            browser.openVideo(0);
+            QTRY_COMPARE(browser.streams().size(), 1);
+            browser.play(0);
+            m_target.startPlaying(1200);
+            QTRY_VERIFY(session.hasMedia());
+            QTRY_COMPARE(browser.playingEpisodeIndex(), 0);
+            m_target.movePosition(100);
+        };
+        playFirst();
+        QQuickItem* card = m_window->findChild<QQuickItem*>(QStringLiteral("upNextCard"));
+        QVERIFY(card);
+        QVERIFY(!card->isVisible());
+        m_server.requests.clear();
+        m_target.movePosition(1175);
+        QTRY_VERIFY(card->isVisible());
+        QCOMPARE(m_window->findChild<QQuickItem*>(QStringLiteral("upNextTitle"))->property("text").toString(),
+                 QStringLiteral("S1 E2 · Second"));
+        shot("up-next");
+        QTest::qWait(1200);   // no countdown, no request
+        QVERIFY(card->isVisible());
+        QVERIFY(m_server.paths().filter(QStringLiteral("tt9%3A1%3A2")).isEmpty());
+        // Esc puts it away for this episode.
+        m_window->requestActivate();
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!card->isVisible());
+        m_target.movePosition(1180);
+        QTest::qWait(100);
+        QVERIFY(!card->isVisible());
+        QVERIFY(m_server.paths().filter(QStringLiteral("tt9%3A1%3A2")).isEmpty());
+
+        // Watch now: the same release of episode 2 plays.
+        playFirst();
+        m_target.movePosition(1175);
+        QTRY_VERIFY(card->isVisible());
+        QQuickItem* watch = visibleItem(m_window->contentItem(), "upNextWatch");
+        QVERIFY(watch);
+        QVERIFY(QMetaObject::invokeMethod(watch, "clicked"));
+        QTRY_COMPARE(session.source(), QUrl(QStringLiteral("http://127.0.0.1:1/ep2.mkv")));
+        QTRY_COMPARE(browser.playingEpisodeIndex(), 1);
+        QTRY_VERIFY(!m_window->property("episodesVisible").toBool());
+        m_target.startPlaying(1200);
+        m_target.movePosition(1190);
+        QTest::qWait(100);
+        QVERIFY(!card->isVisible());   // the last episode
+
+        // Switched on, the card counts down and plays it.
+        prefs.setAutoNextEpisode(true);
+        card->setProperty("seconds", 1);
+        playFirst();
+        m_target.movePosition(1175);
+        QTRY_VERIFY(card->isVisible());
+        QTRY_COMPARE_WITH_TIMEOUT(session.source(), QUrl(QStringLiteral("http://127.0.0.1:1/ep2.mkv")), 5000);
+        prefs.setAutoNextEpisode(false);
+        card->setProperty("seconds", 10);
+        session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
+        QTRY_VERIFY(browser.playingEpisodes().isEmpty());
     }
 
 private:

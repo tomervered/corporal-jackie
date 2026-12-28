@@ -199,6 +199,75 @@ private slots:
         QVERIFY2(app.session.position() >= before - 0.5, qPrintable(QString::number(app.session.position())));
     }
 
+    // Watch now on the next-episode card: the next episode's stream from the
+    // same release (add-on and bingeGroup) plays by itself, whatever is
+    // ranked above it. With none of the same release, nothing plays and the
+    // list waits for a pick.
+    void nextEpisodeFollowsTheRelease()
+    {
+        QTemporaryDir dir;
+        FakeHttpServer server;
+        FakeHttpServer::Answer clip;
+        clip.filePath = kClip;
+        clip.contentType = "video/x-matroska";
+        for (const char* path : {"/one.mkv", "/two-other.mkv", "/two-same.mkv", "/three.mkv"})
+            server.set(path, clip);
+        server.setJson("/addon/manifest.json",
+                       R"({"id":"org.test","name":"Test add-on","version":"1.0.0","types":["series"],"idPrefixes":["tt"],
+                           "resources":["catalog","meta","stream"],"catalogs":[{"type":"series","id":"all","name":"All"}]})");
+        server.setJson("/addon/catalog/series/all.json", R"({"metas":[{"id":"tt2","type":"series","name":"Pattern Show"}]})");
+        server.setJson("/addon/meta/series/tt2.json", R"({"meta":{"id":"tt2","type":"series","name":"Pattern Show",
+            "videos":[{"id":"tt2:1:1","season":1,"episode":1,"title":"First"},{"id":"tt2:1:2","season":1,"episode":2,"title":"Second"},
+                      {"id":"tt2:1:3","season":1,"episode":3,"title":"Third"}]}})");
+        auto streams = [&](const QByteArray& json) { return QByteArray(json).replace("BASE", server.base().toUtf8()); };
+        server.setJson("/addon/stream/series/tt2%3A1%3A1.json", streams(R"({"streams":[
+            {"name":"720p","title":"One","url":"BASE/one.mkv","behaviorHints":{"bingeGroup":"test|720p|web"}}]})"));
+        server.setJson("/addon/stream/series/tt2%3A1%3A2.json", streams(R"({"streams":[
+            {"name":"4K","title":"Two other","url":"BASE/two-other.mkv","behaviorHints":{"bingeGroup":"test|2160p|bluray"}},
+            {"name":"720p","title":"Two same","url":"BASE/two-same.mkv","behaviorHints":{"bingeGroup":"test|720p|web"}}]})"));
+        server.setJson("/addon/stream/series/tt2%3A1%3A3.json", streams(R"({"streams":[
+            {"name":"4K","title":"Three","url":"BASE/three.mkv","behaviorHints":{"bingeGroup":"test|2160p|bluray"}}]})"));
+
+        App app(dir.filePath("data"));
+        bool installed = false;
+        app.addons.install(server.base() + "/addon/manifest.json", [&](const QString& e) {
+            QVERIFY2(e.isEmpty(), qPrintable(e));
+            installed = true;
+        });
+        QTRY_VERIFY(installed);
+        app.browser.openCatalog(0);
+        QTRY_COMPARE(app.browser.itemList().size(), 1);
+        app.browser.openItem(0);
+        QTRY_VERIFY(!app.browser.detailLoading());
+        app.browser.openVideo(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
+        app.browser.play(0);
+        QTRY_VERIFY_WITH_TIMEOUT(app.session.hasMedia(), 20000);
+        QCOMPARE(app.browser.playingEpisodeIndex(), 0);
+
+        // Episode 2: the 4K stream is ranked first, the 720p one plays.
+        QCOMPARE(app.browser.streamList().size(), 1);
+        app.browser.followBinge();
+        app.browser.openPlayingEpisode(1);
+        QTRY_VERIFY_WITH_TIMEOUT(app.session.source().path() == QLatin1String("/two-same.mkv"), 10000);
+        QTRY_COMPARE(app.browser.playingEpisodeIndex(), 1);
+        QCOMPARE(app.browser.streamList().first().name, QStringLiteral("4K"));
+
+        // Episode 3 has no 720p web release: the list stays, nothing plays.
+        app.browser.followBinge();
+        app.browser.openPlayingEpisode(2);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
+        QTest::qWait(200);
+        QCOMPARE(app.session.source().path(), QStringLiteral("/two-same.mkv"));
+        QCOMPARE(app.browser.streamList().size(), 1);
+
+        // Without Watch now, opening the next episode's list plays nothing.
+        app.browser.openPlayingEpisode(1);
+        QTRY_VERIFY_WITH_TIMEOUT(!app.browser.streamsLoading(), 10000);
+        QTest::qWait(200);
+        QCOMPARE(app.session.source().path(), QStringLiteral("/two-same.mkv"));
+    }
+
     // Two torrents of the same movie: picking the second one while the first
     // plays must play the second, not restart the first.
     void switchesToAnotherTorrentOfTheSameMovie()

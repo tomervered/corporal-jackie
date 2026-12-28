@@ -93,11 +93,33 @@ void PlaybackSession::setCrop(const QString& ratio)
         send(m_crop, ratio, &PlaybackTarget::setCrop, &PlaybackSession::cropChanged);
 }
 
+namespace {
+const QStringList kScreenFits = {QString(), QStringLiteral("crop"), QStringLiteral("stretch")};
+}
+
 void PlaybackSession::setScreenFit(const QString& fit)
 {
-    static const QStringList fits = {QString(), QStringLiteral("crop"), QStringLiteral("stretch")};
-    if (hasMedia() && fits.contains(fit) && require(Capability::Crop, "Crop"))
+    if (!kScreenFits.contains(fit))
+        return;
+    // Kept from one video to the next (and between runs, by the app): with
+    // nothing playing it is only stored, and the next video starts with it.
+    if (!hasMedia()) {
+        if (assign(m_screenFit, fit))
+            emit screenFitChanged();
+        return;
+    }
+    if (require(Capability::Crop, "Crop"))
         send(m_screenFit, fit, &PlaybackTarget::setScreenFit, &PlaybackSession::screenFitChanged);
+}
+
+// Original, Crop to screen, Fit to screen, then Original again.
+QString PlaybackSession::cycleScreenFit()
+{
+    if (!hasMedia() || !m_target->supports(Capability::Crop))
+        return {};
+    const QString next = kScreenFits.at((kScreenFits.indexOf(m_screenFit) + 1) % kScreenFits.size());
+    setScreenFit(next);
+    return next;
 }
 
 void PlaybackSession::setEqualizer(const VideoEqualizer& eq)

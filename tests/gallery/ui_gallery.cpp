@@ -487,6 +487,20 @@ class UiGallery : public QObject
         panel("chapters");
         shoot(QStringLiteral("player-series-chapters-open"));
         panel("");
+        // The last 30 seconds: the next episode's card, with the bar and
+        // without, and counting down with "Play next episode by itself" on.
+        emit target.chaptersChanged({});
+        target.movePosition(3100);
+        controls();
+        shoot(QStringLiteral("player-up-next"));
+        window->setProperty("controlsVisible", false);
+        QTest::qWait(300);
+        shoot(QStringLiteral("player-up-next-bar-hidden"));
+        core.preferences().setAutoNextEpisode(true);
+        QTest::qWait(100);
+        shoot(QStringLiteral("player-up-next-countdown"));
+        core.preferences().setAutoNextEpisode(false);
+        target.movePosition(1260);
         session.stop();
         target.setState(PlaybackState::Idle);
         QTRY_VERIFY(!session.hasMedia());
@@ -520,6 +534,7 @@ private slots:
             {"id", "org.example.gallery"}, {"version", "1.0.0"}, {"name", "Example Films"},
             {"types", QJsonArray{"movie", "series"}}, {"idPrefixes", QJsonArray{"ex"}},
             {"resources", QJsonArray{"catalog", "meta", "stream"}},
+            {"behaviorHints", QJsonObject{{"configurable", true}}},   // the Configure button
         };
         QJsonArray catalogs;
         const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};

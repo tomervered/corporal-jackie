@@ -70,6 +70,7 @@ public:
     void setAbLoop(double a, double b) override { log("abLoop", a, b); }
     void setAspectRatio(const QString& r) override { log("aspect", r); }
     void setCrop(const QString& c) override { log("crop", c); }
+    void setScreenFit(const QString& f) override { log("screenFit", f); }
     void setVideoEqualizer(const VideoEqualizer& e) override
     {
         log("equalizer", e.brightness, e.contrast, e.saturation, e.gamma, e.hue);

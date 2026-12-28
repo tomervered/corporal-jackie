@@ -65,6 +65,8 @@ void CatalogBrowser::setStremio(StremioAdapter* stremio)
 {
     m_stremio = stremio;
     connect(stremio, &StremioAdapter::addonsChanged, this, &CatalogBrowser::addonsChanged);
+    connect(stremio, &StremioAdapter::setupNeeded, this,
+            [this](const QString& name, const QUrl& page) { emit addonSetupNeeded(name, page.toString(QUrl::FullyEncoded)); });
     connect(stremio, &StremioAdapter::addonsChanged, this, [this] { m_wikimaze->setBase(m_stremio->wikimazeBase()); });
     m_wikimaze->setBase(stremio->wikimazeBase());
     addAdapter(stremio);
@@ -132,6 +134,11 @@ QVariantList CatalogBrowser::addons() const
                            {"url", logging::redactUrl(a.manifestUrl)},  // its path can hold a login
                            {"offers", offers.join(QStringLiteral(", "))},
                            {"protocol", a.jsp ? QStringLiteral("Jackie Source Protocol v1") : QStringLiteral("Stremio")},
+                           // Its setup page, for the Configure button. The
+                           // whole address: the page reads the settings in it.
+                           {"configureUrl", !a.jsp && a.manifest.configurable
+                                                ? stremio::configureUrl(a.manifestUrl).toString(QUrl::FullyEncoded)
+                                                : QString()},
                            {"error", a.lastError},
                            {"cached", !a.cachedViews.isEmpty()},
                            {"cachedIn", cachedIn.join(QStringLiteral(", "))},
@@ -147,10 +154,15 @@ void CatalogBrowser::installAddon(const QString& link)
         return;
     ++m_installing;
     emit addonsChanged();
-    m_stremio->install(link, [this](const QString& error) {
+    // A link with new settings for an add-on already here (from its
+    // Configure page) takes the old one's place in the list.
+    const qsizetype before = m_stremio->addons().size();
+    m_stremio->install(link, [this, before](const QString& error) {
         --m_installing;
         emit addonsChanged();
-        emit notice(error.isEmpty() ? QStringLiteral("Add-on installed") : error, !error.isEmpty());
+        const bool replaced = m_stremio->addons().size() == before;
+        emit notice(!error.isEmpty() ? error : replaced ? QStringLiteral("Add-on updated") : QStringLiteral("Add-on installed"),
+                    !error.isEmpty());
     });
 }
 
