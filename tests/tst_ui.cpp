@@ -823,7 +823,7 @@ private slots:
             m_window->resize(screen == QLatin1String("phone") ? QSize(412, 892) : screen == QLatin1String("tv") ? QSize(960, 540) : usual);
             QMetaObject::invokeMethod(m_window, "settleScale");
             QTest::qWait(800);   // the page changes its layout
-            for (const char* page : {"library", "discover", "search", "downloads", "addons", "folders", "settings", "calendar"}) {
+            for (const char* page : {"library", "discover", "search", "downloads", "addons", "folders", "settings", "calendar", "liveTv"}) {
                 call("goTop", page);
                 QTest::qWait(250);
                 for (const QString& line : test::notMirrored(m_window, m_pages, theme))
@@ -2757,6 +2757,13 @@ private slots:
         QTRY_COMPARE(page(), QStringLiteral("liveTv"));
         QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 4);
         shot(QStringLiteral("live-tv"));
+        {
+            // Hebrew: the timeline runs from the right, every row mirrored.
+            const std::unique_ptr<QObject> holder(test::themeOf(*m_engine));
+            QObject* theme = holder->property("theme").value<QObject*>();
+            const QStringList wrong = test::notMirrored(m_window, m_pages, theme);
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QLatin1Char('\n'))));
+        }
         QQuickItem* row = visibleItem(m_window->contentItem(), "liveChannel");
         QVERIFY(row);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, row->mapToScene(QPointF(40, row->height() / 2)).toPoint());

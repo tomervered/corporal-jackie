@@ -23,6 +23,9 @@ Item {
     readonly property real maxScroll: Math.max(0, timelineWidth - timelineView)
     function xOf(ms) { return (ms - liveGuide.windowStart) / 3600000 * hourWidth }
     function scrollBy(dx) { scrollX = Math.max(0, Math.min(maxScroll, scrollX + dx)) }
+    // Right to left (Hebrew), time runs from the right: every x mirrored in its parent.
+    readonly property int ahead: Theme.rtl ? -1 : 1
+    function mx(x, w, parentWidth) { return Theme.rtl ? parentWidth - x - w : x }
     // Now, a quarter of the way in.
     function scrollToNow() { scrollX = Math.max(0, Math.min(maxScroll, xOf(liveGuide.now) - timelineView / 4)) }
 
@@ -65,7 +68,7 @@ Item {
                     required property var modelData
                     required property int index
                     objectName: "liveGuide-" + index
-                    text: modelData.name === modelData.addon ? modelData.name : qsTr("%1 · %2").arg(modelData.name).arg(modelData.addon)
+                    text: modelData.name === modelData.addon ? modelData.name : modelData.name + " · " + modelData.addon
                     selected: index === liveGuide.guideIndex
                     onClicked: { livePage.scrollX = 0; liveGuide.openGuide(index) }
                 }
@@ -81,6 +84,7 @@ Item {
             Text {
                 textFormat: Text.PlainText
                 width: livePage.nameWidth - Theme.s(12)
+                x: livePage.mx(0, width, parent.width)
                 anchors.verticalCenter: parent.verticalCenter
                 text: livePage.timeText(liveGuide.now)
                 color: Theme.accent
@@ -88,7 +92,7 @@ Item {
                 font.weight: Font.DemiBold
             }
             Item {
-                x: livePage.nameWidth
+                x: livePage.mx(livePage.nameWidth, width, parent.width)
                 width: livePage.timelineView
                 height: parent.height
                 clip: true
@@ -97,7 +101,7 @@ Item {
                     Text {
                         required property int index
                         textFormat: Text.PlainText
-                        x: index * livePage.hourWidth / 2 - livePage.scrollX + Theme.s(4)
+                        x: livePage.mx(index * livePage.hourWidth / 2 - livePage.scrollX + Theme.s(4), width, parent.width)
                         anchors.verticalCenter: parent.verticalCenter
                         visible: x > -width && x < parent.width
                         text: livePage.timeText(liveGuide.windowStart + index * 1800000)
@@ -111,7 +115,7 @@ Item {
                     yAxis.enabled: false
                     property real startScroll: 0
                     onActiveChanged: if (active) startScroll = livePage.scrollX
-                    onTranslationChanged: livePage.scrollX = Math.max(0, Math.min(livePage.maxScroll, startScroll - translation.x))
+                    onTranslationChanged: livePage.scrollX = Math.max(0, Math.min(livePage.maxScroll, startScroll - livePage.ahead * translation.x))
                 }
             }
         }
@@ -131,13 +135,13 @@ Item {
         cacheBuffer: Theme.s(400)
         ScrollBar.vertical: ScrollBar {}
         // Left and Right move the time half an hour; Enter opens the channel.
-        Keys.onLeftPressed: event => { if (livePage.narrow) { event.accepted = false; return } livePage.scrollBy(-livePage.hourWidth / 2) }
-        Keys.onRightPressed: event => { if (livePage.narrow) { event.accepted = false; return } livePage.scrollBy(livePage.hourWidth / 2) }
+        Keys.onLeftPressed: event => { if (livePage.narrow) { event.accepted = false; return } livePage.scrollBy(-livePage.ahead * livePage.hourWidth / 2) }
+        Keys.onRightPressed: event => { if (livePage.narrow) { event.accepted = false; return } livePage.scrollBy(livePage.ahead * livePage.hourWidth / 2) }
         Keys.onReturnPressed: livePage.open(currentIndex)
         Keys.onEnterPressed: livePage.open(currentIndex)
         WheelHandler {
             orientation: Qt.Horizontal
-            onWheel: event => livePage.scrollBy(-(event.angleDelta.x || event.angleDelta.y) / 2)
+            onWheel: event => livePage.scrollBy(-livePage.ahead * (event.angleDelta.x || event.angleDelta.y) / 2)
             acceptedModifiers: Qt.NoModifier
             enabled: !livePage.narrow
         }
@@ -164,6 +168,7 @@ Item {
             // The channel: logo and name (a phone: and what is on).
             ItemDelegate {
                 id: channelCell
+                x: livePage.mx(0, width, row.width)
                 width: livePage.nameWidth - Theme.s(8)
                 height: parent.height
                 focusPolicy: Qt.NoFocus
@@ -177,7 +182,7 @@ Item {
                 contentItem: Item {
                     Image {
                         id: logo
-                        x: Theme.s(10)
+                        x: livePage.mx(Theme.s(10), width, parent.width)
                         anchors.verticalCenter: parent.verticalCenter
                         width: Theme.s(44)
                         height: Theme.s(44)
@@ -223,7 +228,7 @@ Item {
                             textFormat: Text.PlainText
                             width: parent.width
                             visible: livePage.narrow && !!row.next
-                            text: row.next ? qsTr("%1 · %2").arg(livePage.timeText(row.next.start)).arg(row.next.title) : ""
+                            text: row.next ? livePage.timeText(row.next.start) + " · " + row.next.title : ""
                             color: Theme.muted
                             font.pixelSize: Theme.smallSize
                             elide: Text.ElideRight
@@ -235,7 +240,7 @@ Item {
             // Its programmes on the timeline.
             Item {
                 visible: !livePage.narrow
-                x: livePage.nameWidth
+                x: livePage.mx(livePage.nameWidth, width, row.width)
                 width: livePage.timelineView
                 height: parent.height
                 clip: true
@@ -246,10 +251,12 @@ Item {
                         required property var modelData
                         readonly property bool airing: modelData.start <= liveGuide.now && liveGuide.now < modelData.end
                         readonly property real startX: Math.max(0, livePage.xOf(modelData.start))
-                        x: startX - livePage.scrollX
+                        // Where it starts on the timeline, scrolled, before mirroring.
+                        readonly property real along: startX - livePage.scrollX
+                        x: livePage.mx(along, width, parent.width)
                         width: Math.max(Theme.s(4), livePage.xOf(modelData.end) - startX - Theme.s(3))
                         height: parent.height
-                        visible: x + width > 0 && x < parent.width
+                        visible: along + width > 0 && along < parent.width
                         focusPolicy: Qt.NoFocus
                         onClicked: { channelList.currentIndex = row.index; livePage.open(row.index) }
                         background: Rectangle {
@@ -259,8 +266,8 @@ Item {
                         }
                         contentItem: Column {
                             // The title stays in view while the programme's start is scrolled past.
-                            leftPadding: Math.max(0, -block.x) + Theme.s(10)
-                            rightPadding: Theme.s(8)
+                            leftPadding: Theme.s(10) + (Theme.rtl ? 0 : Math.max(0, -block.along))
+                            rightPadding: Theme.s(8) + (Theme.rtl ? Math.max(0, -block.along) : 0)
                             spacing: Theme.s(2)
                             Text {
                                 textFormat: Text.PlainText
@@ -274,7 +281,7 @@ Item {
                             Text {
                                 textFormat: Text.PlainText
                                 width: block.width - parent.leftPadding - parent.rightPadding
-                                text: qsTr("%1 – %2").arg(livePage.timeText(block.modelData.start)).arg(livePage.timeText(block.modelData.end))
+                                text: livePage.timeText(block.modelData.start) + " – " + livePage.timeText(block.modelData.end)
                                 color: Theme.muted
                                 font.pixelSize: Theme.smallSize
                                 elide: Text.ElideRight
@@ -285,8 +292,9 @@ Item {
                 }
                 // Now.
                 Rectangle {
-                    x: livePage.xOf(liveGuide.now) - livePage.scrollX
-                    visible: x >= 0 && x <= parent.width
+                    readonly property real along: livePage.xOf(liveGuide.now) - livePage.scrollX
+                    x: livePage.mx(along, width, parent.width)
+                    visible: along >= 0 && along <= parent.width
                     width: Theme.s(2)
                     height: parent.height
                     color: Theme.accent
@@ -298,7 +306,8 @@ Item {
     // Horizontal scroll bar for the timeline (a computer).
     Rectangle {
         visible: !livePage.narrow && livePage.maxScroll > 0 && liveGuide.channels.length > 0
-        x: livePage.nameWidth + (livePage.timelineView - width) * (livePage.scrollX / Math.max(1, livePage.maxScroll))
+        x: livePage.mx(livePage.nameWidth + (livePage.timelineView - width) * (livePage.scrollX / Math.max(1, livePage.maxScroll)),
+                       width, parent.width)
         anchors.bottom: parent.bottom
         width: Math.max(Theme.s(40), livePage.timelineView * livePage.timelineView / Math.max(1, livePage.timelineWidth))
         height: Theme.s(4)
