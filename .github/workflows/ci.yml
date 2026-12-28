@@ -151,7 +151,7 @@ jobs:
           key: libtorrent-${{ runner.os }}-${{ hashFiles('third_party/libtorrent/**') }}
 
       # When a library is built again, ccache keeps the compiles that did not
-      # change: a new FFmpeg option recompiles a few files, not all of FFmpeg.
+      # change (Meson and CMake parts).
       - name: Restore the library compiler cache
         if: steps.mpv-cache.outputs.cache-hit != 'true' || steps.lt-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
@@ -175,17 +175,12 @@ jobs:
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           } >> "$GITHUB_ENV"
-          # Meson finds ccache by itself. FFmpeg's configure calls "gcc": this
-          # bash-only stand-in runs it through ccache (Windows programs
-          # never see a file without .exe).
-          mkdir -p "$RUNNER_TEMP/ccache-bin"
-          printf '#!/bin/sh\nexec ccache /ucrt64/bin/gcc "$@"\n' > "$RUNNER_TEMP/ccache-bin/gcc"
-          chmod +x "$RUNNER_TEMP/ccache-bin/gcc"
-          echo "CJ_CCACHE_BIN=$(cygpath -u "$RUNNER_TEMP")/ccache-bin" >> "$GITHUB_ENV"
+          # Meson finds ccache by itself; FFmpeg's configure picks its own
+          # compiler and is not cached.
 
       - name: Build FFmpeg, libplacebo and mpv (playback only)
         timeout-minutes: 40
-        run: PATH="${CJ_CCACHE_BIN:+$CJ_CCACHE_BIN:}$PATH" packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps"
+        run: packaging/windows/build-mpv.sh "$(cygpath -u "$GITHUB_WORKSPACE")/.deps"
 
       - name: Save the mpv build
         if: steps.mpv-cache.outputs.cache-hit != 'true'
