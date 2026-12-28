@@ -943,6 +943,7 @@ void LibraryDatabase::clearHistory()
     m_series.clear();
     write([](sqlite3* db) { return exec(db, "DELETE FROM history") && exec(db, "DELETE FROM series") && emptyWal(db); });
     emit historyChanged();
+    emit historyCleared();
 }
 
 QList<ContinueRow> LibraryDatabase::continueWatching(int limit, const QDate& today) const

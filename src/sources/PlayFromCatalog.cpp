@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace cj {
 
@@ -43,6 +44,7 @@ void CatalogBrowser::openVideo(int index)
     }
     const QString type = m_detail->preview.type;
     const quint64 gen = ++m_streamsGen;
+    m_following = std::exchange(m_followNext, std::nullopt);
     m_streamsTitle = title;
     m_streamsType = type;
     m_streamsVideoId = videoId;
@@ -87,6 +89,7 @@ void CatalogBrowser::openVideo(int index)
                 if (m_streams.size() > 500)
                     m_streams.resize(500);
                 emit streamsChanged();
+                playFollowed();
             },
             [this, gen, left] {
                 if (gen != m_streamsGen || --*left > 0)
@@ -153,6 +156,8 @@ void CatalogBrowser::play(int streamIndex)
 
     m_playingVideoId = m_streamsVideoId;
     m_playingUrl = m_session->source();
+    m_playingRelease = {choice.providerName, choice.bingeGroup};
+    m_following.reset();
     ++m_playingGen;
     if (m_detail && !m_detail->videos.isEmpty())
         m_playingShow = m_detail;
@@ -249,11 +254,41 @@ void CatalogBrowser::openPlayingEpisode(int index)
     openVideo(index);
 }
 
+void CatalogBrowser::followBinge()
+{
+    m_followNext = m_playingRelease.group.isEmpty() ? std::nullopt : std::optional(m_playingRelease);
+}
+
+// After each add-on's answer: the first stream (best first) of the same
+// release, played once the answer has been handled.
+void CatalogBrowser::playFollowed()
+{
+    if (!m_following)
+        return;
+    const auto match = std::find_if(m_streams.cbegin(), m_streams.cend(), [this](const StreamOption& s) {
+        return s.bingeGroup == m_following->group && s.providerName == m_following->provider;
+    });
+    if (match == m_streams.cend())
+        return;
+    qCInfo(lcSources).noquote() << "Next episode: same release from" << m_following->provider;
+    m_following.reset();
+    QMetaObject::invokeMethod(this, [this, gen = m_streamsGen, url = match->source.url] {
+        if (gen != m_streamsGen)
+            return;
+        for (int i = 0; i < m_streams.size(); ++i)
+            if (m_streams[i].source.url == url) {
+                play(i);
+                return;
+            }
+    }, Qt::QueuedConnection);
+}
+
 void CatalogBrowser::setPlaying(const MetaPreview& item, const QString& videoId)
 {
     const quint64 gen = ++m_playingGen;
     m_playingShow.reset();
     m_playingVideoId = videoId;
+    m_playingRelease = {};   // not known for a video opened from history
     m_playingUrl = m_session ? m_session->source() : QUrl();
     m_playingShowUrl = m_playingUrl;
     emit playingShowChanged();

@@ -139,7 +139,9 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
     if (!m.catalogs.isEmpty() && std::none_of(m.resources.begin(), m.resources.end(),
                                               [](const Resource& r) { return r.name == "catalog"; }))
         m.resources << Resource{QStringLiteral("catalog"), {}, {}};
-    m.configurationRequired = json.value("behaviorHints").toObject().value("configurationRequired").toBool();
+    const QJsonObject hints = json.value("behaviorHints").toObject();
+    m.configurationRequired = hints.value("configurationRequired").toBool();
+    m.configurable = m.configurationRequired || hints.value("configurable").toBool();
     return m;
 }
 
@@ -155,6 +157,11 @@ QUrl normalizeManifestUrl(const QString& text)
     if (!url.path().endsWith(QLatin1String("/manifest.json")))
         return {};
     return url;
+}
+
+QUrl configureUrl(const QUrl& manifestUrl)
+{
+    return QUrl(baseOf(manifestUrl) + QStringLiteral("/configure"), QUrl::StrictMode);
 }
 
 QString baseOf(const QUrl& manifestUrl)

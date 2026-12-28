@@ -65,6 +65,7 @@ const Choice kColorMode = {QStringLiteral("ui/colorMode"),
                            {QStringLiteral("dark"), QStringLiteral("oled"), QStringLiteral("bright"), QStringLiteral("custom")}};
 const QString kUpscalerBadge = QStringLiteral("ui/showUpscalerBadge");
 const QString kScreenshots = QStringLiteral("ui/screenshots");
+const QString kAutoNextEpisode = QStringLiteral("player/autoNextEpisode");
 const QString kRemoteBack = QStringLiteral("input/remoteBack");
 const QString kUpToSeekBar = QStringLiteral("input/upToSeekBar");
 const QString kTvAnimations = QStringLiteral("tv/animations");
@@ -174,6 +175,7 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_colorMode = chosen(kColorMode);
     m_upscalerBadge = value(kUpscalerBadge, true).toBool();
     m_screenshots = value(kScreenshots, true).toBool();
+    m_autoNextEpisode = value(kAutoNextEpisode, false).toBool();
     m_remoteBack = value(kRemoteBack, true).toBool();
     m_upToSeekBar = value(kUpToSeekBar, true).toBool();
     m_tvAnimations = value(kTvAnimations, false).toBool();
@@ -322,6 +324,7 @@ void Preferences::setColorMode(const QString& mode)
 }
 
 void Preferences::setScreenshots(bool on) { change(m_screenshots, on, kScreenshots, &Preferences::screenshotsChanged); }
+void Preferences::setAutoNextEpisode(bool on) { change(m_autoNextEpisode, on, kAutoNextEpisode, &Preferences::autoNextEpisodeChanged); }
 void Preferences::setRemoteBack(bool on) { change(m_remoteBack, on, kRemoteBack, &Preferences::remoteChanged); }
 void Preferences::setUpToSeekBar(bool on) { change(m_upToSeekBar, on, kUpToSeekBar, &Preferences::remoteChanged); }
 void Preferences::setTvAnimations(bool on) { change(m_tvAnimations, on, kTvAnimations, &Preferences::tvEffectsChanged); }

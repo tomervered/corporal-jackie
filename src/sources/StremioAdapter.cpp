@@ -482,6 +482,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
             return;
         }
         if (m->configurationRequired) {
+            emit setupNeeded(m->name, stremio::configureUrl(url));
             done(QStringLiteral("%1 has to be set up on its website first. Install the link it gives you after that.")
                      .arg(m->name));
             return;

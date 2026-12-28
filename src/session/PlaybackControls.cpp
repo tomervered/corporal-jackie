@@ -100,8 +100,21 @@ int PlaybackSession::selectedOf(Track::Type type) const
     return -1;
 }
 
-void PlaybackSession::setAudioTrack(int id)     { if (hasMedia()) m_target->setAudioTrack(id); }
-void PlaybackSession::setSubtitleTrack(int id)  { if (hasMedia()) m_target->setSubtitleTrack(id); }
+void PlaybackSession::setAudioTrack(int id)
+{
+    if (!hasMedia())
+        return;
+    m_target->setAudioTrack(id);
+    emit trackPicked(false, id);
+}
+
+void PlaybackSession::setSubtitleTrack(int id)
+{
+    if (!hasMedia())
+        return;
+    m_target->setSubtitleTrack(id);
+    emit trackPicked(true, id);
+}
 
 void PlaybackSession::addExternalSubtitle(const QUrl& url)
 {

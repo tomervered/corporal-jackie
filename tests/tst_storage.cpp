@@ -8,6 +8,7 @@
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
 #include "SourceAdapter.h"
+#include "TrackMemory.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -46,6 +47,37 @@ public:
         done({s});
     }
 };
+
+// An adapter with one show of three episodes.
+class OneShow : public SourceAdapter
+{
+public:
+    QString id() const override { return QStringLiteral("shows"); }
+    QString name() const override { return QStringLiteral("Shows"); }
+    QList<CatalogRef> catalogs() const override { return {}; }
+    void fetchCatalog(const CatalogRef&, const QString&, int, CatalogDone done) override { done({}, {}); }
+    void fetchMeta(const MetaPreview& item, MetaDone done) override
+    {
+        MetaDetail d;
+        d.preview = item;
+        for (int e = 1; e <= 3; ++e)
+            d.videos << VideoEntry{QStringLiteral("tt9:1:%1").arg(e), QStringLiteral("Ep %1").arg(e), 1, e, {}, {}};
+        done(d, {});
+    }
+    void fetchStreams(const QString&, const QString&, StreamsPart, std::function<void()> finished) override { finished(); }
+};
+
+Track track(Track::Type type, int id, const QString& language, const QString& title, bool external = false, bool selected = false)
+{
+    Track t;
+    t.type = type;
+    t.id = id;
+    t.language = language;
+    t.title = title;
+    t.external = external;
+    t.selected = selected;
+    return t;
+}
 
 HistoryEntry episode(int n, double position, qint64 at, double duration = 1500)
 {
@@ -242,6 +274,97 @@ private slots:
         QVERIFY2(lastLoad(target).startsWith(QStringLiteral("load https://example.com/2.mkv")), qPrintable(lastLoad(target)));
         QCOMPARE(subs.asked, QStringList{QStringLiteral("series tt100:1:2")});
         QTRY_VERIFY(target.sent(QStringLiteral("subtitleTrack+ https://subs.example/en.srt")));
+    }
+
+    // The best track for an earlier pick: the language first ("eng" and
+    // "en" are one), then the same name, then where it came from.
+    void trackMatching()
+    {
+        using T = Track::Type;
+        const QList<Track> tracks = {
+            track(T::Audio, 1, QStringLiteral("jpn"), QStringLiteral("Japanese 5.1")),
+            track(T::Audio, 2, QStringLiteral("eng"), QStringLiteral("English Stereo")),
+            track(T::Audio, 3, QStringLiteral("en"), QStringLiteral("Commentary")),
+            track(T::Subtitle, 4, QStringLiteral("eng"), QStringLiteral("English")),
+            track(T::Subtitle, 5, QStringLiteral("eng"), QStringLiteral("Signs & Songs")),
+            track(T::Subtitle, 6, QStringLiteral("heb"), QStringLiteral("he.srt"), true),
+        };
+        TrackMemory::Pick commentary{false, QStringLiteral("eng"), QStringLiteral("Commentary"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Audio, commentary), 3);
+        TrackMemory::Pick english{false, QStringLiteral("en"), QStringLiteral("English 5.1"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Audio, english), 2);   // the first English one
+        TrackMemory::Pick signs{false, QStringLiteral("eng"), QStringLiteral("Signs & Songs"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, signs), 5);
+        TrackMemory::Pick hebrew{false, QStringLiteral("Hebrew"), QStringLiteral("other.srt"), true, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, hebrew), 6);
+        TrackMemory::Pick french{false, QStringLiteral("fre"), QString(), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, french), std::nullopt);   // none: leave it
+        TrackMemory::Pick off{true, {}, {}, false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, off), -1);
+    }
+
+    // A pick in one episode is made again in the next; the person's own
+    // pick in an episode stays; with history off nothing is written.
+    void trackPicksCarryToTheNextEpisode()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        OneShow shows;
+        browser.addAdapter(&shows);
+        TrackMemory memory(storage, session, browser);
+        const MetaPreview show{QStringLiteral("shows"), {}, QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("Show"), {}, {}, {}, {}};
+        using T = Track::Type;
+        auto play = [&](int n, const QList<Track>& tracks) {
+            session.open(QUrl(QStringLiteral("https://example.com/%1.mkv").arg(n)));
+            browser.setPlaying(show, QStringLiteral("tt9:1:%1").arg(n));
+            target.startPlaying(1500);
+            target.commands.clear();
+            emit target.tracksChanged(tracks);
+        };
+        play(1, {track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {}),
+                 track(T::Subtitle, 1, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QVERIFY(target.commands.isEmpty());   // nothing picked yet
+        session.setAudioTrack(2);
+        session.setSubtitleTrack(-1);
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().contains(QStringLiteral("shows:tt9")));
+
+        // Episode 2: Japanese audio (another id now), subtitles off.
+        play(2, {track(T::Audio, 5, QStringLiteral("jpn"), {}), track(T::Audio, 6, QStringLiteral("eng"), {}, false, true),
+                 track(T::Subtitle, 7, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QVERIFY(target.sent(QStringLiteral("audioTrack 5")));
+        QVERIFY(target.sent(QStringLiteral("subtitleTrack -1")));
+        // The person switches subtitles on in this episode: that stays, and
+        // becomes the pick for the next.
+        target.commands.clear();
+        session.setSubtitleTrack(7);
+        emit target.tracksChanged({track(T::Audio, 5, QStringLiteral("jpn"), {}, false, true),
+                                   track(T::Subtitle, 7, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QCOMPARE(target.commands, QStringList{QStringLiteral("subtitleTrack 7")});
+
+        play(3, {track(T::Audio, 1, QStringLiteral("jpn"), {}, false, true),
+                 track(T::Subtitle, 3, QStringLiteral("eng"), QStringLiteral("Signs")),
+                 track(T::Subtitle, 4, QStringLiteral("eng"), QStringLiteral("Full"))});
+        QVERIFY(!target.sent(QStringLiteral("audioTrack")));   // already the one
+        QVERIFY(target.sent(QStringLiteral("subtitleTrack 4")));
+
+        // Clearing the history clears the picks.
+        Library library(storage, session, browser);
+        library.clearHistory();
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
+        // History off: kept for this run only, nothing written.
+        storage.setKeepsHistory(false);
+        play(4, {track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})});
+        session.setAudioTrack(2);
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
+        const QList<Track> next{track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})};
+        play(5, next);
+        QVERIFY(target.sent(QStringLiteral("audioTrack 2")));
+        // Clearing the history clears those picks too.
+        library.clearHistory();
+        play(6, next);
+        QVERIFY(!target.sent(QStringLiteral("audioTrack 2")));
     }
 
     // A private tracker's announce link carries a passkey: the export keeps

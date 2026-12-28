@@ -107,6 +107,9 @@ public:
 
 signals:
     void addonsChanged();
+    // An add-on that must be set up on its own page before it can be
+    // installed; the page gives a new link to install.
+    void setupNeeded(const QString& name, const QUrl& page);
 
 private:
     void load(bool preinstall);

@@ -2366,3 +2366,10 @@ index 107ad43..b21b287 100644
 ### `d432abc` docs: new before/after pictures from ui_gallery, full colour, real pixels
 
 Removes the eleven `docs/images/gui-scaling/*-home.png` side-by-side pictures and adds 28 JPEGs, `<size>-<page>-<before|after>.jpg`.
+
+### Next-episode card, Configure, Copy Link and Open in VLC (2026-12-28)
+
+The player's next-episode card (`UpNextCard.qml`) is drawn at 1280 x 720 sizes through `Theme.s()`: 360 wide (held to the window less 24 on a narrow window), a 112 x 63 still, 15 px title and 12 px line above it, the shared `AppButton`s, 24 from the right edge and 24 above the control bar (32 from the bottom when the bar is hidden). It uses the player's colours (`pPanel`, `pText`, `pMuted`). On a phone it shows only while the controls are hidden, because the phone's centred play and jump buttons sit where it would go. The episode still is a `RoundedArtwork`, so its decode does not follow the card's size. Checked with `ui_gallery` at 10 and 14 inch, 1080p TV, Android TV and a phone (`player-up-next`, `player-up-next-bar-hidden`, `player-up-next-countdown`).
+
+The Add-ons page's Configure button is the same `AppButton` as Remove, beside it on a desk and in the open card's row on a phone or a TV. The player settings card has two more `PanelRow`s, Copy Link and Open in VLC (Android: Open with…); Copy Link is hidden on a TV.
+
