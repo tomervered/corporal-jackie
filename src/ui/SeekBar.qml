@@ -38,7 +38,7 @@ Slider {
         width: seek.availableWidth
         height: bar.tv ? Theme.s(6) : bar.phone ? Theme.s(5)
               : seekHover.hovered || seek.pressed ? Theme.s(5) : Theme.s(4)
-        Behavior on height { NumberAnimation { duration: 100 } }
+        Behavior on height { enabled: Theme.animations; NumberAnimation { duration: 100 } }
         // The track in pieces, one per chapter, with a thin gap where
         // each chapter starts (Tomer, 2026-12-15: every chapter, as gaps,
         // not ticks over the bar). No chapters: one piece.
@@ -99,7 +99,7 @@ Slider {
         x: seek.leftPadding + seek.visualPosition * seek.availableWidth - width / 2
         y: seek.topPadding + seek.availableHeight / 2 - height / 2
         width: bar.phone ? Theme.s(18) : seekHover.hovered || seek.pressed ? Theme.s(15) : Theme.s(13)
-        Behavior on width { NumberAnimation { duration: 100 } }
+        Behavior on width { enabled: Theme.animations; NumberAnimation { duration: 100 } }
     }
     // A TV: the time played, in a white bubble over where it is.
     Rectangle {

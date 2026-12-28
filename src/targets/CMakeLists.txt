@@ -25,7 +25,7 @@ endif()
 
 if(ANDROID)
     # FFmpeg's JNI hooks, which libmpv.so holds.
-    target_sources(cj_targets PRIVATE AndroidSupport.cpp AndroidSupport.h)
+    target_sources(cj_targets PRIVATE AndroidSupport.cpp AndroidSupport.h AndroidVideo.cpp AndroidVideo.h)
 endif()
 
 if(APPLE)

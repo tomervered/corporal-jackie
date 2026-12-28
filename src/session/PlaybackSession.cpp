@@ -1,6 +1,7 @@
 #include "PlaybackSession.h"
 
 #include "Logging.h"
+#include "PickedFile.h"
 
 #include <QFileInfo>
 #include <QMetaEnum>
@@ -189,7 +190,7 @@ void PlaybackSession::open(const QUrl& url, double startSeconds)
         load(*source, startSeconds);
         return;
     }
-    load(PlayableSource::fromUrl(url, url.isLocalFile() ? QFileInfo(url.toLocalFile()).completeBaseName()
+    load(PlayableSource::fromUrl(url, isPickedFile(url) ? QFileInfo(pickedPath(url)).completeBaseName()
                                                         : url.fileName()),
          startSeconds);
 }

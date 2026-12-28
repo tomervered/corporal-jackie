@@ -97,7 +97,7 @@ PlayerCard {
     Choices {
         key: "crop"
         label: "Crop"
-        enabled: session.supports("Crop")
+        enabled: session.supports("Crop") && !bar.pictureFixed
         options: session.crops.map(r => [r, r === "" ? "None" : r])
         current: session.crop
         onPicked: v => session.setCrop(v)
@@ -105,16 +105,21 @@ PlayerCard {
     Choices {
         key: "upscaleTo"
         label: "Upscale Resolution"
-        visible: session.upscalers.length > 1
+        visible: Theme.upscaling && session.upscalers.length > 1
         enabled: session.upscaler !== "off"
         options: Format.upscaleTargets
         current: session.upscaleHeight
         onPicked: v => session.upscaleHeight = v
     }
     CardLine {}
+    CardNote {
+        objectName: "pictureFixedNote"
+        visible: bar.pictureFixed
+        text: "This device shows a 4K video as it is. Crop and colours work up to 1080p."
+    }
     Column {
         width: parent.width
-        enabled: session.supports("VideoEqualizer")
+        enabled: session.supports("VideoEqualizer") && !bar.pictureFixed
         opacity: enabled ? 1 : 0.45
         PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
         PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }

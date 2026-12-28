@@ -74,7 +74,7 @@ PlayerCard {
         key: "upscaler"
         label: "Upscaler"
         chevron: false
-        visible: session.upscalers.length > 1
+        visible: Theme.upscaling && session.upscalers.length > 1
         options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
         current: session.upscaler
         onPicked: v => session.upscaler = v

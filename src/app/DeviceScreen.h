@@ -27,6 +27,10 @@ public:
     Q_INVOKABLE void editText(const QString& text, const QString& hint, double x, double y, double width,
                               double height, double textPx, bool search);
 
+    // Back on the first page: the app steps behind the home screen, as every
+    // Android app does. Does nothing off Android.
+    Q_INVOKABLE void leaveApp();
+
 signals:
     void textEdited(const QString& text, int cursor);
     void textDone(const QString& text, bool accepted);

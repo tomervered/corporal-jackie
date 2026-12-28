@@ -21,7 +21,8 @@ Today `MpvVideoItem` (QQuickFramebufferObject) asks libmpv to render into a Qt
 framebuffer. The native route lets mpv own a window and draw there:
 
 - `vo=gpu-next`, `gpu-api=d3d11`, `hwdec=d3d11va` (zero-copy), `wid=<HWND>`.
-- Windows only. Linux, macOS and Android keep the render API path.
+- Windows. Android has its own layer since 0.4.6 (below); Linux and macOS keep
+  the render API path, drawn straight into the window since 0.4.6.
 
 ## The hard part: controls on top of the video
 
@@ -134,3 +135,27 @@ Qt Quick on Direct3D 11 (opaque white block).
 
 - Mouse and keyboard focus between the two windows, and the cursor hiding.
 - Screen readers and the Windows taskbar thumbnail show only one of the two.
+
+## Android: the decoder straight to the screen
+
+`JackieActivity` puts a `SurfaceView` under Qt's window, which is see-through
+where the video is. mpv gets that surface (`MpvPlayer::setSurface`) and has two
+ways to fill it (`MpvPlayer::needsRenderer`):
+
+- `vo=mediacodec_embed`: the decoder chip writes the picture into the layer and
+  the display hardware scales it. No copy, no graphics chip. The default.
+- `vo=gpu` in the same layer, when something changes the picture or the chip
+  cannot decode it: crop, colours, upscalers, picture subtitles, turned videos,
+  software decoding, and styled subtitles (not on the light version).
+
+Text subtitles over the first are the app's own (`SubtitleLine.qml`), from
+mpv's `sub-text`.
+
+## The light version (32-bit Android)
+
+`CJ_LIGHT` (LightVersion.h; `CJ_LIGHT=1` in the environment turns it on
+anywhere for a test). For TV boxes such as the Mi Box S: 2 GB of RAM and a
+Mali-450. No upscalers, animations or poster effects; torrents stay in RAM
+(96 MB) and never touch the box's flash. A 4K video plays only as the decoder
+gives it (`tooBigToDraw`), so crop, colours and picture subtitles work up to
+1080p, and a 4K video no chip decodes is refused with a message.

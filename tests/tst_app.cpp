@@ -9,6 +9,7 @@
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
 #include "FakeTarget.h"
+#include "FileList.h"
 #include "FilePicker.h"
 #include "InputRouter.h"
 #include "KeyedListModel.h"
@@ -163,6 +164,76 @@ private slots:
         QCOMPARE(changed.size(), 1);
         QVERIFY(!ring.item());
         QCOMPARE(after("left"), gear);   // no Play: the first button
+    }
+
+    // A TV's file window: folders first, only the files asked for, Back a
+    // folder up, and the next pick starts where the last one was.
+    void tvFileList()
+    {
+        QTemporaryDir dir;
+        QDir root(dir.path());
+        QVERIFY(root.mkpath(QStringLiteral("usb/Films")) && root.mkpath(QStringLiteral("inner")));
+        writeFile(root.filePath(QStringLiteral("usb/Films/first.srt")), "1");
+        writeFile(root.filePath(QStringLiteral("usb/Films/FIRST.SRT.txt")), "1");
+        writeFile(root.filePath(QStringLiteral("usb/Films/Second.SRT")), "1");
+        FileList list;
+        list.setDrives({{QStringLiteral("Box"), root.filePath(QStringLiteral("inner"))}, {QStringLiteral("USB"), root.filePath(QStringLiteral("usb"))}});
+        FilePicker::setList(&list);
+        const auto restore = qScopeGuard([] { FilePicker::setList(nullptr); });
+        const auto shown = [&list] {
+            QStringList out;
+            for (const QVariant& row : list.rows())
+                out << row.toMap().value(QStringLiteral("kind")).toString() + QLatin1Char(':') + row.toMap().value(QStringLiteral("name")).toString();
+            return out;
+        };
+
+        FilePicker subtitle;
+        subtitle.setProperty("title", QStringLiteral("Load a subtitle file"));
+        subtitle.setProperty("nameFilters", QStringList{QStringLiteral("Subtitles (*.srt *.ass)"), QStringLiteral("All files (*)")});
+        QSignalSpy taken(&subtitle, &FilePicker::accepted);
+        subtitle.open();
+        QVERIFY(list.isOpen());
+        QCOMPARE(shown(), QStringList({QStringLiteral("folder:Box"), QStringLiteral("folder:USB")}));
+        list.choose(1);
+        QCOMPARE(shown(), QStringList({QStringLiteral("up:Up"), QStringLiteral("folder:Films")}));
+        QVERIFY(list.note().isEmpty());   // it has a folder to go into
+        list.choose(1);
+        QCOMPARE(shown(), QStringList({QStringLiteral("up:Up"), QStringLiteral("file:first.srt"), QStringLiteral("file:Second.SRT")}));
+        list.back();
+        list.back();
+        QCOMPARE(shown().size(), 2);
+        list.back();   // from the drives: away, nothing picked
+        QVERIFY(!list.isOpen());
+        QCOMPARE(taken.count(), 0);
+        subtitle.open();
+        list.choose(1);
+        list.choose(1);
+        list.choose(1);
+        QVERIFY(!list.isOpen());
+        QCOMPARE(taken.count(), 1);
+        QCOMPARE(subtitle.selected(), QUrl::fromLocalFile(root.filePath(QStringLiteral("usb/Films/first.srt"))));
+
+        FilePicker folder;
+        folder.setProperty("mode", FilePicker::Folder);
+        folder.open();
+        QCOMPARE(shown().first(), QStringLiteral("take:Use this folder"));
+        list.choose(0);
+        QCOMPARE(folder.selected(), QUrl::fromLocalFile(root.filePath(QStringLiteral("usb/Films"))));
+
+        // The picker goes away with its page: the list too. A drive taken
+        // out: back at the drives.
+        QVERIFY(QDir(root.filePath(QStringLiteral("usb"))).removeRecursively());
+        {
+            FilePicker save;
+            save.setProperty("mode", FilePicker::SaveFile);
+            save.setProperty("defaultSuffix", QStringLiteral("json"));
+            save.open();
+            QCOMPARE(list.folder(), QString());
+            list.choose(0);
+            QCOMPARE(shown().first(), QStringLiteral("take:Save here"));
+            QVERIFY(list.rows().first().toMap().value(QStringLiteral("detail")).toString().endsWith(QStringLiteral(".json")));
+        }
+        QVERIFY(!list.isOpen());
     }
 
     // The gamepad maps Tomer picked (2026-12-13), held repeats, and the
@@ -379,6 +450,9 @@ private slots:
             p.setScreenshots(false);
             QVERIFY(p.vibration());   // on until switched off in Settings > Misc (Android)
             p.setVibration(false);
+            // Off on a TV box until switched on.
+            QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && !p.tvUpscaling());
+            p.setTvUpscaling(true);
         }
         Run run(m_root->path());
         const Preferences& p = run.core.preferences();
@@ -388,6 +462,7 @@ private slots:
         QVERIFY(!p.showUpscalerBadge());
         QVERIFY(!p.screenshots());
         QVERIFY(!p.vibration());
+        QVERIFY(!p.tvAnimations() && !p.tvPosterEffects() && p.tvUpscaling());
     }
 
     // Subtitle languages: WikiMaze's 11 at first; a choice is kept, none

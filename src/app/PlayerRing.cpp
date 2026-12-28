@@ -189,17 +189,23 @@ bool PlayerRing::move(const QString& way)
         return true;
     }
 
-    // The nearest that way, from middle to middle, the offset to the side
-    // counted three times.
-    const QPointF from = place(m_item).center();
+    // The nearest target that way, its sideways offset counted three times.
+    // Up and down, that offset is the gap between the two: a card's rows are
+    // as wide as the card, so all of a row is under a tab above it, wherever
+    // its middle is. The middles only choose between equals.
+    const QRectF here = place(m_item);
     QQuickItem* best = nullptr;
     double least = std::numeric_limits<double>::infinity();
     for (QQuickItem* target : std::as_const(targets)) {
         if (target == m_item || ((left || right) && corner.contains(target)))
             continue;
-        const QPointF d = place(target).center() - from;
+        const QRectF there = place(target);
+        const QPointF d = there.center() - here.center();
         const double along = left ? -d.x() : right ? d.x() : up ? -d.y() : d.y();
-        const double cost = along + std::abs(left || right ? d.y() : d.x()) * 3;
+        const double side = left || right
+            ? std::abs(d.y())
+            : std::max({0.0, there.left() - here.right(), here.left() - there.right()}) + std::abs(d.x()) / 100;
+        const double cost = along + side * 3;
         if (along > 1 && cost < least) {
             least = cost;
             best = target;

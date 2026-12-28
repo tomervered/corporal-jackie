@@ -40,18 +40,16 @@ PlayerCard {
             }
         }
     }
-    PlainText {
+    CardNote {
+        objectName: "pictureSubtitleTooBig"
+        visible: card.subtitles && session.pictureSubtitle
+                 && typeof androidVideo !== "undefined" && androidVideo.pictureSubtitleHidden
+        text: "This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one."
+    }
+    CardNote {
         objectName: "pictureSubtitleNote"
         visible: card.style && session.pictureSubtitle
-        width: parent ? parent.width : implicitWidth
-        leftPadding: Theme.s(10)
-        rightPadding: Theme.s(10)
-        bottomPadding: Theme.s(6)
         text: "This subtitle is a picture: only its size, and White, change it."
-        color: Theme.pText
-        opacity: 0.75
-        font.pixelSize: Theme.smallSize
-        wrapMode: Text.WordWrap
     }
     Choices {
         key: "subSize"

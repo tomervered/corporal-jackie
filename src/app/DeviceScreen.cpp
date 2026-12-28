@@ -32,6 +32,13 @@ void DeviceScreen::haptic(const QString& kind)
 #endif
 }
 
+void DeviceScreen::leaveApp()
+{
+#ifdef Q_OS_ANDROID
+    leaveAndroidApp();
+#endif
+}
+
 void DeviceScreen::editText(const QString& text, const QString& hint, double x, double y, double width,
                             double height, double textPx, bool search)
 {

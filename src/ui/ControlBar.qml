@@ -33,6 +33,8 @@ Item {
     property real middleRoom: 0
     readonly property real middleTop: phonePlayed.y + phonePlayed.height + Theme.s(12)
     readonly property bool desktop: !phone && !tv
+    // The video goes to the screen untouched (AndroidVideo).
+    readonly property bool pictureFixed: typeof androidVideo !== "undefined" && androidVideo.pictureFixed
     // "", "chapters", "volume", "tracks", "settings", "picture",
     // "episodes" or "shortcuts".
     property string openPanel: ""
@@ -154,7 +156,7 @@ Item {
 
     height: phone ? Theme.s(112) + middleRoom : tv ? Theme.s(212) : Theme.s(84)
     opacity: shown ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 200 } }
+    Behavior on opacity { enabled: Theme.animations; NumberAnimation { duration: 200 } }
     HoverHandler { id: barHover }
 
     // How far the fade reaches past the bar's sides: a phone keeps its
@@ -368,7 +370,7 @@ Item {
         iconSize: Theme.s(22)
         iconColor: ringed ? Theme.pCanvas : lit ? Theme.accentText : Theme.pText
         scale: ringed ? 1.08 : touch && down ? 0.9 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         background: Disc { button: disc; lit: disc.lit }
     }
     // A TV's labelled button: an icon and its words in a pill.
@@ -384,7 +386,7 @@ Item {
         leftPadding: Theme.s(18)
         rightPadding: Theme.s(18)
         scale: ringed ? 1.06 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
         Accessible.name: text
         contentItem: Row {
             spacing: Theme.s(10)

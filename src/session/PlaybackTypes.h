@@ -25,6 +25,7 @@ enum class PlaybackError {
     NoPeers,            // a torrent: nobody sharing it was found in time
     StreamFailed,       // a torrent stopped with an error (a full disk, say)
     TorrentsOff,        // a torrent, and the person has not turned torrents on
+    TooHeavy,           // over 1080p, no chip here decodes it, and the processor is too weak
 };
 Q_ENUM_NS(PlaybackError)
 
@@ -157,6 +158,14 @@ struct Track {
     bool external = false;  // loaded from a separate file
     bool isDefault = false;
     int channels = 0;       // audio: how many (6 = 5.1); 0 when not known
+    bool isPicture() const  // a subtitle drawn as pictures (PGS, DVD, DVB), not text; mpv's names
+    {
+        static const QStringList pictures = {
+            QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("pgssub"), QStringLiteral("dvd_subtitle"),
+            QStringLiteral("dvdsub"), QStringLiteral("dvb_subtitle"), QStringLiteral("dvbsub"),
+            QStringLiteral("xsub"), QStringLiteral("vobsub")};
+        return type == Type::Subtitle && pictures.contains(codec.toLower());
+    }
 };
 
 struct Chapter {

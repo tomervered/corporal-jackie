@@ -12,7 +12,11 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "InputRouter.h"
+#include "FileList.h"
+#include "FilePicker.h"
+#include "KeyedListModel.h"
 #include "Library.h"
+#include "PlayerRing.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
@@ -41,6 +45,7 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 #include <QPainter>
+#include <QSignalSpy>
 #include <QTest>
 
 #include <memory>
@@ -326,14 +331,19 @@ private slots:
     {
         QCOMPARE(QGuiApplication::layoutDirection(), Qt::LeftToRight);
         int controls = 0;
-        for (QQuickItem* item : m_window->contentItem()->findChildren<QQuickItem*>()) {
+        // By what is in what on screen: what a Loader made is not among a
+        // window's QObject children.
+        QList<QQuickItem*> items{m_window->contentItem()};
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            QQuickItem* item = items[i];
+            items += item->childItems();
             const QVariant mirrored = item->property("mirrored");
             if (!mirrored.isValid())
                 continue;
             ++controls;
             QVERIFY2(!mirrored.toBool(), item->metaObject()->className());
         }
-        QVERIFY(controls > 0);
+        QVERIFY2(controls > 10, qPrintable(QString::number(controls)));
     }
 
     // Many add-ons' poster servers send WebP: without the
@@ -1211,6 +1221,72 @@ private slots:
         noWarnings();
     }
 
+    // A TV's remote in the player (Tomer, 2026-12-25): "Load a subtitle file"
+    // opens the app's own list, worked with the D-pad, Back in it goes a
+    // folder up and never leaves the video; Back out of the player ends the
+    // video, and Back on Home leaves the app.
+    void tvBackAndFileList()
+    {
+        PlaybackSession& session = m_core->session();
+        InputRouter& input = m_core->input();
+        input.setTvDevice(true);
+        const auto restore = qScopeGuard([&] { input.setTvDevice(false); m_target.setState(PlaybackState::Idle); call("goTop", "home"); });
+        call("goTop", "home");
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("Films")));
+        {
+            QFile f(dir.filePath(QStringLiteral("Films/first.srt")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        auto* list = qobject_cast<FileList*>(m_engine->rootContext()->contextProperty(QStringLiteral("fileList")).value<QObject*>());
+        QVERIFY(list);
+        list->setDrives({{QStringLiteral("Box"), dir.path()}});
+        session.open(QUrl(QStringLiteral("http://127.0.0.1:1/film.mkv")));
+        m_target.setState(PlaybackState::Playing);
+        QTRY_VERIFY(!m_pages->isVisible());
+
+        FilePicker* picker = nullptr;
+        for (FilePicker* p : m_window->findChildren<FilePicker*>())
+            if (p->title().contains(QLatin1String("subtitle")))
+                picker = p;
+        QVERIFY(picker);
+        picker->open();
+        QQuickItem* rows = nullptr;
+        QTRY_VERIFY((rows = visibleItem(m_window->contentItem(), "fileRows")));
+        QTRY_VERIFY(rows->hasActiveFocus());
+        shot("tv-file-list");
+        QTest::keyClick(m_window, Qt::Key_Return);   // into Films, onto the file after Up
+        QTRY_COMPARE(list->folder(), dir.filePath(QStringLiteral("Films")));
+        QTRY_COMPARE(rows->property("currentIndex").toInt(), 1);
+        shot("tv-file-list-files");
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_COMPARE(list->folder(), dir.path());
+        QVERIFY(session.hasMedia());
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(rows->property("currentIndex").toInt(), 1);
+        m_target.commands.clear();
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!list->isOpen());
+        QVERIFY2(m_target.commands.join(QLatin1Char(' ')).contains(QLatin1String("first.srt")), qPrintable(m_target.commands.join(QLatin1Char('|'))));
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "fileRows"));
+
+        // Back: the bar, then the video, which stops.
+        m_window->setProperty("controlsVisible", true);
+        m_target.commands.clear();
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_VERIFY(!m_window->property("controlsVisible").toBool());
+        QVERIFY(!m_target.commands.contains(QStringLiteral("stop")));
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_VERIFY(m_target.commands.contains(QStringLiteral("stop")));
+        m_target.setState(PlaybackState::Idle);
+        QTRY_VERIFY(m_pages->isVisible());
+        QSignalSpy leave(m_pages, SIGNAL(leaveRequested()));
+        call("goTop", "home");
+        QTest::keyClick(m_window, Qt::Key_Back);
+        QTRY_COMPARE(leave.count(), 1);
+        noWarnings();
+    }
+
     // An Android TV's Settings walked with the D-pad (Tomer, 2026-12-15:
     // rows past the palette were out of reach, the page did not scroll, Up
     // went straight to the tabs): OK on the gear and Down land on the first
@@ -2069,6 +2145,35 @@ private slots:
         QTRY_VERIFY(visible("tracksPanel"));
         QTRY_VERIFY(visible("subtitleDelayValue"));
         shot("player-tracks");
+        // A remote going down from the left tab stops on every row. The rows
+        // are as wide as the card, and it used to fly past them to Earlier,
+        // so "Load subtitle file" could not be reached.
+        {
+            QQuickItem* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
+            QQuickItem* tab = visibleItem(m_window->contentItem(), "subtitlesTab");
+            auto* ring = bar ? bar->property("ring").value<PlayerRing*>() : nullptr;
+            QVERIFY(ring && tab);
+            const auto go = [ring](const char* way) { ring->move(QString::fromLatin1(way)); };
+            const auto at = [ring] {
+                QQuickItem* item = ring->item();
+                return !item ? QString() : item->objectName().isEmpty() ? item->property("label").toString() : item->objectName();
+            };
+            ring->set(tab);
+            go("right");
+            QCOMPARE(at(), QStringLiteral("styleTab"));
+            go("left");
+            QCOMPARE(at(), QStringLiteral("subtitlesTab"));
+            go("down");
+            QCOMPARE(at(), QStringLiteral("Off"));
+            go("down");
+            go("down");
+            QCOMPARE(at(), QStringLiteral("loadSubtitle"));
+            go("down");
+            QVERIFY(at().startsWith(QLatin1String("timing")));
+            go("up");
+            QCOMPARE(at(), QStringLiteral("loadSubtitle"));
+            ring->clear();
+        }
         // Style: how subtitles look, changed from the player.
         click("styleTab");
         QTRY_VERIFY(visible("choice-subOutline"));
