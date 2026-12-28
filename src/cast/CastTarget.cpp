@@ -91,6 +91,10 @@ CastTarget::CastTarget(MediaProvider media, SubtitleOpener subtitles, QObject* p
 CastTarget::~CastTarget()
 {
     ++m_generation;
+    // The channel outlives the server (members go in reverse): nothing it
+    // says while it closes may reach this half-gone target.
+    QObject::disconnect(&m_channel, nullptr, this, nullptr);
+    m_channel.close(false);
     m_server.stop();
     for (Worker& w : m_workers)
         w.thread.join();  // the transports were told to give up before this (app quit)

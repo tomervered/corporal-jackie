@@ -576,6 +576,18 @@ Window {
         }
     }
 
+    // Playing on a Cast device: where it plays, in the video's place.
+    CastOverlay {
+        objectName: "castOverlay"
+        anchors.fill: parent
+        api: typeof cast !== "undefined" ? cast : null
+        visible: !!api && api.active && !root.pagesVisible
+    }
+    Connections {
+        target: typeof cast !== "undefined" ? cast : null
+        function onNotice(message, isError) { if (isError) { root.errorText = message; errorTimer.restart() } else root.osd(message) }
+    }
+
     // --- Keyboard and mouse ------------------------------------------------
 
     Item {

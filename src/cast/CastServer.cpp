@@ -42,9 +42,10 @@ QByteArray cors()
            "Access-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\n";
 }
 
-bool writeAll(QTcpSocket& s, const QByteArray& data, const std::atomic<bool>& stopping)
+// Copies the bytes into the socket's buffer: the caller reuses its own.
+bool writeAll(QTcpSocket& s, const char* data, qint64 size, const std::atomic<bool>& stopping)
 {
-    s.write(data);
+    s.write(data, size);
     QElapsedTimer stall;
     stall.start();
     while (s.bytesToWrite() > kMaxQueued) {
@@ -58,11 +59,24 @@ bool writeAll(QTcpSocket& s, const QByteArray& data, const std::atomic<bool>& st
     return s.state() == QAbstractSocket::ConnectedState;
 }
 
+// Sends everything queued, then closes. (No event loop on these threads:
+// what is not written before the socket goes away is lost.)
+void finish(QTcpSocket& s)
+{
+    QElapsedTimer clock;
+    clock.start();
+    while (s.bytesToWrite() > 0 && s.state() == QAbstractSocket::ConnectedState && clock.elapsed() < kStallMs)
+        s.waitForBytesWritten(200);
+    s.disconnectFromHost();
+    if (s.state() != QAbstractSocket::UnconnectedState)
+        s.waitForDisconnected(1000);
+}
+
 void respondPlain(QTcpSocket& s, int status, const char* reason, const QByteArray& extra = {})
 {
     s.write("HTTP/1.1 " + QByteArray::number(status) + ' ' + reason + "\r\nContent-Length: 0\r\n" + cors() + extra
             + "Connection: close\r\n\r\n");
-    s.waitForBytesWritten(2000);
+    finish(s);
 }
 
 } // namespace
@@ -299,8 +313,8 @@ void CastServer::serve(qintptr descriptor, std::shared_ptr<std::atomic<bool>> st
                        + QByteArray::number(entry->text.size()) + "\r\n" + cors() + "Connection: close\r\n\r\n";
         if (method == "GET")
             out += entry->text;
-        writeAll(s, out, *stopping);
-        s.waitForBytesWritten(5000);
+        writeAll(s, out.constData(), out.size(), *stopping);
+        finish(s);
         return;
     }
 
@@ -376,7 +390,7 @@ void CastServer::serve(qintptr descriptor, std::shared_ptr<std::atomic<bool>> st
                  + QByteArray::number(size) + "\r\n";
     }
     out += cors() + "Connection: close\r\n\r\n";
-    bool ok = writeAll(s, out, *stopping);
+    bool ok = writeAll(s, out.constData(), out.size(), *stopping);
     if (ok && method == "GET") {
         QByteArray chunk(kChunk, Qt::Uninitialized);
         qint64 left = size >= 0 ? to - from + 1 : std::numeric_limits<qint64>::max();
@@ -387,16 +401,17 @@ void CastServer::serve(qintptr descriptor, std::shared_ptr<std::atomic<bool>> st
                 break;
             }
             left -= n;
-            if (!writeAll(s, QByteArray::fromRawData(chunk.constData(), n), *stopping)) {
+            if (!writeAll(s, chunk.constData(), n, *stopping)) {
                 ok = false;
                 break;
             }
         }
-        if (ok)
-            s.waitForBytesWritten(5000);
     }
     unregister();
-    s.disconnectFromHost();
+    if (ok)
+        finish(s);
+    else
+        s.abort();
     // A reader that served well can serve the next request of the same file.
     if (entry->open && !stopping->load())
         entry->giveBack(std::move(reader));
