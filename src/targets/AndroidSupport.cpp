@@ -104,7 +104,7 @@ bool openAndroidWith(const QString& url, const QString& title)
                             QJniObject::fromString(title).object<jstring>());
     const QJniObject chooser = QJniObject::callStaticObjectMethod(
         "android/content/Intent", "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
-        intent.object(), QJniObject::fromString(QStringLiteral("Open with")).object<jstring>());
+        intent.object(), QJniObject::fromString(words("Open with")).object<jstring>());
     if (!chooser.isValid())
         return false;
     QJniEnvironment env;

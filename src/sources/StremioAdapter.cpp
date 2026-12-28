@@ -463,13 +463,13 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
     }
     m_fetcher.get(url, [this, url, done](const QJsonObject& json, const QString& error) {
         if (!error.isEmpty()) {
-            done(words("The add-on could not be reached (%1).").arg(error));
+            done(words("The add-on could not be reached (%1).").arg(words(qUtf8Printable(error))));
             return;
         }
         QString parseError;
         const std::optional<stremio::Manifest> m = jsp::parseAnyManifest(json, &parseError);
         if (!m) {
-            done(words("That link did not return an add-on (%1).").arg(parseError));
+            done(words("That link did not return an add-on (%1).").arg(words(qUtf8Printable(parseError))));
             return;
         }
         if (const QString addressProblem = jspAddressProblem(url, json); !addressProblem.isEmpty()) {

@@ -91,5 +91,8 @@ function screenFitLabel(fit) {
 // ("HTTP 404") reads the same everywhere.
 const reasons = [QT_TR_NOOP("timed out"), QT_TR_NOOP("too many requests"), QT_TR_NOOP("the answer was too large"),
     QT_TR_NOOP("the answer was not JSON"), QT_TR_NOOP("not JSON"), QT_TR_NOOP("address not allowed"),
-    QT_TR_NOOP("redirect not allowed"), QT_TR_NOOP("too many redirects"), QT_TR_NOOP("no answer")]
+    QT_TR_NOOP("redirect not allowed"), QT_TR_NOOP("too many redirects"), QT_TR_NOOP("no answer"),
+    QT_TR_NOOP("not a Stremio add-on manifest (no id or name)"),
+    QT_TR_NOOP("not a Jackie source manifest (no id or name)"), QT_TR_NOOP("its manifest changed id"),
+    QT_TR_NOOP("a Jackie source has to use https")]
 function reason(error) { return qsTr(error) }

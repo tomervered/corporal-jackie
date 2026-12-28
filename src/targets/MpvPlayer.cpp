@@ -1687,7 +1687,7 @@ void MpvPlayer::emitStats()
         // Dropped by the output (too slow to draw, or timing), dropped by
         // the decoder (too slow to decode), late, and shown at the wrong
         // refresh: which one grows says why playback stutters.
-        {u"Dropped frames"_s, u"%1 drawing, %2 decoding"_s.arg(m_dropped).arg(m_decoderDropped)},
+        {u"Dropped frames"_s, words("%1 drawing, %2 decoding").arg(m_dropped).arg(m_decoderDropped)},
         {u"Late frames"_s, u"%1 delayed, %2 mistimed"_s.arg(m_delayed).arg(m_mistimed)},
         {u"Qt presentation gaps"_s, m_mode == Mode::Video
             ? u"%1 (%2 ms longest)"_s.arg(m_presentationGaps).arg(m_longestPresentationGap)

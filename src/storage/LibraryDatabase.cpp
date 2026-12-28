@@ -1214,10 +1214,10 @@ QStringList LibraryDatabase::importExtras(const QByteArray& json) const
     for (const QJsonValue& a : extras.addons) {
         const QString url = logging::redactUrl(QUrl(a.toObject().value("transportUrl").toString()));
         const QString name = a.toObject().value("manifest").toObject().value("name").toString();
-        lines << (name.isEmpty() ? u"Add-on: %1"_s.arg(url) : u"Add-on: %1 (%2)"_s.arg(name, url));
+        lines << (name.isEmpty() ? words("Add-on: %1").arg(url) : words("Add-on: %1 (%2)").arg(name, url));
     }
     for (const QString& f : extras.folders)
-        lines << u"Folder: %1"_s.arg(QDir::toNativeSeparators(f));
+        lines << words("Folder: %1").arg(QDir::toNativeSeparators(f));
     return lines;
 }
 
