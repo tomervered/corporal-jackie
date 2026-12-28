@@ -1,6 +1,5 @@
 #pragma once
 #include "PlaybackSession.h"
-#include <QPointer>
 #include <QQuickItem>
 
 namespace cj {

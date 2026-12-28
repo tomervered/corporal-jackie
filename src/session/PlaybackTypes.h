@@ -2,13 +2,7 @@
 // Plain types shared by the PlaybackSession, every playback target, and the UI.
 // See docs/TARGET_CONTRACT.md.
 
-#include <QFlags>
-#include <QList>
-#include <QMap>
-#include <QMetaType>
-#include <QObject>
-#include <QString>
-#include <QUrl>
+#include "Common.h"
 
 namespace cj {
 Q_NAMESPACE

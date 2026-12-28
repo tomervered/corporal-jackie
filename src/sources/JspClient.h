@@ -18,15 +18,6 @@
 
 #include "JsonFetcher.h"
 
-#include <QElapsedTimer>
-#include <QHash>
-#include <QObject>
-#include <QPointer>
-#include <QVector>
-
-#include <functional>
-#include <memory>
-
 namespace cj {
 
 class JspClient : public QObject

@@ -12,12 +12,6 @@
 #include "JsonFetcher.h"
 #include "SourceTypes.h"
 
-#include <QObject>
-#include <QTimer>
-#include <QUrl>
-#include <QVariantList>
-#include <QVariantMap>
-
 namespace cj {
 
 class WikiMazeSearch : public QObject

@@ -1,17 +1,9 @@
 #include "Library.h"
 
 #include "CatalogBrowser.h"
-#include "Logging.h"
 #include "PickedFile.h"
 #include "PlaybackSession.h"
 #include "WriteFile.h"
-
-#include <QFile>
-#include <QRegularExpression>
-
-#include <algorithm>
-#include <optional>
-#include <utility>
 
 namespace cj {
 

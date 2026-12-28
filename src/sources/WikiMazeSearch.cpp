@@ -1,11 +1,5 @@
 #include "WikiMazeSearch.h"
 
-#include "Assign.h"
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QRegularExpression>
-#include <QUrlQuery>
-
 namespace cj {
 
 namespace {

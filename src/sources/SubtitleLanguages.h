@@ -13,10 +13,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QList>
-#include <QString>
-#include <QStringList>
-
 namespace cj::subtitleLanguages {
 
 struct Language

@@ -1,10 +1,5 @@
 #include "KeyedListModel.h"
 
-#include "Assign.h"
-#include <QVariantMap>
-
-#include <algorithm>
-
 namespace cj {
 
 QString KeyedListModel::keyOf(const QVariant& value) const

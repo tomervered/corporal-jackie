@@ -1,16 +1,12 @@
 #include "LinkInbox.h"
 
-#include "Logging.h"
 #include "Preferences.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
-#include <QDir>
 #include <QLocalServer>
 #include <QLocalSocket>
 
-#include <algorithm>
-#include <utility>
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #endif

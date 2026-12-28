@@ -2,12 +2,6 @@
 
 #include "StreamRanking.h"
 
-#include <QDir>
-#include <QFileInfo>
-#include <QRegularExpression>
-
-#include <optional>
-
 namespace cj::local {
 namespace {
 

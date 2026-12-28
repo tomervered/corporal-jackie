@@ -1,10 +1,7 @@
 #include "CrashHandler.h"
 
-#include <QDir>
-#include <QFile>
 #include <csignal>
 #include <cstdio>
-#include <cstring>
 #include <ctime>
 #include <exception>
 

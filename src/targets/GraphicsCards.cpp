@@ -1,10 +1,7 @@
 #include "GraphicsCards.h"
 
-#include "Logging.h"
 #include "MpvPlayer.h"
 
-#include <QCoreApplication>
-#include <QDir>
 #include <QProcess>
 
 #ifdef Q_OS_WIN

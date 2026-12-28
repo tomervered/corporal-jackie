@@ -1,7 +1,6 @@
 #include "BrokerEngine.h"
 
 #include <QHostAddress>
-#include <QUrl>
 
 namespace cj {
 namespace broker_detail {

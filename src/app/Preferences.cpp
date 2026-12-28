@@ -2,20 +2,9 @@
 
 #include "PickedFile.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "LibraryDatabase.h"
 #include "SubtitleLanguages.h"
 #include "WriteFile.h"
-
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QUrl>
-#include <QJsonDocument>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QRegularExpression>
 
 namespace cj {
 

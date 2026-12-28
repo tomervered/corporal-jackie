@@ -1,12 +1,7 @@
 #pragma once
 
-#include <QByteArray>
-#include <QList>
+#include "Common.h"
 #include <QRect>
-#include <QString>
-
-#include <functional>
-#include <utility>
 
 // Android-only glue for mpv: FFmpeg's MediaCodec decoder and mpv's AudioTrack
 // output call into Java, so they need the app's Java VM and context first.

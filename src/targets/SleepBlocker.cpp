@@ -1,7 +1,5 @@
 #include "SleepBlocker.h"
-
-#include "Assign.h"
-#include "Logging.h"
+#include "Common.h"
 
 #if defined(_WIN32)
 #  include <windows.h>

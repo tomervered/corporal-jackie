@@ -3,13 +3,8 @@
 // images (an HTTP disk cache under the app's cache folder, for every network
 // request QML makes), and the torrent cache. Exposed to QML as `caches`.
 
-#include <QObject>
+#include "Common.h"
 #include <QQmlNetworkAccessManagerFactory>
-
-#include <atomic>
-#include <functional>
-#include <memory>
-#include <thread>
 
 class QNetworkDiskCache;
 

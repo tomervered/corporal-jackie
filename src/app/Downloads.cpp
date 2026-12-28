@@ -1,11 +1,9 @@
 #include "Downloads.h"
 
-#include "Assign.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DownloadFiles.h"
 #include "LinkRules.h"
-#include "Logging.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
@@ -14,22 +12,10 @@
 #include "TorrentTransport.h"
 
 #include <QDesktopServices>
-#include <QDir>
-#include <QElapsedTimer>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QPointer>
 #include <QStorageInfo>
-
-#include <algorithm>
-#include <atomic>
-#include <thread>
 
 namespace cj {
 

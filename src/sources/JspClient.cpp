@@ -2,14 +2,6 @@
 
 #include "JspProtocol.h"
 
-#include <QDateTime>
-#include <QTimer>
-#include <QUrl>
-
-#include <iterator>
-#include <memory>
-#include <utility>
-
 namespace cj {
 
 namespace {

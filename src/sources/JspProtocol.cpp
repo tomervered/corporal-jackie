@@ -1,10 +1,5 @@
 #include "JspProtocol.h"
 
-#include <QJsonArray>
-#include <algorithm>
-#include <QUrl>
-#include <QUrlQuery>
-
 namespace cj::jsp {
 
 namespace {

@@ -14,11 +14,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QMap>
-#include <QObject>
-#include <QString>
-#include <QStringList>
-
 namespace cj {
 
 class GraphicsCards : public QObject {

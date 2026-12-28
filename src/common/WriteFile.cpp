@@ -1,6 +1,5 @@
 #include "WriteFile.h"
 
-#include <QFile>
 #include <QSaveFile>
 
 namespace cj {

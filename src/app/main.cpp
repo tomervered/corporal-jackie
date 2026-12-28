@@ -6,7 +6,6 @@
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
 #include "GraphicsCards.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
@@ -24,30 +23,20 @@
 
 #include <QCollator>
 #include <QCommandLineParser>
-#include <QDir>
-#include <QElapsedTimer>
-#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QSslSocket>
-#include <QStandardPaths>
 #include <QStringDecoder>
 #include <QTimeZone>
-#include <QTimer>
 #ifdef Q_OS_WIN
 #  include "NativeVideoWindow.h"
 #endif
-#include <algorithm>
 #include <clocale>
 #include <exception>
-#include <functional>
-#include <memory>
-#include <utility>
 
 namespace {
 
@@ -188,7 +177,6 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
 #endif
     return true;
 }
-
 
 // What the command line names, made independent of this copy's working
 // folder: a relative file path becomes absolute, since it may be handed to

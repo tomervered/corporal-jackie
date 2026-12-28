@@ -1,17 +1,10 @@
 #pragma once
 
-#include <QElapsedTimer>
-#include <QHash>
+#include "Common.h"
 #include <QKeyEvent>
-#include <QObject>
-#include <QPointer>
 #include <QPointF>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QString>
-#include <QTimer>
-
-#include <array>
 
 namespace cj {
 

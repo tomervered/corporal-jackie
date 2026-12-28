@@ -1,15 +1,11 @@
 #include "AndroidVideo.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 
 #include <QGuiApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QQuickWindow>
-
-#include <mutex>
 
 namespace cj {
 namespace {

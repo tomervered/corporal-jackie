@@ -2,25 +2,11 @@
 #include "LibraryBackupFormat.h"
 
 #include "LinkRules.h"
-#include "Logging.h"
-
-#include <QDateTime>
-#include <QDir>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QSet>
-#include <QUrlQuery>
 
 #include <sqlite3.h>
 
-#include <algorithm>
-#include <cmath>
-#include <condition_variable>
 #include <deque>
 #include <future>
-#include <iterator>
-#include <mutex>
-#include <thread>
 
 namespace cj {
 

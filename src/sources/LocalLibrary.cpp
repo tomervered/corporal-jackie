@@ -1,22 +1,8 @@
 #include "LocalLibrary.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "WriteFile.h"
 #include "StreamRanking.h"
 
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QLocale>
-#include <QRegularExpression>
-#include <QSet>
-
-#include <algorithm>
 #include <numeric>
 
 namespace cj {

@@ -4,7 +4,6 @@
 #include "AndroidSupport.h"
 
 #include <QGuiApplication>
-#include <QPointer>
 #include <QScreen>
 #endif
 

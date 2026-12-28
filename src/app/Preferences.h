@@ -6,12 +6,7 @@
 // The torrent engine reads these once at start, so changes apply the next
 // time the app opens; `restartNeeded` says when that is the case.
 
-#include <QObject>
-#include <QString>
-#include <QStringList>
-#include <QVariantList>
-#include <QUrl>
-#include <QVariantMap>
+#include "Common.h"
 
 namespace cj {
 

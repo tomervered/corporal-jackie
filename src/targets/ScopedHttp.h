@@ -22,15 +22,7 @@
 // adds to mpv through its stream callback API, with a size limit, so an
 // add-on cannot make mpv download an endless "subtitle".
 
-#include <QHash>
-#include <QMap>
-#include <QString>
-#include <QUrl>
-
-#include <atomic>
-#include <memory>
-#include <mutex>
-#include <vector>
+#include "Common.h"
 
 struct mpv_handle;
 struct mpv_stream_cb_info;

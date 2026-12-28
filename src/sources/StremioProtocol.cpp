@@ -1,15 +1,8 @@
 #include "StremioProtocol.h"
 
 #include "LinkRules.h"
-#include "Logging.h"
 
 #include "StreamRanking.h"
-
-#include <QJsonArray>
-#include <QRegularExpression>
-#include <QUrlQuery>
-
-#include <algorithm>
 
 namespace cj::stremio {
 namespace {

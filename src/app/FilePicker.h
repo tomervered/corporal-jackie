@@ -1,10 +1,6 @@
 #pragma once
 
-#include <QObject>
-#include <QStringList>
-#include <QUrl>
-
-#include <memory>
+#include "Common.h"
 
 class QPlatformFileDialogHelper;
 

@@ -2,27 +2,15 @@
 
 #include "LinkRules.h"
 
-#include "Logging.h"
-
-#include <QMetaObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QPointer>
-#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
-#include <QTimer>
 
 #include <mpv/client.h>
 #include <mpv/stream_cb.h>
-
-#include <chrono>
-#include <condition_variable>
-#include <cstring>
-#include <functional>
-#include <vector>
 
 namespace cj {
 
@@ -455,7 +443,6 @@ void closeFn(void* cookie)
 }
 
 } // namespace
-
 
 // --- The relay ----------------------------------------------------------------
 //

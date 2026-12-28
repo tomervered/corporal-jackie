@@ -1,6 +1,5 @@
 #include "DependencyInfo.h"
 
-#include <QtGlobal>
 #include <libtorrent/version.hpp>
 #include <mpv/client.h>
 #include <sqlite3.h>

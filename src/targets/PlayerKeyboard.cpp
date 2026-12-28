@@ -1,5 +1,4 @@
 #include "MpvPlayer.h"
-#include "Logging.h"
 
 #include <mpv/client.h>
 

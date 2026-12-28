@@ -1,17 +1,7 @@
 #include "CatalogBrowser.h"
-#include "Logging.h"
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
 #include "SubtitleLanguages.h"
-
-#include <QFileInfo>
-#include <QHash>
-#include <QLocale>
-#include <QPointer>
-
-#include <algorithm>
-#include <memory>
-#include <utility>
 
 namespace cj {
 

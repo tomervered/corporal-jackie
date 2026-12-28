@@ -1,9 +1,5 @@
 #include "AndroidSupport.h"
 
-#include "Logging.h"
-
-#include <QCoreApplication>
-#include <QHash>
 #include <QJniEnvironment>
 #include <QJniObject>
 

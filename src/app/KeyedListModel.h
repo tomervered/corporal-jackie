@@ -10,7 +10,7 @@
 // the value under keyRole.
 
 #include <QAbstractListModel>
-#include <QVariantList>
+#include "Common.h"
 
 namespace cj {
 

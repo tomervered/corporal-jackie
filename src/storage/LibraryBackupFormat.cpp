@@ -1,8 +1,6 @@
 #include "LibraryBackupFormat.h"
 #include "LinkRules.h"
 
-#include <cmath>
-
 namespace cj {
 namespace backup {
 

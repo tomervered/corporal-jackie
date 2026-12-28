@@ -1,8 +1,5 @@
 #include "LinkRules.h"
 
-#include <QByteArray>
-#include <QList>
-
 namespace cj::links {
 
 bool isWebLink(const QUrl& url)

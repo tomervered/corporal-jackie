@@ -31,16 +31,6 @@
 #include "BrokerTypes.h"
 #include "PlaybackTypes.h"
 
-#include <QObject>
-#include <QString>
-#include <QTimer>
-#include <QUrl>
-#include <QVariantList>
-
-#include <memory>
-#include <mutex>
-#include <vector>
-
 class QNetworkAccessManager;
 class QNetworkReply;
 class QFile;

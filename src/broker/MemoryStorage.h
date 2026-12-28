@@ -10,17 +10,12 @@
 // Reading a dropped piece answers "operation aborted", which libtorrent treats
 // as harmless: it does not pause the torrent.
 
+#include "Common.h"
+
 #include <libtorrent/disk_interface.hpp>
 #include <libtorrent/file_storage.hpp>
 #include <libtorrent/io_context.hpp>
 #include <libtorrent/session_params.hpp>
-
-#include <atomic>
-#include <map>
-#include <memory>
-#include <mutex>
-#include <string>
-#include <vector>
 
 namespace cj::broker_detail {
 

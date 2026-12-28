@@ -1,17 +1,7 @@
 #include "StremioAdapter.h"
 #include "JspProtocol.h"
 
-#include "Logging.h"
 #include "WriteFile.h"
-
-#include <QFile>
-#include <QFileInfo>
-#include <QDir>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QTimer>
-
-#include <memory>
 
 namespace cj {
 namespace {

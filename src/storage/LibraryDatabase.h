@@ -9,20 +9,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QJsonArray>
-#include <QDate>
-#include <QHash>
-#include <QJsonObject>
-#include <QObject>
-#include <QSet>
-#include <QStringList>
-#include <QVariant>
-
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <optional>
-
 struct sqlite3;
 
 namespace cj {

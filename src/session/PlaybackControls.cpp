@@ -2,13 +2,6 @@
 
 #include "PickedFile.h"
 
-#include <algorithm>
-#include <QDir>
-#include <QHash>
-#include <QLocale>
-#include <QRegularExpression>
-#include <QStandardPaths>
-
 namespace cj {
 
 namespace {

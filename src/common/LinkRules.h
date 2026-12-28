@@ -8,9 +8,7 @@
 // offline. So no link from outside may become a network-share path unless
 // the user chose it.
 
-#include <QByteArrayView>
-#include <QString>
-#include <QUrl>
+#include "Common.h"
 
 namespace cj::links {
 

@@ -1,17 +1,10 @@
 #include "JsonFetcher.h"
 
 #include "AppInfo.h"
-#include "Logging.h"
 
-#include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QElapsedTimer>
-#include <QTimer>
-
-#include <algorithm>
-#include <memory>
 
 namespace cj {
 

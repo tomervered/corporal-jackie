@@ -1,20 +1,11 @@
 #include "InputRouter.h"
 
-#include "Assign.h"
-#include "Logging.h"
-
-#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
-
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <utility>
 
 #ifdef CJ_HAVE_SDL3
 #include <SDL3/SDL.h>

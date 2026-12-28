@@ -1,9 +1,7 @@
 #pragma once
 
-#include <QObject>
-#include <QPointer>
+#include "Common.h"
 #include <QQuickItem>
-#include <QVariantList>
 
 namespace cj {
 

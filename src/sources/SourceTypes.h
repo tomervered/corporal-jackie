@@ -4,12 +4,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QList>
-#include <QString>
-#include <QUrl>
-#include <QStringList>
-#include <QVariantMap>
-
 namespace cj {
 
 // One list of items an adapter offers, e.g. "Popular movies" from an add-on

@@ -10,13 +10,6 @@
 
 #include "SourceAdapter.h"
 
-#include <QHash>
-#include <QObject>
-#include <QVariantList>
-
-#include <functional>
-#include <QVariantMap>
-
 namespace cj {
 
 class LocalLibrary;

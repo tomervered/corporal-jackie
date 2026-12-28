@@ -7,12 +7,6 @@
 
 #include "StremioProtocol.h"
 
-#include <QJsonObject>
-#include <QStringList>
-#include <QUrl>
-
-#include <optional>
-
 namespace cj::jsp {
 
 // "protocol": 1 in the manifest.

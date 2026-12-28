@@ -6,11 +6,6 @@
 
 #include "SourceTypes.h"
 
-#include <QObject>
-
-#include <functional>
-#include <optional>
-
 namespace cj {
 
 class SourceAdapter : public QObject

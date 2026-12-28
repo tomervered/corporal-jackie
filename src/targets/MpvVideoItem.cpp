@@ -1,11 +1,8 @@
 #include "MpvVideoItem.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 #include "PlaybackSession.h"
 
-#include <QElapsedTimer>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QQuickOpenGLUtils>
@@ -14,10 +11,6 @@
 #include <QScopeGuard>
 #include <QSurfaceFormat>
 #include <mpv/render_gl.h>
-
-#include <algorithm>
-#include <memory>
-#include <utility>
 
 #ifdef Q_OS_MACOS
 #include "MetalFxUpscaler.h"

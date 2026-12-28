@@ -1,15 +1,10 @@
 #include "TorrentTransport.h"
 
-#include "Logging.h"
 #include "StreamBroker.h"
-
-#include <QDir>
-#include <QFileInfo>
 
 #include <mpv/client.h>
 #include <mpv/stream_cb.h>
 
-#include <mutex>
 #include <unordered_map>
 
 namespace cj {

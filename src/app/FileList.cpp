@@ -2,12 +2,7 @@
 
 #include "FilePicker.h"
 
-#include <QDate>
-#include <QDir>
-#include <QFileInfo>
 #include <QGuiApplication>
-#include <QLocale>
-#include <QRegularExpression>
 
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"

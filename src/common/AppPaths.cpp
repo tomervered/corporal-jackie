@@ -1,8 +1,5 @@
 #include "AppPaths.h"
 
-#include <QDir>
-#include <QStandardPaths>
-
 namespace cj {
 
 AppPaths AppPaths::resolve()

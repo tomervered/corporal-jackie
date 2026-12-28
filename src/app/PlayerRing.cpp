@@ -1,12 +1,5 @@
 #include "PlayerRing.h"
 
-#include "Assign.h"
-
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <utility>
-
 namespace cj {
 
 namespace {

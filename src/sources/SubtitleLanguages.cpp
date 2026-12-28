@@ -1,10 +1,5 @@
 #include "SubtitleLanguages.h"
 
-#include <QHash>
-#include <QRegularExpression>
-
-#include <algorithm>
-
 namespace cj::subtitleLanguages {
 
 namespace {

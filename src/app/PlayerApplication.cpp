@@ -16,7 +16,6 @@
 #include "GraphicsCards.h"
 #include "Library.h"
 #include "LocalLibrary.h"
-#include "Logging.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "SleepBlocker.h"
@@ -24,17 +23,9 @@
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
 
-#include <algorithm>
-#include <QDir>
-#include <QFile>
 #include <QGuiApplication>
-#include <QLocale>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QQmlContext>
 #include <QSettings>
-#include <QStandardPaths>
 
 namespace cj {
 

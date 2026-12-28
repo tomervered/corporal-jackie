@@ -12,18 +12,10 @@
 
 #include "StreamBroker.h"
 
-#include "Logging.h"
 #include "MemoryStorage.h"
 #include "UploadGuard.h"
 #include "WriteFile.h"
 
-#include <QDateTime>
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QFileInfo>
-#include <QHash>
-#include <QRegularExpression>
 #include <QStorageInfo>
 
 #include <libtorrent/alert_types.hpp>
@@ -38,15 +30,8 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 
-#include <chrono>
-#include <condition_variable>
-#include <limits>
 #include <list>
-#include <map>
-#include <mutex>
-#include <set>
 #include <sstream>
-#include <thread>
 #include <unordered_map>
 
 #ifdef Q_OS_WIN
@@ -57,7 +42,6 @@
 
 namespace cj {
 namespace broker_detail {
-
 
 using Clock = std::chrono::steady_clock;
 

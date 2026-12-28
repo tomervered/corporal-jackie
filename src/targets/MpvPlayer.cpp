@@ -1,9 +1,7 @@
 #include "MpvPlayer.h"
 
-#include "Assign.h"
 #include "GraphicsCards.h"
 #include "LightVersion.h"
-#include "Logging.h"
 #include "PickedFile.h"
 #include "ScopedHttp.h"
 
@@ -14,24 +12,11 @@
 #include <fcntl.h>
 #endif
 
-#include <QFile>
-#include <QCoreApplication>
-#include <QElapsedTimer>
-#include <QRegularExpression>
-#include <QDir>
-#include <QFileInfo>
-#include <QMetaObject>
 #include <QTemporaryFile>
-#include <QTimer>
 #include <mpv/client.h>
 
-#include <algorithm>
-#include <cmath>
-#include <cstring>
 #include <numbers>
 #include <stdexcept>
-#include <utility>
-#include <vector>
 
 #ifdef Q_OS_MACOS
 #include "MetalFxUpscaler.h"
@@ -185,7 +170,6 @@ bool isShader(Upscaler u)
 {
     return u == Upscaler::Fsr || u == Upscaler::Sgsr || u == Upscaler::Cas || u == Upscaler::Anime4k;
 }
-
 
 } // namespace
 

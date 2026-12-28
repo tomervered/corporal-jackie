@@ -1,18 +1,5 @@
 #pragma once
-#include "Assign.h"
 #include "PlaybackTarget.h"
-
-#include <QElapsedTimer>
-#include <QObject>
-#include <QPointer>
-#include <QStringList>
-#include <QTimer>
-#include <QVariantList>
-#include <QVariantMap>
-
-#include <functional>
-#include <optional>
-#include <type_traits>
 
 namespace cj {
 

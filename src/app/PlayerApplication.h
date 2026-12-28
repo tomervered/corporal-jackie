@@ -15,11 +15,6 @@
 
 #include "BrokerTypes.h"
 
-#include <QObject>
-#include <QString>
-
-#include <memory>
-
 class QQmlContext;
 
 namespace cj {

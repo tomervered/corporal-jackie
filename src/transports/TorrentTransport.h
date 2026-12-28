@@ -10,18 +10,6 @@
 #include "BrokerTypes.h"
 #include "PlaybackTypes.h"
 
-#include <QHash>
-#include <QObject>
-#include <QUrl>
-
-#include <atomic>
-#include <condition_variable>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <thread>
-#include <vector>
-
 struct mpv_handle;
 struct mpv_stream_cb_info;
 

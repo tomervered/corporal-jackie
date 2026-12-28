@@ -9,8 +9,6 @@
 #include "SourceAdapter.h"
 #include "StremioProtocol.h"
 
-#include <QUrl>
-
 namespace cj {
 
 struct InstalledAddon

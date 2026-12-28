@@ -1,9 +1,5 @@
 #include "StreamRanking.h"
 
-#include <QRegularExpression>
-
-#include <algorithm>
-
 namespace cj::ranking {
 
 int qualityOf(const QString& text)

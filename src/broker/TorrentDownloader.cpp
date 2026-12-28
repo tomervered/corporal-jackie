@@ -1,12 +1,7 @@
 #include "TorrentDownloader.h"
 
 #include "BrokerEngine.h"
-#include "Logging.h"
 #include "UploadGuard.h"
-
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
 
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -14,12 +9,6 @@
 #include <libtorrent/session_params.hpp>
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
-
-#include <chrono>
-#include <condition_variable>
-#include <map>
-#include <mutex>
-#include <thread>
 
 namespace cj {
 namespace downloader_detail {

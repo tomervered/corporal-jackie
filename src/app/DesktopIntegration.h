@@ -11,8 +11,7 @@
 // Exposed to QML as `desktop`. On macOS and Linux it does nothing and
 // `available` is false.
 
-#include <QObject>
-#include <QString>
+#include "Common.h"
 
 namespace cj {
 

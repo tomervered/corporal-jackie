@@ -1,17 +1,9 @@
 #include "CatalogBrowser.h"
 
 #include "LocalLibrary.h"
-#include "Logging.h"
 #include "PlaybackSession.h"
 #include "StremioAdapter.h"
 #include "WikiMazeSearch.h"
-
-#include <QElapsedTimer>
-#include <QRegularExpression>
-#include <QSet>
-#include <QTimer>
-
-#include <memory>
 
 namespace cj {
 namespace {

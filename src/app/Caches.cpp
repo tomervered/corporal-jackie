@@ -1,18 +1,11 @@
 #include "Caches.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "LibraryDatabase.h"
 #include "StreamBroker.h"
 #include "TorrentTransport.h"
 
-#include <QDir>
-#include <QDirIterator>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
-#include <QTimer>
-
-#include <thread>
 
 namespace cj {
 

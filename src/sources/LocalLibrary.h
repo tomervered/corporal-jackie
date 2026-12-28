@@ -12,14 +12,7 @@
 #include "Mailbox.h"
 #include "SourceAdapter.h"
 
-#include <QDateTime>
-#include <QHash>
 #include <QFileSystemWatcher>
-#include <QTimer>
-
-#include <atomic>
-#include <optional>
-#include <memory>
 
 namespace cj {
 

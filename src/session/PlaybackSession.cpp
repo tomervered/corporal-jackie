@@ -1,13 +1,6 @@
 #include "PlaybackSession.h"
 
-#include "Logging.h"
 #include "PickedFile.h"
-
-#include <QFileInfo>
-#include <QMetaEnum>
-#include <QRegularExpression>
-
-#include <algorithm>
 
 namespace cj {
 PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)

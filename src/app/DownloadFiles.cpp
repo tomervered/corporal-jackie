@@ -1,12 +1,6 @@
 #include "DownloadFiles.h"
 #include "Downloads.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QRegularExpression>
-#include <mutex>
-
 namespace cj {
 namespace {
 

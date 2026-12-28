@@ -1,12 +1,7 @@
-#include "Logging.h"
+#include "Common.h"
 
-#include <QDateTime>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
 #include <QMutex>
 #include <QMutexLocker>
-#include <QRegularExpression>
 #include <cstdio>
 
 Q_LOGGING_CATEGORY(lcApp,        "cj.app")

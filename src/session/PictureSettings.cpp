@@ -1,9 +1,4 @@
 #include "PlaybackSession.h"
-#include "Logging.h"
-
-#include <algorithm>
-#include <iterator>
-#include <utility>
 
 namespace cj {
 

@@ -1,10 +1,5 @@
 #include "TorrentTransport.h"
 #include "StreamBroker.h"
-#include "Logging.h"
-
-#include <QFileInfo>
-#include <QRegularExpression>
-#include <QUrlQuery>
 
 namespace cj {
 namespace {

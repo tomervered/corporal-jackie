@@ -2,8 +2,7 @@
 // A file the person picked in a file window: a local file, or on an Android
 // phone a document ("content:"), which QFile opens by its whole link.
 
-#include <QString>
-#include <QUrl>
+#include "Common.h"
 
 namespace cj {
 

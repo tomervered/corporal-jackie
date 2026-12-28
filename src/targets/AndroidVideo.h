@@ -1,5 +1,5 @@
 #pragma once
-#include <QObject>
+#include "Common.h"
 #include <QRectF>
 
 namespace cj {

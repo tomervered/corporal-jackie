@@ -1,17 +1,9 @@
 #include "DesktopIntegration.h"
 
-#include "Assign.h"
 #include "LibraryDatabase.h"
-#include "Logging.h"
 
-#include <QCoreApplication>
 #include <QDesktopServices>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
 #include <QSettings>
-#include <QStandardPaths>
-#include <QUrl>
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #  include <shlobj.h>

@@ -7,13 +7,6 @@
 #include "SourceTypes.h"
 #include "LibraryDatabase.h"
 
-#include <QHash>
-#include <QObject>
-#include <QUrl>
-#include <QVariantList>
-
-#include <optional>
-
 namespace cj {
 
 class CatalogBrowser;
