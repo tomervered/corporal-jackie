@@ -108,7 +108,8 @@ private slots:
     // and a press while the bar is hidden waits for it.
     void playerRing()
     {
-        QQuickItem bar;
+        QQuickItem page;   // Qt 6.12 never shows an item without a parent again
+        QQuickItem bar(&page);
         const auto button = [&bar](const char* name, qreal x, qreal y) {
             auto* b = new QQuickItem(&bar);
             b->setObjectName(QString::fromLatin1(name));
