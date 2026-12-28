@@ -60,6 +60,12 @@ target_link_libraries(tst_storage PRIVATE cj_storage cj::sqlite)
 cj_add_test(tst_app FakeTarget.h)
 target_link_libraries(tst_app PRIVATE cj_app)
 
+# Gamepads through SDL3 itself, with a pretend pad.
+if(TARGET SDL3::SDL3)
+    cj_add_test(tst_gamepad)
+    target_link_libraries(tst_gamepad PRIVATE cj_app SDL3::SDL3)
+endif()
+
 # Downloads to a chosen folder: torrents (in order, and the normal way) from
 # local seeders, web links from a fake server.
 cj_add_test(tst_downloads TorrentHarness.h FakeHttpServer.h)
