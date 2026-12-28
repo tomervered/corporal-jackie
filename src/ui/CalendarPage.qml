@@ -2,8 +2,9 @@ import QtQuick
 
 // The calendar of episodes for the series in the library: a month at a
 // time, and beside it (under it on a narrow page) the episodes of the day
-// picked, or the month's from today on. Arrow keys move between days and on
-// into the next month; Enter goes to the episodes.
+// picked, or the month's from today on. Arrow keys move between days, Enter
+// goes to a day's episodes (or turns to its month), Page Up and Page Down
+// turn the month.
 Item {
     id: page
     objectName: "calendarPage"

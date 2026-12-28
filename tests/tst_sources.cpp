@@ -196,7 +196,7 @@ private slots:
         };
         QCOMPARE(day("2026-12-29"), QStringLiteral("2026-12-29"));
         QCOMPARE(day("2026-12-29T00:00:00.000Z"), QStringLiteral("2026-12-29"));   // a day without a time
-        const QDateTime at(QDate(2026, 12, 29), QTime(2, 0), Qt::UTC);
+        const QDateTime at = QDateTime::fromString("2026-12-29T02:00:00Z", Qt::ISODate);
         QCOMPARE(day("2026-12-29T02:00:00.000Z"), at.toLocalTime().date().toString(Qt::ISODate));
         QCOMPARE(day(""), QString());
     }
