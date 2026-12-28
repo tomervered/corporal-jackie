@@ -76,13 +76,29 @@ jobs:
         shell: bash
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
 
-      - name: Restore MSYS2
-        id: msys2-tree
+      - name: Look for a saved MSYS2
+        id: msys2-saved
         uses: actions/cache/restore@v6
         with:
           path: C:\msys64
           key: msys2-tree-${{ steps.msys2-week.outputs.week }}
           restore-keys: msys2-tree-
+          lookup-only: true
+
+      # The copy brings its own package list. The runner's list stays next to
+      # it otherwise, and pacman stops at the packages named twice.
+      - name: Make room for the saved MSYS2
+        if: steps.msys2-saved.outputs.cache-matched-key != ''
+        shell: pwsh
+        run: Remove-Item -Recurse -Force C:\msys64\var\lib\pacman\local
+
+      - name: Restore MSYS2
+        id: msys2-tree
+        if: steps.msys2-saved.outputs.cache-matched-key != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: C:\msys64
+          key: ${{ steps.msys2-saved.outputs.cache-matched-key }}
 
       - uses: msys2/setup-msys2@v2
         with:
@@ -102,7 +118,7 @@ jobs:
             shaderc:p spirv-cross:p
 
       - name: Save MSYS2
-        if: github.ref == 'refs/heads/main' && steps.msys2-tree.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.msys2-saved.outputs.cache-matched-key != format('msys2-tree-{0}', steps.msys2-week.outputs.week)
         uses: actions/cache/save@v6
         with:
           path: C:\msys64
