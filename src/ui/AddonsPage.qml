@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import "Format.js" as Format
 import "Notices.js" as Notices
 
 // Add-ons: install by link, order, remove. Installing asks first: the
@@ -40,14 +41,6 @@ Column {
     // A TV: one column, 800 wide, in the middle (TV mock-up 09).
     readonly property real inner: Theme.tenFoot ? Math.min(width, Theme.s(800)) : width
     leftPadding: (width - inner) / 2
-    // "WikiMaze" -> "WM", "Public Domain Movies" -> "PD", "Cinemeta" -> "CI".
-    function initials(name) {
-        const words = (name || "").split(/[\s\-_.]+/).filter(w => w !== "")
-        if (words.length === 0) return "?"
-        if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase()
-        const caps = words[0].replace(/[^A-Z]/g, "")
-        return caps.length >= 2 ? caps.slice(0, 2) : words[0].slice(0, 2).toUpperCase()
-    }
     Muted {
         width: addonsPage.inner
         visible: !addonsPage.brief
@@ -89,8 +82,7 @@ Column {
             x: Theme.s(12); y: Theme.s(12)
             width: parent.width - Theme.s(24)
             spacing: Theme.s(10)
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: Notices.addonConsent(addonsPage.siteOf(addonsPage.pendingLink))
                 color: Theme.text
@@ -148,10 +140,9 @@ Column {
                 width: Theme.s(Theme.big ? 50 : 44); height: width
                 radius: Theme.s(13)
                 color: Theme.mix(Theme.accent, addonCard.lit ? Theme.text : Theme.canvas, 0.25)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     anchors.centerIn: parent
-                    text: addonsPage.initials(addonCard.modelData.name)
+                    text: Format.initials(addonCard.modelData.name) || "?"
                     color: addonCard.ink
                     font.pixelSize: Theme.s(Theme.big ? 17 : 15)
                     font.weight: Font.Black
@@ -164,8 +155,7 @@ Column {
                 anchors { left: addonBadge.visible ? addonBadge.right : parent.left; right: addonButtons.left; verticalCenter: parent.verticalCenter; margins: Theme.s(14)
                           leftMargin: addonBadge.visible ? Theme.s(16) : Theme.s(14) }
                 spacing: Theme.s(3)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: addonsPage.brief && !addonCard.open ? modelData.name : modelData.name + "  " + modelData.version
                     color: addonCard.ink
@@ -179,13 +169,12 @@ Column {
                 Muted { width: parent.width; visible: modelData.error !== ""; color: Theme.error; text: "Last request failed: " + modelData.error }
                 Muted { width: parent.width; visible: modelData.cached === true; text: "Showing cached results (" + modelData.cachedIn + "): this source did not answer." }
                 // Which of its lists show up in Home, Discover and search.
-                Text {
+                PlainText {
                     id: listsToggle
                     objectName: "listsToggle-" + modelData.id
                     visible: modelData.enabled && modelData.catalogs.length > 1 && (!addonsPage.brief || addonCard.open)
                     property bool expanded: false
                     readonly property int shown: modelData.catalogs.filter(c => c.enabled).length
-                    textFormat: Text.PlainText
                     text: (expanded ? "Hide the list of lists" : "Lists shown: " + shown + " of " + modelData.catalogs.length + "  ·  choose")
                     color: Theme.link
                     font.underline: true

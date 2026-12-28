@@ -1,24 +1,14 @@
 #include "StremioProtocol.h"
 
 #include "LinkRules.h"
-#include "Logging.h"
 
 #include "StreamRanking.h"
-
-#include <QJsonArray>
-#include <QRegularExpression>
-#include <QUrlQuery>
-
-#include <algorithm>
 
 namespace cj::stremio {
 namespace {
 
 // encodeURIComponent, as Stremio clients use for ids and extra values.
-QString encodeComponent(const QString& s)
-{
-    return QString::fromLatin1(QUrl::toPercentEncoding(s, "-_.!~*'()"));
-}
+QString encodeComponent(const QString& s) { return QString::fromLatin1(QUrl::toPercentEncoding(s, "-_.!~*'()")); }
 
 MetaPreview previewOf(const QJsonObject& o)
 {
@@ -93,7 +83,7 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
     Manifest m = readNames(json);
     if (m.id.isEmpty() || m.name.isEmpty()) {
         if (error)
-            *error = QStringLiteral("not a Stremio add-on manifest (no id or name)");
+            *error = u"not a Stremio add-on manifest (no id or name)"_s;
         return std::nullopt;
     }
     for (const QJsonValue& r : json.value("resources").toArray()) {
@@ -115,20 +105,20 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
         // Current form: "extra": [{"name": "search", "isRequired": true}].
         for (const QJsonValue& e : o.value("extra").toArray()) {
             const QJsonObject eo = e.toObject();
-            if (eo.value("name").toString() == QLatin1String("search")) {
+            if (eo.value("name").toString() == "search"_L1) {
                 cat.searchable = true;
                 cat.searchRequired = eo.value("isRequired").toBool();
-            } else if (eo.value("name").toString() == QLatin1String("genre")) {
+            } else if (eo.value("name").toString() == "genre"_L1) {
                 cat.genres = stringList(eo.value("options"));
                 cat.genreRequired = eo.value("isRequired").toBool() && !cat.genres.isEmpty();
-            } else if (eo.value("name").toString() == QLatin1String("year")) {
+            } else if (eo.value("name").toString() == "year"_L1) {
                 cat.years = stringList(eo.value("options"));
             }
         }
         // Older form: "extraSupported" / "extraRequired" lists of names.
-        if (stringList(o.value("extraSupported")).contains(QStringLiteral("search")))
+        if (stringList(o.value("extraSupported")).contains(u"search"_s))
             cat.searchable = true;
-        if (stringList(o.value("extraRequired")).contains(QStringLiteral("search")))
+        if (stringList(o.value("extraRequired")).contains(u"search"_s))
             cat.searchRequired = true;
         if (cat.genres.isEmpty())
             cat.genres = stringList(o.value("genres"));
@@ -138,7 +128,7 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
     // Catalogs imply the catalog resource, even if an add-on forgot to list it.
     if (!m.catalogs.isEmpty() && std::none_of(m.resources.begin(), m.resources.end(),
                                               [](const Resource& r) { return r.name == "catalog"; }))
-        m.resources << Resource{QStringLiteral("catalog"), {}, {}};
+        m.resources << Resource{u"catalog"_s, {}, {}};
     m.configurationRequired = json.value("behaviorHints").toObject().value("configurationRequired").toBool();
     return m;
 }
@@ -146,13 +136,13 @@ std::optional<Manifest> parseManifest(const QJsonObject& json, QString* error)
 QUrl normalizeManifestUrl(const QString& text)
 {
     QString t = text.trimmed();
-    if (t.startsWith(QLatin1String("stremio://"), Qt::CaseInsensitive))
-        t = QStringLiteral("https://") + t.mid(10);
+    if (t.startsWith("stremio://"_L1, Qt::CaseInsensitive))
+        t = u"https://"_s + t.mid(10);
     QUrl url(t);
     const QString scheme = url.scheme().toLower();
-    if (!url.isValid() || (scheme != QLatin1String("https") && scheme != QLatin1String("http")))
+    if (!url.isValid() || (scheme != "https"_L1 && scheme != "http"_L1))
         return {};
-    if (!url.path().endsWith(QLatin1String("/manifest.json")))
+    if (!url.path().endsWith("/manifest.json"_L1))
         return {};
     return url;
 }
@@ -175,7 +165,7 @@ QUrl resourceUrl(const QString& base, const QString& resource, const QString& ty
             parts << encodeComponent(name) + QLatin1Char('=') + encodeComponent(value);
         path += QLatin1Char('/') + parts.join(QLatin1Char('&'));
     }
-    return QUrl::fromEncoded(QString(path + QStringLiteral(".json")).toUtf8());
+    return QUrl::fromEncoded(QString(path + u".json"_s).toUtf8());
 }
 
 QList<MetaPreview> parseMetas(const QJsonObject& json)
@@ -207,17 +197,17 @@ QStringList namesFromLinks(const QJsonArray& links, QLatin1String category)
 // Only IMDb's own title pages: the link opens in the person's browser.
 QUrl imdbPageOf(const QString& id, const QJsonArray& links)
 {
-    static const QRegularExpression titleId(QStringLiteral("^tt\\d{1,10}$"));
+    static const QRegularExpression titleId(u"^tt\\d{1,10}$"_s);
     const QString tt = id.section(QLatin1Char(':'), 0, 0);
     if (titleId.match(tt).hasMatch())
-        return QUrl(QStringLiteral("https://www.imdb.com/title/%1/").arg(tt));
+        return QUrl(u"https://www.imdb.com/title/%1/"_s.arg(tt));
     for (const QJsonValue& v : links) {
         const QUrl url(v.toObject().value("url").toString());
         const QString host = url.host().toLower();
-        if (url.scheme() == QLatin1String("https") && (host == QLatin1String("imdb.com") || host == QLatin1String("www.imdb.com"))
+        if (url.scheme() == "https"_L1 && (host == "imdb.com"_L1 || host == "www.imdb.com"_L1)
             && titleId.match(url.path().section(QLatin1Char('/'), 2, 2)).hasMatch()
-            && url.path().startsWith(QLatin1String("/title/")))
-            return QUrl(QStringLiteral("https://www.imdb.com/title/%1/").arg(url.path().section(QLatin1Char('/'), 2, 2)));
+            && url.path().startsWith("/title/"_L1))
+            return QUrl(u"https://www.imdb.com/title/%1/"_s.arg(url.path().section(QLatin1Char('/'), 2, 2)));
     }
     return {};
 }
@@ -250,16 +240,16 @@ std::optional<MetaDetail> parseMeta(const QJsonObject& json)
     d.genres = stringList(o.value("genres"));
     const QJsonArray links = o.value("links").toArray();
     d.directors = tidyNames(o.value("director").isArray() ? stringList(o.value("director"))
-                                                          : namesFromLinks(links, QLatin1String("Directors")), 3);
-    d.cast = tidyNames(o.value("cast").isArray() ? stringList(o.value("cast")) : namesFromLinks(links, QLatin1String("Cast")), 6);
+                                                          : namesFromLinks(links, "Directors"_L1), 3);
+    d.cast = tidyNames(o.value("cast").isArray() ? stringList(o.value("cast")) : namesFromLinks(links, "Cast"_L1), 6);
     {
         // "7.4", or "7.4/10" in some add-ons; anything else is not shown.
         QString rating = o.value("imdbRating").toVariant().toString();
         if (rating.isEmpty()) {
-            const QStringList fromLinks = namesFromLinks(links, QLatin1String("imdb"));
+            const QStringList fromLinks = namesFromLinks(links, "imdb"_L1);
             rating = fromLinks.value(0);
         }
-        static const QRegularExpression number(QStringLiteral("^(\\d{1,2}(?:\\.\\d)?)(?:/10)?$"));
+        static const QRegularExpression number(u"^(\\d{1,2}(?:\\.\\d)?)(?:/10)?$"_s);
         const QRegularExpressionMatch m = number.match(rating.trimmed());
         if (m.hasMatch() && m.captured(1).toDouble() <= 10)
             d.rating = m.captured(1);
@@ -311,24 +301,24 @@ QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId
             s.quality = q;
         if (const int n = hints.value("cjSeeders").toInt(-1); n >= 0 && n <= 10000000)
             s.seeders = n;
-        s.source.adapter = QStringLiteral("stremio:") + addonId;
+        s.source.adapter = u"stremio:"_s + addonId;
 
         const QString infoHash = o.value("infoHash").toString();
         const QString url = o.value("url").toString();
         if (!infoHash.isEmpty()) {
             QUrlQuery q;
-            q.addQueryItem(QStringLiteral("xt"), QStringLiteral("urn:btih:") + infoHash.toLower());
+            q.addQueryItem(u"xt"_s, u"urn:btih:"_s + infoHash.toLower());
             const QString dn = filename.isEmpty() ? s.description.section(QLatin1Char('\n'), 0, 0) : filename;
             if (!dn.isEmpty())
-                q.addQueryItem(QStringLiteral("dn"), QString::fromLatin1(QUrl::toPercentEncoding(dn)));
+                q.addQueryItem(u"dn"_s, QString::fromLatin1(QUrl::toPercentEncoding(dn)));
             for (const QString& src : stringList(o.value("sources")))
-                if (src.startsWith(QLatin1String("tracker:")))
-                    q.addQueryItem(QStringLiteral("tr"), QString::fromLatin1(QUrl::toPercentEncoding(src.mid(8))));
+                if (src.startsWith("tracker:"_L1))
+                    q.addQueryItem(u"tr"_s, QString::fromLatin1(QUrl::toPercentEncoding(src.mid(8))));
             if (o.contains("fileIdx") && !o.value("fileIdx").isNull())
-                q.addQueryItem(QStringLiteral("so"), QString::number(o.value("fileIdx").toInt()));
-            s.source.url = QUrl(QStringLiteral("magnet:?") + q.toString(QUrl::FullyEncoded));
+                q.addQueryItem(u"so"_s, QString::number(o.value("fileIdx").toInt()));
+            s.source.url = QUrl(u"magnet:?"_s + q.toString(QUrl::FullyEncoded));
             s.source.kind = PlayableSource::Kind::Torrent;
-        } else if (url.startsWith(QLatin1String("http://")) || url.startsWith(QLatin1String("https://"))) {
+        } else if (url.startsWith("http://"_L1) || url.startsWith("https://"_L1)) {
             s.source.url = QUrl(url);
             s.source.kind = PlayableSource::Kind::Http;
             const QJsonObject request = hints.value("proxyHeaders").toObject().value("request").toObject();
@@ -365,8 +355,7 @@ QList<SubtitleSource> parseSubtitles(const QJsonObject& json)
         // A web link and nothing else: an add-on must not point the player
         // at a file on this computer, or at a protocol it would then try.
         const QString scheme = url.scheme().toLower();
-        if (!url.isValid() || url.host().isEmpty()
-            || (scheme != QLatin1String("https") && scheme != QLatin1String("http")))
+        if (!url.isValid() || url.host().isEmpty() || (scheme != "https"_L1 && scheme != "http"_L1))
             continue;
         SubtitleSource s;
         s.url = url;

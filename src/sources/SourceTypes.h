@@ -4,12 +4,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QList>
-#include <QString>
-#include <QUrl>
-#include <QStringList>
-#include <QVariantMap>
-
 namespace cj {
 
 // One list of items an adapter offers, e.g. "Popular movies" from an add-on
@@ -53,6 +47,14 @@ inline QVariantMap toMap(const MetaPreview& m)
             {"key", m.adapter + QLatin1Char(':') + m.id}};
 }
 
+inline QVariantList toMaps(const QList<MetaPreview>& items)
+{
+    QVariantList out;
+    for (const MetaPreview& m : items)
+        out << toMap(m);
+    return out;
+}
+
 // An episode of a series, or the single "video" of a movie.
 struct VideoEntry
 {
@@ -62,6 +64,10 @@ struct VideoEntry
     int episode = 0;
     QString released;
     QString thumbnail;  // a still of the episode (web images only), or empty
+
+    // "3. The Logbook", and the season it is listed under.
+    QString label() const { return episode > 0 ? u"%1. "_s.arg(episode) + title : title; }
+    QString seasonLabel() const { return season > 0 ? u"Season %1"_s.arg(season) : u"Specials"_s; }
 };
 
 struct MetaDetail

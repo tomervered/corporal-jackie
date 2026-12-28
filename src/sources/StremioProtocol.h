@@ -6,11 +6,6 @@
 
 #include "SourceTypes.h"
 
-#include <QJsonObject>
-#include <QUrl>
-
-#include <optional>
-
 namespace cj::stremio {
 
 struct Resource

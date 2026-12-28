@@ -16,10 +16,6 @@
 
 #include "BrokerTypes.h"
 
-#include <QString>
-
-#include <memory>
-
 namespace cj {
 
 namespace downloader_detail {

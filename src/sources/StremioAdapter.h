@@ -9,8 +9,6 @@
 #include "SourceAdapter.h"
 #include "StremioProtocol.h"
 
-#include <QUrl>
-
 namespace cj {
 
 struct InstalledAddon
@@ -51,8 +49,8 @@ public:
     // with the default add-ons (installDefaults()).
     explicit StremioAdapter(const QString& storeFile = {}, bool preinstall = true, QObject* parent = nullptr);
 
-    QString id() const override { return QStringLiteral("stremio"); }
-    QString name() const override { return QStringLiteral("Add-ons"); }
+    QString id() const override { return u"stremio"_s; }
+    QString name() const override { return u"Add-ons"_s; }
 
     QList<CatalogRef> catalogs() const override;
     void fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done) override;
@@ -103,7 +101,6 @@ public:
     static constexpr int kSubtitleTimeoutMs = 45000;
     static constexpr int kSubtitleDeadlineMs = 90000;
     JsonFetcher& subtitleFetcher() { return m_subtitleFetcher; }
-    JspClient& jspClient() { return m_jsp; }
 
 signals:
     void addonsChanged();
@@ -111,6 +108,7 @@ signals:
 private:
     void load(bool preinstall);
     void save() const;
+    void listChanged();   // saves the add-ons and tells the pages
     void setManifest(const QUrl& url, const stremio::Manifest& manifest, const QJsonObject& raw);
     void noteResult(const QString& addonId, const QString& error);
     void noteCached(const QString& addonId, const QString& view, bool cached);

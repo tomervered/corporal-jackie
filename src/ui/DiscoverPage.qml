@@ -289,7 +289,7 @@ Item {
         width: parent ? parent.width : Theme.s(300)
         spacing: Theme.s(8)
         visible: names.length > 0
-        Text { textFormat: Text.PlainText; text: section.title; color: Theme.muted; font.pixelSize: Theme.s(14) }
+        PlainText { text: section.title; color: Theme.muted; font.pixelSize: Theme.s(14) }
         Flow {
             width: parent.width
             spacing: Theme.s(8)
@@ -360,7 +360,7 @@ Item {
                         visible: yearBox.visible
                         width: parent.width
                         spacing: Theme.s(8)
-                        Text { textFormat: Text.PlainText; text: "Year"; color: Theme.muted; font.pixelSize: Theme.s(14) }
+                        PlainText { text: "Year"; color: Theme.muted; font.pixelSize: Theme.s(14) }
                         AppCombo {
                             width: parent.width
                             model: yearBox.model

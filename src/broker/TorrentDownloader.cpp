@@ -1,12 +1,7 @@
 #include "TorrentDownloader.h"
 
 #include "BrokerEngine.h"
-#include "Logging.h"
 #include "UploadGuard.h"
-
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
 
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -14,12 +9,6 @@
 #include <libtorrent/session_params.hpp>
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
-
-#include <chrono>
-#include <condition_variable>
-#include <map>
-#include <mutex>
-#include <thread>
 
 namespace cj {
 namespace downloader_detail {
@@ -235,7 +224,7 @@ private:
         // Bits of pieces that cross into files nobody wanted: libtorrent
         // keeps them in a hidden ".<hash>.parts" file. Gone once the torrent
         // has let go of it.
-        m_partFiles.push_back({QDir(item.folder).filePath(QStringLiteral(".%1.parts").arg(QString::fromStdString(item.hash))), 0});
+        m_partFiles.push_back({QDir(item.folder).filePath(u".%1.parts"_s.arg(QString::fromStdString(item.hash))), 0});
     }
 
     void pollLoop()
@@ -314,7 +303,7 @@ private:
                     }
                     if (fileIndex < 0 || fileIndex >= files.num_files()) {
                         s.phase = DownloadStatus::Phase::Failed;
-                        s.error = QStringLiteral("no such file");
+                        s.error = u"no such file"_s;
                     } else {
                         std::vector<lt::download_priority_t> prio(std::size_t(files.num_files()), lt::dont_download);
                         prio[std::size_t(fileIndex)] = lt::default_priority;

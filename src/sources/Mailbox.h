@@ -3,13 +3,8 @@
 // thread (rule 2: nothing slow on the UI thread). If the owner is deleted
 // before the result arrives, the result is dropped.
 
-#include <QMetaObject>
-#include <QObject>
-#include <QPointer>
+#include "Common.h"
 #include <QThreadPool>
-
-#include <memory>
-#include <utility>
 
 namespace cj {
 

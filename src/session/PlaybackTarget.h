@@ -4,9 +4,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QObject>
-#include <QVariant>
-
 namespace cj {
 
 class PlaybackTarget : public QObject

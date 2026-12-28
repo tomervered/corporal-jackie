@@ -12,28 +12,22 @@
 #include "JsonFetcher.h"
 #include "SourceTypes.h"
 
-#include <QObject>
-#include <QTimer>
-#include <QUrl>
-#include <QVariantList>
-#include <QVariantMap>
-
 namespace cj {
 
 class WikiMazeSearch : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool available READ available NOTIFY baseChanged)
-    Q_PROPERTY(bool unsupported READ unsupported NOTIFY changed)
-    Q_PROPERTY(bool loading READ loading NOTIFY changed)
-    Q_PROPERTY(QString error READ error NOTIFY changed)
-    Q_PROPERTY(QString source READ source NOTIFY changed)       // "store", "store+live" or "live"
-    Q_PROPERTY(int total READ total NOTIFY changed)
+    CJ_VALUE(bool, unsupported, changed)
+    CJ_VALUE(bool, loading, changed)
+    CJ_VALUE(QString, error, changed)
+    CJ_VALUE(QString, source, changed)   // "store", "store+live" or "live"
+    CJ_VALUE(int, total, changed)
     Q_PROPERTY(QVariantList results READ results NOTIFY changed)   // plain preview maps, as every row
-    Q_PROPERTY(QVariantMap genreCounts READ genreCounts NOTIFY changed)
-    Q_PROPERTY(QVariantMap decadeCounts READ decadeCounts NOTIFY changed)
-    Q_PROPERTY(QVariantList genres READ genres NOTIFY filtersChanged)   // [{key, label, movie, series}]
-    Q_PROPERTY(QVariantList lists READ lists NOTIFY filtersChanged)     // [{id, type, name}]
+    CJ_VALUE(QVariantMap, genreCounts, changed)
+    CJ_VALUE(QVariantMap, decadeCounts, changed)
+    CJ_VALUE(QVariantList, genres, filtersChanged)   // [{key, label, movie, series}]
+    CJ_VALUE(QVariantList, lists, filtersChanged)   // [{id, type, name}]
 
 public:
     static constexpr int kDebounceMs = 300;
@@ -47,16 +41,7 @@ public:
     void setBase(const QString& base);
 
     bool available() const { return !m_base.isEmpty(); }
-    bool unsupported() const { return m_unsupported; }
-    bool loading() const { return m_loading; }
-    QString error() const { return m_error; }
-    QString source() const { return m_source; }
-    int total() const { return m_total; }
     QVariantList results() const;
-    QVariantMap genreCounts() const { return m_genreCounts; }
-    QVariantMap decadeCounts() const { return m_decadeCounts; }
-    QVariantList genres() const { return m_genres; }
-    QVariantList lists() const { return m_lists; }
     QList<MetaPreview> items() const { return m_items; }
 
     // Asks after the debounce; a newer call replaces an older one, and an
@@ -93,18 +78,9 @@ private:
     QString m_base;
     Request m_request;
     quint64 m_gen = 0;
-    bool m_unsupported = false;
-    bool m_loading = false;
     bool m_filtersAsked = false;
     bool m_filtersWanted = false;   // a page asked; asked again whenever the address changes
-    QString m_error;
-    QString m_source;
-    int m_total = 0;
     QList<MetaPreview> m_items;
-    QVariantMap m_genreCounts;
-    QVariantMap m_decadeCounts;
-    QVariantList m_genres;
-    QVariantList m_lists;
 };
 
 } // namespace cj

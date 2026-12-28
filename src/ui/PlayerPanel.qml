@@ -45,9 +45,8 @@ Rectangle {
         tip: "Back"
         onClicked: panel.backRequested()
     }
-    Text {
+    PlainText {
         id: header
-        textFormat: Text.PlainText
         x: panel.canGoBack ? backArrow.x + backArrow.width + Theme.s(4) : Theme.s(17)
         topPadding: Theme.s(16)
         bottomPadding: Theme.s(10)

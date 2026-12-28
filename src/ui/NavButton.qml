@@ -28,9 +28,8 @@ ItemDelegate {
             size: Theme.s(19)
             color: nav.selected || nav.hovered ? Theme.text : Theme.muted
         }
-        Text {
+        PlainText {
             objectName: "navLabel"
-            textFormat: Text.PlainText
             visible: !nav.compact
             anchors.verticalCenter: parent.verticalCenter
             width: nav.availableWidth - Theme.s(31)

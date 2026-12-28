@@ -9,20 +9,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QJsonArray>
-#include <QDate>
-#include <QHash>
-#include <QJsonObject>
-#include <QObject>
-#include <QSet>
-#include <QStringList>
-#include <QVariant>
-
-#include <functional>
-#include <memory>
-#include <mutex>
-#include <optional>
-
 struct sqlite3;
 
 namespace cj {
@@ -51,6 +37,10 @@ struct HistoryEntry
 
     // One row per show or movie in Continue Watching.
     QString itemKey() const { return adapter.isEmpty() ? key : adapter + QLatin1Char(':') + itemId; }
+    // Where playing it again starts: an item finished or barely started plays
+    // from the beginning.
+    static constexpr double kMinResumeSeconds = 30;
+    double resumeAt() const { return !finished && position >= kMinResumeSeconds ? position : 0; }
 };
 
 // One episode of a series, as the add-on behind its details page listed it.
@@ -113,7 +103,6 @@ public:
     static constexpr int kMaxHistory = 2000;   // oldest entries go first
     static constexpr int kMaxLibrary = 5000;
     static constexpr int kMaxSeries = 500;     // series records; the least recently changed go first
-    static constexpr double kMinResumeSeconds = 30;  // earlier than this starts from the beginning
 
     // Opens (or creates and migrates) the database and loads the in-memory
     // copy; returns once that is done. With an empty path, an in-memory
@@ -156,7 +145,7 @@ public:
     void recordAll(const QList<HistoryEntry>& entries);
     void clearHistory();
     // One row per show or movie, ordered by its newest history entry:
-    //  - the newest unfinished entry past kMinResumeSeconds, to resume;
+    //  - the newest unfinished entry past HistoryEntry::kMinResumeSeconds, to resume;
     //  - otherwise, for a series with a record, the first episode in season
     //    and episode order that is a regular one (not a special), not
     //    watched, and released by `today` (no date counts as released, as
@@ -173,8 +162,6 @@ public:
     void rememberSeries(const QString& itemKey, const QString& provider, const QList<SeriesEpisode>& episodes);
     std::optional<SeriesRecord> series(const QString& itemKey) const;
     QList<SeriesRecord> allSeries() const { return m_series.values(); }
-    // Where to start a source: its saved position, or 0 if new or finished.
-    double resumePosition(const PlayableSource& source) const;
 
     // --- Library -----------------------------------------------------------------
     QList<LibraryItem> library() const { return m_library; }  // newest first

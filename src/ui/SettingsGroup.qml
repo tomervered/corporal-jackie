@@ -19,8 +19,7 @@ Column {
     width: parent ? parent.width : Theme.s(400)
     visible: expanded && available
     spacing: Theme.s(10)
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         visible: !Theme.tenFoot   // the TV tabs already name it
         text: group.title.toUpperCase()
         color: Theme.link

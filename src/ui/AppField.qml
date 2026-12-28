@@ -112,12 +112,11 @@ T.TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.accentText
     Accessible.name: placeholderText
-    Text {
+    PlainText {
         x: control.leftPadding
         width: control.width - control.leftPadding - control.rightPadding
         height: control.height
         visible: control.length === 0 && control.preeditText === ""
-        textFormat: Text.PlainText
         text: control.placeholderText
         font: control.font
         color: control.placeholderTextColor

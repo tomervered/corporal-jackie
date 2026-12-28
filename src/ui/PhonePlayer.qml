@@ -29,10 +29,9 @@ Item {
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: player.safeTop + Theme.s(18) }
         width: pinchText.implicitWidth + Theme.s(32); height: Theme.s(36); radius: height / 2
         color: Theme.fade(Theme.pPanel, 0.92)
-        Text {
+        PlainText {
             id: pinchText
             anchors.centerIn: parent
-            textFormat: Text.PlainText
             text: player.pinchHandler.zone > 0 ? "Crop to screen" : "Original"
             color: Theme.pText
             font.pixelSize: Theme.s(14)
@@ -92,19 +91,17 @@ Item {
         }
         Column {
             anchors { left: phoneClose.right; leftMargin: Theme.s(14); right: phoneTools.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
-            Text {
+            PlainText {
                 width: parent.width
-                textFormat: Text.PlainText
                 text: bar.heading
                 color: Theme.pText
                 font.pixelSize: Theme.s(19)
                 font.weight: Font.Bold
                 elide: Text.ElideRight
             }
-            Text {
+            PlainText {
                 width: parent.width
                 visible: text !== "" && !player.phoneUpright
-                textFormat: Text.PlainText
                 text: bar.subheading
                 color: Theme.mix(Theme.pText, Theme.pPanel, 0.78)
                 font.pixelSize: Theme.s(13)
@@ -177,13 +174,12 @@ Item {
             tip: side < 0 ? "Back 10 seconds" : "Forward 10 seconds"
             opacity: player.tapSeeking && player.tapSide !== side ? 0 : 1
             // The seconds so far, upright while the button turns.
-            Text {
+            PlainText {
                 objectName: skip.side > 0 ? "tapTotal" : "tapTotalBack"
                 visible: player.tapSide === skip.side
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: Theme.s(1)
                 rotation: -skip.rotation
-                textFormat: Text.PlainText
                 text: player.tapTotal
                 color: Theme.pText
                 font.pixelSize: Theme.s(13)

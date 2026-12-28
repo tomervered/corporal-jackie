@@ -263,7 +263,7 @@ private slots:
         QVERIFY(!json.contains("passkey123"));
         LibraryDatabase to({});
         QCOMPARE(to.importJson(json), QString());
-        QCOMPARE(to.resumePosition(magnet), 300.0);
+        QCOMPARE(to.findBySource(magnet)->resumeAt(), 300.0);
     }
 
     // A magnet without a v1 hash keeps no tracker either, and a torrent
@@ -615,7 +615,7 @@ private slots:
         // A magnet link resumes even though its stream URL is new this run.
         PlayableSource again = torrent;
         again.url = QUrl(QStringLiteral("http://127.0.0.1:6666/stream/abc"));
-        QCOMPARE(s.resumePosition(again), 90.0);
+        QCOMPARE(s.findBySource(again)->resumeAt(), 90.0);
     }
 
     void emptyListsAreRememberedAsSaved()
@@ -678,9 +678,9 @@ private slots:
         QVERIFY(!rows.at(1).upNext);
         QCOMPARE(s.continueWatching(1).size(), 1);
 
-        QCOMPARE(s.resumePosition(rows.at(0).entry.source), 120.0);
-        QCOMPARE(s.resumePosition(done.source), 0.0);
-        QCOMPARE(s.resumePosition(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {})), 0.0);
+        QCOMPARE(s.findBySource(rows.at(0).entry.source)->resumeAt(), 120.0);
+        QCOMPARE(s.findBySource(done.source)->resumeAt(), 0.0);
+        QCOMPARE(s.findBySource(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {}))->resumeAt(), 0.0);
 
         s.forget(QStringLiteral("stremio:tt100"));
         QCOMPARE(s.history().size(), 3);
@@ -976,6 +976,56 @@ private slots:
 
         library.forget(QStringLiteral("stremio:tt1"));
         QVERIFY(library.continueWatching().isEmpty());
+    }
+
+    // The Library page's type, order and watched choices.
+    void librarySortsAndFilters()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        Library library(storage, session, browser);
+        const auto add = [&](const char* id, const char* type, const char* name) {
+            library.add(QVariantMap{{"adapter", "stremio"}, {"provider", "org.example"}, {"id", id}, {"type", type}, {"name", name}});
+        };
+        const auto watch = [&](const char* id, const char* type, qint64 at, bool finished) {
+            HistoryEntry e;
+            e.key = QStringLiteral("stremio:%1:%1").arg(QLatin1String(id));
+            e.adapter = QStringLiteral("stremio");
+            e.itemId = e.videoId = QLatin1String(id);
+            e.itemType = QLatin1String(type);
+            e.position = finished ? 1000 : 400;
+            e.duration = 1000;
+            e.updatedAt = at;
+            e.finished = finished;
+            storage.record(e);
+        };
+        const auto names = [&](const char* type, const char* order, const char* watched) {
+            QStringList out;
+            for (const QVariant& i : library.sortedItems(QLatin1String(type), QLatin1String(order), QLatin1String(watched)))
+                out << i.toMap().value("name").toString();
+            return out.join(QLatin1Char(','));
+        };
+        QCOMPARE(names("", "name", ""), QString());
+        add("m1", "movie", "Cat");
+        add("s1", "series", "Ant");
+        add("m2", "movie", "Bee");
+        add("m3", "movie", "Dog");
+        const QString asAdded = names("", "added", "");
+        QCOMPARE(library.itemCount(), 4);
+        QCOMPARE(names("", "name", ""), QStringLiteral("Ant,Bee,Cat,Dog"));
+        QCOMPARE(names("movie", "name", ""), QStringLiteral("Bee,Cat,Dog"));
+        QCOMPARE(names("", "name", "watched"), QString());
+
+        watch("m1", "movie", 2000, true);
+        watch("m2", "movie", 3000, false);   // half seen: not watched yet
+        watch("s1", "series", 1000, false);  // a show counts from its first episode
+        QCOMPARE(names("", "watched", ""), QStringLiteral("Bee,Cat,Ant,Dog"));
+        QCOMPARE(names("", "name", "watched"), QStringLiteral("Ant,Cat"));
+        QCOMPARE(names("", "name", "unwatched"), QStringLiteral("Bee,Dog"));
+        QCOMPARE(names("movie", "watched", "unwatched"), QStringLiteral("Bee,Dog"));
+        QCOMPARE(names("", "added", ""), asAdded);
     }
 
     void libraryResumesAMagnetLinkByWhatItWasOpenedFrom()

@@ -1,10 +1,7 @@
 #include "GraphicsCards.h"
 
-#include "Logging.h"
 #include "MpvPlayer.h"
 
-#include <QCoreApplication>
-#include <QDir>
 #include <QProcess>
 
 #ifdef Q_OS_WIN
@@ -21,10 +18,7 @@ const char* const kNames[] = {"auto", "saving", "performance"};  // by GpuPrefer
 const wchar_t* const kKey = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
 
 // Windows keys the entry by the program's full path, with backslashes.
-std::wstring exePath()
-{
-    return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
-}
+std::wstring exePath() { return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString(); }
 
 QString readEntry()
 {
@@ -119,7 +113,7 @@ int GraphicsCards::gpuPreferenceIn(const QString& value)
 {
     for (const QString& pair : value.split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
         const QString key = pair.section(QLatin1Char('='), 0, 0).trimmed();
-        if (key.compare(QLatin1String("GpuPreference"), Qt::CaseInsensitive) == 0) {
+        if (key.compare("GpuPreference"_L1, Qt::CaseInsensitive) == 0) {
             const int n = pair.section(QLatin1Char('='), 1).trimmed().toInt();
             return n >= 0 && n <= 2 ? n : 0;
         }
@@ -131,10 +125,10 @@ QString GraphicsCards::withGpuPreference(const QString& value, int preference)
 {
     QString out;
     for (const QString& pair : value.split(QLatin1Char(';'), Qt::SkipEmptyParts))
-        if (pair.section(QLatin1Char('='), 0, 0).trimmed().compare(QLatin1String("GpuPreference"), Qt::CaseInsensitive) != 0)
+        if (pair.section(QLatin1Char('='), 0, 0).trimmed().compare("GpuPreference"_L1, Qt::CaseInsensitive) != 0)
             out += pair.trimmed() + QLatin1Char(';');
     if (preference > 0)
-        out = QStringLiteral("GpuPreference=%1;").arg(preference) + out;
+        out = u"GpuPreference=%1;"_s.arg(preference) + out;
     return out;
 }
 
@@ -146,7 +140,7 @@ Capabilities GraphicsCards::activeVsr()
     static const Capabilities caps = [] {
         const Card card = cardFor(gpuPreferenceIn(readEntry()));
         const Capabilities c = MpvPlayer::vsrCapabilities(card.vendor, card.name);
-        qCInfo(lcTargets).noquote() << "Graphics card:" << (card.name.isEmpty() ? QStringLiteral("none found") : card.name)
+        qCInfo(lcTargets).noquote() << "Graphics card:" << (card.name.isEmpty() ? u"none found"_s : card.name)
                                     << (!c ? "" : "(Video Super Resolution available)");
         return c;
     }();
@@ -171,22 +165,22 @@ GraphicsCards::GraphicsCards(QObject* parent)
     const Capabilities activeCaps = MpvPlayer::vsrCapabilities(active.vendor, active.name);
     for (const Card& card : cards) {
         const Capabilities caps = MpvPlayer::vsrCapabilities(card.vendor, card.name);
-        const QString upscaler = caps.testFlag(Capability::UpscaleNvidiaVsr) ? QStringLiteral("nvidia")
-                               : caps.testFlag(Capability::UpscaleIntelVsr)  ? QStringLiteral("intel")
+        const QString upscaler = caps.testFlag(Capability::UpscaleNvidiaVsr) ? u"nvidia"_s
+                               : caps.testFlag(Capability::UpscaleIntelVsr)  ? u"intel"_s
                                                                              : QString();
         if (upscaler.isEmpty() || activeCaps.testAnyFlags(caps) || m_otherCard.contains(upscaler))
             continue;
         // Windows runs a program on the card its preference names, so only
         // the "performance" and "saving" cards can be reached.
-        const QString preference = card.name == m_performanceName ? QStringLiteral("performance")
-                                 : card.name == m_savingName      ? QStringLiteral("saving")
+        const QString preference = card.name == m_performanceName ? u"performance"_s
+                                 : card.name == m_savingName      ? u"saving"_s
                                                                   : QString();
         if (m_canChoose && !preference.isEmpty())
             m_otherCard.insert(upscaler, preference);
         if (m_vsrHint.isEmpty())
-            m_vsrHint = QStringLiteral("%1 can run Video Super Resolution, but the app runs on %2. "
-                                       "Picking it under Upscaling moves the app to %1 after a restart.")
-                            .arg(card.name, active.name.isEmpty() ? QStringLiteral("another card") : active.name);
+            m_vsrHint = u"%1 can run Video Super Resolution, but the app runs on %2. "
+                          "Picking it under Upscaling moves the app to %1 after a restart."_s
+                            .arg(card.name, active.name.isEmpty() ? u"another card"_s : active.name);
     }
     qCInfo(lcTargets).noquote() << "Graphics cards:" << cards.size() << "; preference" << m_preference;
 #endif

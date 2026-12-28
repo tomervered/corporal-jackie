@@ -1,16 +1,12 @@
 #include "LinkInbox.h"
 
-#include "Logging.h"
 #include "Preferences.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
-#include <QDir>
 #include <QLocalServer>
 #include <QLocalSocket>
 
-#include <algorithm>
-#include <utility>
 #ifdef Q_OS_WIN
 #  include <windows.h>
 #endif
@@ -40,7 +36,7 @@ QString LinkInbox::serverName(const QString& dataDir)
     const QByteArray who = qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")).toUtf8();
     const QByteArray where = QDir(dataDir).absolutePath().toUtf8();
     const QByteArray hash = QCryptographicHash::hash(who + '\0' + where, QCryptographicHash::Sha256).toHex().left(16);
-    return QStringLiteral("CorporalJackie-") + QString::fromLatin1(hash);
+    return u"CorporalJackie-"_s + QString::fromLatin1(hash);
 }
 
 bool LinkInbox::handOff(const QString& name, const QStringList& links, int timeoutMs)

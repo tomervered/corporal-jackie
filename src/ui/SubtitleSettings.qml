@@ -31,8 +31,7 @@ SettingsGroup {
         objectName: "subtitleLanguagesFirst"
         title: "Preferred languages first"
         detail: "When enabled, your preferred languages come first and one is selected automatically. Otherwise, subtitles are listed as the add-ons send them."
-        checked: preferences.subtitleLanguagesFirst
-        onToggled: on => preferences.subtitleLanguagesFirst = on
+        store: preferences; key: "subtitleLanguagesFirst"
     }
     // Which add-on subtitles show (OpenSubtitles sends many languages):
     // a drop-down list with a tick per language.
@@ -112,8 +111,7 @@ SettingsGroup {
                                     color: Theme.accentText
                                 }
                             }
-                            Text {
-                                textFormat: Text.PlainText
+                            PlainText {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: languageEntry.modelData.name
                                 color: Theme.text

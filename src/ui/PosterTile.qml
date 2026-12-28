@@ -77,9 +77,8 @@ Item {
         sourceComponent: Column {
             readonly property bool truncated: tileName.truncated
             spacing: Theme.s(2)
-            Text {
+            PlainText {
                 id: tileName
-                textFormat: Text.PlainText
                 width: parent.width
                 text: tile.item.name || ""
                 color: Theme.text
@@ -90,8 +89,7 @@ Item {
                 elide: Text.ElideRight
                 lineHeight: 0.95
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: tile.detail
                 color: Theme.muted

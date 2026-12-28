@@ -1,17 +1,8 @@
 #pragma once
 #include "PlaybackTarget.h"
 
-#include <QByteArray>
-#include <QHash>
 #include <QSize>
-#include <QUrl>
-#include <atomic>
-#include <cstdint>
-#include <memory>
-#include <mutex>
-#include <optional>
 #include <span>
-#include <vector>
 
 class QTemporaryFile;
 class QTimer;

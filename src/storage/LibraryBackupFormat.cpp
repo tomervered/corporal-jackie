@@ -1,24 +1,20 @@
 #include "LibraryBackupFormat.h"
 #include "LinkRules.h"
 
-#include <cmath>
-
 namespace cj {
 namespace backup {
 
-QJsonObject writeWatchHistoryEntry(const HistoryEntry& entry)
-{
-    return {{"key", entry.key}, {"adapter", entry.adapter}, {"provider", entry.provider}, {"itemId", entry.itemId},
-            {"itemType", entry.itemType}, {"itemName", entry.itemName}, {"poster", entry.poster}, {"videoId", entry.videoId},
-            {"videoTitle", entry.videoTitle}, {"season", entry.season}, {"episode", entry.episode},
-            {"source", LibraryDatabase::sourceToJson(entry.source)}, {"position", entry.position}, {"duration", entry.duration},
-            {"updatedAt", double(entry.updatedAt)}, {"finished", entry.finished}};
-}
+namespace {
+
+QJsonValue toJson(const PlayableSource& source) { return LibraryDatabase::sourceToJson(source); }
+QJsonValue toJson(qint64 ms) { return double(ms); }
+template <typename T>
+QJsonValue toJson(const T& value) { return value; }
 
 // A time in ms since 1970 from an export. Converting a double outside
 // qint64's range is undefined, so anything not finite, negative or past the
 // year 9999 comes back as -1, which import refuses.
-static qint64 readTimestamp(const QJsonValue& v)
+qint64 readTimestamp(const QJsonValue& v)
 {
     constexpr double kLatest = 253402300800000.0;  // 10000-01-01
     const double ms = v.toDouble();
@@ -27,47 +23,36 @@ static qint64 readTimestamp(const QJsonValue& v)
     return qint64(ms);
 }
 
-HistoryEntry readWatchHistoryEntry(const QJsonObject& json)
+void read(const QJsonValue& v, QString& out) { out = v.toString(); }
+void read(const QJsonValue& v, int& out) { out = v.toInt(); }
+void read(const QJsonValue& v, double& out) { out = v.toDouble(); }
+void read(const QJsonValue& v, bool& out) { out = v.toBool(); }
+void read(const QJsonValue& v, qint64& out) { out = readTimestamp(v); }
+void read(const QJsonValue& v, PlayableSource& out) { out = LibraryDatabase::sourceFromJson(v.toObject()); }
+
+template <typename T>
+QJsonObject write(const T& entry)
 {
-    HistoryEntry entry;
-    entry.key = json.value("key").toString();
-    entry.adapter = json.value("adapter").toString();
-    entry.provider = json.value("provider").toString();
-    entry.itemId = json.value("itemId").toString();
-    entry.itemType = json.value("itemType").toString();
-    entry.itemName = json.value("itemName").toString();
-    entry.poster = links::imageLinkOrEmpty(json.value("poster").toString());  // web images only: see LinkRules.h
-    entry.videoId = json.value("videoId").toString();
-    entry.videoTitle = json.value("videoTitle").toString();
-    entry.season = json.value("season").toInt();
-    entry.episode = json.value("episode").toInt();
-    entry.source = LibraryDatabase::sourceFromJson(json.value("source").toObject());
-    entry.position = json.value("position").toDouble();
-    entry.duration = json.value("duration").toDouble();
-    entry.updatedAt = readTimestamp(json.value("updatedAt"));
-    entry.finished = json.value("finished").toBool();
+    QJsonObject json;
+    eachField(entry, [&](const char* name, const auto& field) { json.insert(QLatin1String(name), toJson(field)); });
+    return json;
+}
+
+template <typename T>
+T readEntry(const QJsonObject& json)
+{
+    T entry;
+    eachField(entry, [&](const char* name, auto& field) { read(json.value(QLatin1String(name)), field); });
+    entry.poster = links::imageLinkOrEmpty(entry.poster);  // web images only: see LinkRules.h
     return entry;
 }
 
-QJsonObject writeLibraryItem(const LibraryItem& item)
-{
-    return {{"adapter", item.adapter}, {"provider", item.provider}, {"itemId", item.itemId}, {"type", item.type},
-            {"name", item.name}, {"poster", item.poster}, {"releaseInfo", item.releaseInfo}, {"addedAt", double(item.addedAt)}};
-}
+} // namespace
 
-LibraryItem readLibraryItem(const QJsonObject& json)
-{
-    LibraryItem item;
-    item.adapter = json.value("adapter").toString();
-    item.provider = json.value("provider").toString();
-    item.itemId = json.value("itemId").toString();
-    item.type = json.value("type").toString();
-    item.name = json.value("name").toString();
-    item.poster = links::imageLinkOrEmpty(json.value("poster").toString());
-    item.releaseInfo = json.value("releaseInfo").toString();
-    item.addedAt = readTimestamp(json.value("addedAt"));
-    return item;
-}
+QJsonObject writeWatchHistoryEntry(const HistoryEntry& entry) { return write(entry); }
+HistoryEntry readWatchHistoryEntry(const QJsonObject& json) { return readEntry<HistoryEntry>(json); }
+QJsonObject writeLibraryItem(const LibraryItem& item) { return write(item); }
+LibraryItem readLibraryItem(const QJsonObject& json) { return readEntry<LibraryItem>(json); }
 
 } // namespace backup
 
@@ -98,8 +83,8 @@ PlayableSource LibraryDatabase::sourceFromJson(const QJsonObject& json)
     source.url = QUrl(json.value("url").toString());
     source.title = json.value("title").toString();
     const QString kind = json.value("kind").toString();
-    source.kind = kind == QLatin1String("torrent") ? PlayableSource::Kind::Torrent
-           : kind == QLatin1String("http")    ? PlayableSource::Kind::Http
+    source.kind = kind == "torrent"_L1 ? PlayableSource::Kind::Torrent
+           : kind == "http"_L1    ? PlayableSource::Kind::Http
                                               : PlayableSource::Kind::LocalFile;
     source.origin = json.value("origin").toString();
     const QJsonObject headers = json.value("headers").toObject();

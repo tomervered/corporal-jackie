@@ -1,8 +1,5 @@
 #include "AppPaths.h"
 
-#include <QDir>
-#include <QStandardPaths>
-
 namespace cj {
 
 AppPaths AppPaths::resolve()
@@ -10,7 +7,7 @@ AppPaths AppPaths::resolve()
     AppPaths p;
     p.data  = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     p.cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    p.logs  = QDir(p.data).filePath(QStringLiteral("logs"));
+    p.logs  = QDir(p.data).filePath(u"logs"_s);
     return p;
 }
 

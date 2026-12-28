@@ -76,9 +76,7 @@ Window {
         playWay = playWay === "auto" ? "landscape" : playWay === "landscape" ? "portrait" : "auto"
         osd(playWay === "auto" ? "Turns with the phone" : playWay === "landscape" ? "Fixed landscape" : "Fixed portrait")
     }
-    function applyPlayWay() {
-        phoneScreen?.requestOrientation(phonePlaying ? playWay : "")
-    }
+    function applyPlayWay() { phoneScreen?.requestOrientation(phonePlaying ? playWay : "") }
     onPhonePlayingChanged: { session.fullScreen = phonePlaying; applyPlayWay() }
     onPlayWayChanged: applyPlayWay()
     minimumWidth: onAndroid ? 0 : 640
@@ -218,11 +216,8 @@ Window {
     property string jumpText: ""
     function noteJump(delta) {
         jumpTotal = jumpTimer.running ? jumpTotal + delta : delta
-        const s = Math.round(Math.abs(jumpTotal))
-        if (s === 0) { jumpText = ""; return }
-        const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60
-        jumpText = (jumpTotal < 0 ? "-" : "+") + (h > 0 ? h + ":" + String(m).padStart(2, "0") : m)
-                   + ":" + String(sec).padStart(2, "0")
+        if (Math.round(Math.abs(jumpTotal)) === 0) { jumpText = ""; return }
+        jumpText = Format.jump(jumpTotal)
         jumpTimer.restart()
         showControls()
     }
@@ -765,12 +760,12 @@ Window {
             case "playPause":
                 root.remoteJumping = false
                 // A on the bar's ring presses that button; else pause or play.
-                if (root.controlsVisible && controlBar?.padPress()) { root.showControls(); break }
+                if (root.controlsVisible && controlBar?.ring.press()) { root.showControls(); break }
                 session.togglePause(); root.showControls(); break
             case "back":
                 if (root.barPanel !== "") controlBar?.closePanel()
-                else if (controlBar?.padItem && !root.tvDevice) controlBar?.padClear()
-                else if (root.controlsVisible && session.hasMedia && !session.paused) { controlBar?.padClear(); root.controlsVisible = false }
+                else if (controlBar?.padItem && !root.tvDevice) controlBar.ring.clear()
+                else if (root.controlsVisible && session.hasMedia && !session.paused) { controlBar?.ring.clear(); root.controlsVisible = false }
                 else root.leavePlayer()
                 break
             // Held, the jumps get longer: 10 s, then 30 s a step.
@@ -818,8 +813,8 @@ Window {
             root.remoteJumping = false
             const wasShown = root.controlsVisible
             root.showControls()
-            if (!wasShown && !controlBar?.padItem) { controlBar?.padMove(way); return }
-            if (!controlBar?.padSlide(way)) controlBar?.padMove(way)
+            if (!wasShown && !controlBar?.padItem) controlBar?.ring.move(way)
+            else controlBar?.ring.walk(way)
         }
     }
 
@@ -866,8 +861,7 @@ Window {
                 color: session.upscalerProblem ? "#f0a030"
                      : session.upscalerStatus.indexOf(" on · ") >= 0 ? "#40c060" : "#909090"
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 text: session.upscalerStatus
                 color: Theme.pText
                 font.pixelSize: Theme.s(14)
@@ -902,8 +896,7 @@ Window {
         radius: Theme.s(8)
         color: "#cc3b2a2a"
         border.color: "#e06c5a"
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             id: errorLabel
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.width - Theme.s(64))
@@ -1050,7 +1043,6 @@ Window {
             ControlBar {
                 id: controlBar
                 objectName: "controlBar"
-                router: root.pad
                 cornerButtons: root.phoneLayout ? (phonePlayer?.padButtons ?? []) : [backToPages, closeVideo]
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom
                           leftMargin: root.safeLeft; rightMargin: root.safeRight

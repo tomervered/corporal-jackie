@@ -14,22 +14,9 @@ Flickable {
     // an episode seen. For this visit only, as Discover's chips.
     readonly property var watchChoices: [["Unwatched", "unwatched"], ["Watched", "watched"]]
     property string watchFilter: ""
-    function watched(i) {
-        return i.type === "movie" ? library.progress(i.adapter + ":" + i.id + ":" + i.id) >= 1 : (i.watchedAt || 0) > 0
-    }
-    readonly property var shownItems: {
-        const type = preferences.libraryType
-        const sort = preferences.librarySort
-        const seen = watchFilter
-        // Reads historyCount so "Recently watched" follows what plays.
-        const items = library.historyCount >= 0 ? library.items.filter(i => (type === "" || i.type === type)
-            && (seen === "" || watched(i) === (seen === "watched"))) : []
-        if (sort === "name")
-            items.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { sensitivity: "base" }))
-        else if (sort === "watched")
-            items.sort((a, b) => (b.watchedAt || 0) - (a.watchedAt || 0) || (b.addedAt || 0) - (a.addedAt || 0))
-        return items   // "added": the library's own order, newest first
-    }
+    // Reads both counts so it follows the library and what plays.
+    readonly property var shownItems: library.itemCount >= 0 && library.historyCount >= 0
+        ? library.sortedItems(preferences.libraryType, preferences.librarySort, watchFilter) : []
     component LibraryBox: AppCombo {
         id: box
         focusPolicy: Qt.TabFocus
@@ -63,14 +50,14 @@ Flickable {
         spacing: Theme.s(12)
         Muted {
             width: parent.width
-            visible: library.items.length === 0
+            visible: library.itemCount === 0
             text: "Your library is empty. Select Add to Library on any film or show."
         }
         // One row at every width.
         Item {
             id: libraryFilters
             objectName: "libraryFilters"
-            visible: library.items.length > 0
+            visible: library.itemCount > 0
             width: parent.width
             // A phone held upright: the pills wrap, the sort box on a line
             // of its own under them (phone mock-up 07).
@@ -122,7 +109,7 @@ Flickable {
         }
         Muted {
             width: parent.width
-            visible: library.items.length > 0 && libraryPage.shownItems.length === 0
+            visible: library.itemCount > 0 && libraryPage.shownItems.length === 0
             text: libraryPage.watchFilter !== "" ? "Nothing " + libraryPage.watchFilter + " here."
                 : preferences.libraryType === "series" ? "No series in your library." : "No movies in your library."
         }

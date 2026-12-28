@@ -1,11 +1,8 @@
 #include "MpvVideoItem.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 #include "PlaybackSession.h"
 
-#include <QElapsedTimer>
 #include <QOpenGLContext>
 #include <QOpenGLFunctions>
 #include <QQuickOpenGLUtils>
@@ -14,10 +11,6 @@
 #include <QScopeGuard>
 #include <QSurfaceFormat>
 #include <mpv/render_gl.h>
-
-#include <algorithm>
-#include <memory>
-#include <utility>
 
 #ifdef Q_OS_MACOS
 #include "MetalFxUpscaler.h"
@@ -258,7 +251,7 @@ private:
         if (QOpenGLContext* ctx = QOpenGLContext::currentContext())
             renderer = reinterpret_cast<const char*>(ctx->functions()->glGetString(GL_RENDERER));
         qCInfo(lcTargets).noquote() << "mpv render context ready on"
-                                    << (renderer ? QString::fromUtf8(renderer) : QStringLiteral("an unknown GPU"));
+                                    << (renderer ? QString::fromUtf8(renderer) : u"an unknown GPU"_s);
     }
 
     mpv_render_context* m_ctx = nullptr;
@@ -315,10 +308,7 @@ void MpvVideoItem::setCovered(bool covered)
     update();
 }
 
-MpvPlayer* MpvVideoItem::target() const
-{
-    return m_session ? qobject_cast<MpvPlayer*>(m_session->target()) : nullptr;
-}
+MpvPlayer* MpvVideoItem::target() const { return m_session ? qobject_cast<MpvPlayer*>(m_session->target()) : nullptr; }
 
 QSGNode* MpvVideoItem::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {

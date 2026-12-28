@@ -135,8 +135,7 @@ Column {
                 id: rowColumn
                 anchors { left: stateIcon.right; leftMargin: Theme.s(12); right: rowTools.left; rightMargin: Theme.s(12); top: parent.top; topMargin: Theme.s(12) }
                 spacing: Theme.s(6)
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: row.entry.name
                     color: row.ink
@@ -144,8 +143,7 @@ Column {
                     font.weight: nav.tv || nav.phone ? Font.Bold : Font.Normal
                     elide: Text.ElideMiddle
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     width: parent.width
                     text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
                         : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
@@ -180,8 +178,7 @@ Column {
                     visible: row.entry.canShare
                     spacing: Theme.s(8)
                     anchors.verticalCenter: parent.verticalCenter
-                    Text {
-                        textFormat: Text.PlainText
+                    PlainText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Share with peers"
                         color: Theme.muted

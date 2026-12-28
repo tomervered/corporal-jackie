@@ -12,14 +12,7 @@
 #include "Mailbox.h"
 #include "SourceAdapter.h"
 
-#include <QDateTime>
-#include <QHash>
 #include <QFileSystemWatcher>
-#include <QTimer>
-
-#include <atomic>
-#include <optional>
-#include <memory>
 
 namespace cj {
 
@@ -47,9 +40,9 @@ public:
     explicit LocalLibrary(const QString& storeFile = {}, QObject* parent = nullptr);
     ~LocalLibrary() override;
 
-    QString id() const override { return QStringLiteral("local"); }
+    QString id() const override { return u"local"_s; }
     bool idsArePrivate() const override { return true; }  // ids are file paths
-    QString name() const override { return QStringLiteral("This computer"); }
+    QString name() const override { return u"This computer"_s; }
 
     QList<CatalogRef> catalogs() const override;
     void fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done) override;
@@ -60,7 +53,6 @@ public:
     QStringList folders() const { return m_folders; }
     // The download folder; "" = none. Rescans when it changes.
     void setDownloadFolder(const QString& path);
-    QString downloadFolder() const { return m_downloadFolder; }
     // Videos found in the download folder.
     int downloadedCount() const { return int(m_downloadedMovies.size() + m_downloadedEpisodes); }
     bool addFolder(const QString& path);

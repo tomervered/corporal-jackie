@@ -3,13 +3,8 @@
 // images (an HTTP disk cache under the app's cache folder, for every network
 // request QML makes), and the torrent cache. Exposed to QML as `caches`.
 
-#include <QObject>
+#include "Common.h"
 #include <QQmlNetworkAccessManagerFactory>
-
-#include <atomic>
-#include <functional>
-#include <memory>
-#include <thread>
 
 class QNetworkDiskCache;
 
@@ -51,10 +46,10 @@ private:
 class Caches : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(int imageCacheMB READ imageCacheMB WRITE setImageCacheMB NOTIFY imageCacheMBChanged)
-    Q_PROPERTY(QString imageCacheUsed READ imageCacheUsed NOTIFY usageChanged)
-    Q_PROPERTY(QString torrentCacheUsed READ torrentCacheUsed NOTIFY usageChanged)
-    Q_PROPERTY(bool busy READ busy NOTIFY usageChanged)
+    CJ_PROPERTY(int, imageCacheMB, setImageCacheMB, imageCacheMBChanged)
+    CJ_VALUE(QString, imageCacheUsed, usageChanged)
+    CJ_VALUE(QString, torrentCacheUsed, usageChanged)
+    CJ_VALUE(bool, busy, usageChanged)
 
 public:
     static constexpr int kDefaultImageCacheMB = 250;
@@ -68,12 +63,6 @@ public:
     // Install on the QML engine before it loads anything; the engine does
     // not take ownership.
     QQmlNetworkAccessManagerFactory* factory() { return &m_factory; }
-
-    int imageCacheMB() const { return m_imageCacheMB; }
-    void setImageCacheMB(int mb);
-    QString imageCacheUsed() const { return m_imageUsed; }
-    QString torrentCacheUsed() const { return m_torrentUsed; }
-    bool busy() const { return m_busy; }
 
     // Measures both caches in the background; usageChanged says when done.
     Q_INVOKABLE void measure();
@@ -92,10 +81,6 @@ private:
     LibraryDatabase& m_storage;
     TorrentTransport& m_torrents;
     ImageCacheFactory m_factory;
-    int m_imageCacheMB;
-    QString m_imageUsed;
-    QString m_torrentUsed;
-    bool m_busy = false;
     std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);
     std::thread m_thread;   // measuring or clearing; one at a time
 };

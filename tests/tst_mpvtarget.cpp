@@ -188,8 +188,8 @@ private slots:
         // These must not break playback.
         s.setSubtitleDelay(0.5);
         s.setAudioDelay(0.1);
-        s.cycleAspectRatio();
-        s.cycleCrop();
+        s.setAspectRatio(QStringLiteral("16:9"));
+        s.setCrop(QStringLiteral("16:9"));
         s.setEqualizer(QStringLiteral("contrast"), 20);
         s.play();
         QTRY_COMPARE_WITH_TIMEOUT(s.state(), PlaybackState::Playing, 5000);

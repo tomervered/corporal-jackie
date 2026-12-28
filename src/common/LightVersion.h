@@ -1,8 +1,7 @@
 #pragma once
 
+#include "Common.h"
 #include "AppInfo.h"
-
-#include <QtGlobal>
 
 namespace cj {
 

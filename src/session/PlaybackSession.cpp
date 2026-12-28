@@ -1,13 +1,6 @@
 #include "PlaybackSession.h"
 
-#include "Logging.h"
 #include "PickedFile.h"
-
-#include <QFileInfo>
-#include <QMetaEnum>
-#include <QRegularExpression>
-
-#include <algorithm>
 
 namespace cj {
 PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
@@ -98,7 +91,7 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         emit upscalerStatusChanged();
     });
     connect(target, &PlaybackTarget::appActionRequested, this, [this](const QString& action) {
-        if (action == QLatin1String("stop"))
+        if (action == "stop"_L1)
             stop();
         else
             emit appActionRequested(action);
@@ -203,7 +196,7 @@ void PlaybackSession::openPath(const QString& pathOrUrl, double startSeconds)
         return;
     }
     // "scheme://..." is a URL; anything else, including C:\..., is a local path.
-    static const QRegularExpression scheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]+://"));
+    static const QRegularExpression scheme(u"^[A-Za-z][A-Za-z0-9+.-]+://"_s);
     if (scheme.match(pathOrUrl).hasMatch())
         open(QUrl(pathOrUrl), startSeconds);
     else
@@ -266,8 +259,8 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     // Per-item settings start fresh; speed, volume and subtitle size carry over.
     m_subtitleDelay = 0;
     m_audioDelay = 0;
-    m_abA = m_abB = -1;
-    m_aspect.clear();
+    m_abLoopA = m_abLoopB = -1;
+    m_aspectRatio.clear();
     m_crop.clear();
     m_screenFit.clear();
     m_seekTarget = -1;
@@ -322,7 +315,7 @@ void PlaybackSession::applyItemSettings()
     if (m_target->supports(Capability::SubtitleDelay)) m_target->setSubtitleDelay(m_subtitleDelay);
     if (m_target->supports(Capability::AudioDelay))    m_target->setAudioDelay(m_audioDelay);
     if (m_target->supports(Capability::AbLoop))        m_target->setAbLoop(-1, -1);
-    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspect);
+    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspectRatio);
     if (m_target->supports(Capability::Crop))          m_target->setCrop(m_crop);
     if (m_target->supports(Capability::Crop))          m_target->setScreenFit(m_screenFit);
 }

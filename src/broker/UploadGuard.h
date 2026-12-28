@@ -12,15 +12,11 @@
 // under, passed to libtorrent as add_torrent_params::userdata (a pointer to
 // that std::string, read only while the torrent is being added).
 
+#include "Common.h"
+
 #include <libtorrent/extensions.hpp>
 #include <libtorrent/peer_connection_handle.hpp>
 #include <libtorrent/settings_pack.hpp>
-
-#include <atomic>
-#include <map>
-#include <memory>
-#include <mutex>
-#include <string>
 
 namespace cj::broker_detail {
 

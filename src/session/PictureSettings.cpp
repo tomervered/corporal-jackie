@@ -1,23 +1,13 @@
 #include "PlaybackSession.h"
-#include "Logging.h"
-
-#include <algorithm>
-#include <iterator>
-#include <utility>
 
 namespace cj {
 
 namespace {
 // The shapes offered for Aspect ratio and Crop (empty: automatic / none),
 // widest last.
-const QStringList kPictureShapes = {QString(), QStringLiteral("16:9"), QStringLiteral("4:3"),
-                                   QStringLiteral("1:1"), QStringLiteral("1.85:1"), QStringLiteral("2:1"),
-                                   QStringLiteral("21:9"), QStringLiteral("2.35:1"), QStringLiteral("2.39:1")};
-
-QString shapeAfter(const QString& current)
-{
-    return kPictureShapes.at((kPictureShapes.indexOf(current) + 1) % kPictureShapes.size());
-}
+const QStringList kPictureShapes = {QString(), u"16:9"_s, u"4:3"_s,
+                                   u"1:1"_s, u"1.85:1"_s, u"2:1"_s,
+                                   u"21:9"_s, u"2.35:1"_s, u"2.39:1"_s};
 
 // "16:9" or "2.35:1" -> width/height.
 double ratioOf(const QString& text)
@@ -27,8 +17,8 @@ double ratioOf(const QString& text)
     return b > 0 ? parts.at(0).toDouble() / b : 0.0;
 }
 
-// A ratio the target reports, as one of the names the app cycles through
-// when it is one of them, else as a number.
+// A ratio the target reports, as one of the shapes the app offers when
+// it is one of them, else as a number.
 QString aspectName(double ratio)
 {
     if (ratio <= 0)
@@ -78,13 +68,10 @@ int* equalizerValue(VideoEqualizer& eq, const QString& name)
 QStringList PlaybackSession::aspectRatios() const { return kPictureShapes; }
 QStringList PlaybackSession::crops() const { return kPictureShapes; }
 
-void PlaybackSession::cycleAspectRatio() { setAspectRatio(shapeAfter(m_aspect)); }
-void PlaybackSession::cycleCrop() { setCrop(shapeAfter(m_crop)); }
-
 void PlaybackSession::setAspectRatio(const QString& ratio)
 {
     if (hasMedia() && kPictureShapes.contains(ratio) && require(Capability::AspectRatio, "Aspect ratio"))
-        send(m_aspect, ratio, &PlaybackTarget::setAspectRatio, &PlaybackSession::aspectRatioChanged);
+        send(m_aspectRatio, ratio, &PlaybackTarget::setAspectRatio, &PlaybackSession::aspectRatioChanged);
 }
 
 void PlaybackSession::setCrop(const QString& ratio)
@@ -95,7 +82,7 @@ void PlaybackSession::setCrop(const QString& ratio)
 
 void PlaybackSession::setScreenFit(const QString& fit)
 {
-    static const QStringList fits = {QString(), QStringLiteral("crop"), QStringLiteral("stretch")};
+    static const QStringList fits = {QString(), u"crop"_s, u"stretch"_s};
     if (hasMedia() && fits.contains(fit) && require(Capability::Crop, "Crop"))
         send(m_screenFit, fit, &PlaybackTarget::setScreenFit, &PlaybackSession::screenFitChanged);
 }
@@ -140,25 +127,25 @@ void PlaybackSession::applyTargetSetting(const QString& name, const QVariant& va
     const double number = value.toDouble();
     if (int* part = equalizerValue(m_eq, name))
         take(*part, value.toInt(), &PlaybackSession::equalizerChanged);
-    else if (name == QLatin1String("speed"))
+    else if (name == "speed"_L1)
         take(m_speed, number, &PlaybackSession::speedChanged);
-    else if (name == QLatin1String("subtitleDelay"))
+    else if (name == "subtitleDelay"_L1)
         take(m_subtitleDelay, number, &PlaybackSession::subtitleDelayChanged);
-    else if (name == QLatin1String("audioDelay"))
+    else if (name == "audioDelay"_L1)
         take(m_audioDelay, number, &PlaybackSession::audioDelayChanged);
-    else if (name == QLatin1String("subtitleScale"))
+    else if (name == "subtitleScale"_L1)
         take(m_subtitleScale, number, &PlaybackSession::subtitleScaleChanged);
-    else if (name == QLatin1String("abLoopA"))
-        take(m_abA, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
-    else if (name == QLatin1String("abLoopB"))
-        take(m_abB, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
-    else if (name == QLatin1String("aspectRatio"))
-        take(m_aspect, aspectName(number), &PlaybackSession::aspectRatioChanged);
-    else if (name == QLatin1String("hardwareDecoding"))
+    else if (name == "abLoopA"_L1)
+        take(m_abLoopA, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
+    else if (name == "abLoopB"_L1)
+        take(m_abLoopB, number < 0 ? -1.0 : number, &PlaybackSession::abLoopChanged);
+    else if (name == "aspectRatio"_L1)
+        take(m_aspectRatio, aspectName(number), &PlaybackSession::aspectRatioChanged);
+    else if (name == "hardwareDecoding"_L1)
         take(m_hardwareDecoding, value.toBool(), &PlaybackSession::hardwareDecodingChanged);
-    else if (name == QLatin1String("fullScreen"))
+    else if (name == "fullScreen"_L1)
         take(m_fullScreen, value.toBool(), &PlaybackSession::fullScreenChanged);
-    else if (name == QLatin1String("upscaler")) {
+    else if (name == "upscaler"_L1) {
         const UpscalerInfo* info = upscalerNamed(value.toString());
         take(m_upscaler, info ? info->upscaler : Upscaler::Off, &PlaybackSession::upscalerChanged);
     } else
@@ -176,12 +163,12 @@ QString PlaybackSession::upscalerName(Upscaler u)
     for (const UpscalerInfo& info : kUpscalers)
         if (info.upscaler == u)
             return QString::fromLatin1(info.name);
-    return QStringLiteral("off");
+    return u"off"_s;
 }
 
 QStringList PlaybackSession::upscalers() const
 {
-    QStringList names{QStringLiteral("off")};
+    QStringList names{u"off"_s};
     for (const UpscalerInfo& info : kUpscalers)
         if (m_target->supports(info.capability))
             names << QString::fromLatin1(info.name);
@@ -191,7 +178,7 @@ QStringList PlaybackSession::upscalers() const
 void PlaybackSession::setUpscaler(const QString& name)
 {
     const UpscalerInfo* info = upscalerNamed(name);
-    if (!info && name != QLatin1String("off")) {
+    if (!info && name != "off"_L1) {
         qCInfo(lcSession) << "Unknown upscaler:" << name;
         return;
     }

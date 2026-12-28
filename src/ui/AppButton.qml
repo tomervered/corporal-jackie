@@ -40,9 +40,8 @@ AbstractButton {
             size: parent.iconSize
             color: label.color
         }
-        Text {
+        PlainText {
             id: label
-            textFormat: Text.PlainText
             x: parent.start + parent.iconRoom
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width - parent.iconRoom)

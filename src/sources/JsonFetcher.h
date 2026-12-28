@@ -5,14 +5,6 @@
 
 #include "Mailbox.h"
 
-#include <QHash>
-#include <QJsonObject>
-#include <QObject>
-#include <QPointer>
-#include <QUrl>
-
-#include <functional>
-
 class QNetworkAccessManager;
 
 namespace cj {

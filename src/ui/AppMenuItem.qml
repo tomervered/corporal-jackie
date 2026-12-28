@@ -9,8 +9,7 @@ T.MenuItem {
     leftPadding: Theme.s(compact ? 10 : 16); rightPadding: leftPadding
     font.pixelSize: Theme.bodySize
     Keys.onReturnPressed: triggered()
-    contentItem: Text {
-        textFormat: Text.PlainText
+    contentItem: PlainText {
         text: item.text
         font: item.font
         color: item.highlighted || item.activeFocus ? Theme.canvas : Theme.text

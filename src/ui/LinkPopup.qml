@@ -16,15 +16,13 @@ Popup {
     Column {
         width: parent.width
         spacing: Theme.s(10)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             text: "Open a link"
             color: Theme.text
             font.pixelSize: Theme.phone ? Theme.s(28) : Theme.tenFoot ? Theme.s(24) : Theme.s(21)
             font.weight: Font.ExtraBold
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "A magnet link, a torrent info hash, or a web address of a video."

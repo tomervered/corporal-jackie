@@ -10,23 +10,18 @@
 // the value under keyRole.
 
 #include <QAbstractListModel>
-#include <QVariantList>
+#include "Common.h"
 
 namespace cj {
 
 class KeyedListModel : public QAbstractListModel
 {
     Q_OBJECT
-    Q_PROPERTY(QVariantList values READ values WRITE setValues NOTIFY valuesChanged)
-    Q_PROPERTY(QString keyRole READ keyRole WRITE setKeyRole NOTIFY keyRoleChanged)
+    CJ_PROPERTY(QVariantList, values, setValues, valuesChanged)
+    CJ_PROPERTY(QString, keyRole, setKeyRole, keyRoleChanged, u"key"_s)
 
 public:
     using QAbstractListModel::QAbstractListModel;
-
-    QVariantList values() const { return m_values; }
-    void setValues(const QVariantList& values);
-    QString keyRole() const { return m_keyRole; }
-    void setKeyRole(const QString& role);
 
     int rowCount(const QModelIndex& parent = {}) const override;
     QVariant data(const QModelIndex& index, int role) const override;
@@ -40,9 +35,6 @@ signals:
 
 private:
     QString keyOf(const QVariant& value) const;
-
-    QVariantList m_values;
-    QString m_keyRole = QStringLiteral("key");
 };
 
 } // namespace cj

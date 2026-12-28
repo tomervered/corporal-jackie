@@ -49,8 +49,7 @@ ItemDelegate {
             width: rowItem.tv ? Theme.s(50) : Theme.s(42); height: width
             radius: rowItem.tv ? Theme.s(13) : Theme.s(11)
             color: Theme.mix(Theme.accent, rowItem.lit ? Theme.text : Theme.canvas, rowItem.badgeStrength)
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 anchors.centerIn: parent
                 text: rowItem.badge
                 color: rowItem.ink
@@ -64,8 +63,7 @@ ItemDelegate {
             width: parent.width - x - (trail.item ? trail.width + Theme.s(8) : 0)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.s(2)
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 text: rowItem.primary + (rowItem.progress >= 1 ? "   ✓ Watched" : "")
                 color: rowItem.ink
@@ -73,8 +71,7 @@ ItemDelegate {
                 font.weight: rowItem.tv ? Font.Bold : rowItem.card ? Font.DemiBold : Font.Normal
                 elide: Text.ElideRight
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
                 visible: text !== ""
                 text: rowItem.secondary

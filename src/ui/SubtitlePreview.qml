@@ -30,10 +30,9 @@ Rectangle {
     Repeater {
         // Two rings of 16, so a thick outline has no gaps.
         model: parent.outlineWidth > 0 ? 32 : 0
-        Text {
+        PlainText {
             required property int index
             readonly property real reach: sample.parent.outlineWidth * (index < 16 ? 1 : 0.5)
-            textFormat: Text.PlainText
             x: sample.x + Math.cos((index % 16) * Math.PI / 8) * reach
             y: sample.y + Math.sin((index % 16) * Math.PI / 8) * reach
             text: sample.text
@@ -41,8 +40,7 @@ Rectangle {
             color: "black"
         }
     }
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         id: sample
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: Math.round(parent.height * 0.05) }
         text: "This is what subtitles look like"

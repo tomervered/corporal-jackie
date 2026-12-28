@@ -57,8 +57,7 @@ Rectangle {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: Theme.s(48)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { left: parent.left; leftMargin: Theme.s(20); verticalCenter: parent.verticalCenter }
             text: "Keyboard shortcuts"
             color: Theme.pText
@@ -104,8 +103,7 @@ Rectangle {
                         Column {
                             required property var modelData
                             width: body.columnWidth
-                            Text {
-                                textFormat: Text.PlainText
+                            PlainText {
                                 text: parent.modelData[0]
                                 color: Theme.pMuted
                                 font.pixelSize: Theme.smallSize
@@ -119,8 +117,7 @@ Rectangle {
                                     required property var modelData
                                     width: body.columnWidth
                                     height: Theme.s(27)
-                                    Text {
-                                        textFormat: Text.PlainText
+                                    PlainText {
                                         anchors { left: parent.left; right: cap.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
                                         text: keyRow.modelData[0]
                                         color: Theme.pText
@@ -135,9 +132,8 @@ Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.pCanvas
                                         border.color: Theme.pLine
-                                        Text {
+                                        PlainText {
                                             id: capText
-                                            textFormat: Text.PlainText
                                             anchors.centerIn: parent
                                             text: keyRow.modelData[1]
                                             color: Theme.pText

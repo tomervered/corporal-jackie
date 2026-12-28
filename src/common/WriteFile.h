@@ -1,8 +1,7 @@
 #pragma once
 // Saves a file whole or not at all: a crash or a full disk leaves the old one.
 
-#include <QByteArray>
-#include <QString>
+#include "Common.h"
 
 namespace cj {
 

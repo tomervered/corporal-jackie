@@ -6,11 +6,6 @@
 
 #include "SourceTypes.h"
 
-#include <QObject>
-
-#include <functional>
-#include <optional>
-
 namespace cj {
 
 class SourceAdapter : public QObject
@@ -54,10 +49,7 @@ public:
     // with an empty list), so the fast ones show up without waiting for the
     // slowest; called once with an empty list when none is asked.
     using SubtitlesDone = std::function<void(const QList<SubtitleSource>& subtitles)>;
-    virtual void fetchSubtitles(const QString& /*type*/, const QString& /*videoId*/, SubtitlesDone done)
-    {
-        done({});
-    }
+    virtual void fetchSubtitles(const QString& /*type*/, const QString& /*videoId*/, SubtitlesDone done) { done({}); }
 
 signals:
     void catalogsChanged();

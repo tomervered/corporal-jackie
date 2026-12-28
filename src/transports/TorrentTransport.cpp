@@ -1,15 +1,10 @@
 #include "TorrentTransport.h"
 
-#include "Logging.h"
 #include "StreamBroker.h"
-
-#include <QDir>
-#include <QFileInfo>
 
 #include <mpv/client.h>
 #include <mpv/stream_cb.h>
 
-#include <mutex>
 #include <unordered_map>
 
 namespace cj {
@@ -122,15 +117,9 @@ int64_t seekStream(void* cookie, int64_t offset)
     return offset;
 }
 
-int64_t streamSize(void* cookie)
-{
-    return streamOf(cookie)->handle->size();
-}
+int64_t streamSize(void* cookie) { return streamOf(cookie)->handle->size(); }
 
-void closeStream(void* cookie)
-{
-    delete takeStream(cookie);
-}
+void closeStream(void* cookie) { delete takeStream(cookie); }
 
 // Makes a read that is waiting for pieces give up. May come after
 // closeStream, so it looks the cookie up instead of trusting it.

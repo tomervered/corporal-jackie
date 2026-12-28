@@ -2,12 +2,7 @@
 
 #include "FilePicker.h"
 
-#include <QDate>
-#include <QDir>
-#include <QFileInfo>
 #include <QGuiApplication>
-#include <QLocale>
-#include <QRegularExpression>
 
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
@@ -19,7 +14,7 @@ namespace {
 // "Videos (*.mkv *.mp4)" -> {"*.mkv", "*.mp4"}; "*" for all files.
 QStringList patternsOf(const QString& filter)
 {
-    static const QRegularExpression inside(QStringLiteral("\\(([^)]*)\\)"));
+    static const QRegularExpression inside(u"\\(([^)]*)\\)"_s);
     return inside.match(filter).captured(1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
 }
 
@@ -72,7 +67,7 @@ void FileList::enter(const QString& folder)
         for (const auto& [name, path] : drives)
             m_drives.append({name, path});
 #else
-        m_drives.append({QStringLiteral("Home"), QDir::homePath()});
+        m_drives.append({u"Home"_s, QDir::homePath()});
 #endif
     }
     // A USB stick may be gone since.
@@ -96,14 +91,13 @@ void FileList::fill()
     m_paths.clear();
     m_note.clear();
     const auto add = [this](const char* kind, const QString& name, const QString& detail, const QString& path) {
-        m_rows.append(QVariantMap{{QStringLiteral("kind"), QString::fromLatin1(kind)},
-                                  {QStringLiteral("name"), name}, {QStringLiteral("detail"), detail}});
+        m_rows.append(QVariantMap{{u"kind"_s, QString::fromLatin1(kind)},
+                                  {u"name"_s, name}, {u"detail"_s, detail}});
         m_paths.append(path);
     };
     const bool allowed = mayRead();
     if (!allowed)
-        add("access", QStringLiteral("Allow access to files"),
-            QStringLiteral("Android hides the files on this device until you allow it."), {});
+        add("access", u"Allow access to files"_s, u"Android hides the files on this device until you allow it."_s, {});
 
     if (m_folder.isEmpty()) {
         for (const Drive& drive : std::as_const(m_drives))
@@ -113,14 +107,14 @@ void FileList::fill()
     }
 
     if (m_picker->mode() == FilePicker::Folder)
-        add("take", QStringLiteral("Use this folder"), {}, m_folder);
+        add("take", u"Use this folder"_s, {}, m_folder);
     if (m_picker->mode() == FilePicker::SaveFile) {
-        const QString name = QStringLiteral("corporal-jackie-") + QDate::currentDate().toString(Qt::ISODate);
+        const QString name = u"corporal-jackie-"_s + QDate::currentDate().toString(Qt::ISODate);
         const QUrl file = FilePicker::withSuffix(QUrl::fromLocalFile(QDir(m_folder).filePath(name)), m_picker->defaultSuffix());
-        add("take", QStringLiteral("Save here"), file.fileName(), file.toLocalFile());
+        add("take", u"Save here"_s, file.fileName(), file.toLocalFile());
     }
     if (m_folder != driveOf(m_folder) || m_drives.size() > 1)
-        add("up", QStringLiteral("Up"), {}, {});
+        add("up", u"Up"_s, {}, {});
 
     const QDir dir(m_folder);
     const auto sorting = QDir::Name | QDir::IgnoreCase;   // Android's libc has no locale sorting
@@ -134,7 +128,7 @@ void FileList::fill()
         for (const QFileInfo& info : files)
             add("file", info.fileName(), QLocale().formattedDataSize(info.size()), info.filePath());
         if (files.isEmpty() && folders.isEmpty() && allowed)
-            m_note = QStringLiteral("No files of this kind here: ") + patterns.join(QLatin1Char(' '));
+            m_note = u"No files of this kind here: "_s + patterns.join(QLatin1Char(' '));
     }
     emit rowsChanged();
 }
@@ -143,15 +137,15 @@ void FileList::choose(int row)
 {
     if (!isOpen() || row < 0 || row >= m_rows.size())
         return;
-    const QString kind = m_rows.at(row).toMap().value(QStringLiteral("kind")).toString();
+    const QString kind = m_rows.at(row).toMap().value(u"kind"_s).toString();
     const QString path = m_paths.at(row);
-    if (kind == QLatin1String("access")) {
+    if (kind == "access"_L1) {
 #ifdef Q_OS_ANDROID
         askAndroidStorage();
 #endif
-    } else if (kind == QLatin1String("up")) {
+    } else if (kind == "up"_L1) {
         back();
-    } else if (kind == QLatin1String("folder")) {
+    } else if (kind == "folder"_L1) {
         enter(path);
     } else {
         m_lastFolder = m_folder;

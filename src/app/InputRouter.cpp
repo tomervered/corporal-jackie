@@ -1,20 +1,11 @@
 #include "InputRouter.h"
 
-#include "Assign.h"
-#include "Logging.h"
-
-#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
-
-#include <algorithm>
-#include <cmath>
-#include <limits>
-#include <utility>
 
 #ifdef CJ_HAVE_SDL3
 #include <SDL3/SDL.h>
@@ -48,10 +39,10 @@ InputRouter* g_router = nullptr;   // for the Android callbacks
 // The arrow key a pages' action stands for, or 0.
 int arrowOf(const QString& action)
 {
-    return action == QLatin1String("up")    ? Qt::Key_Up
-         : action == QLatin1String("down")  ? Qt::Key_Down
-         : action == QLatin1String("left")  ? Qt::Key_Left
-         : action == QLatin1String("right") ? Qt::Key_Right
+    return action == "up"_L1    ? Qt::Key_Up
+         : action == "down"_L1  ? Qt::Key_Down
+         : action == "left"_L1  ? Qt::Key_Left
+         : action == "right"_L1 ? Qt::Key_Right
                                             : 0;
 }
 
@@ -124,20 +115,6 @@ void collect(QQuickItem* item, QList<QQuickItem*>& out)
     const auto children = item->childItems();
     for (QQuickItem* child : children)
         collect(child, out);
-}
-
-void collectPressables(QQuickItem* item, QList<QQuickItem*>& out)
-{
-    if (!item->isVisible() || item->opacity() <= 0)
-        return;
-    if ((item->inherits("QQuickAbstractButton") || item->inherits("QQuickSlider")) && item->isEnabled()
-        && item->width() > 0) {
-        out.append(item);
-        return;
-    }
-    const auto children = item->childItems();
-    for (QQuickItem* child : children)
-        collectPressables(child, out);
 }
 
 // The control's own spot: a list's current entry, not the whole list.
@@ -448,10 +425,7 @@ void InputRouter::setContext(const QString& context)
     emit contextChanged();
 }
 
-QQuickItem* InputRouter::focusRoot() const
-{
-    return m_focusRoot;
-}
+QQuickItem* InputRouter::focusRoot() const { return m_focusRoot; }
 
 void InputRouter::setFocusRoot(QQuickItem* item)
 {
@@ -462,41 +436,41 @@ void InputRouter::setFocusRoot(QQuickItem* item)
 
 QString InputRouter::actionFor(const QString& context, Button button)
 {
-    if (context == QLatin1String("player")) {
+    if (context == "player"_L1) {
         switch (button) {
-        case A: return QStringLiteral("playPause");       // and show the bar
-        case B: return QStringLiteral("back");            // hide the bar, then leave
-        case X: return QStringLiteral("audioSubtitles");
+        case A: return u"playPause"_s;       // and show the bar
+        case B: return u"back"_s;            // hide the bar, then leave
+        case X: return u"audioSubtitles"_s;
         // The D-pad and the left stick move the ring: along the bar, up to
         // Back and Close, through a panel's rows (Tomer, 2026-12-14; the
         // right stick jumps the time and sets the volume).
-        case Left: return QStringLiteral("barLeft");
-        case Right: return QStringLiteral("barRight");
-        case Up: return QStringLiteral("barUp");
-        case Down: return QStringLiteral("barDown");
-        case LT: return QStringLiteral("jumpBack");       // 1 min, on while held
-        case RT: return QStringLiteral("jumpForward");
-        case LB: return QStringLiteral("prevChapter");
-        case RB: return QStringLiteral("nextChapter");
-        case View: return QStringLiteral("volume");
-        case Menu: return QStringLiteral("playerSettings");
-        case RightStick: return QStringLiteral("stats");
+        case Left: return u"barLeft"_s;
+        case Right: return u"barRight"_s;
+        case Up: return u"barUp"_s;
+        case Down: return u"barDown"_s;
+        case LT: return u"jumpBack"_s;       // 1 min, on while held
+        case RT: return u"jumpForward"_s;
+        case LB: return u"prevChapter"_s;
+        case RB: return u"nextChapter"_s;
+        case View: return u"volume"_s;
+        case Menu: return u"playerSettings"_s;
+        case RightStick: return u"stats"_s;
         default: return {};
         }
     }
     switch (button) {
-    case A: return QStringLiteral("select");
-    case B: return QStringLiteral("back");
-    case Up: return QStringLiteral("up");
-    case Down: return QStringLiteral("down");
-    case Left: return QStringLiteral("left");
-    case Right: return QStringLiteral("right");
-    case LB: return QStringLiteral("prevPage");
-    case RB: return QStringLiteral("nextPage");
-    case LT: return QStringLiteral("pageUp");
-    case RT: return QStringLiteral("pageDown");
-    case Y: return QStringLiteral("search");
-    case Menu: return QStringLiteral("menu");     // Start: continue on the first-run screen
+    case A: return u"select"_s;
+    case B: return u"back"_s;
+    case Up: return u"up"_s;
+    case Down: return u"down"_s;
+    case Left: return u"left"_s;
+    case Right: return u"right"_s;
+    case LB: return u"prevPage"_s;
+    case RB: return u"nextPage"_s;
+    case LT: return u"pageUp"_s;
+    case RT: return u"pageDown"_s;
+    case Y: return u"search"_s;
+    case Menu: return u"menu"_s;     // Start: continue on the first-run screen
     default: return {};
     }
 }
@@ -564,7 +538,7 @@ void InputRouter::fire(Button button, int repeat)
         // A TV remote's left and right: jumps while the bar is hidden
         // (Main.qml), the ring while it shows.
         if (m_lastFromRemote && (button == Left || button == Right))
-            emit action(button == Left ? QStringLiteral("remoteLeft") : QStringLiteral("remoteRight"), repeat);
+            emit action(button == Left ? u"remoteLeft"_s : u"remoteRight"_s, repeat);
         else
             emit action(name, repeat);
         return;
@@ -581,9 +555,9 @@ void InputRouter::fire(Button button, int repeat)
             arrowKey(arrow, Qt::NoModifier);
         else
             focusFirst();
-    } else if (name == QLatin1String("select")) {
+    } else if (name == "select"_L1) {
         sendKey(Qt::Key_Return);
-    } else if (name == QLatin1String("back")) {
+    } else if (name == "back"_L1) {
         sendKey(Qt::Key_Escape);
     } else {
         emit action(name, repeat);
@@ -689,18 +663,6 @@ bool InputRouter::moveFocus(int arrow)
     return true;
 }
 
-QVariantList InputRouter::pressables(QQuickItem* root) const
-{
-    QList<QQuickItem*> items;
-    if (root)
-        collectPressables(root, items);
-    QVariantList out;
-    out.reserve(items.size());
-    for (QQuickItem* item : std::as_const(items))
-        out.append(QVariant::fromValue(static_cast<QObject*>(item)));
-    return out;
-}
-
 bool InputRouter::focusFirst()
 {
     if (!m_window || !m_focusRoot)
@@ -718,7 +680,7 @@ bool InputRouter::focusFirst()
     // The top left one on screen: the page's first control. The side bar
     // comes after the page (the page is where the eye is).
     const QRectF view(QPointF(0, 0), QSizeF(m_window->size()));
-    QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(QStringLiteral("sideBar"));
+    QQuickItem* side = m_focusRoot->findChild<QQuickItem*>(u"sideBar"_s);
     QQuickItem* best = cheapest(controlsIn(m_focusRoot), [&](QQuickItem* item) {
         const QRectF r = sceneRect(item);
         return view.intersects(r) ? r.top() * 4 + r.left() + (side && isAncestor(side, item) ? 1e6 : 0) : kNotThatWay;
@@ -834,96 +796,109 @@ void InputRouter::reveal(QQuickItem* item)
     }
 }
 
+// A key as if it came from a gamepad's button.
+void InputRouter::pressFromRemote(Button button, bool down)
+{
+    m_fromRemote = true;
+    press(button, down);
+    m_fromRemote = false;
+}
+
+// Android's Back: B in the player (the panel, the ring, the bar, then the
+// video), Escape on the pages (a menu, Settings, the page before). Left
+// alone it went to mpv in the player (Tomer, 2026-12-25, Mi Box).
+bool InputRouter::backKey(const QKeyEvent& key, bool down)
+{
+    if (!m_remoteBack || key.key() != Qt::Key_Back)
+        return false;
+    if (key.isAutoRepeat())
+        return true;
+    if (inPlayer()) {
+        pressFromRemote(B, down);
+    } else if (down) {
+        setFocusMode(true);
+        sendKey(Qt::Key_Escape);
+    }
+    return true;
+}
+
+// A TV remote in the player works like a gamepad's D-pad and A (Tomer,
+// 2026-12-13): left and right walk the bar's buttons, up and down are
+// the volume, OK presses. The router repeats a held key itself.
+bool InputRouter::remoteKeyInPlayer(const QKeyEvent& key, bool down)
+{
+    if (!m_tvDevice || !inPlayer() || (key.modifiers() & ~Qt::KeypadModifier))
+        return false;
+    Button button = ButtonCount;
+    switch (key.key()) {
+    case Qt::Key_Up: button = Up; break;
+    case Qt::Key_Down: button = Down; break;
+    case Qt::Key_Left: button = Left; break;
+    case Qt::Key_Right: button = Right; break;
+    case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
+    default: return false;
+    }
+    if (!key.isAutoRepeat())
+        pressFromRemote(button, down);
+    return true;
+}
+
+// The keys that move the focus on the pages, and OK. True when the key is
+// done with.
+bool InputRouter::keyDown(const QKeyEvent& key)
+{
+    switch (key.key()) {
+    case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right: {
+        if (inPlayer())
+            return false;
+        setFocusMode(true);
+        if (key.modifiers() & ~Qt::KeypadModifier)
+            return false;   // Shift+arrows select text, Alt+Left is Back
+        QQuickItem* item = m_window->activeFocusItem();
+        QQuickItem* focused = controlOf(item);
+        const bool inPages = item && m_focusRoot
+                             && (item == m_focusRoot.data() || isAncestor(m_focusRoot, item));
+        if (!item || (inPages && (!focused || !isAncestor(m_focusRoot, focused))))
+            focusFirst();
+        else
+            arrowKey(key.key(), key.modifiers());
+        return true;
+    }
+    case Qt::Key_Select:
+        // A TV remote's middle button: Enter, as on the keyboard.
+        setFocusMode(true);
+        if (!key.isAutoRepeat())
+            selectDown();
+        return true;
+    case Qt::Key_Tab: case Qt::Key_Backtab: case Qt::Key_Enter:
+        setFocusMode(true);
+        return false;
+    default:
+        return false;
+    }
+}
+
+bool InputRouter::keyEvent(const QKeyEvent& key, bool down)
+{
+    if (backKey(key, down) || remoteKeyInPlayer(key, down))
+        return true;
+    if (down)
+        return keyDown(key);
+    if (key.key() != Qt::Key_Select || key.isAutoRepeat())
+        return false;
+    selectUp();
+    return true;
+}
+
 bool InputRouter::eventFilter(QObject* watched, QEvent* event)
 {
     if (!m_watched || watched != m_watched || m_resending)
         return QObject::eventFilter(watched, event);
-    // Android's Back: B in the player (the panel, the ring, the bar, then the
-    // video), Escape on the pages (a menu, Settings, the page before). Left
-    // alone it went to mpv in the player (Tomer, 2026-12-25, Mi Box).
-    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_remoteBack
-        && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Back) {
-        auto* key = static_cast<QKeyEvent*>(event);
-        if (key->isAutoRepeat())
-            return true;
-        if (inPlayer()) {
-            m_fromRemote = true;
-            press(B, event->type() == QEvent::KeyPress);
-            m_fromRemote = false;
-        } else if (event->type() == QEvent::KeyPress) {
-            setFocusMode(true);
-            sendKey(Qt::Key_Escape);
-        }
-        return true;
-    }
-    // A TV remote in the player works like a gamepad's D-pad and A (Tomer,
-    // 2026-12-13): left and right walk the bar's buttons, up and down are
-    // the volume, OK presses. The router repeats a held key itself.
-    if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && m_tvDevice
-        && inPlayer()) {
-        auto* key = static_cast<QKeyEvent*>(event);
-        Button button = ButtonCount;
-        switch (key->key()) {
-        case Qt::Key_Up: button = Up; break;
-        case Qt::Key_Down: button = Down; break;
-        case Qt::Key_Left: button = Left; break;
-        case Qt::Key_Right: button = Right; break;
-        case Qt::Key_Select: case Qt::Key_Enter: case Qt::Key_Return: button = A; break;
-        default: break;
-        }
-        if (button != ButtonCount && !(key->modifiers() & ~Qt::KeypadModifier)) {
-            if (!key->isAutoRepeat()) {
-                m_fromRemote = true;
-                press(button, event->type() == QEvent::KeyPress);
-                m_fromRemote = false;
-            }
-            return true;
-        }
-    }
     switch (event->type()) {
-    case QEvent::KeyPress: {
-        auto* key = static_cast<QKeyEvent*>(event);
-        switch (key->key()) {
-        case Qt::Key_Up: case Qt::Key_Down: case Qt::Key_Left: case Qt::Key_Right:
-            if (inPlayer())
-                break;
-            setFocusMode(true);
-            if (key->modifiers() & ~Qt::KeypadModifier)
-                break;   // Shift+arrows select text, Alt+Left is Back
-            {
-                QQuickItem* item = m_window->activeFocusItem();
-                QQuickItem* focused = controlOf(item);
-                const bool inPages = item && m_focusRoot
-                                     && (item == m_focusRoot.data() || isAncestor(m_focusRoot, item));
-                if (!item || (inPages && (!focused || !isAncestor(m_focusRoot, focused)))) {
-                    focusFirst();
-                    return true;
-                }
-            }
-            arrowKey(key->key(), key->modifiers());
-            return true;
-        case Qt::Key_Tab: case Qt::Key_Backtab:
-            setFocusMode(true);
-            break;
-        case Qt::Key_Select: case Qt::Key_Enter:
-            // A TV remote's middle button: Enter, as on the keyboard.
-            setFocusMode(true);
-            if (key->key() == Qt::Key_Select) {
-                if (!key->isAutoRepeat())
-                    selectDown();
-                return true;
-            }
-            break;
-        default:
-            break;
-        }
-        break;
-    }
+    case QEvent::KeyPress:
     case QEvent::KeyRelease:
-        if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Select && !static_cast<QKeyEvent*>(event)->isAutoRepeat()) {
-            selectUp();
+        if (keyEvent(*static_cast<QKeyEvent*>(event), event->type() == QEvent::KeyPress))
             return true;
-        }
         break;
     case QEvent::MouseMove: {
         const QPointF pos = static_cast<QMouseEvent*>(event)->scenePosition();
@@ -1001,9 +976,9 @@ void InputRouter::rightStick()
     QString want;
     if (inPlayer() && push >= (m_rightAction.isEmpty() ? kStickOn : kStickOff)) {
         if (std::abs(x) >= std::abs(y))
-            want = x < 0 ? QStringLiteral("seekBack") : QStringLiteral("seekForward");
+            want = x < 0 ? u"seekBack"_s : u"seekForward"_s;
         else
-            want = y < 0 ? QStringLiteral("volumeUp") : QStringLiteral("volumeDown");
+            want = y < 0 ? u"volumeUp"_s : u"volumeDown"_s;
     }
     if (!assign(m_rightAction, want))
         return;
@@ -1012,7 +987,7 @@ void InputRouter::rightStick()
     if (want.isEmpty())
         return;
     emit action(want, 0);
-    m_rightRepeat.start(want.startsWith(QLatin1String("seek")) ? 300 : 150);
+    m_rightRepeat.start(want.startsWith("seek"_L1) ? 300 : 150);
 }
 
 void InputRouter::setGamepads(int count, const QString& name)

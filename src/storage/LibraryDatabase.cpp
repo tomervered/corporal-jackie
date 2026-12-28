@@ -2,25 +2,11 @@
 #include "LibraryBackupFormat.h"
 
 #include "LinkRules.h"
-#include "Logging.h"
-
-#include <QDateTime>
-#include <QDir>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QSet>
-#include <QUrlQuery>
 
 #include <sqlite3.h>
 
-#include <algorithm>
-#include <cmath>
-#include <condition_variable>
 #include <deque>
 #include <future>
-#include <iterator>
-#include <mutex>
-#include <thread>
 
 namespace cj {
 
@@ -68,6 +54,8 @@ void noteError(sqlite3* db, const char* what = nullptr)
     qCWarning(lcStorage).noquote() << "SQL error:" << t_lastError;
 }
 
+QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
+
 // A prepared statement: binds its values in order, reads Qt types, and
 // finalizes itself.
 class Statement
@@ -78,12 +66,15 @@ public:
     {
         if (sqlite3_prepare_v2(db, sql, -1, &m_s, nullptr) != SQLITE_OK)
             noteError(db);
-        [[maybe_unused]] int index = 0;
-        (bind(++index, values), ...);
+        (add(values), ...);
     }
     ~Statement() { sqlite3_finalize(m_s); }
     Statement(const Statement&) = delete;
     Statement& operator=(const Statement&) = delete;
+
+    // Binds the next value.
+    template <typename Value>
+    void add(const Value& value) { bind(++m_bound, value); }
 
     bool step() { return m_s && sqlite3_step(m_s) == SQLITE_ROW; }
     bool run()
@@ -106,7 +97,20 @@ public:
     }
     QJsonDocument json(int col) const { return QJsonDocument::fromJson(text(col).toUtf8()); }
     qint64 integer(int col) const { return sqlite3_column_int64(m_s, col); }
-    double real(int col) const { return sqlite3_column_double(m_s, col); }
+    void read(int col, QString& out) const { out = text(col); }
+    void read(int col, double& out) const { out = sqlite3_column_double(m_s, col); }
+    void read(int col, PlayableSource& out) const { out = LibraryDatabase::sourceFromJson(json(col).object()); }
+    template <std::integral Number>
+    void read(int col, Number& out) const { out = Number(integer(col)); }
+    // One row as a T: its fields in the order of backup::eachField.
+    template <typename T>
+    T row() const
+    {
+        T out;
+        int col = 0;
+        backup::eachField(out, [&](const char*, auto& field) { read(col++, field); });
+        return out;
+    }
 
 private:
     void bind(int i, const QString& v)
@@ -117,11 +121,11 @@ private:
     void bind(int i, double v) { sqlite3_bind_double(m_s, i, v); }
     void bind(int i, qint64 v) { sqlite3_bind_int64(m_s, i, v); }
     void bind(int i, int v) { sqlite3_bind_int(m_s, i, v); }
+    void bind(int i, const PlayableSource& v) { bind(i, compactJson(QJsonDocument(LibraryDatabase::sourceToJson(v)))); }
 
     sqlite3_stmt* m_s = nullptr;
+    int m_bound = 0;
 };
-
-QString compactJson(const QJsonDocument& json) { return QString::fromUtf8(json.toJson(QJsonDocument::Compact)); }
 
 bool exec(sqlite3* db, const char* sql)
 {
@@ -169,15 +173,9 @@ bool emptyWal(sqlite3* db)
     return true;
 }
 
-QString settingToText(const QVariant& v)
-{
-    return compactJson(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)}));
-}
+QString settingToText(const QVariant& v) { return compactJson(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)})); }
 
-QVariant settingFromText(const QString& t)
-{
-    return QJsonDocument::fromJson(t.toUtf8()).array().at(0).toVariant();
-}
+QVariant settingFromText(const QString& t) { return QJsonDocument::fromJson(t.toUtf8()).array().at(0).toVariant(); }
 
 // A magnet reduced to what names the video: its info hash and file. The
 // rest (trackers, which for a private site hold a passkey; peers; the name)
@@ -187,20 +185,20 @@ QString stableMagnet(const QString& magnet)
     const QUrlQuery query(magnet.mid(magnet.indexOf(QLatin1Char('?')) + 1));
     QString hash, file;
     for (const auto& [key, value] : query.queryItems(QUrl::FullyDecoded)) {
-        if (key == QLatin1String("xt") && value.startsWith(QLatin1String("urn:btih:"), Qt::CaseInsensitive) && hash.isEmpty())
+        if (key == "xt"_L1 && value.startsWith("urn:btih:"_L1, Qt::CaseInsensitive) && hash.isEmpty())
             hash = value.mid(9).toLower();
-        else if (key == QLatin1String("so") && file.isEmpty())
+        else if (key == "so"_L1 && file.isEmpty())
             file = value;
     }
     if (hash.isEmpty())
         return magnet;
-    QString out = QStringLiteral("magnet:?xt=urn:btih:") + hash;
+    QString out = u"magnet:?xt=urn:btih:"_s + hash;
     if (!file.isEmpty())
-        out += QStringLiteral("&so=") + file;
+        out += u"&so="_s + file;
     return out;
 }
 
-bool isMagnet(const QString& text) { return text.startsWith(QLatin1String("magnet:"), Qt::CaseInsensitive); }
+bool isMagnet(const QString& text) { return text.startsWith("magnet:"_L1, Qt::CaseInsensitive); }
 
 // A magnet as a shareable export keeps it: the stable form when it has a
 // BitTorrent v1 hash, otherwise only its xt and so parts. Trackers (which
@@ -215,22 +213,19 @@ QString shareableMagnet(const QString& magnet)
     const QUrlQuery query(magnet.mid(magnet.indexOf(QLatin1Char('?')) + 1));
     QUrlQuery kept;
     for (const auto& [key, value] : query.queryItems(QUrl::FullyDecoded))
-        if (key == QLatin1String("xt") || key == QLatin1String("so"))
+        if (key == "xt"_L1 || key == "so"_L1)
             kept.addQueryItem(key, value);
-    return kept.isEmpty() ? QString() : QStringLiteral("magnet:?") + kept.toString(QUrl::FullyEncoded);
+    return kept.isEmpty() ? QString() : u"magnet:?"_s + kept.toString(QUrl::FullyEncoded);
 }
 
 // A link that may let whoever holds it in: a user:password, a query
 // (signed links), a fragment.
-bool carriesSecrets(const QUrl& url)
-{
-    return !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment();
-}
+bool carriesSecrets(const QUrl& url) { return !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment(); }
 
 bool isWeb(const QUrl& url)
 {
     const QString scheme = url.scheme().toLower();
-    return scheme == QLatin1String("http") || scheme == QLatin1String("https");
+    return scheme == "http"_L1 || scheme == "https"_L1;
 }
 
 // What a shareable export keeps of a history entry, or nothing.
@@ -267,9 +262,9 @@ std::optional<HistoryEntry> shareable(const HistoryEntry& e)
     }
     // A link key is rebuilt from what is left of the source. With nothing
     // left (an add-on entry), the add-on's own key names the video.
-    if (out.key.startsWith(QLatin1String("url:"))) {
+    if (out.key.startsWith("url:"_L1)) {
         if (!s.url.isEmpty() || !s.origin.isEmpty())
-            out.key = QStringLiteral("url:") + LibraryDatabase::sourceKey(s);
+            out.key = u"url:"_s + LibraryDatabase::sourceKey(s);
         else if (!e.adapter.isEmpty() && !e.itemId.isEmpty())
             out.key = e.adapter + QLatin1Char(':') + e.itemId + QLatin1Char(':') + e.videoId;
         else
@@ -281,10 +276,7 @@ std::optional<HistoryEntry> shareable(const HistoryEntry& e)
 // An add-on link is shareable only when it is the bare manifest: anything
 // before /manifest.json, or a query, is how add-ons store their settings,
 // API keys included.
-bool isBareManifest(const QUrl& url)
-{
-    return isWeb(url) && !carriesSecrets(url) && url.path() == QLatin1String("/manifest.json");
-}
+bool isBareManifest(const QUrl& url) { return isWeb(url) && !carriesSecrets(url) && url.path() == "/manifest.json"_L1; }
 
 // The link schemes an imported source may have.
 bool isImportableLink(const QString& text)
@@ -293,8 +285,7 @@ bool isImportableLink(const QString& text)
         return true;
     const QUrl url(text);
     const QString scheme = url.scheme().toLower();
-    return url.isValid()
-        && (isWeb(url) || scheme == QLatin1String("file") || scheme == QLatin1String("torrent"));
+    return url.isValid() && (isWeb(url) || scheme == "file"_L1 || scheme == "torrent"_L1);
 }
 
 QString keyOf(const HistoryEntry& e) { return e.key; }
@@ -337,21 +328,19 @@ void mergeNewestFirst(QList<T>& list, const QList<T>& incoming)
 
 bool writeEntry(sqlite3* db, const HistoryEntry& e)
 {
-    return Statement(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
-                         " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
-                         " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
-                     e.key, e.adapter, e.provider, e.itemId, e.itemType, e.itemName, e.poster, e.videoId, e.videoTitle,
-                     e.season, e.episode, compactJson(QJsonDocument(LibraryDatabase::sourceToJson(e.source))),
-                     e.position, e.duration, e.updatedAt, int(e.finished))
-        .run();
+    Statement s(db, "INSERT OR REPLACE INTO history(key, adapter, provider, item_id, item_type, item_name, poster,"
+                    " video_id, video_title, season, episode, source, position, duration, updated_at, finished)"
+                    " VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)");
+    backup::eachField(e, [&](const char*, const auto& field) { s.add(field); });
+    return s.run();
 }
 
 bool writeItem(sqlite3* db, const LibraryItem& i)
 {
-    return Statement(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
-                         " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                     i.key(), i.adapter, i.provider, i.itemId, i.type, i.name, i.poster, i.releaseInfo, i.addedAt)
-        .run();
+    Statement s(db, "INSERT OR REPLACE INTO library(key, adapter, provider, item_id, type, name, poster,"
+                    " release_info, added_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)", i.key());
+    backup::eachField(i, [&](const char*, const auto& field) { s.add(field); });
+    return s.run();
 }
 
 QString seriesEpisodesJson(const QList<SeriesEpisode>& episodes)
@@ -527,13 +516,13 @@ QString updateSchema(sqlite3* db)
             version = int(s.integer(0));
     }
     if (version > LibraryDatabase::kSchemaVersion)
-        return QStringLiteral("The database is from a newer version of the app (schema %1).").arg(version);
+        return u"The database is from a newer version of the app (schema %1)."_s.arg(version);
     for (int v = version; v < LibraryDatabase::kSchemaVersion; ++v) {
         exec(db, "BEGIN");
         const QByteArray bump = "PRAGMA user_version=" + QByteArray::number(v + 1);
         if (!exec(db, kMigrations[v]) || !exec(db, bump.constData())) {
             exec(db, "ROLLBACK");
-            return QStringLiteral("Updating the database to schema %1 failed.").arg(v + 1);
+            return u"Updating the database to schema %1 failed."_s.arg(v + 1);
         }
         exec(db, "COMMIT");
         qCInfo(lcStorage) << "Database schema now at version" << v + 1;
@@ -592,24 +581,9 @@ QList<HistoryEntry> loadHistory(sqlite3* db)
                     " video_title, season, episode, source, position, duration, updated_at, finished"
                     " FROM history ORDER BY updated_at DESC");
     while (s.step()) {
-        HistoryEntry e;
-        e.key = s.text(0);
-        e.adapter = s.text(1);
-        e.provider = s.text(2);
-        e.itemId = s.text(3);
-        e.itemType = s.text(4);
-        e.itemName = s.text(5);
+        auto e = s.row<HistoryEntry>();
         // Rows saved before posters were checked may hold any link.
-        e.poster = links::imageLinkOrEmpty(s.text(6));
-        e.videoId = s.text(7);
-        e.videoTitle = s.text(8);
-        e.season = int(s.integer(9));
-        e.episode = int(s.integer(10));
-        e.source = LibraryDatabase::sourceFromJson(s.json(11).object());
-        e.position = s.real(12);
-        e.duration = s.real(13);
-        e.updatedAt = s.integer(14);
-        e.finished = s.integer(15) != 0;
+        e.poster = links::imageLinkOrEmpty(e.poster);
         history.append(e);
     }
     return history;
@@ -639,15 +613,8 @@ QList<LibraryItem> loadLibrary(sqlite3* db)
     Statement s(db, "SELECT adapter, provider, item_id, type, name, poster, release_info, added_at"
                     " FROM library ORDER BY added_at DESC");
     while (s.step()) {
-        LibraryItem i;
-        i.adapter = s.text(0);
-        i.provider = s.text(1);
-        i.itemId = s.text(2);
-        i.type = s.text(3);
-        i.name = s.text(4);
-        i.poster = links::imageLinkOrEmpty(s.text(5));
-        i.releaseInfo = s.text(6);
-        i.addedAt = s.integer(7);
+        auto i = s.row<LibraryItem>();
+        i.poster = links::imageLinkOrEmpty(i.poster);
         library.append(i);
     }
     return library;
@@ -660,9 +627,9 @@ void moveOldMagnetKeys(sqlite3* db, QList<HistoryEntry>& history)
 {
     QList<std::pair<QString, QString>> renames;  // old key, new key
     for (HistoryEntry& e : history) {
-        if (!e.key.startsWith(QLatin1String("url:")) || !isMagnet(e.source.origin))
+        if (!e.key.startsWith("url:"_L1) || !isMagnet(e.source.origin))
             continue;
-        const QString key = QStringLiteral("url:") + LibraryDatabase::sourceKey(e.source);
+        const QString key = u"url:"_s + LibraryDatabase::sourceKey(e.source);
         if (key != e.key)
             renames.append({std::exchange(e.key, key), key});
     }
@@ -701,7 +668,7 @@ LibraryDatabase::LibraryDatabase(const QString& file, QObject* parent)
     // waits for the database, at start.
     m_worker->run([this](sqlite3* db) {
         if (!db) {
-            m_error = QStringLiteral("The database could not be opened.");
+            m_error = u"The database could not be opened."_s;
             return;
         }
         if (const QString problem = updateSchema(db); !problem.isEmpty()) {
@@ -710,9 +677,9 @@ LibraryDatabase::LibraryDatabase(const QString& file, QObject* parent)
         }
         m_settings = loadSettings(db);
         const QSet<QString> saved = listsEverSaved(db);
-        if (saved.contains(QStringLiteral("stored.addons")))
+        if (saved.contains(u"stored.addons"_s))
             m_addons = loadAddons(db);
-        if (saved.contains(QStringLiteral("stored.folders")))
+        if (saved.contains(u"stored.folders"_s))
             m_folders = loadFolders(db);
         m_history = loadHistory(db);
         m_library = loadLibrary(db);
@@ -721,7 +688,7 @@ LibraryDatabase::LibraryDatabase(const QString& file, QObject* parent)
         m_open = true;
     });
     if (m_open)
-        qCInfo(lcStorage).noquote() << "Database" << (file.isEmpty() ? QStringLiteral("(in memory)") : file) << ":"
+        qCInfo(lcStorage).noquote() << "Database" << (file.isEmpty() ? u"(in memory)"_s : file) << ":"
                                     << m_history.size() << "history entries," << m_library.size() << "library items";
     else
         qCCritical(lcStorage).noquote() << m_error;
@@ -740,7 +707,7 @@ void LibraryDatabase::write(std::function<bool(sqlite3*)> job)
         t_lastError.clear();
         if (db && job(db))
             return;
-        setWriteError(t_lastError.isEmpty() ? QStringLiteral("no database") : t_lastError);
+        setWriteError(t_lastError.isEmpty() ? u"no database"_s : t_lastError);
     });
 }
 
@@ -748,7 +715,7 @@ void LibraryDatabase::setWriteError(const QString& cause)
 {
     {
         std::lock_guard lock(m_errorMutex);
-        m_error = QStringLiteral("Saving to the database failed (%1). Recent changes may be lost when the app closes.").arg(cause);
+        m_error = u"Saving to the database failed (%1). Recent changes may be lost when the app closes."_s.arg(cause);
     }
     qCCritical(lcStorage).noquote() << "Write failed:" << cause;
     QMetaObject::invokeMethod(this, &LibraryDatabase::errorChanged, Qt::QueuedConnection);
@@ -760,10 +727,7 @@ QString LibraryDatabase::error() const
     return m_error;
 }
 
-void LibraryDatabase::flush()
-{
-    m_worker->run([](sqlite3*) {});
-}
+void LibraryDatabase::flush() { m_worker->run([](sqlite3*) {}); }
 
 // --- Settings -----------------------------------------------------------------------
 
@@ -799,12 +763,12 @@ void LibraryDatabase::saveFolders(const QStringList& folders)
 
 // --- History ----------------------------------------------------------------------------
 
-bool LibraryDatabase::keepsHistory() const { return setting(QStringLiteral("history/keep"), true).toBool(); }
+bool LibraryDatabase::keepsHistory() const { return setting(u"history/keep"_s, true).toBool(); }
 
 void LibraryDatabase::setKeepsHistory(bool keep)
 {
     if (keep != keepsHistory())
-        setSetting(QStringLiteral("history/keep"), keep);
+        setSetting(u"history/keep"_s, keep);
 }
 
 void LibraryDatabase::record(const HistoryEntry& entry)
@@ -958,7 +922,7 @@ QList<ContinueRow> LibraryDatabase::continueWatching(int limit, const QDate& tod
             newest.insert(item, &e);
             order << item;
         }
-        if (!e.finished && e.position >= kMinResumeSeconds && !resumable.contains(item))
+        if (e.resumeAt() > 0 && !resumable.contains(item))
             resumable.insert(item, &e);
     }
     QList<ContinueRow> out;
@@ -1095,12 +1059,6 @@ void LibraryDatabase::trimSeries()
     write([gone](sqlite3* db) { return writeAll(db, gone, deleteSeries); });
 }
 
-double LibraryDatabase::resumePosition(const PlayableSource& source) const
-{
-    const auto e = findBySource(source);
-    return e && !e->finished && e->position >= kMinResumeSeconds ? e->position : 0;
-}
-
 // --- Library -------------------------------------------------------------------------------
 
 bool LibraryDatabase::inLibrary(const QString& key) const
@@ -1193,7 +1151,7 @@ namespace {
 
 QString damagedEntryMessage(const char* list, qsizetype index)
 {
-    return QStringLiteral("That export is damaged (entry %1 of \"%2\"). Nothing was imported.")
+    return u"That export is damaged (entry %1 of \"%2\"). Nothing was imported."_s
         .arg(index + 1).arg(QLatin1String(list));
 }
 
@@ -1246,7 +1204,7 @@ ImportedExtras newExtras(const QJsonObject& root, const QJsonArray& installed, c
 QStringList LibraryDatabase::importExtras(const QByteArray& json) const
 {
     const QJsonObject root = QJsonDocument::fromJson(json).object();
-    if (root.value("format").toString() != QLatin1String("corporal-jackie-export"))
+    if (root.value("format").toString() != "corporal-jackie-export"_L1)
         return {};
     const ImportedExtras extras = newExtras(root, m_addons.value_or(QJsonArray()), m_folders.value_or(QStringList()));
     if (!extras.error.isEmpty())
@@ -1255,10 +1213,10 @@ QStringList LibraryDatabase::importExtras(const QByteArray& json) const
     for (const QJsonValue& a : extras.addons) {
         const QString url = logging::redactUrl(QUrl(a.toObject().value("transportUrl").toString()));
         const QString name = a.toObject().value("manifest").toObject().value("name").toString();
-        lines << (name.isEmpty() ? QStringLiteral("Add-on: %1").arg(url) : QStringLiteral("Add-on: %1 (%2)").arg(name, url));
+        lines << (name.isEmpty() ? u"Add-on: %1"_s.arg(url) : u"Add-on: %1 (%2)"_s.arg(name, url));
     }
     for (const QString& f : extras.folders)
-        lines << QStringLiteral("Folder: %1").arg(QDir::toNativeSeparators(f));
+        lines << u"Folder: %1"_s.arg(QDir::toNativeSeparators(f));
     return lines;
 }
 
@@ -1272,13 +1230,13 @@ namespace {
 // whose four lists (if present) really are lists?
 QString checkExportShape(const QJsonDocument& doc, const QJsonObject& root)
 {
-    if (doc.isNull() || root.value("format").toString() != QLatin1String("corporal-jackie-export"))
-        return QStringLiteral("That file is not a Corporal Jackie export.");
+    if (doc.isNull() || root.value("format").toString() != "corporal-jackie-export"_L1)
+        return u"That file is not a Corporal Jackie export."_s;
     if (root.value("version").toInt() > 1)
-        return QStringLiteral("That export is from a newer version of the app.");
+        return u"That export is from a newer version of the app."_s;
     for (const char* list : {"history", "library", "addons", "folders"})
         if (root.contains(QLatin1String(list)) && !root.value(QLatin1String(list)).isArray())
-            return QStringLiteral("That export is damaged (\"%1\" is not a list).").arg(QLatin1String(list));
+            return u"That export is damaged (\"%1\" is not a list)."_s.arg(QLatin1String(list));
     return {};
 }
 
@@ -1385,7 +1343,7 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     if (newHistory.isEmpty() && newItems.isEmpty() && !addonsAdded && !foldersAdded)
         return {};
     if (!m_open)
-        return QStringLiteral("The database is not open. Nothing was imported.");
+        return u"The database is not open. Nothing was imported."_s;
 
     // 2. Write it as one transaction, and wait to hear that it landed.
     for (LibraryItem& i : newItems)
@@ -1408,7 +1366,7 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     });
     if (!saved) {
         qCWarning(lcStorage).noquote() << "Import not saved:" << cause;
-        return QStringLiteral("The import could not be saved (%1). Nothing was imported.").arg(cause);
+        return u"The import could not be saved (%1). Nothing was imported."_s.arg(cause);
     }
 
     // 3. Only now the in-memory copy, and the signals.

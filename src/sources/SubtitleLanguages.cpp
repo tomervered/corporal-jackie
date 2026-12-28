@@ -1,10 +1,5 @@
 #include "SubtitleLanguages.h"
 
-#include <QHash>
-#include <QRegularExpression>
-
-#include <algorithm>
-
 namespace cj::subtitleLanguages {
 
 namespace {
@@ -99,17 +94,17 @@ const QHash<QString, QString>& lookup()
                 t.insert(alias, code);
         }
         // Names add-ons write without the brackets.
-        t.insert(QStringLiteral("portuguese-br"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("brazilian portuguese"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("brazilian"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("chinese"), QStringLiteral("chi"));
-        t.insert(QStringLiteral("farsi"), QStringLiteral("per"));
-        t.insert(QStringLiteral("greek modern"), QStringLiteral("ell"));
-        t.insert(QStringLiteral("spanish latin america"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("latino"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("castellano"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("serbo-croatian"), QStringLiteral("scc"));
-        t.insert(QStringLiteral("filipino"), QStringLiteral("tgl"));
+        t.insert(u"portuguese-br"_s, u"pob"_s);
+        t.insert(u"brazilian portuguese"_s, u"pob"_s);
+        t.insert(u"brazilian"_s, u"pob"_s);
+        t.insert(u"chinese"_s, u"chi"_s);
+        t.insert(u"farsi"_s, u"per"_s);
+        t.insert(u"greek modern"_s, u"ell"_s);
+        t.insert(u"spanish latin america"_s, u"spa"_s);
+        t.insert(u"latino"_s, u"spa"_s);
+        t.insert(u"castellano"_s, u"spa"_s);
+        t.insert(u"serbo-croatian"_s, u"scc"_s);
+        t.insert(u"filipino"_s, u"tgl"_s);
         // Each language's own name for itself, as some add-ons write it.
         static const char* const native[][2] = {
             {"english", "eng"}, {"עברית", "heb"}, {"العربية", "ara"}, {"عربي", "ara"},
@@ -149,9 +144,9 @@ const QList<Language>& all()
 
 QStringList defaults()
 {
-    return {QStringLiteral("eng"), QStringLiteral("heb"), QStringLiteral("ara"), QStringLiteral("rus"),
-            QStringLiteral("fre"), QStringLiteral("ger"), QStringLiteral("spa"), QStringLiteral("ita"),
-            QStringLiteral("por"), QStringLiteral("pol"), QStringLiteral("jpn")};
+    return {u"eng"_s, u"heb"_s, u"ara"_s, u"rus"_s,
+            u"fre"_s, u"ger"_s, u"spa"_s, u"ita"_s,
+            u"por"_s, u"pol"_s, u"jpn"_s};
 }
 
 QString codeOf(const QString& label)
@@ -171,14 +166,14 @@ QString codeOf(const QString& label)
             return code;
     // "Hebrew (forced)", "English [SDH]", "French - Canada": without what
     // is in brackets, then the words before a dash or comma.
-    static const QRegularExpression bracketed(QStringLiteral("[\\(\\[\\{][^\\)\\]\\}]*[\\)\\]\\}]"));
+    static const QRegularExpression bracketed(u"[\\(\\[\\{][^\\)\\]\\}]*[\\)\\]\\}]"_s);
     QString plain = key;
     plain.remove(bracketed);
     plain = plain.simplified();
     if (plain != key && !plain.isEmpty())
         if (const QString code = find(plain); !code.isEmpty())
             return code;
-    static const QRegularExpression cut(QStringLiteral("\\s*[-,:;|/]\\s*|\\s+-\\s+"));
+    static const QRegularExpression cut(u"\\s*[-,:;|/]\\s*|\\s+-\\s+"_s);
     const QString head = plain.split(cut, Qt::SkipEmptyParts).value(0).trimmed();
     if (!head.isEmpty() && head != plain && head != base)
         if (const QString code = find(head); !code.isEmpty())
@@ -186,7 +181,7 @@ QString codeOf(const QString& label)
     // A language's name anywhere among the words ("Subtitles English
     // SDH"). Only names of four letters or more: short codes like "no",
     // "is" or "it" are also ordinary words.
-    static const QRegularExpression word(QStringLiteral("[^\\p{L}]+"));
+    static const QRegularExpression word(u"[^\\p{L}]+"_s);
     for (const QString& w : plain.split(word, Qt::SkipEmptyParts)) {
         if (w.size() < 4)
             continue;

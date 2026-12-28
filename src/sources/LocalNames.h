@@ -9,8 +9,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QString>
-
 namespace cj::local {
 
 struct ParsedName

@@ -1,15 +1,11 @@
 #include "AndroidVideo.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 
 #include <QGuiApplication>
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QQuickWindow>
-
-#include <mutex>
 
 namespace cj {
 namespace {
@@ -38,10 +34,7 @@ void JNICALL videoSurface(JNIEnv* env, jclass, jobject surface, jint width, jint
 }
 } // namespace
 
-void AndroidVideo::prepareGraphics()
-{
-    QQuickWindow::setDefaultAlphaBuffer(true);
-}
+void AndroidVideo::prepareGraphics() { QQuickWindow::setDefaultAlphaBuffer(true); }
 
 AndroidVideo::AndroidVideo(MpvPlayer* player) : m_player(player)
 {
@@ -75,20 +68,11 @@ AndroidVideo::~AndroidVideo()
     g_player = nullptr;
 }
 
-QString AndroidVideo::subtitle() const
-{
-    return m_player->drawsDirectly() ? m_text : QString();
-}
+QString AndroidVideo::subtitle() const { return m_player->drawsDirectly() ? m_text : QString(); }
 
-bool AndroidVideo::pictureFixed() const
-{
-    return m_player->tooBigToDraw();
-}
+bool AndroidVideo::pictureFixed() const { return m_player->tooBigToDraw(); }
 
-bool AndroidVideo::pictureSubtitleHidden() const
-{
-    return m_player->drawsDirectly();
-}
+bool AndroidVideo::pictureSubtitleHidden() const { return m_player->drawsDirectly(); }
 
 void AndroidVideo::setArea(const QRectF& area)
 {
@@ -100,9 +84,9 @@ void AndroidVideo::setArea(const QRectF& area)
 
 QRectF AndroidVideo::place(QRectF area, QSizeF picture, const QString& fit)
 {
-    if (picture.isEmpty() || fit == QLatin1String("stretch"))
+    if (picture.isEmpty() || fit == "stretch"_L1)
         return area;
-    QRectF placed({}, picture.scaled(area.size(), fit == QLatin1String("crop") ? Qt::KeepAspectRatioByExpanding
+    QRectF placed({}, picture.scaled(area.size(), fit == "crop"_L1 ? Qt::KeepAspectRatioByExpanding
                                                                                  : Qt::KeepAspectRatio));
     placed.moveCenter(area.center());
     return placed;

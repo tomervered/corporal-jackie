@@ -1,17 +1,9 @@
 #include "CatalogBrowser.h"
 
 #include "LocalLibrary.h"
-#include "Logging.h"
 #include "PlaybackSession.h"
 #include "StremioAdapter.h"
 #include "WikiMazeSearch.h"
-
-#include <QElapsedTimer>
-#include <QRegularExpression>
-#include <QSet>
-#include <QTimer>
-
-#include <memory>
 
 namespace cj {
 namespace {
@@ -25,9 +17,9 @@ QString artGuessOf(const MetaPreview& m)
     if (!m.background.isEmpty())
         return m.background;
     static const QRegularExpression metahub(
-        QStringLiteral("^https://images\\.metahub\\.space/poster/(?:small|medium|large)/(tt\\d{1,10})/img$"));
+        u"^https://images\\.metahub\\.space/poster/(?:small|medium|large)/(tt\\d{1,10})/img$"_s);
     const QRegularExpressionMatch hit = metahub.match(m.poster);
-    return hit.hasMatch() ? QStringLiteral("https://images.metahub.space/background/large/%1/img").arg(hit.captured(1)) : QString();
+    return hit.hasMatch() ? u"https://images.metahub.space/background/large/%1/img"_s.arg(hit.captured(1)) : QString();
 }
 
 constexpr int kMetaCacheSize = 64;
@@ -116,9 +108,9 @@ QVariantList CatalogBrowser::addons() const
         // The lists (and details) now shown from an old copy, in words.
         QStringList cachedIn;
         for (const QString& view : a.cachedViews) {
-            QString label = view == QLatin1String("meta") ? QStringLiteral("details") : view;
+            QString label = view == "meta"_L1 ? u"details"_s : view;
             for (const stremio::Catalog& c : a.manifest.catalogs)
-                if (view == QStringLiteral("catalog/") + c.type + QLatin1Char('/') + c.id && !c.name.isEmpty())
+                if (view == u"catalog/"_s + c.type + QLatin1Char('/') + c.id && !c.name.isEmpty())
                     label = c.name;
             cachedIn << label;
         }
@@ -130,11 +122,11 @@ QVariantList CatalogBrowser::addons() const
                            {"version", a.manifest.version},
                            {"description", a.manifest.description},
                            {"url", logging::redactUrl(a.manifestUrl)},  // its path can hold a login
-                           {"offers", offers.join(QStringLiteral(", "))},
-                           {"protocol", a.jsp ? QStringLiteral("Jackie Source Protocol v1") : QStringLiteral("Stremio")},
+                           {"offers", offers.join(u", "_s)},
+                           {"protocol", a.jsp ? u"Jackie Source Protocol v1"_s : u"Stremio"_s},
                            {"error", a.lastError},
                            {"cached", !a.cachedViews.isEmpty()},
-                           {"cachedIn", cachedIn.join(QStringLiteral(", "))},
+                           {"cachedIn", cachedIn.join(u", "_s)},
                            {"enabled", !a.disabled},
                            {"catalogs", catalogs}};
     }
@@ -150,7 +142,7 @@ void CatalogBrowser::installAddon(const QString& link)
     m_stremio->install(link, [this](const QString& error) {
         --m_installing;
         emit addonsChanged();
-        emit notice(error.isEmpty() ? QStringLiteral("Add-on installed") : error, !error.isEmpty());
+        emit notice(error.isEmpty() ? u"Add-on installed"_s : error, !error.isEmpty());
     });
 }
 
@@ -169,34 +161,22 @@ void CatalogBrowser::setCatalogEnabled(const QString& addonId, const QString& ty
 void CatalogBrowser::setAddonEnabled(const QString& addonId, bool enabled)
 {
     if (m_stremio && m_stremio->setEnabled(addonId, enabled))
-        emit notice(enabled ? QStringLiteral("Add-on switched on") : QStringLiteral("Add-on switched off"), false);
+        emit notice(enabled ? u"Add-on switched on"_s : u"Add-on switched off"_s, false);
 }
 
 void CatalogBrowser::removeAddon(const QString& addonId)
 {
     if (m_stremio && m_stremio->uninstall(addonId))
-        emit notice(QStringLiteral("Add-on removed"), false);
+        emit notice(u"Add-on removed"_s, false);
 }
 
-QStringList CatalogBrowser::folders() const
-{
-    return m_local ? m_local->folders() : QStringList{};
-}
+QStringList CatalogBrowser::folders() const { return m_local ? m_local->folders() : QStringList{}; }
 
-bool CatalogBrowser::scanning() const
-{
-    return m_local && m_local->scanning();
-}
+bool CatalogBrowser::scanning() const { return m_local && m_local->scanning(); }
 
-int CatalogBrowser::localVideoCount() const
-{
-    return m_local ? int(m_local->videos().size()) : 0;
-}
+int CatalogBrowser::localVideoCount() const { return m_local ? int(m_local->videos().size()) : 0; }
 
-QVariantList CatalogBrowser::localVideos() const
-{
-    return m_local ? m_local->videoList() : QVariantList{};
-}
+QVariantList CatalogBrowser::localVideos() const { return m_local ? m_local->videoList() : QVariantList{}; }
 
 bool CatalogBrowser::playLocal(const QString& path)
 {
@@ -215,7 +195,7 @@ bool CatalogBrowser::addFolder(const QUrl& folder)
     const QString path = folder.isLocalFile() ? folder.toLocalFile() : folder.toString();
     const bool added = m_local->addFolder(path);
     if (!added)
-        emit notice(QStringLiteral("That folder is already in the list, or it can't be read."), true);
+        emit notice(u"That folder is already in the list, or it can't be read."_s, true);
     return added;
 }
 
@@ -267,13 +247,7 @@ QVariantList CatalogBrowser::catalogs() const
     return out;
 }
 
-QVariantList CatalogBrowser::items() const
-{
-    QVariantList out;
-    for (const MetaPreview& m : m_items)
-        out << toMap(m);
-    return out;
-}
+QVariantList CatalogBrowser::items() const { return toMaps(m_items); }
 
 void CatalogBrowser::openCatalog(int index, const QString& search, const QString& genre, const QString& year)
 {
@@ -363,11 +337,7 @@ void CatalogBrowser::loadHome()
         const CatalogRef& c = m_catalogs[i];
         if (c.searchOnly)
             continue;
-        Row row;
-        row.catalog = i;
-        row.name = c.name;
-        row.type = c.type;
-        m_homeRows << row;
+        m_homeRows << Row(i, c);
     }
     fetchRows(&m_homeRows, &m_homeGen, {}, &CatalogBrowser::homeChanged);
 }
@@ -386,13 +356,9 @@ void CatalogBrowser::searchAll(const QString& text, const QString& type)
             const CatalogRef& c = m_catalogs[i];
             if (!c.searchable || (!type.isEmpty() && c.type != type))
                 continue;
-            if (wikimazeRow && c.provider.startsWith(QLatin1String("community.wikimaze")))
+            if (wikimazeRow && c.provider.startsWith("community.wikimaze"_L1))
                 continue;
-            Row row;
-            row.catalog = i;
-            row.name = c.name;
-            row.type = c.type;
-            m_searchRows << row;
+            m_searchRows << Row(i, c);
         }
     }
     fetchRows(&m_searchRows, &m_searchGen, m_searchAllText, &CatalogBrowser::searchRowsChanged);
@@ -527,9 +493,9 @@ QVariantMap CatalogBrowser::detail() const
     QVariantMap out = toMap(m_detail->preview);
     out.insert("background", m_detail->background);
     out.insert("runtime", m_detail->runtime);
-    out.insert("genres", m_detail->genres.join(QStringLiteral(", ")));
-    out.insert("directors", m_detail->directors.join(QStringLiteral(", ")));
-    out.insert("cast", m_detail->cast.join(QStringLiteral(", ")));
+    out.insert("genres", m_detail->genres.join(u", "_s));
+    out.insert("directors", m_detail->directors.join(u", "_s));
+    out.insert("cast", m_detail->cast.join(u", "_s));
     out.insert("rating", m_detail->rating);
     out.insert("imdbPage", m_detail->imdbPage.toString());
     out.insert("isSeries", !m_detail->videos.isEmpty());
@@ -541,13 +507,11 @@ QVariantList CatalogBrowser::videos() const
     QVariantList out;
     if (!m_detail)
         return out;
-    for (const VideoEntry& v : m_detail->videos) {
-        const QString number = v.episode > 0 ? QStringLiteral("%1. ").arg(v.episode) : QString();
+    for (const VideoEntry& v : m_detail->videos)
         out << QVariantMap{{"id", v.id},
-                           {"label", number + v.title},
-                           {"season", v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials")},
+                           {"label", v.label()},
+                           {"season", v.seasonLabel()},
                            {"released", v.released}};
-    }
     return out;
 }
 

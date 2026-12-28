@@ -234,10 +234,10 @@ private slots:
         QCOMPARE(s.subtitleStyle().color, QStringLiteral("#FFFFFF"));
         s.frameStep(false);
         QCOMPARE(t.last(), QStringLiteral("frameStep false"));
-        s.cycleAspectRatio();
+        s.setAspectRatio(QStringLiteral("16:9"));
         QCOMPARE(s.aspectRatio(), QStringLiteral("16:9"));
         QCOMPARE(t.last(), QStringLiteral("aspect 16:9"));
-        s.cycleCrop();
+        s.setCrop(QStringLiteral("16:9"));
         QCOMPARE(t.last(), QStringLiteral("crop 16:9"));
         s.setAspectRatio(QStringLiteral("21:9"));
         QCOMPARE(t.last(), QStringLiteral("aspect 21:9"));
@@ -274,9 +274,8 @@ private slots:
         s.setSubtitleScale(2);
         s.frameStep(true);
         s.screenshot();
-        s.toggleAbLoop();
-        s.cycleAspectRatio();
-        s.cycleCrop();
+        s.setAspectRatio(QStringLiteral("16:9"));
+        s.setCrop(QStringLiteral("16:9"));
         s.setEqualizer(QStringLiteral("hue"), 10);
         s.setHardwareDecoding(false);
         s.setUpscaler(QStringLiteral("fsr"));
@@ -362,23 +361,6 @@ private slots:
         emit t.upscalerStatusChanged(QStringLiteral("NVIDIA VSR off · this graphics card or driver could not run it"), true);
         QVERIFY(s.upscalerProblem());
         QCOMPARE(changed.count(), 2);
-    }
-
-    void abLoopCycle()
-    {
-        FakeTarget t;
-        PlaybackSession s(&t);
-        startItem(s, t);
-        t.movePosition(10);
-        s.toggleAbLoop();
-        QCOMPARE(s.abLoopA(), 10.0);
-        QCOMPARE(s.abLoopB(), -1.0);
-        t.movePosition(20);
-        s.toggleAbLoop();
-        QCOMPARE(t.last(), QStringLiteral("abLoop 10 20"));
-        s.toggleAbLoop();
-        QCOMPARE(t.last(), QStringLiteral("abLoop -1 -1"));
-        QCOMPARE(s.abLoopA(), -1.0);
     }
 
     void chapters()
@@ -512,7 +494,7 @@ private slots:
         PlaybackSession s(&t);
         startItem(s, t);
         s.setSubtitleDelay(1);
-        s.cycleAspectRatio();
+        s.setAspectRatio(QStringLiteral("16:9"));
         s.setSpeed(1.5);
         s.open(QUrl(QStringLiteral("file:///videos/next.mkv")));
         QCOMPARE(s.subtitleDelay(), 0.0);

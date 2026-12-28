@@ -16,6 +16,7 @@
 #include "FilePicker.h"
 #include "KeyedListModel.h"
 #include "Library.h"
+#include "PlayerRing.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "LibraryDatabase.h"
@@ -94,12 +95,8 @@ private slots:
 
         // No GPU needed, and pictures can be taken of the window.
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
-        qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-        qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("Use the app's session"));
-        qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
-                                         QStringLiteral("Enums only"));
+        qmlRegisterType<FakeVideoSurface>(PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+        PlayerApplication::registerQmlTypes();
 
         m_server.setJson("/films/manifest.json", manifest());
         m_server.setJson("/films/catalog/movie/top.json",
@@ -2154,16 +2151,14 @@ private slots:
         {
             QQuickItem* bar = m_window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
             QQuickItem* tab = visibleItem(m_window->contentItem(), "subtitlesTab");
-            QVERIFY(bar && tab);
-            const auto go = [bar](const char* way) {
-                QVariant moved;
-                QMetaObject::invokeMethod(bar, "padMove", Q_RETURN_ARG(QVariant, moved), Q_ARG(QVariant, QString::fromLatin1(way)));
-            };
-            const auto at = [bar] {
-                auto* item = bar->property("padItem").value<QQuickItem*>();
+            auto* ring = bar ? bar->property("ring").value<PlayerRing*>() : nullptr;
+            QVERIFY(ring && tab);
+            const auto go = [ring](const char* way) { ring->move(QString::fromLatin1(way)); };
+            const auto at = [ring] {
+                QQuickItem* item = ring->item();
                 return !item ? QString() : item->objectName().isEmpty() ? item->property("label").toString() : item->objectName();
             };
-            QMetaObject::invokeMethod(bar, "padSet", Q_ARG(QVariant, QVariant::fromValue(tab)));
+            ring->set(tab);
             go("right");
             QCOMPARE(at(), QStringLiteral("styleTab"));
             go("left");
@@ -2177,7 +2172,7 @@ private slots:
             QVERIFY(at().startsWith(QLatin1String("timing")));
             go("up");
             QCOMPARE(at(), QStringLiteral("loadSubtitle"));
-            QMetaObject::invokeMethod(bar, "padClear");
+            ring->clear();
         }
         // Style: how subtitles look, changed from the player.
         click("styleTab");

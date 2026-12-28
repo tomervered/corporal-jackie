@@ -1,20 +1,12 @@
 #include "JspProtocol.h"
 
-#include <QJsonArray>
-#include <algorithm>
-#include <QUrl>
-#include <QUrlQuery>
-
 namespace cj::jsp {
 
 namespace {
 
 using stremio::stringList;
 
-QString enc(const QString& s)
-{
-    return QString::fromLatin1(QUrl::toPercentEncoding(s));
-}
+QString enc(const QString& s) { return QString::fromLatin1(QUrl::toPercentEncoding(s)); }
 
 QString withQuery(QString path, const QList<QPair<QString, QString>>& items)
 {
@@ -25,10 +17,7 @@ QString withQuery(QString path, const QList<QPair<QString, QString>>& items)
     return parts.isEmpty() ? path : path + QLatin1Char('?') + parts.join(QLatin1Char('&'));
 }
 
-bool goodBase(const QString& s)
-{
-    return cj::jsp::allowedUrl(QUrl(s));
-}
+bool goodBase(const QString& s) { return cj::jsp::allowedUrl(QUrl(s)); }
 
 } // namespace
 
@@ -37,26 +26,22 @@ bool allowedUrl(const QUrl& u)
     if (!u.isValid() || u.host().isEmpty() || !u.userInfo().isEmpty())
         return false;
     const QString scheme = u.scheme().toLower();
-    return scheme == QLatin1String("https")
-        || (scheme == QLatin1String("http") && (u.host() == QLatin1String("127.0.0.1") || u.host() == QLatin1String("localhost")));
+    return scheme == "https"_L1 || (scheme == "http"_L1 && (u.host() == "127.0.0.1"_L1 || u.host() == "localhost"_L1));
 }
 
-bool isJsp(const QJsonObject& manifest)
-{
-    return manifest.value(QStringLiteral("protocol")).toInt() == 1;
-}
+bool isJsp(const QJsonObject& manifest) { return manifest.value(u"protocol"_s).toInt() == 1; }
 
 std::optional<stremio::Manifest> parseManifest(const QJsonObject& json, QString* error)
 {
     stremio::Manifest m = stremio::readNames(json);
     if (m.id.isEmpty() || m.name.isEmpty()) {
         if (error)
-            *error = QStringLiteral("not a Jackie source manifest (no id or name)");
+            *error = u"not a Jackie source manifest (no id or name)"_s;
         return std::nullopt;
     }
     for (const QString& name : stringList(json.value("resources"))) {
         stremio::Resource r;
-        r.name = name == QLatin1String("streams") ? QStringLiteral("stream") : name;   // the app's own word
+        r.name = name == "streams"_L1 ? u"stream"_s : name;   // the app's own word
         m.resources << r;
     }
     for (const QJsonValue& c : json.value("catalogs").toArray()) {
@@ -69,8 +54,8 @@ std::optional<stremio::Manifest> parseManifest(const QJsonObject& json, QString*
             m.catalogs << cat;
     }
     if (!m.catalogs.isEmpty() && std::none_of(m.resources.begin(), m.resources.end(),
-                                              [](const stremio::Resource& r) { return r.name == QLatin1String("catalog"); }))
-        m.resources << stremio::Resource{QStringLiteral("catalog"), {}, {}};
+                                              [](const stremio::Resource& r) { return r.name == "catalog"_L1; }))
+        m.resources << stremio::Resource{u"catalog"_s, {}, {}};
     return m;
 }
 
@@ -94,9 +79,9 @@ QStringList mirrors(const QJsonObject& manifest)
 Envelope parseEnvelope(const QJsonObject& json)
 {
     Envelope e;
-    if (!json.contains(QStringLiteral("ok")) || json.value("v").toInt() != 1) {
-        e.code = QStringLiteral("unavailable");
-        e.message = QStringLiteral("not a Jackie answer");
+    if (!json.contains(u"ok"_s) || json.value("v").toInt() != 1) {
+        e.code = u"unavailable"_s;
+        e.message = u"not a Jackie answer"_s;
         return e;
     }
     e.ok = json.value("ok").toBool();
@@ -106,7 +91,7 @@ Envelope parseEnvelope(const QJsonObject& json)
         return e;
     }
     const QJsonObject err = json.value("error").toObject();
-    e.code = err.value("code").toString(QStringLiteral("unavailable"));
+    e.code = err.value("code").toString(u"unavailable"_s);
     e.message = err.value("message").toString();
     e.retryAfter = qBound(0, err.value("retryAfter").toInt(), 3600);
     return e;
@@ -115,50 +100,44 @@ Envelope parseEnvelope(const QJsonObject& json)
 bool validData(const QString& path, const QJsonObject& data)
 {
     const auto has = [&](const char* key, QJsonValue::Type type) { return data.value(QLatin1String(key)).type() == type; };
-    if (path.startsWith(QLatin1String("/catalog/")) || path.startsWith(QLatin1String("/search")))
+    if (path.startsWith("/catalog/"_L1) || path.startsWith("/search"_L1))
         return has("items", QJsonValue::Array);
-    if (path.startsWith(QLatin1String("/streams/")))
+    if (path.startsWith("/streams/"_L1))
         return has("streams", QJsonValue::Array);
-    if (path.startsWith(QLatin1String("/subtitles/")))
+    if (path.startsWith("/subtitles/"_L1))
         return has("subtitles", QJsonValue::Array);
-    if (path.startsWith(QLatin1String("/meta/")))
+    if (path.startsWith("/meta/"_L1))
         return has("id", QJsonValue::String) && !data.value("id").toString().isEmpty();
     return true;
 }
 
-QString describe(const Envelope& e)
-{
-    return e.message.isEmpty() ? e.code : e.code + QStringLiteral(": ") + e.message;
-}
+QString describe(const Envelope& e) { return e.message.isEmpty() ? e.code : e.code + u": "_s + e.message; }
 
-bool isDefinitive(const Envelope& e)
-{
-    return e.code == QLatin1String("not_found") || e.code == QLatin1String("bad_request");
-}
+bool isDefinitive(const Envelope& e) { return e.code == "not_found"_L1 || e.code == "bad_request"_L1; }
 
 QString catalogPath(const QString& type, const QString& id, const QString& search, const QString& genre,
                     const QString& year, int skip)
 {
-    return withQuery(QStringLiteral("/catalog/") + enc(type) + QLatin1Char('/') + enc(id),
-                     {{QStringLiteral("q"), search},
-                      {QStringLiteral("genre"), genre},
-                      {QStringLiteral("year"), year},
-                      {QStringLiteral("skip"), skip > 0 ? QString::number(skip) : QString()}});
+    return withQuery(u"/catalog/"_s + enc(type) + QLatin1Char('/') + enc(id),
+                     {{u"q"_s, search},
+                      {u"genre"_s, genre},
+                      {u"year"_s, year},
+                      {u"skip"_s, skip > 0 ? QString::number(skip) : QString()}});
 }
 
 QString metaPath(const QString& type, const QString& id)
 {
-    return QStringLiteral("/meta/") + enc(type) + QLatin1Char('/') + enc(id);
+    return u"/meta/"_s + enc(type) + QLatin1Char('/') + enc(id);
 }
 
 QString streamsPath(const QString& type, const QString& videoId)
 {
-    return QStringLiteral("/streams/") + enc(type) + QLatin1Char('/') + enc(videoId);
+    return u"/streams/"_s + enc(type) + QLatin1Char('/') + enc(videoId);
 }
 
 QString subtitlesPath(const QString& type, const QString& videoId)
 {
-    return QStringLiteral("/subtitles/") + enc(type) + QLatin1Char('/') + enc(videoId);
+    return u"/subtitles/"_s + enc(type) + QLatin1Char('/') + enc(videoId);
 }
 
 namespace {
@@ -180,10 +159,7 @@ QJsonObject catalogAsStremio(const QJsonObject& data)
     return QJsonObject{{"metas", metas}};
 }
 
-QJsonObject metaAsStremio(const QJsonObject& data)
-{
-    return QJsonObject{{"meta", withReleaseInfo(data)}};
-}
+QJsonObject metaAsStremio(const QJsonObject& data) { return QJsonObject{{"meta", withReleaseInfo(data)}}; }
 
 QJsonObject streamsAsStremio(const QJsonObject& data)
 {
@@ -202,15 +178,15 @@ QJsonObject streamsAsStremio(const QJsonObject& data)
             hints.insert("cjSeeders", s.value("seeders"));
         QJsonObject o{{"name", s.value("name")}, {"description", s.value("detail")}};
         const QString kind = s.value("kind").toString();
-        if (kind == QLatin1String("torrent")) {
+        if (kind == "torrent"_L1) {
             o.insert("infoHash", s.value("infoHash"));
             if (s.contains("fileIdx"))
                 o.insert("fileIdx", s.value("fileIdx"));
             QJsonArray sources;
             for (const QString& t : stringList(s.value("trackers")))
-                sources.append(QStringLiteral("tracker:") + t);
+                sources.append(u"tracker:"_s + t);
             o.insert("sources", sources);
-        } else if (kind == QLatin1String("http")) {
+        } else if (kind == "http"_L1) {
             o.insert("url", s.value("url"));
             if (const QJsonObject h = s.value("headers").toObject(); !h.isEmpty())
                 hints.insert("proxyHeaders", QJsonObject{{"request", h}});
@@ -224,9 +200,6 @@ QJsonObject streamsAsStremio(const QJsonObject& data)
     return QJsonObject{{"streams", out}};
 }
 
-QJsonObject subtitlesAsStremio(const QJsonObject& data)
-{
-    return QJsonObject{{"subtitles", data.value("subtitles")}};
-}
+QJsonObject subtitlesAsStremio(const QJsonObject& data) { return QJsonObject{{"subtitles", data.value("subtitles")}}; }
 
 } // namespace cj::jsp

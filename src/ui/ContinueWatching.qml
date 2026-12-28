@@ -142,9 +142,8 @@ ListView {
                 Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: Theme.s(2); name: "play"; size: Theme.s(20); color: "white" }
             }
         }
-        Text {
+        PlainText {
             id: cardName
-            textFormat: Text.PlainText
             anchors { top: art.bottom; topMargin: Theme.tenFoot ? Theme.s(10) + 2 * art.drop : Theme.s(8) }
             x: Theme.tenFoot ? -art.width * 0.06 : 0
             visible: !Theme.tenFoot || tile.lift
@@ -155,8 +154,7 @@ ListView {
             font.weight: Theme.big ? Font.Normal : Font.DemiBold
             elide: Text.ElideRight
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { top: cardName.bottom; topMargin: Theme.s(Theme.tenFoot ? 4 : 2) }
             x: cardName.x
             visible: cardName.visible

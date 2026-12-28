@@ -1,23 +1,16 @@
 #include "Caches.h"
 
-#include "Assign.h"
-#include "Logging.h"
 #include "LibraryDatabase.h"
 #include "StreamBroker.h"
 #include "TorrentTransport.h"
 
-#include <QDir>
-#include <QDirIterator>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
-#include <QTimer>
-
-#include <thread>
 
 namespace cj {
 
 namespace {
-const QString kImageCacheKey = QStringLiteral("cache/imagesMB");
+const QString kImageCacheKey = u"cache/imagesMB"_s;
 
 qint64 folderSize(const QString& path)
 {
@@ -73,18 +66,14 @@ void ImageCacheFactory::clear()
 
 Caches::Caches(LibraryDatabase& storage, TorrentTransport& torrents, const QString& imageFolder, QObject* parent)
     : QObject(parent)
+    , m_imageCacheMB(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
     , m_storage(storage)
     , m_torrents(torrents)
-    , m_factory(imageFolder, qint64(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
-                                 * 1024 * 1024)
-    , m_imageCacheMB(qBound(50, storage.setting(kImageCacheKey, kDefaultImageCacheMB).toInt(), 10000))
+    , m_factory(imageFolder, qint64(m_imageCacheMB) * 1024 * 1024)
 {
 }
 
-Caches::~Caches()
-{
-    stop();
-}
+Caches::~Caches() { stop(); }
 
 void Caches::stop()
 {
@@ -106,10 +95,10 @@ void Caches::setImageCacheMB(int mb)
 QString Caches::describe(qint64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return QStringLiteral("under 1 MB");
+        return u"under 1 MB"_s;
     if (bytes < qint64(1024) * 1024 * 1024)
-        return QStringLiteral("%1 MB").arg(bytes / (1024 * 1024));
-    return QStringLiteral("%1 GB").arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);
+        return u"%1 MB"_s.arg(bytes / (1024 * 1024));
+    return u"%1 GB"_s.arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);
 }
 
 void Caches::runInBackground(std::function<void()> job)
@@ -130,18 +119,15 @@ void Caches::runInBackground(std::function<void()> job)
         QMetaObject::invokeMethod(this, [this, alive, images, torrents] {
             if (!*alive)
                 return;
-            m_imageUsed = describe(images);
-            m_torrentUsed = describe(torrents);
+            m_imageCacheUsed = describe(images);
+            m_torrentCacheUsed = describe(torrents);
             m_busy = false;
             emit usageChanged();
         }, Qt::QueuedConnection);
     });
 }
 
-void Caches::measure()
-{
-    runInBackground([] {});
-}
+void Caches::measure() { runInBackground([] {}); }
 
 void Caches::clearImages()
 {

@@ -1,6 +1,4 @@
 #include "PlayerApplication.h"
-#include "FilePicker.h"
-#include "KeyedListModel.h"
 #include "AppInfo.h"
 #include "AppPaths.h"
 #include "Caches.h"
@@ -8,7 +6,6 @@
 #include "CrashHandler.h"
 #include "DependencyInfo.h"
 #include "GraphicsCards.h"
-#include "Logging.h"
 #include "MpvPlayer.h"
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
@@ -26,30 +23,20 @@
 
 #include <QCollator>
 #include <QCommandLineParser>
-#include <QDir>
-#include <QElapsedTimer>
-#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickWindow>
-#include <QRegularExpression>
 #include <QSslSocket>
-#include <QStandardPaths>
 #include <QStringDecoder>
 #include <QTimeZone>
-#include <QTimer>
 #ifdef Q_OS_WIN
 #  include "NativeVideoWindow.h"
 #endif
-#include <algorithm>
 #include <clocale>
 #include <exception>
-#include <functional>
-#include <memory>
-#include <utility>
 
 namespace {
 
@@ -60,15 +47,15 @@ namespace {
 QString icuProblem()
 {
     QCollator german{QLocale(QLocale::German)};
-    if (german.compare(QStringLiteral("\u00e4"), QStringLiteral("z")) >= 0)
-        return QStringLiteral("sorting (German \u00e4 after z)");
+    if (german.compare(u"\u00e4"_s, u"z"_s) >= 0)
+        return u"sorting (German \u00e4 after z)"_s;
     const QTimeZone berlin(QByteArrayLiteral("Europe/Berlin"));
     if (!berlin.isValid() || berlin.displayName(QTimeZone::StandardTime, QTimeZone::LongName, QLocale(QLocale::German)).isEmpty())
-        return QStringLiteral("time zones (no name for Europe/Berlin)");
+        return u"time zones (no name for Europe/Berlin)"_s;
     QStringDecoder hebrew("windows-1255");
     const QString alef = hebrew.isValid() ? QString(hebrew("\xe0")) : QString();
     if (alef != QChar(0x05D0))
-        return QStringLiteral("text encodings (windows-1255)");
+        return u"text encodings (windows-1255)"_s;
     return {};
 }
 
@@ -92,7 +79,7 @@ void setAppIdentity()
     QGuiApplication::setApplicationVersion(QString::fromLatin1(cj::app::kVersion));
     // The taskbar, title bar and Alt+Tab show this: the side bar's badge without its dark outline
     // (that outline vanishes on a dark taskbar and made the icon look smaller than others).
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/CorporalJackie/images/logo.png")));
+    QGuiApplication::setWindowIcon(QIcon(u":/CorporalJackie/images/logo.png"_s));
     // No organization name on purpose: it would add a second "Corporal Jackie"
     // folder level to every path (see AppPaths.h).
     QGuiApplication::setOrganizationDomain(QString::fromLatin1(cj::app::kOrgDomain));
@@ -132,20 +119,6 @@ void refreshAddonsWhenAllowed(cj::PlayerApplication& core)
         runAfterPrivacyAnswer(core, [&core] { core.addons().refreshManifests(); });
 }
 
-// The C++ classes that the QML screens create or refer to by name.
-void registerQmlTypes()
-{
-    // The C++ types have a module of their own: sharing the QML files' URI
-    // made Qt 6.12 call "CorporalJackie" ambiguous in the packaged app.
-    qmlRegisterType<cj::MpvVideoItem>("CorporalJackie.Player", 1, 0, "VideoSurface");
-    qmlRegisterType<cj::KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-    qmlRegisterType<cj::FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-    qmlRegisterUncreatableType<cj::PlaybackSession>("CorporalJackie.Player", 1, 0, "Session",
-                                                    QStringLiteral("Use the app's session"));
-    qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback",
-                                     QStringLiteral("Enums only"));
-}
-
 // Loads Main.qml into `engine`. Every QML warning is added to `qmlWarnings`,
 // which the smoke test reads. Returns false if the window could not be made.
 bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, QStringList& qmlWarnings)
@@ -154,7 +127,7 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     engine.setNetworkAccessManagerFactory(core.caches().factory());
     // Packaged builds keep Qt's QML modules in a "qml" folder next to the app.
     // Without this, Qt looks in its build machine's install path and fails.
-    const QString bundled = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("qml"));
+    const QString bundled = QDir(QCoreApplication::applicationDirPath()).filePath(u"qml"_s);
     if (QDir(bundled).exists())
         engine.addImportPath(bundled);
     core.exposeTo(engine.rootContext());
@@ -164,12 +137,12 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     // network's doing, not the code's, so it does not count.
     QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&qmlWarnings](const QList<QQmlError>& errors) {
         for (const QQmlError& e : errors)
-            if (!e.description().contains(QLatin1String("QQuickImage")))
+            if (!e.description().contains("QQuickImage"_L1))
                 qmlWarnings << e.toString();
     });
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &engine,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.load(QUrl(QStringLiteral("qrc:/CorporalJackie/Main.qml")));
+    engine.load(QUrl(u"qrc:/CorporalJackie/Main.qml"_s));
     if (engine.rootObjects().isEmpty()) {
         qCCritical(lcUi) << "Main window failed to load";
         return false;
@@ -205,13 +178,12 @@ bool loadMainWindow(QQmlApplicationEngine& engine, cj::PlayerApplication& core, 
     return true;
 }
 
-
 // What the command line names, made independent of this copy's working
 // folder: a relative file path becomes absolute, since it may be handed to
 // a copy that was started somewhere else. Links are left as they are.
 QStringList linksFromCommandLine(const QStringList& args)
 {
-    static const QRegularExpression scheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]+:"));
+    static const QRegularExpression scheme(u"^[A-Za-z][A-Za-z0-9+.-]+:"_s);
     QStringList out;
     for (const QString& arg : args) {
         const QFileInfo file(arg);
@@ -360,14 +332,13 @@ int main(int argc, char* argv[])
     setAppIdentity();
 
     QCommandLineParser args;
-    args.setApplicationDescription(QStringLiteral("A native media player that streams torrents."));
+    args.setApplicationDescription(u"A native media player that streams torrents."_s);
     args.addHelpOption();
     args.addVersionOption();
     const QCommandLineOption smokeTestOption(
-        QStringLiteral("smoke-test"),
-        QStringLiteral("Open the window (and play the given file), then quit. Used by CI."));
+        u"smoke-test"_s, u"Open the window (and play the given file), then quit. Used by CI."_s);
     args.addOption(smokeTestOption);
-    args.addPositionalArgument(QStringLiteral("file"), QStringLiteral("A video file to open."));
+    args.addPositionalArgument(u"file"_s, u"A video file to open."_s);
     args.process(app);
     const bool smokeTest = args.isSet(smokeTestOption);
     const QStringList filesToOpen = linksFromCommandLine(args.positionalArguments());
@@ -457,7 +428,8 @@ int main(int argc, char* argv[])
         QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
         qCInfo(lcApp) << "Light version";
     }
-    registerQmlTypes();
+    qmlRegisterType<cj::MpvVideoItem>(cj::PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+    cj::PlayerApplication::registerQmlTypes();
 #ifdef Q_OS_ANDROID
     if (nativeVideo)
         cj::AndroidVideo::prepareGraphics();
@@ -469,7 +441,7 @@ int main(int argc, char* argv[])
     std::unique_ptr<cj::AndroidVideo> videoLayer;
     if (nativeVideo) {
         videoLayer = std::make_unique<cj::AndroidVideo>(player.get());
-        engine.rootContext()->setContextProperty(QStringLiteral("androidVideo"), videoLayer.get());
+        engine.rootContext()->setContextProperty(u"androidVideo"_s, videoLayer.get());
     }
 #endif
     if (!loadMainWindow(engine, core, qmlWarnings))
