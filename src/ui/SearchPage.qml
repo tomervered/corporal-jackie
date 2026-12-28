@@ -34,7 +34,7 @@ Flickable {
     }
     function yearChips() {
         const now = new Date().getFullYear()
-        return [String(now), String(now - 1), "2020s", "2010s", "2000s", "1990s", "1980s", "Older"]
+        return [String(now), String(now - 1), "2020s", "2010s", "2000s", "1990s", "1980s", qsTr("Older")]
     }
     // A TV: the filters' names in a column of their own (TV mock-up 03).
     readonly property real labelWidth: Theme.s(75)
@@ -49,12 +49,13 @@ Flickable {
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: searchColumn
+        x: Theme.rtl ? searchPage.width - width : 0
         width: searchPage.width - Theme.s(14)
         spacing: nav.tv ? Theme.s(14) : Theme.s(22)
         Muted {
             width: parent.width
             visible: browser.searchAllText !== ""
-            text: "Results for “" + browser.searchAllText + "” from every add-on that can search."
+            text: qsTr("Results for “%1” from every add-on that can search.").arg(browser.searchAllText)
         }
         // A TV has these in the header, right of the field (TV mock-up 03).
         Flow {
@@ -78,15 +79,16 @@ Flickable {
             spacing: Theme.s(8)
             visible: searchPage.wmOn
             Row {
+                anchors.left: parent.left
                 spacing: Theme.s(10)
-                Muted { text: "Genre"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: genreBox.height; verticalAlignment: Text.AlignVCenter }
+                Muted { text: qsTr("Genre"); width: nav.tv ? searchPage.labelWidth : implicitWidth; height: genreBox.height; verticalAlignment: Text.AlignVCenter }
                 AppCombo {
                     id: genreBox
                     objectName: "genrePicker"
                     width: Theme.s(220)
-                    Accessible.name: "Genre"
+                    Accessible.name: qsTr("Genre")
                     readonly property var chips: searchPage.genreChips()
-                    model: ["Any genre"].concat(chips.map(g => g.label))
+                    model: [qsTr("Any genre")].concat(chips.map(g => g.label))
                     currentIndex: Math.max(0, chips.findIndex(g => g.key === searchPage.genreKey) + 1)
                     onActivated: index => { searchPage.genreKey = index === 0 ? "" : chips[index - 1].key; searchPage.askWikimaze(false) }
                 }
@@ -94,7 +96,7 @@ Flickable {
             Flow {
                 width: parent.width
                 spacing: Theme.s(6)
-                Muted { text: "Year"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
+                Muted { text: qsTr("Year"); width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
                 Repeater {
                     model: searchPage.yearChips()
                     Chip {
@@ -106,7 +108,7 @@ Flickable {
                 }
                 Chip {
                     objectName: "customYearChip"
-                    text: "Custom"
+                    text: qsTr("Custom")
                     selected: searchPage.customYear
                     onClicked: {
                         searchPage.customYear = !searchPage.customYear
@@ -119,7 +121,7 @@ Flickable {
                     objectName: "customYearField"
                     visible: searchPage.customYear
                     width: Theme.s(200)
-                    placeholderText: "1995 or 1995-2003"
+                    placeholderText: qsTr("1995 or 1995-2003")
                     onAccepted: { searchPage.yearOption = text.trim(); searchPage.askWikimaze(false) }
                 }
             }
@@ -127,9 +129,9 @@ Flickable {
                 width: parent.width
                 spacing: Theme.s(6)
                 visible: nav.searchType !== "" && searchPage.listChips().length > 0
-                Muted { text: "Search in"; width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
+                Muted { text: qsTr("Search in"); width: nav.tv ? searchPage.labelWidth : implicitWidth; height: Theme.s(nav.tv ? 39 : 34); verticalAlignment: Text.AlignVCenter }
                 Chip {
-                    text: "Everything"
+                    text: qsTr("Everything")
                     selected: searchPage.listId === ""
                     onClicked: { searchPage.listId = ""; searchPage.askWikimaze(false) }
                 }
@@ -157,7 +159,7 @@ Flickable {
             id: wmRow
             objectName: "wikimazeRow"
             visible: searchPage.wmShown
-            title: "WikiMaze" + (searchPage.wm.total > searchPage.wm.results.length ? "  ·  " + searchPage.wm.total + " found" : "")
+            title: "WikiMaze" + (searchPage.wm.total > searchPage.wm.results.length ? "  ·  " + qsTr("%1 found").arg(searchPage.wm.total) : "")
             items: searchPage.wm.results
             loading: searchPage.wm.loading
             error: searchPage.wm.error
@@ -165,9 +167,10 @@ Flickable {
             onFocusedIn: nav.reveal(searchPage, wmRow)
         }
         AppButton {
+            anchors.left: parent.left
             objectName: "wikimazeLiveButton"
             visible: searchPage.wmShown && !searchPage.wm.loading
-            text: "Search again"
+            text: qsTr("Search again")
             onClicked: searchPage.askWikimaze(true)
         }
         Muted {
@@ -175,9 +178,9 @@ Flickable {
             visible: text !== ""
             text: browser.searchAllText === "" ? ""
                 : browser.searchRows.length === 0 && searchPage.wmOn ? ""
-                : browser.searchRows.length === 0 ? "None of your add-ons can search" + (nav.searchType ? " " + nav.typeWord(nav.searchType).toLowerCase() : "") + "."
+                : browser.searchRows.length === 0 ? (nav.searchType ? qsTr("None of your add-ons can search %1.").arg(nav.typeWord(nav.searchType).toLowerCase()) : qsTr("None of your add-ons can search."))
                 : browser.searchRows.every(r => !r.loading && r.items.length === 0)
-                  && !(searchPage.wmOn && (searchPage.wm.loading || searchPage.wm.results.length > 0)) ? "Nothing found for “" + browser.searchAllText + "”."
+                  && !(searchPage.wmOn && (searchPage.wm.loading || searchPage.wm.results.length > 0)) ? qsTr("Nothing found for “%1”.").arg(browser.searchAllText)
                 : ""
         }
         KeyedList { id: searchRowsModel; keyRole: "catalog"; values: browser.searchRows }

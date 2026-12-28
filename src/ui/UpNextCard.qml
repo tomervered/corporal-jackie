@@ -59,15 +59,13 @@ Rectangle {
                 width: parent.width - still.width - parent.spacing
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Theme.s(3)
-                Text {
-                    textFormat: Text.PlainText
-                    text: card.countdown ? "Next episode in " + card.remaining : "Next episode"
+                PlainText {
+                    text: card.countdown ? qsTr("Next episode in %1").arg(card.remaining) : qsTr("Next episode")
                     color: Theme.pMuted
                     font.pixelSize: Theme.s(12)
                 }
-                Text {
+                PlainText {
                     objectName: "upNextTitle"
-                    textFormat: Text.PlainText
                     width: parent.width
                     text: card.episode ? (card.episode.seasonNumber > 0 ? "S" + card.episode.seasonNumber + " E" + card.episode.episode + " · " : "") + card.episode.title : ""
                     color: Theme.pText
@@ -85,12 +83,12 @@ Rectangle {
                 objectName: "upNextWatch"
                 primary: true
                 iconName: "play"
-                text: "Watch now"
+                text: qsTr("Watch now")
                 onClicked: card.watchNow()
             }
             AppButton {
                 objectName: "upNextDismiss"
-                text: "Dismiss"
+                text: qsTr("Dismiss")
                 onClicked: card.dismissed()
             }
         }

@@ -114,6 +114,8 @@ struct PlayableSource {
     QString origin;         // the text it was opened from (a magnet link, say) when a
                             // resolver turned it into another URL; empty otherwise
 
+    bool unrecorded = false;  // a trailer: watch history and resuming leave it out
+
     // A source for a plain link or path: the kind follows from the URL.
     static PlayableSource fromUrl(const QUrl& url, const QString& title)
     {

@@ -1,0 +1,18 @@
+{
+  "%n episode(s)": [
+    "%n episode",
+    "%n episodes"
+  ],
+  "%n peer(s)": [
+    "%n peer",
+    "%n peers"
+  ],
+  "%n series could not be checked now.": [
+    "%n series could not be checked now.",
+    "%n series could not be checked now."
+  ],
+  "%n video(s). Continue Watching comes from this. Clearing it also clears the log files, which name what played.": [
+    "%n video. Continue Watching comes from this. Clearing it also clears the log files, which name what played.",
+    "%n videos. Continue Watching comes from this. Clearing it also clears the log files, which name what played."
+  ]
+}

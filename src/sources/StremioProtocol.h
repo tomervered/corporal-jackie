@@ -45,6 +45,8 @@ struct Manifest
     QList<Catalog> catalogs;
     bool configurationRequired = false;
     bool configurable = false;  // has a /configure page (behaviorHints)
+    bool p2p = false;           // lists torrents
+    bool adult = false;         // for adults only
 
     // Does this add-on answer `resource` for this type and id?
     bool serves(const QString& resource, const QString& type, const QString& id) const;
@@ -76,6 +78,17 @@ QUrl resourceUrl(const QString& base, const QString& resource, const QString& ty
 
 QList<MetaPreview> parseMetas(const QJsonObject& json);
 std::optional<MetaDetail> parseMeta(const QJsonObject& json);
+
+// One add-on in a directory of add-ons (the protocol's "addon_catalog").
+struct StoreEntry
+{
+    QUrl link;   // its manifest link, to install it by
+    Manifest manifest;
+};
+// A directory's answer: {"addons": [{transportUrl, manifest}, ...]}. Left
+// out: repeats, bad manifests, adults-only add-ons, and anything that is not
+// reached by an https manifest link.
+QList<StoreEntry> parseAddonDirectory(const QJsonObject& json);
 
 // Streams become playable sources: infoHash (+ fileIdx, + "tracker:" sources)
 // becomes a magnet link with "so" set to the file, url stays a web link with

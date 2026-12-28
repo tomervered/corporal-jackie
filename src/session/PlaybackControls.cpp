@@ -1,6 +1,7 @@
 #include "PlaybackSession.h"
 
 #include "PickedFile.h"
+#include "Words.h"
 
 #include <algorithm>
 #include <QDir>
@@ -32,8 +33,8 @@ QString trackFormat(const Track& t)
     const QString codec = t.codec.isEmpty() ? QString() : codecName(t.codec);
     if (t.type != Track::Type::Audio || t.channels <= 0)
         return codec;
-    const QString layout = t.channels == 1   ? QStringLiteral("Mono")
-                           : t.channels == 2 ? QStringLiteral("Stereo")
+    const QString layout = t.channels == 1   ? words("Mono")
+                           : t.channels == 2 ? words("Stereo")
                            : t.channels == 6 ? QStringLiteral("5.1")
                            : t.channels == 8 ? QStringLiteral("7.1")
                                              : QStringLiteral("%1 ch").arg(t.channels);

@@ -14,7 +14,9 @@ ItemDelegate {
     // Compact: centres the 19 px icon in the 40 px the compact side bar
     // leaves (64 less 12 on each side, Pages.qml). Not from `width`: that
     // makes a binding loop through implicitWidth.
-    leftPadding: compact ? Math.round((Theme.s(40) - Theme.s(19)) / 2) : Theme.s(14)
+    readonly property real iconSidePadding: compact ? Math.round((Theme.s(40) - Theme.s(19)) / 2) : Theme.s(14)
+    leftPadding: mirrored ? 0 : iconSidePadding
+    rightPadding: mirrored ? iconSidePadding : 0
     font.pixelSize: Theme.bodySize
     // Tab, the arrow keys, a remote and a gamepad reach it; a click does
     // not keep the focus on it.
@@ -28,9 +30,8 @@ ItemDelegate {
             size: Theme.s(19)
             color: nav.selected || nav.hovered ? Theme.text : Theme.muted
         }
-        Text {
+        PlainText {
             objectName: "navLabel"
-            textFormat: Text.PlainText
             visible: !nav.compact
             anchors.verticalCenter: parent.verticalCenter
             width: nav.availableWidth - Theme.s(31)
@@ -48,8 +49,7 @@ ItemDelegate {
         border.color: Theme.accent
         Rectangle {
             visible: nav.selected
-            x: Theme.s(5)
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: Theme.s(5); verticalCenter: parent.verticalCenter }
             width: Theme.s(3)
             height: Theme.s(18)
             radius: 1.5

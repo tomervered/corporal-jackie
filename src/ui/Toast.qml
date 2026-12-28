@@ -9,8 +9,7 @@ Rectangle {
     height: label.implicitHeight + Theme.s(18)
     radius: Theme.s(10)
     color: "#a0000000"
-    Text {
-        textFormat: Text.PlainText
+    PlainText {
         id: label
         anchors.centerIn: parent
         color: Theme.text

@@ -3,6 +3,7 @@
 
 #include "LinkRules.h"
 #include "Logging.h"
+#include "Words.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -527,13 +528,13 @@ QString updateSchema(sqlite3* db)
             version = int(s.integer(0));
     }
     if (version > LibraryDatabase::kSchemaVersion)
-        return QStringLiteral("The database is from a newer version of the app (schema %1).").arg(version);
+        return words("The database is from a newer version of the app (schema %1).").arg(version);
     for (int v = version; v < LibraryDatabase::kSchemaVersion; ++v) {
         exec(db, "BEGIN");
         const QByteArray bump = "PRAGMA user_version=" + QByteArray::number(v + 1);
         if (!exec(db, kMigrations[v]) || !exec(db, bump.constData())) {
             exec(db, "ROLLBACK");
-            return QStringLiteral("Updating the database to schema %1 failed.").arg(v + 1);
+            return words("Updating the database to schema %1 failed.").arg(v + 1);
         }
         exec(db, "COMMIT");
         qCInfo(lcStorage) << "Database schema now at version" << v + 1;
@@ -701,7 +702,7 @@ LibraryDatabase::LibraryDatabase(const QString& file, QObject* parent)
     // waits for the database, at start.
     m_worker->run([this](sqlite3* db) {
         if (!db) {
-            m_error = QStringLiteral("The database could not be opened.");
+            m_error = words("The database could not be opened.");
             return;
         }
         if (const QString problem = updateSchema(db); !problem.isEmpty()) {
@@ -748,7 +749,7 @@ void LibraryDatabase::setWriteError(const QString& cause)
 {
     {
         std::lock_guard lock(m_errorMutex);
-        m_error = QStringLiteral("Saving to the database failed (%1). Recent changes may be lost when the app closes.").arg(cause);
+        m_error = words("Saving to the database failed (%1). Recent changes may be lost when the app closes.").arg(cause);
     }
     qCCritical(lcStorage).noquote() << "Write failed:" << cause;
     QMetaObject::invokeMethod(this, &LibraryDatabase::errorChanged, Qt::QueuedConnection);
@@ -1193,7 +1194,7 @@ namespace {
 
 QString damagedEntryMessage(const char* list, qsizetype index)
 {
-    return QStringLiteral("That export is damaged (entry %1 of \"%2\"). Nothing was imported.")
+    return words("That export is damaged (entry %1 of \"%2\"). Nothing was imported.")
         .arg(index + 1).arg(QLatin1String(list));
 }
 
@@ -1273,12 +1274,12 @@ namespace {
 QString checkExportShape(const QJsonDocument& doc, const QJsonObject& root)
 {
     if (doc.isNull() || root.value("format").toString() != QLatin1String("corporal-jackie-export"))
-        return QStringLiteral("That file is not a Corporal Jackie export.");
+        return words("That file is not a Corporal Jackie export.");
     if (root.value("version").toInt() > 1)
-        return QStringLiteral("That export is from a newer version of the app.");
+        return words("That export is from a newer version of the app.");
     for (const char* list : {"history", "library", "addons", "folders"})
         if (root.contains(QLatin1String(list)) && !root.value(QLatin1String(list)).isArray())
-            return QStringLiteral("That export is damaged (\"%1\" is not a list).").arg(QLatin1String(list));
+            return words("That export is damaged (\"%1\" is not a list).").arg(QLatin1String(list));
     return {};
 }
 
@@ -1385,7 +1386,7 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     if (newHistory.isEmpty() && newItems.isEmpty() && !addonsAdded && !foldersAdded)
         return {};
     if (!m_open)
-        return QStringLiteral("The database is not open. Nothing was imported.");
+        return words("The database is not open. Nothing was imported.");
 
     // 2. Write it as one transaction, and wait to hear that it landed.
     for (LibraryItem& i : newItems)
@@ -1408,7 +1409,7 @@ QString LibraryDatabase::importJson(const QByteArray& json, ImportExtras extrasW
     });
     if (!saved) {
         qCWarning(lcStorage).noquote() << "Import not saved:" << cause;
-        return QStringLiteral("The import could not be saved (%1). Nothing was imported.").arg(cause);
+        return words("The import could not be saved (%1). Nothing was imported.").arg(cause);
     }
 
     // 3. Only now the in-memory copy, and the signals.

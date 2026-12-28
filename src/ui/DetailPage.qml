@@ -49,7 +49,7 @@ Item {
         playBestFor = ""
         const list = movieStreams.shown
         if (list.length > 0) browser.play(list[0].index)
-        else nav.message("None of your add-ons listed a way to play this.", true)
+        else nav.message(qsTr("None of your add-ons listed a way to play this."), true)
     }
     Connections {
         target: browser
@@ -119,6 +119,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             visible: detailPage.hasBackdrop && !detailPage.narrow
+            rotation: Theme.rtl ? 180 : 0   // darkest under the words
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0.0; color: Theme.background }
@@ -152,6 +153,7 @@ Item {
     // taller than the page (a phone sideways, a long description).
     Flickable {
         id: wordsArea
+        anchors.left: parent.left
         objectName: "detailWords"
         width: detailPage.wordsWidth
         height: parent.height
@@ -167,7 +169,8 @@ Item {
         objectName: "detailHeader"
         parent: detailPage.sideBySide ? wordsArea.contentItem
               : detailPage.longPage && movieStreams.headSlot ? movieStreams.headSlot : detailPage
-        x: parent === movieStreams.headSlot ? Theme.rowLiftRoom : 0
+        readonly property real start: parent === movieStreams.headSlot ? Theme.rowLiftRoom : 0
+        x: Theme.rtl ? parent.width - width - start : start
         width: detailPage.wordsWidth
         topPadding: detailPage.narrow && detailPage.hasBackdrop ? Math.round(width * 0.38) : 0
         columns: detailPage.narrow ? 1 : 2
@@ -222,9 +225,9 @@ Item {
                 horizontalAlignment: detailPage.posterOnTop ? Text.AlignHCenter : Text.AlignLeft
                 // A TV and a phone: one line, cast first (mock-ups 05).
                 text: detailPage.roundButtons
-                      ? [browser.detail.cast || "", browser.detail.directors ? "Directed by " + browser.detail.directors : ""].filter(s => s).join(" · ")
-                      : [browser.detail.directors ? "Director: " + browser.detail.directors : "",
-                         browser.detail.cast ? "Cast: " + browser.detail.cast : ""].filter(s => s).join("\n")
+                      ? [browser.detail.cast || "", browser.detail.directors ? qsTr("Directed by %1").arg(browser.detail.directors) : ""].filter(s => s).join(" · ")
+                      : [browser.detail.directors ? qsTr("Director: %1").arg(browser.detail.directors) : "",
+                         browser.detail.cast ? qsTr("Cast: %1").arg(browser.detail.cast) : ""].filter(s => s).join("\n")
                 font.pixelSize: Theme.big ? Theme.s(16) : Theme.smallSize + 1
                 wrapMode: Text.Wrap
                 maximumLineCount: detailPage.roundButtons ? 2 : 3
@@ -242,7 +245,7 @@ Item {
                     visible: detailPage.isMovie
                     primary: true
                     iconName: "play"
-                    text: detailPage.playBestFor !== "" ? "Finding the best…" : "Play"
+                    text: detailPage.playBestFor !== "" ? qsTr("Finding the best…") : qsTr("Play")
                     onClicked: detailPage.playBest()
                     Keys.onReturnPressed: detailPage.playBest()
                     Keys.onEnterPressed: detailPage.playBest()
@@ -253,7 +256,7 @@ Item {
                     implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     visible: detailPage.isMovie && !detailPage.streamsAsked
                     iconName: "search"
-                    text: "Find Streams"
+                    text: qsTr("Find Streams")
                     onClicked: detailPage.askForStreams()
                     Keys.onReturnPressed: detailPage.askForStreams()
                     Keys.onEnterPressed: detailPage.askForStreams()
@@ -269,12 +272,23 @@ Item {
                     // Round (a phone, a TV): the eye, filled once watched (Tomer,
                     // 2026-12-15: a bare tick said nothing).
                     iconName: detailPage.roundButtons ? "eye" : watched ? "check" : "eye"
-                    text: detailPage.roundButtons ? "" : watched ? "Watched" : "Mark watched"
+                    text: detailPage.roundButtons ? "" : watched ? qsTr("Watched") : qsTr("Mark watched")
                     checked: detailPage.roundButtons && watched
                     width: detailPage.roundButtons ? implicitHeight : implicitWidth
-                    leftPadding: detailPage.roundButtons ? (implicitHeight - Theme.s(Theme.big ? 19 : 16)) / 2 : Theme.s(16)
-                    Accessible.name: watched ? "Watched" : "Mark watched"
+                    readonly property real roundPadding: (implicitHeight - Theme.s(Theme.big ? 19 : 16)) / 2
+                    leftPadding: detailPage.roundButtons ? roundPadding : mirrored ? Theme.s(18) : iconSidePadding
+                    rightPadding: detailPage.roundButtons ? roundPadding : mirrored ? iconSidePadding : Theme.s(18)
+                    Accessible.name: watched ? qsTr("Watched") : qsTr("Mark watched")
                     onClicked: library.setWatched("", !watched)
+                }
+                AppButton {
+                    objectName: "trailerButton"
+                    implicitHeight: Theme.s(Theme.big ? 46 : 44)
+                    visible: (browser.detail.trailer || "") !== ""
+                    iconName: "film"
+                    text: qsTr("Trailer")
+                    Tip { shown: parent.hovered && browser.detail.trailer === "youtube"; text: qsTr("Opens on YouTube") }
+                    onClicked: browser.playTrailer()
                 }
                 // IMDb's page for the title, in the browser (only IMDb's own
                 // title pages: CatalogBrowser checks the link).
@@ -283,7 +297,7 @@ Item {
                     implicitHeight: Theme.s(Theme.big ? 46 : 44)
                     visible: (browser.detail.imdbPage || "") !== ""
                     iconName: "link"
-                    text: "IMDb"
+                    text: qsTr("IMDb")
                     onClicked: Qt.openUrlExternally(browser.detail.imdbPage)
                 }
                 AppButton {
@@ -296,20 +310,20 @@ Item {
                     iconName: saved ? "check" : "plus"
                     // Its words everywhere, a phone and a TV too: a bare "+"
                     // said nothing (Tomer, 2026-12-15).
-                    text: saved ? "In your library" : "Add to library"
-                    Accessible.name: saved ? "In your library" : "Add to library"
+                    text: saved ? qsTr("In your library") : qsTr("Add to library")
+                    Accessible.name: saved ? qsTr("In your library") : qsTr("Add to library")
                     onClicked: saved ? library.remove(browser.detail.key) : library.add(browser.detail)
                 }
             }
             Muted {
                 width: parent.width
                 visible: findStreamsButton.visible
-                text: "Play and Find Streams ask the add-ons you installed. Play only what you have the right to watch."
+                text: qsTr("Play and Find Streams ask the add-ons you installed. Play only what you have the right to watch.")
             }
             Muted {
                 width: parent.width
                 visible: text !== ""
-                text: browser.detailLoading ? "Loading details…" : browser.detailError !== "" ? "Details could not be loaded: " + browser.detailError : ""
+                text: browser.detailLoading ? qsTr("Loading details…") : browser.detailError !== "" ? qsTr("Details could not be loaded: %1").arg(browser.detailError) : ""
             }
         }
     }
@@ -333,8 +347,9 @@ Item {
         pageScroll: detailPage.longPage
         topRoom: detailPage.longPage ? detailHeader.height + Theme.s(16) : 0
         footRoom: detailPage.longPage ? Math.max(nav.bleedFoot, Theme.s(16)) : Theme.s(16)
-        x: detailPage.sideBySide ? Math.round(parent.width * 0.44) : 0
-        width: parent.width - x
+        readonly property real start: detailPage.sideBySide ? Math.round(parent.width * 0.44) : 0
+        x: Theme.rtl ? 0 : start
+        width: parent.width - start
         height: parent.height + (detailPage.longPage ? nav.bleedFoot : 0)
         visible: detailPage.isMovie && (detailPage.streamsAsked || detailPage.longPage)
     }
@@ -360,8 +375,7 @@ Item {
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             x: nav.bleedSide + Theme.s(52)
             y: nav.headerMiddle - height / 2
             width: parent.width - x * 2
@@ -433,14 +447,14 @@ Item {
             readonly property bool allWatched: library.historyCount >= 0 && library.seasonWatched(section)
             width: ListView.view ? ListView.view.width : 0
             height: Math.max(seasonLabel.height, seasonButton.visible ? seasonButton.height + Theme.s(10) : 0)
-            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; leftPadding: Theme.rowLiftRoom; section: seasonHeading.section }
+            SectionLabel { id: seasonLabel; anchors.bottom: parent.bottom; leftPadding: Theme.rowLiftRoom; rightPadding: leftPadding; anchors.left: parent.left; section: seasonHeading.section }
             AppButton {
                 id: seasonButton
                 objectName: "seasonWatched"
                 visible: library.keepHistory
                 anchors { right: parent.right; rightMargin: Theme.s(8) + Theme.rowLiftRoom; bottom: parent.bottom; bottomMargin: Theme.s(2) }
                 iconName: seasonHeading.allWatched ? "check" : "eye"
-                text: seasonHeading.allWatched ? "Season watched" : "Mark season watched"
+                text: seasonHeading.allWatched ? qsTr("Season watched") : qsTr("Mark season watched")
                 onClicked: library.setSeasonWatched(seasonHeading.section, !seasonHeading.allWatched)
             }
         }
@@ -462,7 +476,7 @@ Item {
                     active: episodeRow.watched
                     iconColor: episodeRow.watched ? Theme.accent : Theme.muted
                     opacity: episodeRow.watched || hovered ? 1 : 0.5
-                    tip: episodeRow.watched ? "Mark unwatched (W)" : "Mark watched (W)"
+                    tip: episodeRow.watched ? qsTr("Mark unwatched (W)") : qsTr("Mark watched (W)")
                     onClicked: library.setWatched(episodeRow.modelData.id, !episodeRow.watched)
                 }
             }

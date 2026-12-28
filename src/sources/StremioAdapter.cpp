@@ -3,6 +3,7 @@
 
 #include "Logging.h"
 #include "WriteFile.h"
+#include "Words.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -32,7 +33,7 @@ QString jspAddressProblem(const QUrl& manifestUrl, const QJsonObject& raw)
 {
     if (!jsp::isJsp(raw) || jsp::allowedUrl(manifestUrl))
         return {};
-    return QStringLiteral("A Jackie source has to use https (plain http only on this computer).");
+    return words("A Jackie source has to use https (plain http only on this computer).");
 }
 
 struct DefaultAddon
@@ -49,13 +50,13 @@ const DefaultAddon kDefaults[] = {
 QString typeWord(const QString& type)
 {
     if (type == QLatin1String("movie"))
-        return QStringLiteral("Movies");
+        return words("Movies");
     if (type == QLatin1String("series"))
-        return QStringLiteral("Series");
+        return words("Series");
     if (type == QLatin1String("tv"))
         return QStringLiteral("TV");
     if (type == QLatin1String("channel"))
-        return QStringLiteral("Channels");
+        return words("Channels");
     return type.isEmpty() ? QString() : type.at(0).toUpper() + type.mid(1);
 }
 
@@ -305,7 +306,7 @@ void StremioAdapter::fetchCatalog(const CatalogRef& catalog, const QString& sear
 {
     const InstalledAddon* addon = find(catalog.provider);
     if (!addon || addon->disabled) {
-        const QString why = addon ? QStringLiteral("the add-on is switched off") : QStringLiteral("the add-on was removed");
+        const QString why = addon ? words("the add-on is switched off") : words("the add-on was removed");
         QTimer::singleShot(0, this, [done, why] { done({}, why); });
         return;
     }
@@ -455,7 +456,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
     const QUrl url = stremio::normalizeManifestUrl(link);
     if (!url.isValid()) {
         QTimer::singleShot(0, this, [done] {
-            done(QStringLiteral("That is not an add-on link. It should end in /manifest.json."));
+            done(words("That is not an add-on link. It should end in /manifest.json."));
         });
         return;
     }
@@ -463,18 +464,18 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
         return a.manifestUrl == url;
     });
     if (!known && m_addons.size() >= kMaxAddons) {
-        QTimer::singleShot(0, this, [done] { done(QStringLiteral("Too many add-ons installed (50). Remove one first.")); });
+        QTimer::singleShot(0, this, [done] { done(words("Too many add-ons installed (50). Remove one first.")); });
         return;
     }
     m_fetcher.get(url, [this, url, done](const QJsonObject& json, const QString& error) {
         if (!error.isEmpty()) {
-            done(QStringLiteral("The add-on could not be reached (%1).").arg(error));
+            done(words("The add-on could not be reached (%1).").arg(error));
             return;
         }
         QString parseError;
         const std::optional<stremio::Manifest> m = jsp::parseAnyManifest(json, &parseError);
         if (!m) {
-            done(QStringLiteral("That link did not return an add-on (%1).").arg(parseError));
+            done(words("That link did not return an add-on (%1).").arg(parseError));
             return;
         }
         if (const QString addressProblem = jspAddressProblem(url, json); !addressProblem.isEmpty()) {
@@ -483,7 +484,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
         }
         if (m->configurationRequired) {
             emit setupNeeded(m->name, stremio::configureUrl(url));
-            done(QStringLiteral("%1 has to be set up on its website first. Install the link it gives you after that.")
+            done(words("%1 has to be set up on its website first. Install the link it gives you after that.")
                      .arg(m->name));
             return;
         }

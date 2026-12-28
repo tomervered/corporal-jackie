@@ -1,5 +1,6 @@
 import QtQuick
 import CorporalJackie.Player   // KeyedList
+import "Format.js" as Format
 
 // A titled, scrolling row of posters, sized so a whole number of them fill
 // the width. Arrow keys move, Enter opens. "See all" opens the whole list
@@ -50,10 +51,10 @@ Column {
             visible: posterRow.canSeeAll && posterRow.items.length > 0
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             padding: 6
-            Accessible.name: "See all of " + posterRow.title
+            Accessible.name: qsTr("See all of %1").arg(posterRow.title)
             contentItem: Row {
                 spacing: Theme.s(2)
-                Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: "See all"; color: Theme.link; font.pixelSize: Theme.smallSize + 1; font.weight: Font.DemiBold }
+                PlainText { anchors.verticalCenter: parent.verticalCenter; text: qsTr("See all"); color: Theme.link; font.pixelSize: Theme.smallSize + 1; font.weight: Font.DemiBold }
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: "chevronRight"; size: Theme.s(14); color: Theme.link }
             }
             background: Rectangle { radius: Theme.radius; color: seeAllButton.hovered ? Theme.hover : "transparent" }
@@ -61,9 +62,10 @@ Column {
         }
     }
     Muted {
+        anchors.left: parent.left
         visible: text !== ""
-        text: posterRow.loading ? "Loading…" : posterRow.error !== "" ? "Could not be loaded: " + posterRow.error
-            : posterRow.items.length === 0 ? "Nothing here." : ""
+        text: posterRow.loading ? qsTr("Loading…") : posterRow.error !== "" ? qsTr("Could not be loaded: %1").arg(Format.reason(posterRow.error))
+            : posterRow.items.length === 0 ? qsTr("Nothing here.") : ""
     }
     // Updated in place: a row that loads keeps the posters it has.
     KeyedList { id: rowModel; values: posterRow.items }
@@ -71,7 +73,8 @@ Column {
         id: rowList
         objectName: "posterRowList"
         visible: posterRow.items.length > 0
-        x: posterRow.bleed ? -posterRow.bleedSide : 0
+        // The row runs on past the side it ends at.
+        x: posterRow.bleed ? -posterRow.bleedSide - (Theme.rtl ? Theme.s(14) : 0) : 0
         width: posterRow.bleed ? parent.width + posterRow.bleedSide * 2 + Theme.s(14) : parent.width
         // Room under the posters for the names, or for a TV's lifted
         // poster's shadow.
@@ -109,14 +112,16 @@ Column {
         // comes back.
         readonly property bool seeAllTile: posterRow.canSeeAll && Theme.tenFoot
         property bool onSeeAll: false
-        Keys.onRightPressed: event => {
+        Keys.onRightPressed: event => Theme.rtl ? stepBack(event) : stepOn(event)
+        Keys.onLeftPressed: event => Theme.rtl ? stepOn(event) : stepBack(event)
+        function stepOn(event) {
             if (seeAllTile && !onSeeAll && currentIndex === count - 1) {
                 onSeeAll = true
                 positionViewAtEnd()
                 event.accepted = true
             } else event.accepted = onSeeAll   // the tile is the row's end
         }
-        Keys.onLeftPressed: event => {
+        function stepBack(event) {
             if (onSeeAll) { onSeeAll = false; event.accepted = true }
             else event.accepted = false
         }
@@ -127,7 +132,7 @@ Column {
             AbstractButton {
                 id: seeAllTile
                 objectName: "seeAllTile"
-                x: rowList.spacing
+                anchors { left: parent.left; leftMargin: rowList.spacing }
                 y: Theme.posterGlowGutter / 2
                 width: posterRow.tileWidth - Theme.s(2)
                 height: Math.round(width * 1.5)
@@ -135,7 +140,7 @@ Column {
                 readonly property bool lit: rowList.onSeeAll && rowList.activeFocus
                 scale: lit ? 1.06 : 1
                 Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
-                Accessible.name: "See all of " + posterRow.title
+                Accessible.name: qsTr("See all of %1").arg(posterRow.title)
                 onClicked: posterRow.seeAll()
                 contentItem: Item {
                 Column {
@@ -147,10 +152,9 @@ Column {
                         color: seeAllTile.lit ? Theme.canvas : Theme.fillHover
                         Icon { anchors.centerIn: parent; name: "chevronRight"; size: Theme.s(22); color: seeAllTile.lit ? Theme.text : Theme.text }
                     }
-                    Text {
+                    PlainText {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        textFormat: Text.PlainText
-                        text: "See all"
+                        text: qsTr("See all")
                         color: seeAllTile.lit ? Theme.canvas : Theme.text
                         font.pixelSize: Theme.s(16)
                         font.weight: Font.DemiBold

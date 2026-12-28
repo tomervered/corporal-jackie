@@ -1,4 +1,5 @@
 #include "StreamRanking.h"
+#include "Words.h"
 
 #include <QRegularExpression>
 
@@ -81,7 +82,7 @@ QString qualityLabel(int quality)
     if (quality >= 1080) return QStringLiteral("1080p");
     if (quality >= 720)  return QStringLiteral("720p");
     if (quality > 0)     return QStringLiteral("SD");
-    return QStringLiteral("Other");
+    return words("Other");
 }
 
 } // namespace cj::ranking

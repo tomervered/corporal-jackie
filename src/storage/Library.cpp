@@ -6,6 +6,7 @@
 #include "PlaybackSession.h"
 #include "TrackMemory.h"
 #include "WriteFile.h"
+#include "Words.h"
 
 #include <QFile>
 #include <QRegularExpression>
@@ -136,7 +137,7 @@ void Library::bindPending()
 
 void Library::save(const PlayableSource& source, double position, double duration, bool ended)
 {
-    if (source.url.isEmpty() || (position <= 0 && duration <= 0))
+    if (source.unrecorded || source.url.isEmpty() || (position <= 0 && duration <= 0))
         return;
     HistoryEntry e;
     if (m_current && m_current->url == source.url) {
@@ -164,7 +165,7 @@ QVariantList Library::continueWatching() const
             {"videoId", e.videoId},
             {"upNext", row.upNext},
             {"name", e.itemName.isEmpty() ? e.source.title : e.itemName},
-            {"subtitle", row.upNext ? QStringLiteral("Next: ") + episodeLabel(e) : episodeLabel(e)},
+            {"subtitle", row.upNext ? words("Next: %1").arg(episodeLabel(e)) : episodeLabel(e)},
             {"poster", e.poster},
             {"backdrop", backdropFor(e)},
             {"still", stillFor(e)},
@@ -280,7 +281,7 @@ namespace {
 // The season label CatalogBrowser::videos() shows for an episode.
 QString seasonLabel(const VideoEntry& v)
 {
-    return v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials");
+    return v.season > 0 ? words("Season %1").arg(v.season) : words("Specials");
 }
 
 } // namespace
@@ -417,7 +418,7 @@ QString Library::exportTo(const QUrl& file, bool everything) const
 {
     const auto mode = everything ? LibraryDatabase::ExportMode::Full : LibraryDatabase::ExportMode::Shareable;
     if (const QString error = writeFile(pickedPath(file), m_storage.exportJson(mode)); !error.isEmpty())
-        return QStringLiteral("Could not save the file (%1).").arg(error);
+        return words("Could not save the file (%1).").arg(error);
     qCInfo(lcStorage).noquote() << "Exported to" << pickedPath(file);
     return {};
 }
@@ -429,11 +430,11 @@ std::optional<QByteArray> readExport(const QString& path, QString* error)
 {
     QFile in(path);
     if (!in.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("Could not open the file (%1).").arg(in.errorString());
+        *error = words("Could not open the file (%1).").arg(in.errorString());
         return std::nullopt;
     }
     if (in.size() > 256 * 1024 * 1024) {
-        *error = QStringLiteral("That file is too large to be an export.");
+        *error = words("That file is too large to be an export.");
         return std::nullopt;
     }
     return in.readAll();

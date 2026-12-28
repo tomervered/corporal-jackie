@@ -7,41 +7,41 @@ Rectangle {
 
     // [group, [[what it does, keys], ...]]
     readonly property var groups: [
-        ["Playback", [
-            ["Play / pause", "Space · P"],
-            ["2× speed while held", "Hold Space"],
-            ["Seek 5 seconds", "← / →"],
-            ["Volume", "↑ / ↓"],
-            ["Fine seek", "Shift + arrows"],
-            ["Previous / next chapter", "PgDn / PgUp"],
-            ["Slower / faster", "[ / ]"],
-            ["Normal speed", "Backspace"],
-            ["Half / double speed", "{ / }"],
-            ["Frame forward / back", ". / ,"],
-            ["Show position", "O"],
-            ["A–B repeat", "L"],
-            ["Loop file", "Shift + L"]]],
-        ["Audio and subtitles", [
-            ["Volume down / up", "9 / 0"],
-            ["Mute", "M"],
-            ["Next subtitle / audio track", "J / #"],
-            ["Toggle subtitles", "V"],
-            ["Earlier / later subtitles", "Z / X"],
-            ["Move subtitles up / down", "R / T"],
-            ["Subtitle size", "Shift + G / F"],
-            ["Audio delay", "Ctrl + + / −"],
-            ["Track list", "F9"]]],
-        ["Picture and window", [
-            ["Full screen", "F"],
-            ["Close panel / leave full screen", "Esc"],
-            ["Close video", "Q"],
-            ["Original / crop / fit to screen", "A"],
-            ["Aspect ratio", "Shift + A"],
-            ["Zoom", "W / E"],
-            ["Picture adjustments", "1–8"],
-            ["Hardware decoding", "Ctrl + H"],
-            ["Screenshot", "S"],
-            ["Diagnostics", "I"]]]
+        [qsTr("Playback"), [
+            [qsTr("Play / pause"), qsTr("Space · P")],
+            [qsTr("2× speed while held"), qsTr("Hold Space")],
+            [qsTr("Seek 5 seconds"), "← / →"],
+            [qsTr("Volume"), "↑ / ↓"],
+            [qsTr("Fine seek"), qsTr("Shift + arrows")],
+            [qsTr("Previous / next chapter"), qsTr("PgDn / PgUp")],
+            [qsTr("Slower / faster"), "[ / ]"],
+            [qsTr("Normal speed"), qsTr("Backspace")],
+            [qsTr("Half / double speed"), "{ / }"],
+            [qsTr("Frame forward / back"), ". / ,"],
+            [qsTr("Show position"), "O"],
+            [qsTr("A–B repeat"), "L"],
+            [qsTr("Loop file"), qsTr("Shift + L")]]],
+        [qsTr("Audio and subtitles"), [
+            [qsTr("Volume down / up"), "9 / 0"],
+            [qsTr("Mute"), "M"],
+            [qsTr("Next subtitle / audio track"), "J / #"],
+            [qsTr("Toggle subtitles"), "V"],
+            [qsTr("Earlier / later subtitles"), "Z / X"],
+            [qsTr("Move subtitles up / down"), "R / T"],
+            [qsTr("Subtitle size"), qsTr("Shift + G / F")],
+            [qsTr("Audio delay"), qsTr("Ctrl + + / −")],
+            [qsTr("Track list"), "F9"]]],
+        [qsTr("Picture and window"), [
+            [qsTr("Full screen"), "F"],
+            [qsTr("Close panel / leave full screen"), qsTr("Esc")],
+            [qsTr("Close video"), "Q"],
+            [qsTr("Original / crop / fit to screen"), "A"],
+            [qsTr("Aspect ratio"), qsTr("Shift + A")],
+            [qsTr("Zoom"), "W / E"],
+            [qsTr("Picture adjustments"), "1–8"],
+            [qsTr("Hardware decoding"), qsTr("Ctrl + H")],
+            [qsTr("Screenshot"), "S"],
+            [qsTr("Diagnostics"), "I"]]]
     ]
     readonly property int columns: width >= 620 ? 2 : 1
 
@@ -51,7 +51,7 @@ Rectangle {
     color: Theme.pPanel
     border.color: Theme.fade(Theme.pText, 0.2)
     Accessible.role: Accessible.Dialog
-    Accessible.name: "Keyboard shortcuts"
+    Accessible.name: qsTr("Keyboard shortcuts")
     // Clicks on the sheet stay here (they would pause the video).
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
 
@@ -59,10 +59,9 @@ Rectangle {
         id: header
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: Theme.s(48)
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { left: parent.left; leftMargin: Theme.s(20); verticalCenter: parent.verticalCenter }
-            text: "Keyboard shortcuts"
+            text: qsTr("Keyboard shortcuts")
             color: Theme.pText
             font.pixelSize: Theme.headingSize
             font.weight: Font.DemiBold
@@ -73,7 +72,7 @@ Rectangle {
             anchors { right: parent.right; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
             iconName: "close"
             iconSize: Theme.s(18)
-            tip: "Close keyboard shortcuts"
+            tip: qsTr("Close keyboard shortcuts")
             onClicked: sheet.closeRequested()
         }
     }
@@ -106,8 +105,8 @@ Rectangle {
                         Column {
                             required property var modelData
                             width: body.columnWidth
-                            Text {
-                                textFormat: Text.PlainText
+                            PlainText {
+                                anchors.left: parent.left
                                 text: parent.modelData[0]
                                 color: Theme.pMuted
                                 font.pixelSize: Theme.smallSize
@@ -121,8 +120,7 @@ Rectangle {
                                     required property var modelData
                                     width: body.columnWidth
                                     height: Theme.s(27)
-                                    Text {
-                                        textFormat: Text.PlainText
+                                    PlainText {
                                         anchors { left: parent.left; right: cap.left; rightMargin: Theme.s(10); verticalCenter: parent.verticalCenter }
                                         text: keyRow.modelData[0]
                                         color: Theme.pText
@@ -137,9 +135,8 @@ Rectangle {
                                         radius: Theme.s(5)
                                         color: Theme.pCanvas
                                         border.color: Theme.pLine
-                                        Text {
+                                        PlainText {
                                             id: capText
-                                            textFormat: Text.PlainText
                                             anchors.centerIn: parent
                                             text: keyRow.modelData[1]
                                             color: Theme.pText
