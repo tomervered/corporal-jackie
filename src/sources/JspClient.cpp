@@ -13,10 +13,7 @@ bool staleAllowed(const QString& path)
     return path.startsWith("/catalog/"_L1) || path.startsWith("/meta/"_L1) || path.startsWith("/search"_L1);
 }
 
-QString coolKey(const QString& sourceId, const QString& base)
-{
-    return sourceId + QLatin1Char('\n') + base;
-}
+QString coolKey(const QString& sourceId, const QString& base) { return sourceId + QLatin1Char('\n') + base; }
 
 } // namespace
 

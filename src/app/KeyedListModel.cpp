@@ -2,10 +2,7 @@
 
 namespace cj {
 
-QString KeyedListModel::keyOf(const QVariant& value) const
-{
-    return value.toMap().value(m_keyRole).toString();
-}
+QString KeyedListModel::keyOf(const QVariant& value) const { return value.toMap().value(m_keyRole).toString(); }
 
 void KeyedListModel::setKeyRole(const QString& role)
 {
@@ -57,10 +54,7 @@ void KeyedListModel::setValues(const QVariantList& next)
     emit valuesChanged();
 }
 
-int KeyedListModel::rowCount(const QModelIndex& parent) const
-{
-    return parent.isValid() ? 0 : int(m_values.size());
-}
+int KeyedListModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : int(m_values.size()); }
 
 QVariant KeyedListModel::data(const QModelIndex& index, int role) const
 {
@@ -69,9 +63,6 @@ QVariant KeyedListModel::data(const QModelIndex& index, int role) const
     return m_values[index.row()];
 }
 
-QHash<int, QByteArray> KeyedListModel::roleNames() const
-{
-    return {{kEntryRole, "entry"}};
-}
+QHash<int, QByteArray> KeyedListModel::roleNames() const { return {{kEntryRole, "entry"}}; }
 
 } // namespace cj

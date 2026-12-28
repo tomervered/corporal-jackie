@@ -75,15 +75,9 @@ QList<std::pair<QString, QString>> androidDrives()
     return out;
 }
 
-bool androidStorageAllowed()
-{
-    return QJniObject::callStaticMethod<jboolean>(kActivityClass, "storageAllowed", "()Z");
-}
+bool androidStorageAllowed() { return QJniObject::callStaticMethod<jboolean>(kActivityClass, "storageAllowed", "()Z"); }
 
-void askAndroidStorage()
-{
-    QJniObject::callStaticMethod<void>(kActivityClass, "askStorage", "()V");
-}
+void askAndroidStorage() { QJniObject::callStaticMethod<void>(kActivityClass, "askStorage", "()V"); }
 
 void leaveAndroidApp()
 {

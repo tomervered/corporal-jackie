@@ -6,10 +6,7 @@
 
 namespace cj {
 
-inline bool isPickedFile(const QUrl& url)
-{
-    return url.isLocalFile() || url.scheme() == "content"_L1;
-}
+inline bool isPickedFile(const QUrl& url) { return url.isLocalFile() || url.scheme() == "content"_L1; }
 
 // What QFile opens.
 inline QString pickedPath(const QUrl& url)

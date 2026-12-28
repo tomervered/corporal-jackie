@@ -6,10 +6,7 @@ namespace {
 
 using stremio::stringList;
 
-QString enc(const QString& s)
-{
-    return QString::fromLatin1(QUrl::toPercentEncoding(s));
-}
+QString enc(const QString& s) { return QString::fromLatin1(QUrl::toPercentEncoding(s)); }
 
 QString withQuery(QString path, const QList<QPair<QString, QString>>& items)
 {
@@ -20,10 +17,7 @@ QString withQuery(QString path, const QList<QPair<QString, QString>>& items)
     return parts.isEmpty() ? path : path + QLatin1Char('?') + parts.join(QLatin1Char('&'));
 }
 
-bool goodBase(const QString& s)
-{
-    return cj::jsp::allowedUrl(QUrl(s));
-}
+bool goodBase(const QString& s) { return cj::jsp::allowedUrl(QUrl(s)); }
 
 } // namespace
 
@@ -35,10 +29,7 @@ bool allowedUrl(const QUrl& u)
     return scheme == "https"_L1 || (scheme == "http"_L1 && (u.host() == "127.0.0.1"_L1 || u.host() == "localhost"_L1));
 }
 
-bool isJsp(const QJsonObject& manifest)
-{
-    return manifest.value(u"protocol"_s).toInt() == 1;
-}
+bool isJsp(const QJsonObject& manifest) { return manifest.value(u"protocol"_s).toInt() == 1; }
 
 std::optional<stremio::Manifest> parseManifest(const QJsonObject& json, QString* error)
 {
@@ -120,15 +111,9 @@ bool validData(const QString& path, const QJsonObject& data)
     return true;
 }
 
-QString describe(const Envelope& e)
-{
-    return e.message.isEmpty() ? e.code : e.code + u": "_s + e.message;
-}
+QString describe(const Envelope& e) { return e.message.isEmpty() ? e.code : e.code + u": "_s + e.message; }
 
-bool isDefinitive(const Envelope& e)
-{
-    return e.code == "not_found"_L1 || e.code == "bad_request"_L1;
-}
+bool isDefinitive(const Envelope& e) { return e.code == "not_found"_L1 || e.code == "bad_request"_L1; }
 
 QString catalogPath(const QString& type, const QString& id, const QString& search, const QString& genre,
                     const QString& year, int skip)
@@ -174,10 +159,7 @@ QJsonObject catalogAsStremio(const QJsonObject& data)
     return QJsonObject{{"metas", metas}};
 }
 
-QJsonObject metaAsStremio(const QJsonObject& data)
-{
-    return QJsonObject{{"meta", withReleaseInfo(data)}};
-}
+QJsonObject metaAsStremio(const QJsonObject& data) { return QJsonObject{{"meta", withReleaseInfo(data)}}; }
 
 QJsonObject streamsAsStremio(const QJsonObject& data)
 {
@@ -218,9 +200,6 @@ QJsonObject streamsAsStremio(const QJsonObject& data)
     return QJsonObject{{"streams", out}};
 }
 
-QJsonObject subtitlesAsStremio(const QJsonObject& data)
-{
-    return QJsonObject{{"subtitles", data.value("subtitles")}};
-}
+QJsonObject subtitlesAsStremio(const QJsonObject& data) { return QJsonObject{{"subtitles", data.value("subtitles")}}; }
 
 } // namespace cj::jsp

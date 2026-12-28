@@ -34,10 +34,7 @@ void JNICALL videoSurface(JNIEnv* env, jclass, jobject surface, jint width, jint
 }
 } // namespace
 
-void AndroidVideo::prepareGraphics()
-{
-    QQuickWindow::setDefaultAlphaBuffer(true);
-}
+void AndroidVideo::prepareGraphics() { QQuickWindow::setDefaultAlphaBuffer(true); }
 
 AndroidVideo::AndroidVideo(MpvPlayer* player) : m_player(player)
 {
@@ -71,20 +68,11 @@ AndroidVideo::~AndroidVideo()
     g_player = nullptr;
 }
 
-QString AndroidVideo::subtitle() const
-{
-    return m_player->drawsDirectly() ? m_text : QString();
-}
+QString AndroidVideo::subtitle() const { return m_player->drawsDirectly() ? m_text : QString(); }
 
-bool AndroidVideo::pictureFixed() const
-{
-    return m_player->tooBigToDraw();
-}
+bool AndroidVideo::pictureFixed() const { return m_player->tooBigToDraw(); }
 
-bool AndroidVideo::pictureSubtitleHidden() const
-{
-    return m_player->drawsDirectly();
-}
+bool AndroidVideo::pictureSubtitleHidden() const { return m_player->drawsDirectly(); }
 
 void AndroidVideo::setArea(const QRectF& area)
 {

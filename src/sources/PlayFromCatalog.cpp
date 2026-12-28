@@ -119,10 +119,7 @@ QVariantMap CatalogBrowser::streamRow(int index) const
             {"facts", facts.join(u" · "_s)}};
 }
 
-QVariantList CatalogBrowser::streams() const
-{
-    return sortedStreams({}, {});
-}
+QVariantList CatalogBrowser::streams() const { return sortedStreams({}, {}); }
 
 QVariantList CatalogBrowser::streamProviders() const
 {

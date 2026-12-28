@@ -42,10 +42,7 @@ QString stateName(State s)
     return {};
 }
 
-QString modeName(Mode m)
-{
-    return m == Mode::Stream ? u"stream"_s : m == Mode::Normal ? u"normal"_s : u"web"_s;
-}
+QString modeName(Mode m) { return m == Mode::Stream ? u"stream"_s : m == Mode::Normal ? u"normal"_s : u"web"_s; }
 
 Mode modeFromName(const QString& name)
 {

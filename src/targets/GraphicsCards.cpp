@@ -18,10 +18,7 @@ const char* const kNames[] = {"auto", "saving", "performance"};  // by GpuPrefer
 const wchar_t* const kKey = L"Software\\Microsoft\\DirectX\\UserGpuPreferences";
 
 // Windows keys the entry by the program's full path, with backslashes.
-std::wstring exePath()
-{
-    return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
-}
+std::wstring exePath() { return QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString(); }
 
 QString readEntry()
 {

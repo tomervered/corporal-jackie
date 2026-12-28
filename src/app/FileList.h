@@ -16,17 +16,15 @@ class FileList : public QObject
     Q_OBJECT
     Q_PROPERTY(bool open READ isOpen NOTIFY openChanged)
     CJ_VALUE(QString, title, openChanged)
-    Q_PROPERTY(QString folder READ folder NOTIFY rowsChanged)   // "" = the list of drives
+    CJ_VALUE(QString, folder, rowsChanged)   // "" = the list of drives
     // {kind, name, detail}; kind: access, take, up, folder, file.
     CJ_VALUE(QVariantList, rows, rowsChanged)
-    Q_PROPERTY(QString note READ note NOTIFY rowsChanged)       // said under a list with nothing to pick
+    CJ_VALUE(QString, note, rowsChanged)   // said under a list with nothing to pick
 
 public:
     explicit FileList(QObject* parent = nullptr);
 
     bool isOpen() const { return m_picker != nullptr; }
-    QString folder() const { return m_folder; }
-    QString note() const { return m_note; }
 
     void show(FilePicker* picker);
 
@@ -51,10 +49,8 @@ private:
     QString driveOf(const QString& path) const;
 
     FilePicker* m_picker = nullptr;   // the FilePicker being answered
-    QString m_folder;
     QString m_lastFolder;          // the next pick starts here
     QStringList m_paths;           // each row's folder or file
-    QString m_note;
     QList<Drive> m_drives;
     QList<Drive> m_fixedDrives;
 };

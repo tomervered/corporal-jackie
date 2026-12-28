@@ -110,10 +110,7 @@ void collectLastBytes(Transfer& transfer)
         transfer.failure = kTooLarge;
 }
 
-bool wasCancelledByUs(const QNetworkReply& reply)
-{
-    return reply.property("cjAborted").toBool();
-}
+bool wasCancelledByUs(const QNetworkReply& reply) { return reply.property("cjAborted").toBool(); }
 
 // Nothing arrived for the whole transfer timeout. Qt reports that as a
 // cancel or as a timeout, depending on its version.
@@ -157,10 +154,7 @@ JsonFetcher::~JsonFetcher()
         reply->disconnect(this);
 }
 
-void JsonFetcher::get(const QUrl& url, Done done)
-{
-    fetch(url, std::move(done), m_attempts);
-}
+void JsonFetcher::get(const QUrl& url, Done done) { fetch(url, std::move(done), m_attempts); }
 
 // Sends one request. `attemptsLeft` counts this one: a request that timed
 // out is sent again while it is above 1.

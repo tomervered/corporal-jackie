@@ -16,9 +16,7 @@ function remaining(item) {
 }
 
 // How far a jump went: "+0:05", "-1:00".
-function jump(seconds) {
-    return (seconds < 0 ? "-" : "+") + time(Math.round(Math.abs(seconds)))
-}
+function jump(seconds) { return (seconds < 0 ? "-" : "+") + time(Math.round(Math.abs(seconds))) }
 
 function rate(bytesPerSecond) {
     const mb = bytesPerSecond / (1024 * 1024)

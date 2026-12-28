@@ -332,10 +332,7 @@ void Library::setWatched(const QList<PlayContext>& videos, bool watched)
     m_storage.recordAll(entries);
 }
 
-void Library::setWatched(const QString& videoId, bool watched)
-{
-    setWatched(detailVideos({}, videoId), watched);
-}
+void Library::setWatched(const QString& videoId, bool watched) { setWatched(detailVideos({}, videoId), watched); }
 
 void Library::setSeasonWatched(const QString& season, bool watched)
 {

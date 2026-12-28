@@ -43,10 +43,7 @@ void onTerminate()
     std::abort();
 }
 
-QString reportPath(const QString& crashDir)
-{
-    return QDir(crashDir).filePath(u"last-crash.txt"_s);
-}
+QString reportPath(const QString& crashDir) { return QDir(crashDir).filePath(u"last-crash.txt"_s); }
 
 } // namespace
 

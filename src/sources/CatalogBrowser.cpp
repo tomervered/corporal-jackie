@@ -170,25 +170,13 @@ void CatalogBrowser::removeAddon(const QString& addonId)
         emit notice(u"Add-on removed"_s, false);
 }
 
-QStringList CatalogBrowser::folders() const
-{
-    return m_local ? m_local->folders() : QStringList{};
-}
+QStringList CatalogBrowser::folders() const { return m_local ? m_local->folders() : QStringList{}; }
 
-bool CatalogBrowser::scanning() const
-{
-    return m_local && m_local->scanning();
-}
+bool CatalogBrowser::scanning() const { return m_local && m_local->scanning(); }
 
-int CatalogBrowser::localVideoCount() const
-{
-    return m_local ? int(m_local->videos().size()) : 0;
-}
+int CatalogBrowser::localVideoCount() const { return m_local ? int(m_local->videos().size()) : 0; }
 
-QVariantList CatalogBrowser::localVideos() const
-{
-    return m_local ? m_local->videoList() : QVariantList{};
-}
+QVariantList CatalogBrowser::localVideos() const { return m_local ? m_local->videoList() : QVariantList{}; }
 
 bool CatalogBrowser::playLocal(const QString& path)
 {
@@ -259,10 +247,7 @@ QVariantList CatalogBrowser::catalogs() const
     return out;
 }
 
-QVariantList CatalogBrowser::items() const
-{
-    return toMaps(m_items);
-}
+QVariantList CatalogBrowser::items() const { return toMaps(m_items); }
 
 void CatalogBrowser::openCatalog(int index, const QString& search, const QString& genre, const QString& year)
 {

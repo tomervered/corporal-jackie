@@ -127,10 +127,7 @@ void PlayerRing::restore()
         setItem(rows.at(std::min(m_slot, rows.size() - 1)));
 }
 
-QRectF PlayerRing::place(const QQuickItem* item) const
-{
-    return {item->mapToItem(m_bar, QPointF()), item->size()};
-}
+QRectF PlayerRing::place(const QQuickItem* item) const { return {item->mapToItem(m_bar, QPointF()), item->size()}; }
 
 bool PlayerRing::move(const QString& way)
 {

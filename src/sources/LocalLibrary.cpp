@@ -12,10 +12,7 @@ const QString kMoviePrefix = u"local:"_s;
 const QString kSeriesPrefix = u"localseries:"_s;
 const QRegularExpression kSampleName(uR"(\b(sample|trailer)\b)"_s, QRegularExpression::CaseInsensitiveOption);
 
-QString clean(const QString& path)
-{
-    return QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-}
+QString clean(const QString& path) { return QDir::cleanPath(QFileInfo(path).absoluteFilePath()); }
 
 bool insideFolder(const QString& path, const QString& folder)
 {

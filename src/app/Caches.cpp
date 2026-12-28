@@ -73,10 +73,7 @@ Caches::Caches(LibraryDatabase& storage, TorrentTransport& torrents, const QStri
 {
 }
 
-Caches::~Caches()
-{
-    stop();
-}
+Caches::~Caches() { stop(); }
 
 void Caches::stop()
 {
@@ -130,10 +127,7 @@ void Caches::runInBackground(std::function<void()> job)
     });
 }
 
-void Caches::measure()
-{
-    runInBackground([] {});
-}
+void Caches::measure() { runInBackground([] {}); }
 
 void Caches::clearImages()
 {

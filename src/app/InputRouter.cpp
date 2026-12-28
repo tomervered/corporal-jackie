@@ -425,10 +425,7 @@ void InputRouter::setContext(const QString& context)
     emit contextChanged();
 }
 
-QQuickItem* InputRouter::focusRoot() const
-{
-    return m_focusRoot;
-}
+QQuickItem* InputRouter::focusRoot() const { return m_focusRoot; }
 
 void InputRouter::setFocusRoot(QQuickItem* item)
 {

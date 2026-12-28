@@ -76,9 +76,7 @@ Window {
         playWay = playWay === "auto" ? "landscape" : playWay === "landscape" ? "portrait" : "auto"
         osd(playWay === "auto" ? "Turns with the phone" : playWay === "landscape" ? "Fixed landscape" : "Fixed portrait")
     }
-    function applyPlayWay() {
-        phoneScreen?.requestOrientation(phonePlaying ? playWay : "")
-    }
+    function applyPlayWay() { phoneScreen?.requestOrientation(phonePlaying ? playWay : "") }
     onPhonePlayingChanged: { session.fullScreen = phonePlaying; applyPlayWay() }
     onPlayWayChanged: applyPlayWay()
     minimumWidth: onAndroid ? 0 : 640

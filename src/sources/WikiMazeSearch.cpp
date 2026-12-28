@@ -55,10 +55,7 @@ void WikiMazeSearch::setBase(const QString& base)
         loadFilters();   // the page asked before the address was known, or for the old address
 }
 
-QVariantList WikiMazeSearch::results() const
-{
-    return toMaps(m_items);
-}
+QVariantList WikiMazeSearch::results() const { return toMaps(m_items); }
 
 QUrl WikiMazeSearch::searchUrl(const QString& base, const QString& text, const QString& type, const QString& genre,
                                const QString& year, const QString& list, bool live)

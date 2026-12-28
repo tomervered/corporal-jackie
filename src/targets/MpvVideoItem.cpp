@@ -308,10 +308,7 @@ void MpvVideoItem::setCovered(bool covered)
     update();
 }
 
-MpvPlayer* MpvVideoItem::target() const
-{
-    return m_session ? qobject_cast<MpvPlayer*>(m_session->target()) : nullptr;
-}
+MpvPlayer* MpvVideoItem::target() const { return m_session ? qobject_cast<MpvPlayer*>(m_session->target()) : nullptr; }
 
 QSGNode* MpvVideoItem::updatePaintNode(QSGNode* node, UpdatePaintNodeData*)
 {

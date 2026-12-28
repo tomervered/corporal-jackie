@@ -430,10 +430,7 @@ void MpvPlayer::setSurface(int64_t surface, QSize size)
 
 // Drawing 4K is more than the light version's boxes can do. It plays, straight
 // from the decoder, without picture subtitles, crop and colours.
-bool MpvPlayer::tooBigToDraw() const
-{
-    return lightVersion() && m_videoWidth > 1920;
-}
+bool MpvPlayer::tooBigToDraw() const { return lightVersion() && m_videoWidth > 1920; }
 
 bool MpvPlayer::needsRenderer() const
 {
@@ -540,10 +537,7 @@ void MpvPlayer::findUpscalers(Mode mode)
     connect(m_powerTimer, &QTimer::timeout, this, &MpvPlayer::followPower);
 }
 
-bool MpvPlayer::vsrPausedOnBattery() const
-{
-    return m_upscaler == Upscaler::NvidiaVsr && m_onBattery;
-}
+bool MpvPlayer::vsrPausedOnBattery() const { return m_upscaler == Upscaler::NvidiaVsr && m_onBattery; }
 
 // The charger went in or out while NVIDIA VSR is picked.
 void MpvPlayer::followPower()
@@ -1019,10 +1013,7 @@ void MpvPlayer::setSubtitleStyle(const SubtitleStyle& style)
 void MpvPlayer::setAudioDelay(double seconds)    { setProperty("audio-delay", number(seconds)); }
 void MpvPlayer::seekChapter(int index)           { setProperty("chapter", QByteArray::number(index)); }
 
-void MpvPlayer::frameStep(bool forward)
-{
-    command({forward ? "frame-step" : "frame-back-step"});
-}
+void MpvPlayer::frameStep(bool forward) { command({forward ? "frame-step" : "frame-back-step"}); }
 
 void MpvPlayer::screenshot(const QString& filePath)
 {

@@ -79,17 +79,11 @@ ParsedName parseTitle(const QString& text)
     return p;
 }
 
-QString titleFromFolder(const QString& name)
-{
-    return parseTitle(name).title;
-}
+QString titleFromFolder(const QString& name) { return parseTitle(name).title; }
 
 } // namespace
 
-bool isVideoFile(const QString& fileName)
-{
-    return kVideoExtensions.contains(QFileInfo(fileName).suffix().toLower());
-}
+bool isVideoFile(const QString& fileName) { return kVideoExtensions.contains(QFileInfo(fileName).suffix().toLower()); }
 
 bool isSubtitleFile(const QString& fileName)
 {

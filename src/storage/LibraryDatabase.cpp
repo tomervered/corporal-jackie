@@ -173,15 +173,9 @@ bool emptyWal(sqlite3* db)
     return true;
 }
 
-QString settingToText(const QVariant& v)
-{
-    return compactJson(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)}));
-}
+QString settingToText(const QVariant& v) { return compactJson(QJsonDocument(QJsonArray{QJsonValue::fromVariant(v)})); }
 
-QVariant settingFromText(const QString& t)
-{
-    return QJsonDocument::fromJson(t.toUtf8()).array().at(0).toVariant();
-}
+QVariant settingFromText(const QString& t) { return QJsonDocument::fromJson(t.toUtf8()).array().at(0).toVariant(); }
 
 // A magnet reduced to what names the video: its info hash and file. The
 // rest (trackers, which for a private site hold a passkey; peers; the name)
@@ -226,10 +220,7 @@ QString shareableMagnet(const QString& magnet)
 
 // A link that may let whoever holds it in: a user:password, a query
 // (signed links), a fragment.
-bool carriesSecrets(const QUrl& url)
-{
-    return !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment();
-}
+bool carriesSecrets(const QUrl& url) { return !url.userInfo().isEmpty() || url.hasQuery() || url.hasFragment(); }
 
 bool isWeb(const QUrl& url)
 {
@@ -285,10 +276,7 @@ std::optional<HistoryEntry> shareable(const HistoryEntry& e)
 // An add-on link is shareable only when it is the bare manifest: anything
 // before /manifest.json, or a query, is how add-ons store their settings,
 // API keys included.
-bool isBareManifest(const QUrl& url)
-{
-    return isWeb(url) && !carriesSecrets(url) && url.path() == "/manifest.json"_L1;
-}
+bool isBareManifest(const QUrl& url) { return isWeb(url) && !carriesSecrets(url) && url.path() == "/manifest.json"_L1; }
 
 // The link schemes an imported source may have.
 bool isImportableLink(const QString& text)
@@ -739,10 +727,7 @@ QString LibraryDatabase::error() const
     return m_error;
 }
 
-void LibraryDatabase::flush()
-{
-    m_worker->run([](sqlite3*) {});
-}
+void LibraryDatabase::flush() { m_worker->run([](sqlite3*) {}); }
 
 // --- Settings -----------------------------------------------------------------------
 

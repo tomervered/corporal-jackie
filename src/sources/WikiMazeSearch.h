@@ -21,13 +21,13 @@ class WikiMazeSearch : public QObject
     CJ_VALUE(bool, unsupported, changed)
     CJ_VALUE(bool, loading, changed)
     CJ_VALUE(QString, error, changed)
-    Q_PROPERTY(QString source READ source NOTIFY changed)       // "store", "store+live" or "live"
+    CJ_VALUE(QString, source, changed)   // "store", "store+live" or "live"
     CJ_VALUE(int, total, changed)
     Q_PROPERTY(QVariantList results READ results NOTIFY changed)   // plain preview maps, as every row
     CJ_VALUE(QVariantMap, genreCounts, changed)
     CJ_VALUE(QVariantMap, decadeCounts, changed)
-    Q_PROPERTY(QVariantList genres READ genres NOTIFY filtersChanged)   // [{key, label, movie, series}]
-    Q_PROPERTY(QVariantList lists READ lists NOTIFY filtersChanged)     // [{id, type, name}]
+    CJ_VALUE(QVariantList, genres, filtersChanged)   // [{key, label, movie, series}]
+    CJ_VALUE(QVariantList, lists, filtersChanged)   // [{id, type, name}]
 
 public:
     static constexpr int kDebounceMs = 300;
@@ -41,10 +41,7 @@ public:
     void setBase(const QString& base);
 
     bool available() const { return !m_base.isEmpty(); }
-    QString source() const { return m_source; }
     QVariantList results() const;
-    QVariantList genres() const { return m_genres; }
-    QVariantList lists() const { return m_lists; }
     QList<MetaPreview> items() const { return m_items; }
 
     // Asks after the debounce; a newer call replaces an older one, and an
@@ -83,10 +80,7 @@ private:
     quint64 m_gen = 0;
     bool m_filtersAsked = false;
     bool m_filtersWanted = false;   // a page asked; asked again whenever the address changes
-    QString m_source;
     QList<MetaPreview> m_items;
-    QVariantList m_genres;
-    QVariantList m_lists;
 };
 
 } // namespace cj

@@ -65,7 +65,7 @@ class PlaybackSession : public QObject
     CJ_VALUE(QString, upscalerStatus, upscalerStatusChanged)
     CJ_VALUE(bool, upscalerProblem, upscalerStatusChanged)
     CJ_PROPERTY(bool, fullScreen, setFullScreen, fullScreenChanged)
-    Q_PROPERTY(QVariantMap stats READ stats NOTIFY statsChanged)   // filled while watchStats is on
+    CJ_VALUE(QVariantMap, stats, statsChanged)   // filled while watchStats is on
     Q_PROPERTY(cj::StreamPhase streamPhase READ streamPhase NOTIFY streamStatusChanged)
     Q_PROPERTY(int streamPercent READ streamPercent NOTIFY streamStatusChanged)
     Q_PROPERTY(int streamPeers READ streamPeers NOTIFY streamStatusChanged)
@@ -133,7 +133,6 @@ public:
     // more than the target ("no peers" rather than "could not open"). The
     // target's own error for the same item is then not passed on.
     void reportSourceError(PlaybackError error, const QString& message, const QUrl& source);
-    QVariantMap stats() const { return m_stats; }
 
     // How often a resume point is emitted while playing. Default 5 s.
     void setResumeInterval(int ms) { m_resumeTimer.setInterval(ms); }
@@ -256,7 +255,6 @@ private:
     QList<Chapter> m_chapters;
     VideoEqualizer m_eq;
     Upscaler m_upscaler = Upscaler::Off;
-    QVariantMap m_stats;
     StreamStatus m_stream;
     bool m_sourceErrorReported = false;
     std::vector<SourceResolver> m_resolvers;

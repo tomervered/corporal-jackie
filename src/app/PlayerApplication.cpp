@@ -96,10 +96,7 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
 
-PlayerApplication::~PlayerApplication()
-{
-    FilePicker::setList(nullptr);
-}
+PlayerApplication::~PlayerApplication() { FilePicker::setList(nullptr); }
 
 bool PlayerApplication::moveToUpscalerCard()
 {

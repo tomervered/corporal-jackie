@@ -23,15 +23,9 @@ const QString kAppKey = u"CorporalJackie"_s;
 
 #ifdef Q_OS_WIN
 // Explorer and the browsers read link handlers once; this tells them to read again.
-void tellWindowsAssociationsChanged()
-{
-    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
-}
+void tellWindowsAssociationsChanged() { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); }
 
-QString openCommandIn(QSettings& key)
-{
-    return key.value(u"shell/open/command/Default"_s).toString();
-}
+QString openCommandIn(QSettings& key) { return key.value(u"shell/open/command/Default"_s).toString(); }
 #endif
 
 } // namespace
@@ -111,10 +105,7 @@ QString DesktopIntegration::shortcutPath() const
     return QDir(m_places.startMenuFolder).filePath(QString::fromLatin1(kShortcutName));
 }
 
-QString DesktopIntegration::command() const
-{
-    return u"\"%1\" \"%2\""_s.arg(m_places.target, u"%1"_s);
-}
+QString DesktopIntegration::command() const { return u"\"%1\" \"%2\""_s.arg(m_places.target, u"%1"_s); }
 
 // A command this app wrote: this copy's, or another copy's (moved or older).
 bool DesktopIntegration::isOurs(const QString& openCommand) const

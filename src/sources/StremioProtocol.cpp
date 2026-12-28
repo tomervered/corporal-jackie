@@ -8,10 +8,7 @@ namespace cj::stremio {
 namespace {
 
 // encodeURIComponent, as Stremio clients use for ids and extra values.
-QString encodeComponent(const QString& s)
-{
-    return QString::fromLatin1(QUrl::toPercentEncoding(s, "-_.!~*'()"));
-}
+QString encodeComponent(const QString& s) { return QString::fromLatin1(QUrl::toPercentEncoding(s, "-_.!~*'()")); }
 
 MetaPreview previewOf(const QJsonObject& o)
 {
