@@ -155,6 +155,7 @@ jobs:
             echo "CCACHE_BASEDIR=$tmp"
             echo "CCACHE_MAXSIZE=1G"
             echo "CCACHE_COMPRESS=true"
+            echo "CCACHE_COMPILERCHECK=%compiler% -dumpversion"
             echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
             echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           } >> "$GITHUB_ENV"
@@ -663,6 +664,7 @@ jobs:
           CCACHE_BASEDIR: ${{ runner.temp }}
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPRESS: "true"
+          CCACHE_COMPILERCHECK: "%compiler% -dumpversion"
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           # The sources' temporary folder, under CCACHE_BASEDIR.
