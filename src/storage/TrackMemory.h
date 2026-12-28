@@ -16,6 +16,8 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <optional>
+
 namespace cj {
 
 class CatalogBrowser;
@@ -39,17 +41,17 @@ public:
         bool picture = false;
         bool isSet() const { return off || !language.isEmpty() || !title.isEmpty(); }
     };
-    // The track of `type` among `tracks` that matches `pick` best: its id,
-    // -1 for "off", or -2 for none that fits (leave the choice alone).
-    static int bestMatch(const QList<Track>& tracks, Track::Type type, const Pick& pick);
-
-    void forgetAll();
+    // The track of `type` among `tracks` that matches `pick` best: its id
+    // (-1 for "off"), or nothing when none fits.
+    static std::optional<int> bestMatch(const QList<Track>& tracks, Track::Type type, const Pick& pick);
 
 private:
     void onPicked(bool subtitle, int id);
     void apply();
     QString showKey() const;
-    Pick stored(const QString& show, bool subtitle) const;
+    // {show key: {audio, subtitle, at}}; kept in memory only with history off.
+    QVariantMap picks() const;
+    void setPicks(const QVariantMap& all);
 
     LibraryDatabase& m_storage;
     PlaybackSession& m_session;

@@ -3,7 +3,6 @@
 #include "CatalogBrowser.h"
 #include "PickedFile.h"
 #include "PlaybackSession.h"
-#include "TrackMemory.h"
 #include "WriteFile.h"
 
 namespace cj {
@@ -254,7 +253,6 @@ void Library::forget(const QString& itemKey) { m_storage.forget(itemKey); }
 void Library::clearHistory()
 {
     m_storage.clearHistory();
-    m_storage.setSetting(TrackMemory::kSettingKey, QVariantMap());   // the shows' track picks
     logging::clearFiles();
     qCInfo(lcStorage) << "Watch history and logs cleared";
 }

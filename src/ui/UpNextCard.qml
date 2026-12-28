@@ -24,16 +24,13 @@ Rectangle {
     border.color: Theme.fade(Theme.pText, 0.17)
 
     // Counts down while shown; a fresh card starts at 10 again.
-    onVisibleChanged: { remaining = seconds; if (visible && countdown) tick.start(); else tick.stop() }
-    onCountdownChanged: { remaining = seconds; if (visible && countdown) tick.start(); else tick.stop() }
+    readonly property bool counting: visible && countdown
+    onCountingChanged: remaining = seconds
     Timer {
-        id: tick
         interval: 1000
         repeat: true
-        onTriggered: {
-            card.remaining -= 1
-            if (card.remaining <= 0) { stop(); card.watchNow() }
-        }
+        running: card.counting && card.remaining > 0
+        onTriggered: if (--card.remaining === 0) card.watchNow()
     }
 
     Column {

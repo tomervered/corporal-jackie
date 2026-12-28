@@ -259,17 +259,19 @@ private:
     // another source of the same video.
     QString m_playingVideoId;
     QUrl m_playingUrl;
-    // The stream playing now, as followBinge() looks for it again.
-    QString m_playingProvider;
-    QString m_playingBinge;
-    bool m_bingeNext = false;    // the next openVideo() follows it
-    quint64 m_bingeGen = 0;      // the streams generation that does
-    QString m_bingeProvider;
-    QString m_bingeGroup;
+    // The release a stream belongs to: who lists it, and its binge group.
+    struct Release
+    {
+        QString provider;
+        QString group;
+    };
+    Release m_playingRelease;
+    std::optional<Release> m_followNext;   // asked by followBinge(), for the next openVideo()
+    std::optional<Release> m_following;    // looked for in the streams coming in now
+    void playFollowed();
 
     // The series of the video that plays, and where it plays from: another
     // source in the PlaybackSession clears it.
-    void playBingeMatch(quint64 gen);
     std::optional<MetaDetail> m_playingShow;
     QUrl m_playingShowUrl;
     quint64 m_playingGen = 0;
