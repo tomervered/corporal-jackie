@@ -67,7 +67,7 @@ Rectangle {
                 PlainText {
                     objectName: "upNextTitle"
                     width: parent.width
-                    text: card.episode ? (card.episode.seasonNumber > 0 ? "S" + card.episode.seasonNumber + " E" + card.episode.episode + " · " : "") + card.episode.title : ""
+                    text: card.episode ? (card.episode.seasonNumber > 0 ? qsTr("S%1 E%2").arg(card.episode.seasonNumber).arg(card.episode.episode) + " · " : "") + card.episode.title : ""
                     color: Theme.pText
                     font.pixelSize: Theme.s(15)
                     font.weight: Font.DemiBold

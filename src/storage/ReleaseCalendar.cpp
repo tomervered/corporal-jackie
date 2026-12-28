@@ -23,7 +23,10 @@ ReleaseCalendar::ReleaseCalendar(LibraryDatabase& storage, CatalogBrowser& brows
     : QObject(parent), m_storage(storage), m_browser(browser)
 {
     load();
-    connect(&storage, &LibraryDatabase::libraryChanged, this, &ReleaseCalendar::changed);
+    connect(&storage, &LibraryDatabase::libraryChanged, this, [this] {
+        forgetRemoved();
+        emit changed();
+    });
     connect(&storage, &LibraryDatabase::historyChanged, this, &ReleaseCalendar::changed);
 }
 
@@ -61,26 +64,25 @@ void ReleaseCalendar::save() const
     m_storage.setSetting(kSettingKey, out);
 }
 
+void ReleaseCalendar::forgetRemoved()
+{
+    if (m_shows.removeIf([this](const auto& show) { return !m_storage.inLibrary(show.key()); }) > 0)
+        save();
+}
+
 void ReleaseCalendar::refresh(bool all)
 {
     if (loading())
         return;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    QHash<QString, Show> kept;   // a series taken out of the library goes
     for (const LibraryItem& i : m_storage.library()) {
         if (i.type != QLatin1String("series"))
             continue;
         const auto known = m_shows.constFind(i.key());
-        if (known != m_shows.constEnd())
-            kept.insert(i.key(), *known);
         if (all || known == m_shows.constEnd() || now - known->askedAt > (known->airs ? kAiringMs : kEndedMs))
             m_waiting << MetaPreview{i.adapter, i.provider, i.itemId, i.type, i.name, i.poster, i.releaseInfo, {}, {}};
     }
-    const bool dropped = kept.size() != m_shows.size();
-    m_shows = kept;
     m_failed = 0;
-    if (m_waiting.isEmpty() && dropped)
-        save();
     askNext();
     emit changed();
 }

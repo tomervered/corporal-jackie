@@ -140,7 +140,7 @@ Rectangle {
                                             anchors.centerIn: parent
                                             text: keyRow.modelData[1]
                                             color: Theme.pText
-                                            font.family: "monospace"
+                                            font.family: Theme.rtl ? Qt.application.font.family : "monospace"
                                             font.pixelSize: Theme.s(12)
                                         }
                                     }

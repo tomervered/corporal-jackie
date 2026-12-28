@@ -45,7 +45,8 @@ public:
     ~Languages() override;
 
     QString current() const { return m_current; }
-    bool rightToLeft() const { return m_current == QLatin1String("he"); }
+    bool rightToLeft() const { return readsRightToLeft(m_current); }
+    static bool readsRightToLeft(const QString& code) { return code == QLatin1String("he"); }
     static QVariantList choices();
     // The system's language when it is one of ours, else "en".
     static QString ofSystem();

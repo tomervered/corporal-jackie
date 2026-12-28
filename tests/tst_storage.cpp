@@ -6,6 +6,7 @@
 #include "FakeTarget.h"
 #include "Library.h"
 #include "PlaybackSession.h"
+#include "ReleaseCalendar.h"
 #include "LibraryDatabase.h"
 #include "SourceAdapter.h"
 #include "TrackMemory.h"
@@ -46,6 +47,29 @@ public:
         s.language = QStringLiteral("eng");
         done({s});
     }
+};
+
+// An adapter whose shows are looked up by id; an unknown one does not answer.
+class DatedShows : public SourceAdapter
+{
+public:
+    QHash<QString, QList<VideoEntry>> shows;
+    QStringList asked;
+    QString id() const override { return QStringLiteral("dated"); }
+    QString name() const override { return QStringLiteral("Dated"); }
+    QList<CatalogRef> catalogs() const override { return {}; }
+    void fetchCatalog(const CatalogRef&, const QString&, int, CatalogDone done) override { done({}, {}); }
+    void fetchMeta(const MetaPreview& item, MetaDone done) override
+    {
+        asked << item.id;
+        if (!shows.contains(item.id))
+            return done(std::nullopt, QStringLiteral("no answer"));
+        MetaDetail d;
+        d.preview = item;
+        d.videos = shows.value(item.id);
+        done(d, {});
+    }
+    void fetchStreams(const QString&, const QString&, StreamsPart, std::function<void()> finished) override { finished(); }
 };
 
 // An adapter with one show of three episodes.
@@ -1281,6 +1305,91 @@ private slots:
     }
 
     // Forgetting a show takes all of its episodes and nothing else.
+    // The calendar asks for the library's series, keeps the dates near
+    // today, and asks again only when they are old.
+    void calendarOfEpisodes()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("db.sqlite"));
+        const QDate today(2026, 12, 28);
+        DatedShows shows;
+        shows.shows.insert(QStringLiteral("a"), {{QStringLiteral("a:1:1"), QStringLiteral("Old"), 1, 1, QStringLiteral("2020-01-01"), {}},
+                                                 {QStringLiteral("a:2:1"), QStringLiteral("Back"), 2, 1, QStringLiteral("2026-12-28"), {}},
+                                                 {QStringLiteral("a:2:2"), QStringLiteral("Next"), 2, 2, QStringLiteral("2027-01-04"), {}},
+                                                 {QStringLiteral("a:2:3"), QStringLiteral("Some day"), 2, 3, {}, {}}});
+        const auto item = [](const char* id, const char* type) {
+            LibraryItem i;
+            i.adapter = QStringLiteral("dated");
+            i.itemId = QString::fromLatin1(id);
+            i.type = QString::fromLatin1(type);
+            i.name = QStringLiteral("Show ") + i.itemId;
+            return i;
+        };
+        const auto episodes = [](const QVariantList& days, int d) { return days.at(d).toMap().value("episodes").toList(); };
+        {
+            LibraryDatabase storage(file);
+            CatalogBrowser browser(nullptr);
+            browser.addAdapter(&shows);
+            ReleaseCalendar calendar(storage, browser);
+            calendar.setToday(today);
+            storage.addToLibrary(item("a", "series"));
+            storage.addToLibrary(item("silent", "series"));
+            storage.addToLibrary(item("film", "movie"));
+            QCOMPARE(calendar.showCount(), 2);
+            QVERIFY(shows.asked.isEmpty());   // only once the page opens
+            calendar.refresh();
+            QVERIFY(!calendar.loading());
+            QCOMPARE(calendar.failed(), 1);
+            QStringList asked = shows.asked;
+            asked.sort();
+            QCOMPARE(asked, (QStringList{QStringLiteral("a"), QStringLiteral("silent")}));
+
+            // December 2026 starts on a Tuesday: a page from Sunday the 29th.
+            const QVariantList days = calendar.month(2026, 12, 0);
+            QCOMPARE(days.size(), 42);
+            QCOMPARE(days.first().toMap().value("date").toDate(), QDate(2026, 11, 29));
+            QVERIFY(!days.first().toMap().value("inMonth").toBool());
+            QVERIFY(days.at(29).toMap().value("today").toBool());
+            QCOMPARE(episodes(days, 29).size(), 1);
+            QCOMPARE(episodes(days, 29).first().toMap().value("title").toString(), QStringLiteral("Back"));
+            QCOMPARE(episodes(days, 36).size(), 1);   // 4 January, on the same page
+            QCOMPARE(calendar.month(2026, 12, 1).first().toMap().value("date").toDate(), QDate(2026, 11, 30));
+            QVERIFY(calendar.month(2026, 13, 0).isEmpty());
+        }
+        shows.asked.clear();
+        LibraryDatabase storage(file);
+        CatalogBrowser browser(nullptr);
+        browser.addAdapter(&shows);
+        ReleaseCalendar calendar(storage, browser);
+        calendar.setToday(today);
+        QCOMPARE(episodes(calendar.month(2026, 12, 0), 29).size(), 1);   // kept from the last time
+        calendar.refresh();
+        QCOMPARE(shows.asked, QStringList{QStringLiteral("silent")});     // the other is fresh
+        calendar.refresh(true);
+        QCOMPARE(shows.asked.size(), 3);
+        // Out of the library: its dates are not kept.
+        storage.removeFromLibrary(QStringLiteral("dated:a"));
+        QVERIFY(episodes(calendar.month(2026, 12, 0), 29).isEmpty());
+        QVERIFY(!storage.setting(ReleaseCalendar::kSettingKey).toMap().contains(QStringLiteral("dated:a")));
+    }
+
+    // A trailer leaves no trace in the history.
+    void trailersAreNotRecorded()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        Library library(storage, session, browser);
+        PlayableSource trailer = PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/trailer.mp4")), QStringLiteral("A (trailer)"));
+        trailer.unrecorded = true;
+        QVERIFY(session.playSource(trailer));
+        target.startPlaying(120);
+        emit target.positionChanged(60);
+        session.stop();
+        QVERIFY(storage.history().isEmpty());
+    }
+
     void forgetTakesOneShow()
     {
         LibraryDatabase storage({});

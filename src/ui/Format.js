@@ -17,12 +17,12 @@ function remaining(item) {
 
 function rate(bytesPerSecond) {
     const mb = bytesPerSecond / (1024 * 1024)
-    return mb >= 1 ? mb.toFixed(1) + " MB/s" : Math.round(bytesPerSecond / 1024) + " KB/s"
+    return mb >= 1 ? qsTr("%1 MB/s").arg(mb.toFixed(1)) : qsTr("%1 KB/s").arg(Math.round(bytesPerSecond / 1024))
 }
 
 function signedMs(seconds) {
     const ms = Math.round(seconds * 1000)
-    return (ms > 0 ? "+" : "") + ms + " ms"
+    return qsTr("%1 ms").arg((ms > 0 ? "+" : "") + ms)
 }
 
 // The upscalers by their Session names, and the heights they can aim for.
@@ -58,9 +58,9 @@ function colorName(hex) {
 // A size in bytes in words: "182 GB", "4.1 GB", "880 MB".
 function size(bytes) {
     const gb = bytes / (1024 * 1024 * 1024)
-    if (gb >= 100) return Math.round(gb) + " GB"
-    if (gb >= 1) return gb.toFixed(1) + " GB"
-    return Math.max(0, Math.round(bytes / (1024 * 1024))) + " MB"
+    if (gb >= 100) return qsTr("%1 GB").arg(Math.round(gb))
+    if (gb >= 1) return qsTr("%1 GB").arg(gb.toFixed(1))
+    return qsTr("%1 MB").arg(Math.max(0, Math.round(bytes / (1024 * 1024))))
 }
 
 // The player's speed as it is said on screen: "2× speed", "1.25× speed".

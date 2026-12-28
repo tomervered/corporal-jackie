@@ -250,6 +250,7 @@ Item {
             }
             ListCard {
                 id: card
+                objectName: "calendarEpisode"
                 x: Theme.rowLiftRoom
                 width: parent.width - Theme.rowLiftRoom * 2
                 height: Theme.s(74)

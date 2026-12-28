@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -28,6 +29,15 @@ constexpr Language kLanguages[] = {
 
 } // namespace
 
+// A word that is read right to left, with what will be put into it ("%1",
+// also "%1 GB" and "%1p → %2p") kept apart, so that a film's name, a folder
+// or a number does not mix its own order into the sentence around it.
+static QString keepingArgumentsApart(QString words)
+{
+    static const QRegularExpression argument(QStringLiteral("(%\\d(?: ?[A-Za-z×]+)*(?:\\s*→\\s*%\\d(?: ?[A-Za-z×]+)*)*)"));
+    return words.replace(argument, QStringLiteral("\u2068\\1\u2069"));
+}
+
 bool JsonTranslator::read(const QString& code, const QString& file)
 {
     m_code = code;
@@ -37,13 +47,16 @@ bool JsonTranslator::read(const QString& code, const QString& file)
         return false;
     const QJsonObject words = QJsonDocument::fromJson(in.readAll()).object();
     m_words.reserve(words.size());
+    const auto text = [&](const QJsonValue& value) {
+        return Languages::readsRightToLeft(code) ? keepingArgumentsApart(value.toString()) : value.toString();
+    };
     for (auto it = words.begin(); it != words.end(); ++it) {
         QStringList forms;
         if (it.value().isArray())
             for (const QJsonValue& form : it.value().toArray())
-                forms << form.toString();
+                forms << text(form);
         else
-            forms << it.value().toString();
+            forms << text(it.value());
         m_words.insert(it.key().toUtf8(), forms);
     }
     return !m_words.isEmpty();

@@ -72,7 +72,8 @@ Rectangle {
                 Component.onCompleted: if (!isName && implicitWidth > overlay.valueWidth) overlay.valueWidth = implicitWidth
                 horizontalAlignment: isName ? Text.AlignLeft : Text.AlignRight
                 color: isName ? Theme.mix(Theme.pText, Theme.pPanel, 0.62) : Theme.pText
-                font.family: "monospace"
+                // (A monospace font has no Hebrew letters: another one steps in, spaced badly.)
+                font.family: isName && Theme.rtl ? Qt.application.font.family : "monospace"
                 font.pixelSize: overlay.fontSize
             }
         }

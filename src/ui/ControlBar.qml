@@ -938,7 +938,7 @@ Item {
                 PlayerPill {
                     required property string modelData
                     objectName: modelData + "Tab"
-                    text: modelData[0].toUpperCase() + modelData.slice(1)
+                    text: ({ subtitles: qsTr("Subtitles"), style: qsTr("Style"), audio: qsTr("Audio") })[modelData]
                     selected: controlBar.tracksTab === modelData
                     onClicked: controlBar.tracksTab = modelData
                 }

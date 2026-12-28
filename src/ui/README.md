@@ -12,11 +12,13 @@ Owns pages, controls and user input. Never calls mpv, libtorrent or the network 
 
 Do not import `QtQuick.Controls` or `QtQuick.Dialogs`: they bring every Qt style and their own dialogs into the package (about 13 MB) and into every start. File and folder dialogs are the system's, through `FilePicker` (src/app). Use the App* controls: they take the look's colours, and AppCombo shows its entries as plain text. A Theme property must not be named on<Something> (QML reads that as a change handler).
 
+- Languages: every text is marked with `qsTr("...")` (`i18n/README.md`), and the pages turn for Hebrew (`docs/GUI_SCALING.md`, "Right to left").
+
 The file list is in `QmlFiles.cmake`, used by the app and by `tests/tst_ui`, which loads this window against a fake player and fails on any QML warning.
 
 ## Text is plain text
 
-Every `Text` sets `textFormat: Text.PlainText`, and the controls draw their own words that way too. Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. A new `Text`, or a control that shows outside text, follows the same rule.
+Use `PlainText` in place of `Text`: it sets `textFormat: Text.PlainText`, and starts at the right side in a right-to-left language. The controls draw their own words that way too. Qt's default (`AutoText`) shows a string that starts with a tag as styled text, and styled text loads `<img src="...">` images, from any server. Titles, track and chapter names come from video files and add-ons, so a crafted file could make the app call a server of its choosing when a menu opened (security review 2026-11-15). `tst_ui` fails on any `Text` in the window that is not plain. A new `Text`, or a control that shows outside text, follows the same rule.
 
 ## Every size goes through Theme.s()
 

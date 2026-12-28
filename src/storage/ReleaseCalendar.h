@@ -69,6 +69,7 @@ private:
     };
     void load();
     void save() const;
+    void forgetRemoved();   // a series taken out of the library
     void askNext();
     void take(const QString& key, const MetaDetail& meta);
 
