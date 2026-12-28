@@ -2,6 +2,7 @@
 #include "PlaybackSession.h"
 #include "StreamRanking.h"
 #include "SubtitleLanguages.h"
+#include "Words.h"
 
 #include <utility>
 
@@ -51,7 +52,7 @@ void CatalogBrowser::openVideo(int index)
         s.source = PlayableSource::fromUrl(QUrl::fromLocalFile(path), title);
         s.source.adapter = u"local"_s;
         s.providerName = QString::fromLatin1(kOnThisComputer);
-        s.name = u"Downloaded"_s;
+        s.name = words("Downloaded");
         s.description = QFileInfo(path).fileName();
         s.sizeBytes = QFileInfo(path).size();
         m_streams << s;
@@ -194,6 +195,31 @@ void CatalogBrowser::play(int streamIndex)
     emit playStarted(choice.source.title);
 
     fetchAddonSubtitles(m_streamsAdapter, m_streamsType, m_streamsVideoId);
+}
+
+bool CatalogBrowser::trailerPlaying() const
+{
+    return m_session && !m_trailerUrl.isEmpty() && m_session->source() == m_trailerUrl;
+}
+
+void CatalogBrowser::playTrailer(bool ofPreview)
+{
+    const std::optional<MetaDetail>& of = ofPreview ? m_preview : m_detail;
+    if (!of || of->trailers.isEmpty() || !m_session)
+        return;
+    const Trailer trailer = of->trailers.first();
+    if (trailer.url.isEmpty()) {
+        emit openPageRequested(QStringLiteral("https://www.youtube.com/watch?v=") + trailer.youtubeId);
+        return;
+    }
+    PlayableSource source = PlayableSource::fromUrl(trailer.url, tr("%1 (trailer)").arg(of->preview.name));
+    source.adapter = of->preview.adapter;
+    source.unrecorded = true;
+    m_trailerUrl = trailer.url;
+    if (!m_session->playSource(source))
+        return;
+    emit trailerPlayingChanged();
+    emit playStarted(source.title);
 }
 
 void CatalogBrowser::fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId)

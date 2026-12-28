@@ -8,6 +8,9 @@ import "Icons.js" as Icons
 // bar, the player bar and the buttons.
 Item {
     id: icon
+    // The arrows point the way the layout reads.
+    readonly property bool turned: LayoutMirroring.enabled && ["back", "chevronRight", "arrowLeft", "stripesLeft", "stripesRight"].includes(name)
+    transform: Scale { origin.x: icon.width / 2; xScale: icon.turned ? -1 : 1 }
     property string name
     property color color: Theme.text
     property real size: Theme.s(20)

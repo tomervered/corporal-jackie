@@ -47,10 +47,10 @@ Item {
 
     readonly property real gap: Theme.s(8)
     readonly property var sorts: [
-        { key: "best", label: "Best" },
-        { key: "seeders", label: "Most seeders" },
-        { key: "largest", label: "Largest" },
-        { key: "smallest", label: "Smallest" }
+        { key: "best", label: qsTr("Best") },
+        { key: "seeders", label: qsTr("Most seeders") },
+        { key: "largest", label: qsTr("Largest") },
+        { key: "smallest", label: qsTr("Smallest") }
     ]
     // Kept here: every row of a long list asks for the first one.
     readonly property var providers: browser.streamProviders
@@ -61,7 +61,7 @@ Item {
     // Starts a download and says so; Downloads in the side bar shows it.
     function download(index) {
         const error = downloads.downloadStream(index)
-        nav.message(error !== "" ? error : "Downloading. Open Downloads in the side bar to see it.", error !== "")
+        nav.message(error !== "" ? error : qsTr("Downloading. Open Downloads in the side bar to see it."), error !== "")
     }
 
     function toggleProvider(name) {
@@ -92,9 +92,9 @@ Item {
             id: countHeading
             anchors { left: parent.left; right: sortBox.visible ? sortBox.left : parent.right; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
-            text: browser.streamsLoading ? "Asking your add-ons… " + browser.streamCount + " found so far"
-                : browser.streamCount === 0 ? "No streams"
-                : "Streams · " + browser.streamCount + " found"
+            text: browser.streamsLoading ? qsTr("Asking your add-ons… (%1 found so far)").arg(browser.streamCount)
+                : browser.streamCount === 0 ? qsTr("No streams")
+                : qsTr("Streams · %1 found").arg(browser.streamCount)
         }
         AppCombo {
             id: sortBox
@@ -102,7 +102,7 @@ Item {
             visible: browser.streamCount > 1
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             width: Theme.s(210)
-            label: "Sort"
+            label: qsTr("Sort")
             model: streamPane.sorts.map(s => s.label)
             currentIndex: Math.max(0, streamPane.sorts.findIndex(s => s.key === nav.streamSort))
             onActivated: index => nav.streamSort = streamPane.sorts[index].key
@@ -119,27 +119,27 @@ Item {
         Muted {
             objectName: "streamRights"
             width: parent.width
-            text: "Play only what you have the right to watch."
+            text: qsTr("Play only what you have the right to watch.")
             font.pixelSize: Theme.smallSize
         }
         Muted {
             width: parent.width
             visible: text !== ""
-            text: (!browser.streamsLoading && browser.streamCount === 0 ? "None of your add-ons listed a way to play this." : "")
-                + (streamPane.hiddenCount > 0 ? streamPane.hiddenCount + " hidden by the add-on filter." : "")
+            text: (!browser.streamsLoading && browser.streamCount === 0 ? qsTr("None of your add-ons listed a way to play this.") : "")
+                + (streamPane.hiddenCount > 0 ? qsTr("%1 hidden by the add-on filter.").arg(streamPane.hiddenCount) : "")
         }
         Muted {
             width: parent.width
             visible: browser.streamProblems.length > 0
             color: Theme.error
-            text: "Didn't answer: " + browser.streamProblems.join("; ")
+            text: qsTr("Didn't answer: %1").arg(browser.streamProblems.join("; "))
         }
         Flow {
             width: parent.width
             spacing: Theme.s(6)
             // Shown when there is a choice, or when a filter hides something.
             visible: streamPane.providers.length > 1 || streamPane.hiddenCount > 0
-            Muted { text: "Add-ons"; height: Theme.s(40); verticalAlignment: Text.AlignVCenter; rightPadding: Theme.s(4) }
+            Muted { text: qsTr("Add-ons"); height: Theme.s(40); verticalAlignment: Text.AlignVCenter }
             Repeater {
                 model: streamPane.providers
                 Chip {
@@ -151,7 +151,7 @@ Item {
             }
             Chip {
                 visible: nav.hiddenProviders.length > 0
-                text: "Show all"
+                text: qsTr("Show all")
                 onClicked: nav.hiddenProviders = []
             }
         }
@@ -203,7 +203,7 @@ Item {
         ScrollBar.vertical: ScrollBar { visible: !streamPane.pageScroll }
         // Quality groups only make sense in the best-first order.
         section.property: nav.streamSort === "best" ? "group" : ""
-        section.delegate: SectionLabel { leftPadding: Theme.rowLiftRoom }
+        section.delegate: SectionLabel { width: ListView.view ? ListView.view.width : 0; leftPadding: Theme.rowLiftRoom; rightPadding: leftPadding }
         delegate: RowItem {
             id: streamRow
             required property var modelData
@@ -215,7 +215,7 @@ Item {
             badge: Format.initials(modelData.provider)
             badgeStrength: streamPane.providers.length > 0 && modelData.provider === streamPane.providers[0].name ? 0.3 : 0.14
             readonly property bool playWord: streamList.width >= Theme.s(560)
-            rightPadding: (canSave ? Theme.s(64) : Theme.s(12)) + (playWord ? Theme.s(74) : 0)
+            endRoom: (canSave ? Theme.s(64) : Theme.s(12)) + (playWord ? Theme.s(74) : 0) - room
             Row {
                 visible: streamRow.playWord
                 anchors { right: parent.right; rightMargin: (streamRow.canSave ? Theme.s(64) : Theme.s(12)) + Theme.s(8); verticalCenter: parent.verticalCenter }
@@ -223,7 +223,7 @@ Item {
                 Icon { anchors.verticalCenter: parent.verticalCenter; name: "play"; size: Theme.s(Theme.tenFoot ? 20 : 18); color: streamRow.ink }
                 PlainText {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Play"
+                    text: qsTr("Play")
                     color: streamRow.inkMuted
                     font.pixelSize: Theme.s(Theme.tenFoot ? 15 : 14)
                 }
@@ -239,7 +239,7 @@ Item {
                 iconColor: streamRow.ink
                 implicitWidth: Theme.s(44)
                 implicitHeight: Theme.s(44)
-                tip: "Download"
+                tip: qsTr("Download")
                 takesFocus: true
                 onClicked: streamPane.download(streamRow.modelData.index)
             }

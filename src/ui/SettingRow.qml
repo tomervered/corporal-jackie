@@ -70,7 +70,7 @@ Item {
     }
     Item {
         id: controlSlot
-        x: row.stacked ? row.pad : row.width - width - row.pad
+        x: row.stacked !== Theme.rtl ? row.pad : row.width - width - row.pad
         y: row.stacked ? texts.y + texts.implicitHeight + Theme.s(12) : (row.height - height) / 2
         width: childrenRect.width
         height: childrenRect.height
@@ -100,7 +100,8 @@ Item {
         spacing: Theme.s(7)
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            rightPadding: Theme.s(4)
+            rightPadding: Theme.rtl ? 0 : Theme.s(4)
+            leftPadding: Theme.rtl ? Theme.s(4) : 0
             spacing: -Theme.s(4)
             visible: row.tvDots.length > 0
             Repeater {

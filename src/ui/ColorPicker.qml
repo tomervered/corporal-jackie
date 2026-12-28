@@ -65,7 +65,8 @@ Popup {
     Column {
         spacing: Theme.s(14)
         PlainText {
-            text: "Pick a color"
+            anchors.left: parent.left
+            text: qsTr("Pick a color")
             color: Theme.text
             font.pixelSize: Theme.s(18)
             font.weight: Font.Bold
@@ -74,7 +75,7 @@ Popup {
             id: square
             objectName: "colorSquare"
             width: Theme.s(280); height: Theme.s(180)
-            Accessible.name: "Saturation and brightness"
+            Accessible.name: qsTr("Saturation and brightness")
             onPlaced: (x, y) => { picker.saturation = x; picker.value = 1 - y }
             onStepped: (right, down) => {
                 picker.saturation = picker.clamped(picker.saturation + right * 0.02)
@@ -101,7 +102,7 @@ Popup {
             id: hueBar
             objectName: "colorHue"
             width: square.width; height: Theme.s(16)
-            Accessible.name: "Hue"
+            Accessible.name: qsTr("Hue")
             onPlaced: x => picker.hue = x
             onStepped: right => picker.hue = picker.clamped(picker.hue + right / 180)
             Rectangle {
@@ -121,6 +122,7 @@ Popup {
             Knob { x: picker.hue * parent.width - width / 2; anchors.verticalCenter: parent.verticalCenter }
         }
         Row {
+            anchors.left: parent.left
             spacing: Theme.s(10)
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
@@ -132,7 +134,7 @@ Popup {
                 id: hex
                 objectName: "colorHex"
                 width: square.width - Theme.s(48)
-                Accessible.name: "Hex code"
+                Accessible.name: qsTr("Hex code")
                 maximumLength: 7
                 validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
                 onTextEdited: if (acceptableInput) picker.take(Qt.color("#" + text.replace("#", "")))
@@ -144,8 +146,8 @@ Popup {
         Row {
             anchors.right: parent.right
             spacing: Theme.s(8)
-            AppButton { text: "Cancel"; onClicked: picker.close() }
-            AppButton { id: okButton; objectName: "colorOk"; primary: true; text: "OK"; onClicked: { picker.picked(picker.color); picker.close() } }
+            AppButton { text: qsTr("Cancel"); onClicked: picker.close() }
+            AppButton { id: okButton; objectName: "colorOk"; primary: true; text: qsTr("OK"); onClicked: { picker.picked(picker.color); picker.close() } }
         }
     }
 }

@@ -3,6 +3,7 @@
 #include "LibraryDatabase.h"
 #include "StreamBroker.h"
 #include "TorrentTransport.h"
+#include "Words.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -95,7 +96,7 @@ void Caches::setImageCacheMB(int mb)
 QString Caches::describe(qint64 bytes)
 {
     if (bytes < 1024 * 1024)
-        return u"under 1 MB"_s;
+        return words("under 1 MB");
     if (bytes < qint64(1024) * 1024 * 1024)
         return u"%1 MB"_s.arg(bytes / (1024 * 1024));
     return u"%1 GB"_s.arg(double(bytes) / (1024.0 * 1024 * 1024), 0, 'f', 1);

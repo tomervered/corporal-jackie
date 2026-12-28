@@ -17,7 +17,7 @@ Rectangle {
         spacing: Theme.s(8)
         PlainText {
             width: parent.width
-            text: session.loading && !session.hasMedia ? "Opening…" : session.paused ? "Paused" : "Playing"
+            text: session.loading && !session.hasMedia ? qsTr("Opening…") : session.paused ? qsTr("Paused") : qsTr("Playing")
             color: Theme.muted
             font.pixelSize: Theme.s(12)
         }
@@ -64,7 +64,7 @@ Rectangle {
             font.pixelSize: Theme.smallSize + 1
             primary: true
             iconName: "play"
-            text: "Back to video"
+            text: qsTr("Back to video")
             onClicked: card.backRequested()
         }
     }

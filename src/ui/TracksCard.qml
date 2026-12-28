@@ -22,7 +22,7 @@ PlayerCard {
         open: card.bar.openChoice === key
         onToggled: card.bar.openChoice = open ? "" : key
     }
-    title: "Audio & subtitles"
+    title: qsTr("Audio & subtitles")
 
     Row {
         spacing: Theme.s(7)
@@ -34,7 +34,7 @@ PlayerCard {
             PlayerPill {
                 required property string modelData
                 objectName: modelData + "Tab"
-                text: modelData[0].toUpperCase() + modelData.slice(1)
+                text: ({ subtitles: qsTr("Subtitles"), style: qsTr("Style"), audio: qsTr("Audio") })[modelData]
                 selected: bar.tracksTab === modelData
                 onClicked: bar.tracksTab = modelData
             }
@@ -44,59 +44,59 @@ PlayerCard {
         objectName: "pictureSubtitleTooBig"
         visible: card.subtitles && session.pictureSubtitle
                  && typeof androidVideo !== "undefined" && androidVideo.pictureSubtitleHidden
-        text: "This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one."
+        text: qsTr("This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one.")
     }
     CardNote {
         objectName: "pictureSubtitleNote"
         visible: card.style && session.pictureSubtitle
-        text: "This subtitle is a picture: only its size, and White, change it."
+        text: qsTr("This subtitle is a picture: only its size, and White, change it.")
     }
     Choices {
         key: "subSize"
         visible: card.style
-        label: "Size"
-        options: Format.subtitleSizes
+        label: qsTr("Size")
+        options: Format.subtitleSizes()
         current: Math.round(session.subtitleScale * 100) / 100
         onPicked: v => session.subtitleScale = v
     }
     Choices {
         key: "subColor"
         visible: card.style
-        label: "Color"
-        options: Format.subtitleColors
+        label: qsTr("Color")
+        options: Format.subtitleColors()
         current: session.subtitleStyle.color.toUpperCase()
         onPicked: v => card.setStyle("color", v)
     }
     Choices {
         key: "subOutline"
         visible: card.style
-        label: "Outline"
+        label: qsTr("Outline")
         enabled: !session.pictureSubtitle
-        options: Format.subtitleOutlines
+        options: Format.subtitleOutlines()
         current: session.subtitleStyle.outline
         onPicked: v => card.setStyle("outline", v)
     }
     Choices {
         key: "subBackground"
         visible: card.style
-        label: "Background"
+        label: qsTr("Background")
         enabled: !session.pictureSubtitle
-        options: Format.subtitleBackgrounds
+        options: Format.subtitleBackgrounds()
         current: session.subtitleStyle.background
         onPicked: v => card.setStyle("background", v)
     }
     Choices {
         key: "subFont"
         visible: card.style
-        label: "Font"
+        label: qsTr("Font")
         enabled: !session.pictureSubtitle
-        options: [["", "Default"]].concat(Qt.fontFamilies().map(f => [f, f]))
+        options: [["", qsTr("Default")]].concat(Qt.fontFamilies().map(f => [f, f]))
         current: session.subtitleStyle.font
         onPicked: v => card.setStyle("font", v)
     }
     PanelRow {
         visible: card.subtitles
-        label: "Off"
+        label: qsTr("Off")
         selected: session.subtitleTrack < 0
         onClicked: session.setSubtitleTrack(-1)
     }
@@ -113,12 +113,12 @@ PlayerCard {
     Muted {
         visible: card.audio && session.audioTracks.length === 0
         leftPadding: Theme.s(10)
-        text: "No audio tracks."
+        text: qsTr("No audio tracks.")
     }
     PanelRow {
         visible: !card.style
         objectName: card.subtitles ? "loadSubtitle" : "loadAudio"
-        label: card.subtitles ? "Load subtitle file…" : "Load audio track…"
+        label: card.subtitles ? qsTr("Load subtitle file…") : qsTr("Load audio track…")
         onClicked: {
             bar.closePanel()
             if (card.subtitles) bar.subtitleFileRequested()
@@ -140,7 +140,7 @@ PlayerCard {
         y: Theme.s(9)
         spacing: Theme.s(8)
         PlainText {
-            text: timing.forAudio ? "Audio Timing" : "Subtitle Timing"
+            text: timing.forAudio ? qsTr("Audio Timing") : qsTr("Subtitle Timing")
             color: Theme.pText
             font.pixelSize: Theme.big ? Theme.s(15) : Theme.s(13)
             font.weight: Font.DemiBold
@@ -154,7 +154,7 @@ PlayerCard {
                 if (timing.forAudio) session.audioDelay = v
                 else session.subtitleDelay = v
             }
-            PlayerPill { objectName: "timingEarlier"; text: "Earlier"; onClicked: timingRow.shift(-0.1) }
+            PlayerPill { objectName: "timingEarlier"; text: qsTr("Earlier"); onClicked: timingRow.shift(-0.1) }
             PlainText {
                 objectName: timing.forAudio ? "audioDelayValue" : "subtitleDelayValue"
                 anchors.verticalCenter: parent.verticalCenter
@@ -166,8 +166,8 @@ PlayerCard {
                 font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
                 font.weight: Font.Bold
             }
-            PlayerPill { objectName: "timingLater"; text: "Later"; onClicked: timingRow.shift(0.1) }
-            PlayerPill { objectName: "timingReset"; text: "Reset"; enabled: timingRow.delay !== 0; onClicked: timingRow.shift(0) }
+            PlayerPill { objectName: "timingLater"; text: qsTr("Later"); onClicked: timingRow.shift(0.1) }
+            PlayerPill { objectName: "timingReset"; text: qsTr("Reset"); enabled: timingRow.delay !== 0; onClicked: timingRow.shift(0) }
         }
         }
     }

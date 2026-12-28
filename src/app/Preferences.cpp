@@ -5,6 +5,7 @@
 #include "LibraryDatabase.h"
 #include "SubtitleLanguages.h"
 #include "WriteFile.h"
+#include "Words.h"
 
 namespace cj {
 
@@ -271,8 +272,15 @@ void Preferences::setSubtitleLanguage(const QString& code, bool ticked)
 
 QVariantList Preferences::subtitleLanguageChoices() const
 {
+    // English first, then by name in the app's language.
+    QList<subtitleLanguages::Language> list = subtitleLanguages::all();
+    for (subtitleLanguages::Language& l : list)
+        l.name = words(qUtf8Printable(l.name));
+    std::sort(list.begin() + 1, list.end(), [](const auto& a, const auto& b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
     QVariantList out;
-    for (const subtitleLanguages::Language& l : subtitleLanguages::all())
+    for (const subtitleLanguages::Language& l : std::as_const(list))
         out << QVariantMap{{u"code"_s, l.code}, {u"name"_s, l.name}};
     return out;
 }
@@ -312,10 +320,10 @@ QString Preferences::savePalette(const QString& name, const QVariantMap& colors)
 {
     const QString clean = cleanName(name);
     if (clean.isEmpty())
-        return u"Give the palette a name."_s;
+        return words("Give the palette a name.");
     QVariantMap palette = cleanColors(colors);
     if (palette.isEmpty())
-        return u"These colors could not be saved."_s;
+        return words("These colors could not be saved.");
     palette.insert(u"name"_s, clean);
     if (const qsizetype at = paletteNamed(clean, Qt::CaseInsensitive); at >= 0) {
         m_savedPalettes[at] = palette;
@@ -323,7 +331,7 @@ QString Preferences::savePalette(const QString& name, const QVariantMap& colors)
         return {};
     }
     if (m_savedPalettes.size() >= kMaxPalettes)
-        return u"There are already %1 saved palettes. Remove one first."_s.arg(kMaxPalettes);
+        return words("There are already %1 saved palettes. Remove one first.").arg(kMaxPalettes);
     m_savedPalettes.append(palette);
     storePalettes();
     return {};
@@ -341,34 +349,34 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
 {
     const QVariantMap clean = cleanColors(colors);
     if (clean.isEmpty())
-        return u"These colors could not be saved."_s;
+        return words("These colors could not be saved.");
     if (!isPickedFile(file))
-        return u"Pick a file on this computer."_s;
+        return words("Pick a file on this computer.");
     QJsonObject out = QJsonObject::fromVariantMap(clean);
     out.insert(kColorFileMark, 1);
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(u"name"_s, cleanedName);
     if (!writeFile(pickedPath(file), QJsonDocument(out).toJson()).isEmpty())
-        return u"Could not write "_s + file.fileName() + u"."_s;
+        return words("Could not write %1.").arg(file.fileName());
     return {};
 }
 
 QString Preferences::importColors(const QUrl& file)
 {
     if (!isPickedFile(file))
-        return u"Pick a file on this computer."_s;
+        return words("Pick a file on this computer.");
     QFile f(pickedPath(file));
     if (!f.open(QIODevice::ReadOnly))
-        return u"Could not open "_s + file.fileName() + u"."_s;
+        return words("Could not open %1.").arg(file.fileName());
     if (f.size() > kColorFileMaxBytes)
-        return u"That is not a colors file."_s;
+        return words("That is not a colors file.");
     const QJsonObject in = QJsonDocument::fromJson(f.read(kColorFileMaxBytes)).object();
     if (!in.contains(kColorFileMark))
-        return u"That is not a colors file."_s;
+        return words("That is not a colors file.");
     const QVariantMap clean = cleanColors(in.toVariantMap());
     if (clean.isEmpty())
-        return u"That colors file is missing some colors."_s;
+        return words("That colors file is missing some colors.");
     QString name = cleanName(in.value(u"name"_s).toString());
     if (name.isEmpty())
         name = cleanName(QFileInfo(pickedPath(file)).completeBaseName());

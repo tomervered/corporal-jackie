@@ -150,7 +150,7 @@ Item {
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: homeColumn
-        x: homePage.bleed ? nav.bleedSide : 0
+        x: Theme.rtl ? parent.width - width - (homePage.bleed ? nav.bleedSide : 0) : homePage.bleed ? nav.bleedSide : 0
         width: homePage.columnsWidth
         spacing: nav.phone ? Theme.s(14) : Theme.s(26)
         onImplicitHeightChanged: Qt.callLater(homePage.placeRows)
@@ -206,7 +206,7 @@ Item {
                     width: parent.width
                     text: !homePage.latest ? ""
                         : homePage.latest.upNext ? homePage.latest.subtitle
-                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "Paused at " + Format.time(homePage.latest.position) + " · ")
+                        : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : qsTr("Paused at %1").arg(Format.time(homePage.latest.position)) + " · ")
                           + Format.remaining(homePage.latest)
                     color: Theme.muted
                     font.pixelSize: nav.tv ? Theme.s(15) : Theme.s(16)
@@ -228,6 +228,7 @@ Item {
                 // which is this one, goes on (TV mock-up).
                 Item { width: 1; height: Theme.s(8); visible: !nav.tv }
                 Row {
+                    anchors.left: parent.left
                     visible: !nav.tv
                     spacing: Theme.s(10)
                     AppButton {
@@ -236,13 +237,13 @@ Item {
                         primary: true
                         iconName: "play"
                         implicitHeight: Theme.s(44)
-                        text: homePage.latest && homePage.latest.upNext ? "Next episode" : "Resume"
+                        text: homePage.latest && homePage.latest.upNext ? qsTr("Next episode") : qsTr("Resume")
                         onClicked: homePage.resumeLatest()
                     }
                     AppButton {
                         visible: homePage.latest !== null && homePage.latest.canOpen === true && !homePage.latest.upNext
                         implicitHeight: Theme.s(44)
-                        text: "Details"
+                        text: qsTr("Details")
                         onClicked: { const k = homePage.latest.itemKey; library.open(k) }
                     }
                 }
@@ -279,6 +280,7 @@ Item {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Theme.s(21); bottomMargin: Theme.s(19) }
                     spacing: Theme.s(3)
                     PlainText {
+                        anchors.left: parent.left
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: homePage.latest ? homePage.latest.name : ""
                         color: "white"
@@ -290,6 +292,7 @@ Item {
                         lineHeight: 0.95
                     }
                     PlainText {
+                        anchors.left: parent.left
                         width: parent.width - cardResume.width - Theme.s(10)
                         text: !homePage.latest ? ""
                             : (homePage.latest.subtitle !== "" ? homePage.latest.subtitle + " · " : "") + Format.remaining(homePage.latest)
@@ -324,7 +327,7 @@ Item {
                     iconColor: Theme.accentText
                     takesFocus: true
                     touch: true
-                    tip: "Resume"
+                    tip: qsTr("Resume")
                     background: Rectangle { radius: width / 2; color: Theme.accent; border.width: cardResume.visualFocus ? Theme.s(2) : 0; border.color: Theme.text }
                     onClicked: homePage.resumeLatest()
                 }
@@ -344,18 +347,19 @@ Item {
                 id: openColumn
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Theme.s(30) }
                 spacing: Theme.s(6)
-                PlainText { text: "Watch Something"; color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
+                PlainText { anchors.left: parent.left; text: qsTr("Watch Something"); color: Theme.text; font.pixelSize: Theme.s(26); font.weight: Font.Bold }
                 Muted {
                     width: parent.width
                     // Phones and TVs have no drag and drop.
-                    text: "Open a file, paste a magnet link, search or browse the catalogs below."
-                        + (Qt.platform.os === "android" ? "" : " Drag and drop video files, subtitles or magnet links anywhere in the window.")
+                    text: qsTr("Open a file, paste a magnet link, search or browse the catalogs below.")
+                        + (Qt.platform.os === "android" ? "" : qsTr(" Drag and drop video files, subtitles or magnet links anywhere in the window."))
                     bottomPadding: Theme.s(12)
                 }
                 Row {
+                    anchors.left: parent.left
                     spacing: Theme.s(8)
-                    AppButton { id: openVideoButton; primary: true; iconName: "file"; text: "Open a video…"; onClicked: nav.openFileRequested() }
-                    AppButton { iconName: "link"; text: "Open a link…"; onClicked: nav.openLinkRequested() }
+                    AppButton { id: openVideoButton; primary: true; iconName: "file"; text: qsTr("Open a video…"); onClicked: nav.openFileRequested() }
+                    AppButton { iconName: "link"; text: qsTr("Open a link…"); onClicked: nav.openLinkRequested() }
                 }
             }
         }
@@ -366,13 +370,13 @@ Item {
             // A TV: the cards close under the heading (their glow's room
             // is above them).
             spacing: nav.tv ? Theme.s(8) - Theme.posterGlowGutter : nav.tabBarShown ? Theme.s(12) - Theme.posterGlowGutter : Theme.s(12)
-            Heading { text: "Continue Watching"; font.pixelSize: nav.tv ? Theme.s(17) : nav.tabBarShown ? Theme.s(23) : Theme.headingSize }   // Tomer, 2026-12-14: not "Up Next"
+            Heading { anchors.left: parent.left; text: qsTr("Continue Watching"); font.pixelSize: nav.tv ? Theme.s(17) : nav.tabBarShown ? Theme.s(23) : Theme.headingSize }   // Tomer, 2026-12-14: not "Up Next"
             ContinueWatching {
                 id: homeContinue
                 skip: hero.visible && !nav.tv ? 1 : 0
                 // A TV: cards lined up with the words, the row running on
                 // to the screen's side, 293 wide (TV mock-up).
-                x: homePage.bleed ? -nav.bleedSide : 0
+                x: homePage.bleed ? -nav.bleedSide - (Theme.rtl ? Theme.s(14) : 0) : 0
                 width: homePage.bleed ? parent.width + nav.bleedSide * 2 + Theme.s(14) : parent.width
                 leftMargin: homePage.bleed ? nav.bleedSide : Theme.posterGlowGutter
                 spacing: nav.tv ? Theme.s(27) : nav.tabBarShown ? Theme.s(14) : Theme.posterGap
@@ -386,7 +390,7 @@ Item {
         Muted {
             width: parent.width
             visible: browser.catalogs.length === 0
-            text: "Nothing to browse yet. Install an add-on under Add-ons, or add a folder with videos under Local."
+            text: qsTr("Nothing to browse yet. Install an add-on under Add-ons, or add a folder with videos under Local.")
         }
         // Updated in place: a row that finishes loading leaves the others be.
         KeyedList { id: homeRowsModel; keyRole: "catalog"; values: browser.homeRows }

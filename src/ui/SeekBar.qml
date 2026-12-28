@@ -13,8 +13,8 @@ Slider {
     value: pressed ? value : session.position
     focusPolicy: Qt.NoFocus
     onMoved: session.seek(value)
-    Accessible.name: "Playback Position"
-    Accessible.description: Format.time(session.position) + " of " + Format.time(session.duration)
+    Accessible.name: qsTr("Playback Position")
+    Accessible.description: qsTr("%1 of %2").arg(Format.time(session.position)).arg(Format.time(session.duration))
     HoverHandler { id: seekHover }
 
     // The chapter a time falls in, or -1.
@@ -136,7 +136,7 @@ Slider {
             text: {
                 const i = seek.chapterAt(seek.hoverTime)
                 const c = i >= 0 ? bar.chapterList[i] : null
-                return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || "Chapter " + (i + 1)) : "")
+                return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || qsTr("Chapter %1").arg(i + 1)) : "")
             }
             color: Theme.pText
             font.pixelSize: Theme.s(12)

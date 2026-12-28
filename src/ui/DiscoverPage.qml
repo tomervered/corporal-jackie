@@ -86,7 +86,7 @@ Item {
             height: Math.max(typeChips.height, discoverPage.oneLine ? filterRow.height : 0, filtersButton.visible ? filtersButton.height : 0)
             Row {
                 id: typeChips
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 spacing: Theme.s(6)
                 Repeater {
                     model: discoverPage.types
@@ -110,7 +110,7 @@ Item {
                 visible: discoverPage.sheet
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 iconName: "filters"
-                text: "Filters"
+                text: qsTr("Filters")
                 onClicked: filterSheet.open()
             }
         }
@@ -143,7 +143,9 @@ Item {
             // A TV: the boxes on the right, the type pills on the left
             // (TV mock-up 04).
             readonly property real used: wanted.reduce((a, w, i) => a + (w > 0 ? fit(i) : 0), 0) + spacing * Math.max(0, shown - 1)
-            leftPadding: nav.tv && discoverPage.oneLine ? Math.max(0, width - used) : 0
+            readonly property real spare: nav.tv && discoverPage.oneLine ? Math.max(0, width - used) : 0
+            leftPadding: Theme.rtl ? 0 : spare
+            rightPadding: Theme.rtl ? spare : 0
             readonly property int shown: wanted.filter(w => w > 0).length
             readonly property real share: Math.min(1, (width - spacing * Math.max(0, shown - 1))
                                                       / Math.max(1, wanted.reduce((a, b) => a + b, 0)))
@@ -151,11 +153,11 @@ Item {
             FilterBox {
                 id: addonBox
                 objectName: "addonFilter"
-                label: discoverPage.width >= Theme.s(900) ? "Add-on" : ""
+                label: discoverPage.width >= Theme.s(900) ? qsTr("Add-on") : ""
                 visible: discoverPage.addons.length > 1
                 width: filterRow.fit(0)
-                Accessible.name: "Add-on"
-                model: ["All add-ons"].concat(discoverPage.addons.map(a => a.name))
+                Accessible.name: qsTr("Add-on")
+                model: [qsTr("All add-ons")].concat(discoverPage.addons.map(a => a.name))
                 currentIndex: discoverPage.addonKey === "" ? 0 : 1 + discoverPage.addons.findIndex(a => a.key === discoverPage.addonKey)
                 onActivated: index => {
                     discoverPage.addonKey = index === 0 ? "" : discoverPage.addons[index - 1].key
@@ -165,36 +167,36 @@ Item {
             FilterBox {
                 id: catalogBox
                 objectName: "catalogPicker"
-                label: discoverPage.width >= Theme.s(900) ? "List" : ""
+                label: discoverPage.width >= Theme.s(900) ? qsTr("List") : ""
                 width: filterRow.fit(1)
-                Accessible.name: "List"
+                Accessible.name: qsTr("List")
                 model: discoverPage.typeCatalogs.map(c => c[0])
                 currentIndex: discoverPage.typeCatalogs.findIndex(c => c[1] === browser.catalogIndex)
-                displayText: currentIndex >= 0 ? currentText : "Pick a list"
+                displayText: currentIndex >= 0 ? currentText : qsTr("Pick a list")
                 onActivated: index => browser.openCatalog(discoverPage.typeCatalogs[index][1], "", "")
             }
             FilterBox {
                 id: genreBox
                 objectName: "genrePicker"
-                label: discoverPage.width >= Theme.s(900) ? "Genre" : ""
+                label: discoverPage.width >= Theme.s(900) ? qsTr("Genre") : ""
                 visible: browser.genres.length > 0
                 width: filterRow.fit(2)
-                Accessible.name: "Genre"
-                model: (discoverPage.open && discoverPage.open.genreRequired ? [] : ["All genres"]).concat(browser.genres)
+                Accessible.name: qsTr("Genre")
+                model: (discoverPage.open && discoverPage.open.genreRequired ? [] : [qsTr("All genres")]).concat(browser.genres)
                 currentIndex: Math.max(0, model.indexOf(browser.genre === "" ? "All genres" : browser.genre))
-                onActivated: index => browser.openCatalog(browser.catalogIndex, "", model[index] === "All genres" ? "" : model[index], browser.year)
+                onActivated: index => browser.openCatalog(browser.catalogIndex, "", model[index] === qsTr("All genres") ? "" : model[index], browser.year)
             }
             // For a list that declares a year filter (WikiMaze does).
             FilterBox {
                 id: yearBox
                 objectName: "yearPicker"
-                label: discoverPage.width >= Theme.s(900) ? "Year" : ""
+                label: discoverPage.width >= Theme.s(900) ? qsTr("Year") : ""
                 visible: browser.years.length > 0
                 width: filterRow.fit(3)
-                Accessible.name: "Year"
-                model: ["Any year"].concat(browser.years)
+                Accessible.name: qsTr("Year")
+                model: [qsTr("Any year")].concat(browser.years)
                 currentIndex: Math.max(0, model.indexOf(browser.year === "" ? "Any year" : browser.year))
-                onActivated: index => browser.openCatalog(browser.catalogIndex, "", browser.genre, model[index] === "Any year" ? "" : model[index])
+                onActivated: index => browser.openCatalog(browser.catalogIndex, "", browser.genre, model[index] === qsTr("Any year") ? "" : model[index])
             }
             // Only for a list that can be searched: the others have no box
             // that does nothing. The search at the top asks every add-on.
@@ -206,18 +208,18 @@ Item {
                 width: discoverPage.sheet ? parent.width : filterRow.fit(4)
                 search: true
                 text: browser.search
-                placeholderText: "Search List"
+                placeholderText: qsTr("Search List")
                 onAccepted: { browser.openCatalog(browser.catalogIndex, text, browser.genre, browser.year); discoverPage.takeFocus() }
             }
         }
         Muted {
             width: parent.width
             visible: text !== ""
-            text: browser.itemsLoading && browser.items.length === 0 ? "Loading…"
-                : browser.itemsError !== "" ? "This list could not be loaded: " + browser.itemsError
-                : browser.catalogs.length === 0 ? "Nothing to browse yet. Install an add-on, or add one of your folders under Local."
-                : discoverPage.open && discoverPage.open.searchOnly && browser.search === "" ? "This list only shows what you search for. Type in Filter this list."
-                : !browser.itemsLoading && browser.items.length === 0 && browser.catalogIndex >= 0 ? "Nothing here."
+            text: browser.itemsLoading && browser.items.length === 0 ? qsTr("Loading…")
+                : browser.itemsError !== "" ? qsTr("This list could not be loaded: %1").arg(browser.itemsError)
+                : browser.catalogs.length === 0 ? qsTr("Nothing to browse yet. Install an add-on, or add one of your folders under Local.")
+                : discoverPage.open && discoverPage.open.searchOnly && browser.search === "" ? qsTr("This list only shows what you search for. Type in Filter this list.")
+                : !browser.itemsLoading && browser.items.length === 0 && browser.catalogIndex >= 0 ? qsTr("Nothing here.")
                 : ""
         }
     }
@@ -225,6 +227,7 @@ Item {
     KeyedList { id: gridModel; values: browser.items }
     GridView {
         id: grid
+        objectName: "discoverGrid"
         // A TV: the posters line up with the filters above them, the
         // glow's room goes out past the page's sides (TV mock-up).
         anchors { left: parent.left; right: parent.right; top: discoverBar.bottom; bottom: parent.bottom
@@ -247,7 +250,8 @@ Item {
         keyNavigationEnabled: true
         boundsBehavior: Flickable.StopAtBounds
         Component.onCompleted: if ("reuseItems" in grid) grid.reuseItems = true
-        leftMargin: Theme.posterGlowGutter
+        leftMargin: Theme.rtl ? 0 : Theme.posterGlowGutter
+        rightMargin: Theme.rtl ? Theme.posterGlowGutter : 0
         model: gridModel
         ScrollBar.vertical: ScrollBar {}
         delegate: PosterTile {
@@ -256,7 +260,9 @@ Item {
             item: entry
             posterWidth: grid.cellWidth - grid.gap
             current: GridView.isCurrentItem && grid.activeFocus
-            onActivated: { grid.currentIndex = index; nav.openItem(() => browser.openItem(index)) }
+            ownTip: !discoverPage.previews
+            onHoveredChanged: if (discoverPage.previews) hovered ? previewCard.offer(this, index) : previewCard.leave()
+            onActivated: { previewCard.close(); grid.currentIndex = index; nav.openItem(() => browser.openItem(index)) }
         }
         Keys.onReturnPressed: nav.openItem(() => browser.openItem(currentIndex))
         Keys.onEnterPressed: nav.openItem(() => browser.openItem(currentIndex))
@@ -275,8 +281,19 @@ Item {
         }
         onCellWidthChanged: { keepingTop = true; Qt.callLater(keepTop) }
         onCellHeightChanged: { keepingTop = true; Qt.callLater(keepTop) }
-        footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? "Loading more…" : "" }
+        footer: Muted { width: grid.width; height: browser.itemsLoading && browser.items.length > 0 ? Theme.s(28) : 0; text: height > 0 ? qsTr("Loading more…") : "" }
     }
+
+    // Resting the pointer on a poster shows what it is (Settings > Posters and images).
+    // For a pointer only: a TV and a phone open the title instead.
+    readonly property bool previews: preferences.discoverPreviews && !nav.phone && !nav.tv
+    DiscoverPreview {
+        id: previewCard
+        nav: discoverPage.nav
+        area: grid
+        onOpened: index => { grid.currentIndex = index; nav.openItem(() => browser.openItem(index)) }
+    }
+    onVisibleChanged: if (!visible) previewCard.close()
 
     // Upright on a phone: the filters as rows of pills in a sheet from the
     // foot of the screen (Gallery mock-up, 2026-12-13).
@@ -289,7 +306,7 @@ Item {
         width: parent ? parent.width : Theme.s(300)
         spacing: Theme.s(8)
         visible: names.length > 0
-        PlainText { text: section.title; color: Theme.muted; font.pixelSize: Theme.s(14) }
+        PlainText { anchors.left: parent.left; text: section.title; color: Theme.muted; font.pixelSize: Theme.s(14) }
         Flow {
             width: parent.width
             spacing: Theme.s(8)
@@ -326,7 +343,7 @@ Item {
         contentItem: Column {
             spacing: Theme.s(16)
             Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: Theme.s(36); height: Theme.s(4); radius: Theme.s(2); color: Theme.line }
-            PageTitle { text: "Filters"; font.pixelSize: Theme.s(26) }
+            PageTitle { text: qsTr("Filters"); font.pixelSize: Theme.s(26) }
             Flickable {
                 id: sheetScroll
                 width: parent.width
@@ -339,19 +356,19 @@ Item {
                     width: sheetScroll.width
                     spacing: Theme.s(18)
                     SheetChips {
-                        title: "Add-on"
+                        title: qsTr("Add-on")
                         names: discoverPage.addons.length > 1 ? addonBox.model : []
                         picked: addonBox.currentIndex
                         onChosen: index => addonBox.activated(index)
                     }
                     SheetChips {
-                        title: "List"
+                        title: qsTr("List")
                         names: catalogBox.model
                         picked: catalogBox.currentIndex
                         onChosen: index => catalogBox.activated(index)
                     }
                     SheetChips {
-                        title: "Genre"
+                        title: qsTr("Genre")
                         names: genreBox.visible ? genreBox.model : []
                         picked: genreBox.currentIndex
                         onChosen: index => genreBox.activated(index)
@@ -360,7 +377,7 @@ Item {
                         visible: yearBox.visible
                         width: parent.width
                         spacing: Theme.s(8)
-                        PlainText { text: "Year"; color: Theme.muted; font.pixelSize: Theme.s(14) }
+                        PlainText { anchors.left: parent.left; text: qsTr("Year"); color: Theme.muted; font.pixelSize: Theme.s(14) }
                         AppCombo {
                             width: parent.width
                             model: yearBox.model
@@ -370,7 +387,7 @@ Item {
                     }
                 }
             }
-            AppButton { primary: true; width: parent.width; implicitHeight: Theme.s(48); centered: true; text: "Done"; onClicked: filterSheet.close() }
+            AppButton { primary: true; width: parent.width; implicitHeight: Theme.s(48); centered: true; text: qsTr("Done"); onClicked: filterSheet.close() }
         }
     }
 }

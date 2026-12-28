@@ -74,7 +74,7 @@ PlayerPanel {
         leftPadding: Theme.s(6)
         rightPadding: Theme.s(6)
         onClicked: panel.view = "seasons"
-        Accessible.name: "Season: " + panel.seasonName
+        Accessible.name: qsTr("Season: %1").arg(panel.seasonName)
         contentItem: Row {
             spacing: Theme.s(4)
             PlainText {
@@ -103,7 +103,7 @@ PlayerPanel {
         width: Theme.s(32); height: Theme.s(32)
         iconName: "chevronDown"
         iconSize: Theme.s(16)
-        tip: "Seasons"
+        tip: qsTr("Seasons")
         onClicked: panel.view = "seasons"
         TextMetrics { id: titleWidth; font.pixelSize: Theme.s(19); font.weight: Font.DemiBold; text: panel.title }
     }
@@ -124,7 +124,7 @@ PlayerPanel {
         height: panel.sheet ? Theme.s(74) : Theme.s(62)
         leftPadding: panel.sheet ? Theme.s(14) : Theme.s(8)
         rightPadding: Theme.s(10)
-        Accessible.name: entry.label + (playing ? ", playing" : "")
+        Accessible.name: entry.label + (playing ? qsTr(", playing") : "")
         onClicked: panel.pick(index)
         scale: ringed ? 1.02 : 1
         Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 110 } }
@@ -132,9 +132,9 @@ PlayerPanel {
         // "52 min"; the one playing: what is left of it.
         readonly property string length: {
             const r = String(entry.runtime || "")
-            return /^\d+$/.test(r) ? r + " min" : r
+            return /^\d+$/.test(r) ? qsTr("%1 min").arg(r) : r
         }
-        readonly property string minutesLeft: Math.max(1, Math.round((session.duration - session.position) / 60)) + " min left"
+        readonly property string minutesLeft: qsTr("%1 min left").arg(Math.max(1, Math.round((session.duration - session.position) / 60)))
         contentItem: Item {
             Rectangle {
                 id: still
@@ -172,7 +172,7 @@ PlayerPanel {
                 PlainText {
                     width: parent.width
                     visible: text !== ""
-                    text: row.playing ? (panel.sheet ? "Playing" : "Playing · " + row.minutesLeft) : row.length
+                    text: row.playing ? (panel.sheet ? qsTr("Playing") : qsTr("Playing · %1").arg(row.minutesLeft)) : row.length
                     color: row.ringed ? Theme.mix(Theme.pCanvas, Theme.pText, 0.7) : Theme.mix(Theme.pText, Theme.pPanel, 0.65)
                     font.pixelSize: panel.sheet ? Theme.s(14) : Theme.s(12)
                     elide: Text.ElideRight
@@ -225,9 +225,9 @@ PlayerPanel {
         rightPadding: Theme.s(10)
         bottomPadding: Theme.s(6)
         wrapMode: Text.WordWrap
-        text: browser.streamsLoading ? "Asking your add-ons… (" + browser.streamCount + " found so far)"
-            : browser.streamCount === 0 ? "No way to play this episode was found."
-            : browser.streamCount === 1 ? "1 way to play." : browser.streamCount + " ways to play. The best is first."
+        text: browser.streamsLoading ? qsTr("Asking your add-ons… (%1 found so far)").arg(browser.streamCount)
+            : browser.streamCount === 0 ? qsTr("No way to play this episode was found.")
+            : browser.streamCount === 1 ? qsTr("1 way to play.") : qsTr("%1 ways to play. The best is first.").arg(browser.streamCount)
     }
     Column {
         objectName: "episodeStreamList"

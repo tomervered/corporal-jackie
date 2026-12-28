@@ -19,6 +19,8 @@ Item {
     // Only the poster, no words under it (Home's rows on a TV and a phone,
     // Gallery mock-ups 2026-12-13); a missing poster still shows the name.
     property bool artOnly: false
+    property bool ownTip: true   // the whole name, when it is cut short
+    readonly property bool hovered: tileHover.hovered
     signal activated()
     width: posterWidth
     height: topInset + posterWidth * 1.5 + (artOnly ? 0 : Theme.s(58))
@@ -98,5 +100,5 @@ Item {
             }
         }
     }
-    Tip { shown: tileHover.hovered && (tile.artOnly || (words.item?.truncated ?? false)); delay: 600; text: tile.item.name || "" }
+    Tip { shown: tile.ownTip && tileHover.hovered && (tile.artOnly || (words.item?.truncated ?? false)); delay: 600; text: tile.item.name || "" }
 }

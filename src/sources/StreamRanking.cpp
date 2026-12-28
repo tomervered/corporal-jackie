@@ -1,4 +1,5 @@
 #include "StreamRanking.h"
+#include "Words.h"
 
 namespace cj::ranking {
 
@@ -77,7 +78,7 @@ QString qualityLabel(int quality)
     if (quality >= 1080) return u"1080p"_s;
     if (quality >= 720)  return u"720p"_s;
     if (quality > 0)     return u"SD"_s;
-    return u"Other"_s;
+    return words("Other");
 }
 
 } // namespace cj::ranking

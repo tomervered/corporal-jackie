@@ -42,7 +42,7 @@ Rectangle {
         x: Theme.s(6)
         anchors.verticalCenter: header.verticalCenter
         iconName: "arrowLeft"
-        tip: "Back"
+        tip: qsTr("Back")
         onClicked: panel.backRequested()
     }
     PlainText {
@@ -68,7 +68,7 @@ Rectangle {
         height: width
         iconSize: Theme.big ? Theme.s(20) : Theme.s(18)
         iconName: "close"
-        tip: "Close"
+        tip: qsTr("Close")
         onClicked: panel.closeRequested()
     }
     Item {

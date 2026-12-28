@@ -2,6 +2,7 @@
 #include "JspProtocol.h"
 
 #include "WriteFile.h"
+#include "Words.h"
 
 namespace cj {
 namespace {
@@ -22,7 +23,7 @@ QString jspAddressProblem(const QUrl& manifestUrl, const QJsonObject& raw)
 {
     if (!jsp::isJsp(raw) || jsp::allowedUrl(manifestUrl))
         return {};
-    return u"A Jackie source has to use https (plain http only on this computer)."_s;
+    return words("A Jackie source has to use https (plain http only on this computer).");
 }
 
 struct DefaultAddon
@@ -36,17 +37,17 @@ const DefaultAddon kDefaults[] = {
     {StremioAdapter::kPublicDomainId, StremioAdapter::kPublicDomainUrl, kPublicDomainManifest},
 };
 
-QString typeWord(const QString& type)
+// A type inside a name or sentence: "movies". Languages write these their
+// own way (German keeps the capital), so they are texts of their own.
+QString typeInText(const QString& type)
 {
     if (type == "movie"_L1)
-        return u"Movies"_s;
+        return words("movies");
     if (type == "series"_L1)
-        return u"Series"_s;
-    if (type == "tv"_L1)
-        return u"TV"_s;
+        return words("series");
     if (type == "channel"_L1)
-        return u"Channels"_s;
-    return type.isEmpty() ? QString() : type.at(0).toUpper() + type.mid(1);
+        return words("channels");
+    return type;
 }
 
 } // namespace
@@ -283,7 +284,7 @@ QList<CatalogRef> StremioAdapter::catalogs() const
             ref.type = c.type;
             // "WikiMaze · Trending"-style names keep lists from
             // different add-ons apart.
-            ref.name = a.manifest.name + u" · "_s + c.name + QLatin1Char(' ') + typeWord(c.type).toLower();
+            ref.name = a.manifest.name + u" · "_s + c.name + QLatin1Char(' ') + typeInText(c.type);
             ref.searchable = c.searchable;
             ref.searchOnly = c.searchRequired;
             ref.genres = c.genres;
@@ -299,7 +300,7 @@ void StremioAdapter::fetchCatalog(const CatalogRef& catalog, const QString& sear
 {
     const InstalledAddon* addon = find(catalog.provider);
     if (!addon || addon->disabled) {
-        const QString why = addon ? u"the add-on is switched off"_s : u"the add-on was removed"_s;
+        const QString why = addon ? words("the add-on is switched off") : words("the add-on was removed");
         QTimer::singleShot(0, this, [done, why] { done({}, why); });
         return;
     }
@@ -449,7 +450,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
     const QUrl url = stremio::normalizeManifestUrl(link);
     if (!url.isValid()) {
         QTimer::singleShot(0, this, [done] {
-            done(u"That is not an add-on link. It should end in /manifest.json."_s);
+            done(words("That is not an add-on link. It should end in /manifest.json."));
         });
         return;
     }
@@ -457,18 +458,18 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
         return a.manifestUrl == url;
     });
     if (!known && m_addons.size() >= kMaxAddons) {
-        QTimer::singleShot(0, this, [done] { done(u"Too many add-ons installed (50). Remove one first."_s); });
+        QTimer::singleShot(0, this, [done] { done(words("Too many add-ons installed (50). Remove one first.")); });
         return;
     }
     m_fetcher.get(url, [this, url, done](const QJsonObject& json, const QString& error) {
         if (!error.isEmpty()) {
-            done(u"The add-on could not be reached (%1)."_s.arg(error));
+            done(words("The add-on could not be reached (%1).").arg(error));
             return;
         }
         QString parseError;
         const std::optional<stremio::Manifest> m = jsp::parseAnyManifest(json, &parseError);
         if (!m) {
-            done(u"That link did not return an add-on (%1)."_s.arg(parseError));
+            done(words("That link did not return an add-on (%1).").arg(parseError));
             return;
         }
         if (const QString addressProblem = jspAddressProblem(url, json); !addressProblem.isEmpty()) {
@@ -477,7 +478,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
         }
         if (m->configurationRequired) {
             emit setupNeeded(m->name, stremio::configureUrl(url));
-            done(u"%1 has to be set up on its website first. Install the link it gives you after that."_s
+            done(words("%1 has to be set up on its website first. Install the link it gives you after that.")
                      .arg(m->name));
             return;
         }

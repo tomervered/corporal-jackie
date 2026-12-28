@@ -98,7 +98,7 @@ Item {
         }
         const c = session.currentChapter
         if (!hasChapters || c < 0 || c >= chapterList.length) return ""
-        return "Chapter " + (c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
+        return qsTr("Chapter %1").arg(c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
     }
     // The time shown: while the knob is dragged, where it would go.
     readonly property real shownTime: seek.pressed ? seek.value : session.position
@@ -198,8 +198,8 @@ Item {
             objectName: "playPause"
             readonly property bool stopped: session.paused || session.state === Playback.Ended
             iconName: stopped ? "play" : "pause"
-            tip: stopped ? "Play (Space)" : "Pause (Space)"
-            Accessible.name: stopped ? "Play" : "Pause"
+            tip: stopped ? qsTr("Play (Space)") : qsTr("Pause (Space)")
+            Accessible.name: stopped ? qsTr("Play") : qsTr("Pause")
             onClicked: session.togglePause()
         }
         // The video's next chapter (a song in a concert, a scene in a film);
@@ -213,7 +213,7 @@ Item {
             enabled: episodeNext || session.currentChapter < controlBar.chapterList.length - 1
             iconName: "next"
             iconSize: Theme.s(18)
-            tip: episodeNext ? "Next Episode" : "Next Chapter"
+            tip: episodeNext ? qsTr("Next Episode") : qsTr("Next Chapter")
             onClicked: episodeNext ? controlBar.openNextEpisode() : session.nextChapter()
         }
         IconButton {
@@ -222,8 +222,8 @@ Item {
             objectName: "trackList"
             visible: controlBar.hasChapters
             iconName: "chapters"
-            tip: controlBar.openPanel === "chapters" ? "" : "Chapters"
-            Accessible.name: "Chapters"
+            tip: controlBar.openPanel === "chapters" ? "" : qsTr("Chapters")
+            Accessible.name: qsTr("Chapters")
             active: controlBar.openPanel === "chapters"
             onClicked: controlBar.togglePanel("chapters")
         }
@@ -237,7 +237,7 @@ Item {
                 id: timeRow
                 leftPadding: Theme.s(8)
                 Accessible.role: Accessible.StaticText
-                Accessible.name: "Played " + Format.time(session.position) + " of " + Format.time(session.duration)
+                Accessible.name: qsTr("Played %1 of %2").arg(Format.time(session.position)).arg(Format.time(session.duration))
                 PlainText {
                     id: playedText
                     text: controlBar.playedTime
@@ -421,7 +421,7 @@ Item {
                 objectName: "phoneEpisodes"
                 visible: controlBar.isSeries
                 iconName: "episodes"
-                tip: "Episodes"
+                tip: qsTr("Episodes")
                 active: controlBar.openPanel === "episodes"
                 onClicked: controlBar.togglePanel("episodes")
             }
@@ -431,7 +431,7 @@ Item {
                 objectName: "phoneChapters"
                 visible: controlBar.hasChapters
                 iconName: "chapters"
-                tip: "Chapters"
+                tip: qsTr("Chapters")
                 active: controlBar.openPanel === "chapters"
                 onClicked: controlBar.togglePanel("chapters")
             }
@@ -445,7 +445,7 @@ Item {
                 enabled: chapterNext ? session.currentChapter < controlBar.chapterList.length - 1 : controlBar.hasNextEpisode
                 iconName: "next"
                 iconSize: Theme.s(20)
-                tip: chapterNext ? "Next chapter" : "Next episode"
+                tip: chapterNext ? qsTr("Next chapter") : qsTr("Next episode")
                 onClicked: chapterNext ? session.nextChapter() : controlBar.openNextEpisode()
             }
         }
@@ -455,7 +455,7 @@ Item {
             anchors.right: parent.right
             iconName: controlBar.volumeIcon
             lit: controlBar.volumeBoosted
-            tip: "Volume " + controlBar.shownVolume + "%"
+            tip: qsTr("Volume %1%").arg(controlBar.shownVolume)
             onClicked: controlBar.cycleVolume()
             VolumeCue { anchors.bottomMargin: Theme.s(6); fontSize: Theme.s(14) }
         }
@@ -480,7 +480,7 @@ Item {
             objectName: "tvBack10"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "back10"
-            tip: "Back 10 seconds"
+            tip: qsTr("Back 10 seconds")
             onClicked: session.seekRelative(-10)
         }
         DiscButton {
@@ -492,7 +492,7 @@ Item {
             // Dark like every other disc: white only under the ring
             // (Tomer, 2026-12-15).
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            tip: session.paused || session.state === Playback.Ended ? qsTr("Play") : qsTr("Pause")
             onClicked: session.togglePause()
         }
         DiscButton {
@@ -500,7 +500,7 @@ Item {
             objectName: "tvForward10"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "forward10"
-            tip: "Forward 10 seconds"
+            tip: qsTr("Forward 10 seconds")
             onClicked: session.seekRelative(10)
         }
         LabelButton {
@@ -508,7 +508,7 @@ Item {
             objectName: "tvTracksButton"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "captions"
-            text: "Audio & subtitles"
+            text: qsTr("Audio & subtitles")
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -518,7 +518,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: controlBar.hasChapters
             iconName: "chapters"
-            text: "Chapters"
+            text: qsTr("Chapters")
             active: controlBar.openPanel === "chapters"
             onClicked: controlBar.togglePanel("chapters")
         }
@@ -528,7 +528,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: controlBar.isSeries
             iconName: "episodes"
-            text: "Episodes"
+            text: qsTr("Episodes")
             active: controlBar.openPanel === "episodes"
             onClicked: controlBar.togglePanel("episodes")
         }
@@ -537,7 +537,7 @@ Item {
             objectName: "tvSettingsButton"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "gear"
-            tip: "Player settings"
+            tip: qsTr("Player settings")
             active: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
             onClicked: active ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
@@ -547,7 +547,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             iconName: controlBar.volumeIcon
             lit: controlBar.volumeBoosted
-            tip: "Volume " + controlBar.shownVolume + "%"
+            tip: qsTr("Volume %1%").arg(controlBar.shownVolume)
             onClicked: controlBar.cycleVolume()
             VolumeCue { anchors.bottomMargin: Theme.s(10) }
         }
@@ -568,8 +568,8 @@ Item {
             objectName: "episodesButton"
             visible: controlBar.isSeries
             iconName: "episodes"
-            tip: controlBar.openPanel === "episodes" ? "" : "Episodes"
-            Accessible.name: "Episodes"
+            tip: controlBar.openPanel === "episodes" ? "" : qsTr("Episodes")
+            Accessible.name: qsTr("Episodes")
             active: controlBar.openPanel === "episodes"
             onClicked: controlBar.togglePanel("episodes")
         }
@@ -585,7 +585,7 @@ Item {
             iconColor: level > 100 ? Theme.accent : Theme.pText
             tip: ""
             active: controlBar.openPanel === "volume"
-            Accessible.name: "Volume " + Math.round(session.volume) + "%" + (session.muted ? ", muted" : "")
+            Accessible.name: (session.muted ? qsTr("Volume %1%, muted") : qsTr("Volume %1%")).arg(Math.round(session.volume))
             onClicked: controlBar.togglePanel("volume")
             WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
             VolumeCue {
@@ -599,8 +599,8 @@ Item {
             id: tracksButton
             objectName: "captionsButton"
             iconName: "captions"
-            tip: controlBar.openPanel === "tracks" ? "" : "Audio and subtitles"
-            Accessible.name: "Audio and Subtitles"
+            tip: controlBar.openPanel === "tracks" ? "" : qsTr("Audio and subtitles")
+            Accessible.name: qsTr("Audio and Subtitles")
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -611,8 +611,8 @@ Item {
             iconName: "gear"
             // More picture settings opens from the playback settings, in their place.
             readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
-            tip: open ? "" : "Playback settings"
-            Accessible.name: "Playback Settings"
+            tip: open ? "" : qsTr("Playback settings")
+            Accessible.name: qsTr("Playback Settings")
             active: open
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
@@ -620,7 +620,7 @@ Item {
             id: fullScreenButton
             onPlayer: true
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
-            tip: controlBar.fullScreen ? "Exit full screen (F)" : "Full screen (F)"
+            tip: controlBar.fullScreen ? qsTr("Exit full screen (F)") : qsTr("Full screen (F)")
             onClicked: controlBar.fullScreenRequested()
         }
     }
@@ -657,14 +657,14 @@ Item {
         bar: controlBar
         objectName: "chaptersPanel"
         visible: controlBar.openPanel === "chapters"
-        title: "Chapters"
+        title: qsTr("Chapters")
         button: controlBar.tv ? tvChapters : controlBar.phone ? phoneChaptersButton : chaptersButton
         Repeater {
             model: chaptersPanel.visible ? controlBar.chapterList : []
             PanelRow {
                 required property var modelData
                 required property int index
-                label: (index + 1) + ". " + (modelData.title || "Chapter " + (index + 1))
+                label: (index + 1) + ". " + (modelData.title || qsTr("Chapter %1").arg(index + 1))
                 value: Format.time(modelData.start)
                 selected: index === session.currentChapter
                 onClicked: { session.goToChapter(index); controlBar.closePanel() }

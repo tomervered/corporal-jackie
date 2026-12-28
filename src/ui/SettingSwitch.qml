@@ -10,7 +10,7 @@ SettingRow {
     property bool checked: store ? store[key] : false
     signal toggled(bool on)
     onToggled: on => { if (store) store[key] = on }
-    tvValue: checked ? "On" : "Off"
+    tvValue: checked ? qsTr("On") : qsTr("Off")
     tvValueColor: checked ? Theme.link : Theme.muted
     tvValueStrong: checked
     tvChevron: false

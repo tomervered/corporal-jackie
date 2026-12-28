@@ -1,9 +1,11 @@
 #include "CatalogBrowser.h"
 
+#include "AddonStore.h"
 #include "LocalLibrary.h"
 #include "PlaybackSession.h"
 #include "StremioAdapter.h"
 #include "WikiMazeSearch.h"
+#include "Words.h"
 
 namespace cj {
 namespace {
@@ -30,6 +32,7 @@ CatalogBrowser::CatalogBrowser(PlaybackSession* session, QObject* parent)
     : QObject(parent)
     , m_session(session)
     , m_wikimaze(new WikiMazeSearch(this))
+    , m_store(new AddonStore(this))
 {
     // An older WikiMaze answers 404: the add-ons' own search rows come back.
     connect(m_wikimaze, &WikiMazeSearch::changed, this, [this] {
@@ -38,6 +41,7 @@ CatalogBrowser::CatalogBrowser(PlaybackSession* session, QObject* parent)
     });
     if (m_session)
         connect(m_session, &PlaybackSession::sourceChanged, this, [this] {
+            emit trailerPlayingChanged();
             if (m_playingShow && m_session->source() != m_playingShowUrl) {
                 ++m_playingGen;
                 m_playingShow.reset();
@@ -59,8 +63,15 @@ void CatalogBrowser::setStremio(StremioAdapter* stremio)
     connect(stremio, &StremioAdapter::addonsChanged, this, &CatalogBrowser::addonsChanged);
     connect(stremio, &StremioAdapter::setupNeeded, this,
             [this](const QString& name, const QUrl& page) { emit addonSetupNeeded(name, page.toString(QUrl::FullyEncoded)); });
-    connect(stremio, &StremioAdapter::addonsChanged, this, [this] { m_wikimaze->setBase(m_stremio->wikimazeBase()); });
-    m_wikimaze->setBase(stremio->wikimazeBase());
+    const auto follow = [this] {
+        m_wikimaze->setBase(m_stremio->wikimazeBase());
+        QSet<QString> ids;
+        for (const InstalledAddon& a : m_stremio->addons())
+            ids.insert(a.manifest.id);
+        m_store->setInstalled(ids);
+    };
+    connect(stremio, &StremioAdapter::addonsChanged, this, follow);
+    follow();
     addAdapter(stremio);
 }
 
@@ -153,7 +164,7 @@ void CatalogBrowser::installAddon(const QString& link)
         --m_installing;
         emit addonsChanged();
         const bool replaced = m_stremio->addons().size() == before;
-        emit notice(!error.isEmpty() ? error : replaced ? u"Add-on updated"_s : u"Add-on installed"_s,
+        emit notice(!error.isEmpty() ? error : replaced ? words("Add-on updated") : words("Add-on installed"),
                     !error.isEmpty());
     });
 }
@@ -173,13 +184,13 @@ void CatalogBrowser::setCatalogEnabled(const QString& addonId, const QString& ty
 void CatalogBrowser::setAddonEnabled(const QString& addonId, bool enabled)
 {
     if (m_stremio && m_stremio->setEnabled(addonId, enabled))
-        emit notice(enabled ? u"Add-on switched on"_s : u"Add-on switched off"_s, false);
+        emit notice(enabled ? words("Add-on switched on") : words("Add-on switched off"), false);
 }
 
 void CatalogBrowser::removeAddon(const QString& addonId)
 {
     if (m_stremio && m_stremio->uninstall(addonId))
-        emit notice(u"Add-on removed"_s, false);
+        emit notice(words("Add-on removed"), false);
 }
 
 QStringList CatalogBrowser::folders() const { return m_local ? m_local->folders() : QStringList{}; }
@@ -207,7 +218,7 @@ bool CatalogBrowser::addFolder(const QUrl& folder)
     const QString path = folder.isLocalFile() ? folder.toLocalFile() : folder.toString();
     const bool added = m_local->addFolder(path);
     if (!added)
-        emit notice(u"That folder is already in the list, or it can't be read."_s, true);
+        emit notice(words("That folder is already in the list, or it can't be read."), true);
     return added;
 }
 
@@ -393,6 +404,8 @@ void CatalogBrowser::openWikimazeItem(int index)
 
 QObject* CatalogBrowser::wikimaze() const { return m_wikimaze; }
 
+QObject* CatalogBrowser::store() const { return m_store; }
+
 void CatalogBrowser::loadMore()
 {
     if (m_canLoadMore && !m_itemsLoading)
@@ -449,10 +462,52 @@ void CatalogBrowser::openItem(int index)
     openPreview(m_items[index]);
 }
 
-void CatalogBrowser::openPreview(const MetaPreview& item)
+namespace {
+QString detailKey(const MetaPreview& item)
+{
+    return item.adapter + QLatin1Char(':') + item.type + QLatin1Char(':') + item.id;
+}
+} // namespace
+
+const MetaDetail* CatalogBrowser::cachedDetail(const MetaPreview& item) const
+{
+    const auto hit = m_metaCache.constFind(detailKey(item));
+    return hit == m_metaCache.constEnd() ? nullptr : &*hit;
+}
+
+void CatalogBrowser::fetchDetail(const MetaPreview& item, SourceAdapter::MetaDone done)
 {
     SourceAdapter* adapter = adapterFor(item.adapter);
     if (!adapter)
+        return;
+    adapter->fetchMeta(item, [this, item, done = std::move(done)](const std::optional<MetaDetail>& meta, const QString& error) {
+        if (!meta) {
+            done(meta, error);
+            return;
+        }
+        MetaDetail d = *meta;
+        // The art already on screen stays: no second picture after the
+        // first (the catalog's, or the guess when the details have none).
+        if (!item.background.isEmpty() || d.background.isEmpty())
+            d.background = artGuessOf(item);
+        if (m_metaCache.size() >= kMetaCacheSize)
+            m_metaCache.clear();
+        m_metaCache.insert(detailKey(item), d);
+        done(d, error);
+    });
+}
+
+void CatalogBrowser::fetchShow(const MetaPreview& item, SourceAdapter::MetaDone done)
+{
+    if (SourceAdapter* adapter = adapterFor(item.adapter))
+        adapter->fetchMeta(item, std::move(done));
+    else
+        done(std::nullopt, QStringLiteral("no such source"));
+}
+
+void CatalogBrowser::openPreview(const MetaPreview& item)
+{
+    if (!adapterFor(item.adapter))
         return;
     const quint64 gen = ++m_detailGen;
     ++m_streamsGen;
@@ -463,8 +518,7 @@ void CatalogBrowser::openPreview(const MetaPreview& item)
     emit streamsChanged();
     m_focusVideoId.clear();
     m_detailError.clear();
-    const QString cacheKey = item.adapter + QLatin1Char(':') + item.type + QLatin1Char(':') + item.id;
-    if (const auto cached = m_metaCache.constFind(cacheKey); cached != m_metaCache.constEnd()) {
+    if (const MetaDetail* cached = cachedDetail(item)) {
         m_detail = *cached;
         m_detailLoading = false;
         emit detailChanged();
@@ -475,42 +529,58 @@ void CatalogBrowser::openPreview(const MetaPreview& item)
     m_detail->background = artGuessOf(item);
     m_detailLoading = true;
     emit detailChanged();
-    const QString shownArt = m_detail->background;
-    const bool catalogArt = !item.background.isEmpty();
-    adapter->fetchMeta(item, [this, gen, cacheKey, shownArt, catalogArt](const std::optional<MetaDetail>& meta, const QString& error) {
+    fetchDetail(item, [this, gen](const std::optional<MetaDetail>& meta, const QString& error) {
         if (gen != m_detailGen)
             return;
         m_detailLoading = false;
         m_detailError = error;
-        if (meta) {
-            MetaDetail d = *meta;
-            // The art already on screen stays: no second picture after
-            // the first (the catalog's, or the guess when the details
-            // have none).
-            if (catalogArt || d.background.isEmpty())
-                d.background = shownArt;
-            if (m_metaCache.size() >= kMetaCacheSize)
-                m_metaCache.clear();
-            m_metaCache.insert(cacheKey, d);
-            m_detail = d;
-        }
+        if (meta)
+            m_detail = meta;
         emit detailChanged();
     });
 }
 
+void CatalogBrowser::preview(int index)
+{
+    const quint64 gen = ++m_previewGen;
+    m_preview.reset();
+    if (index >= 0 && index < m_items.size()) {
+        const MetaPreview item = m_items[index];
+        const MetaDetail* cached = cachedDetail(item);
+        m_preview = cached ? *cached : MetaDetail{};
+        if (!cached) {
+            // What the list sent shows at once; the details fill in the rest.
+            m_preview->preview = item;
+            m_preview->background = artGuessOf(item);
+            fetchDetail(item, [this, gen](const std::optional<MetaDetail>& meta, const QString&) {
+                if (gen != m_previewGen || !meta)
+                    return;
+                m_preview = meta;
+                emit previewChanged();
+            });
+        }
+    }
+    emit previewChanged();
+}
+
 QVariantMap CatalogBrowser::detail() const
 {
-    if (!m_detail)
-        return {};
-    QVariantMap out = toMap(m_detail->preview);
-    out.insert("background", m_detail->background);
-    out.insert("runtime", m_detail->runtime);
-    out.insert("genres", m_detail->genres.join(u", "_s));
-    out.insert("directors", m_detail->directors.join(u", "_s));
-    out.insert("cast", m_detail->cast.join(u", "_s));
-    out.insert("rating", m_detail->rating);
-    out.insert("imdbPage", m_detail->imdbPage.toString());
-    out.insert("isSeries", !m_detail->videos.isEmpty());
+    return m_detail ? detailMap(*m_detail) : QVariantMap();
+}
+
+QVariantMap CatalogBrowser::detailMap(const MetaDetail& d)
+{
+    QVariantMap out = toMap(d.preview);
+    out.insert("background", d.background);
+    out.insert("runtime", d.runtime);
+    out.insert("genres", d.genres.join(u", "_s));
+    out.insert("directors", d.directors.join(u", "_s));
+    out.insert("cast", d.cast.join(u", "_s));
+    out.insert("rating", d.rating);
+    out.insert("imdbPage", d.imdbPage.toString());
+    out.insert("isSeries", !d.videos.isEmpty());
+    // "", "app" (plays here) or "youtube" (opens there).
+    out.insert("trailer", d.trailers.isEmpty() ? QString() : d.trailers.first().url.isEmpty() ? QStringLiteral("youtube") : QStringLiteral("app"));
     return out;
 }
 

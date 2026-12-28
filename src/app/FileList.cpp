@@ -1,6 +1,7 @@
 #include "FileList.h"
 
 #include "FilePicker.h"
+#include "Words.h"
 
 #include <QGuiApplication>
 
@@ -67,7 +68,7 @@ void FileList::enter(const QString& folder)
         for (const auto& [name, path] : drives)
             m_drives.append({name, path});
 #else
-        m_drives.append({u"Home"_s, QDir::homePath()});
+        m_drives.append({words("Home"), QDir::homePath()});
 #endif
     }
     // A USB stick may be gone since.
@@ -97,7 +98,7 @@ void FileList::fill()
     };
     const bool allowed = mayRead();
     if (!allowed)
-        add("access", u"Allow access to files"_s, u"Android hides the files on this device until you allow it."_s, {});
+        add("access", words("Allow access to files"), words("Android hides the files on this device until you allow it."), {});
 
     if (m_folder.isEmpty()) {
         for (const Drive& drive : std::as_const(m_drives))
@@ -107,11 +108,11 @@ void FileList::fill()
     }
 
     if (m_picker->mode() == FilePicker::Folder)
-        add("take", u"Use this folder"_s, {}, m_folder);
+        add("take", words("Use this folder"), {}, m_folder);
     if (m_picker->mode() == FilePicker::SaveFile) {
         const QString name = u"corporal-jackie-"_s + QDate::currentDate().toString(Qt::ISODate);
         const QUrl file = FilePicker::withSuffix(QUrl::fromLocalFile(QDir(m_folder).filePath(name)), m_picker->defaultSuffix());
-        add("take", u"Save here"_s, file.fileName(), file.toLocalFile());
+        add("take", words("Save here"), file.fileName(), file.toLocalFile());
     }
     if (m_folder != driveOf(m_folder) || m_drives.size() > 1)
         add("up", u"Up"_s, {}, {});
@@ -128,7 +129,7 @@ void FileList::fill()
         for (const QFileInfo& info : files)
             add("file", info.fileName(), QLocale().formattedDataSize(info.size()), info.filePath());
         if (files.isEmpty() && folders.isEmpty() && allowed)
-            m_note = u"No files of this kind here: "_s + patterns.join(QLatin1Char(' '));
+            m_note = words("No files of this kind here: %1").arg(patterns.join(QLatin1Char(' ')));
     }
     emit rowsChanged();
 }

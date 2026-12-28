@@ -21,7 +21,7 @@ T.Switch {
         border.color: Theme.text
         opacity: control.enabled ? 1 : 0.5
         Rectangle {
-            x: control.checked ? parent.width - width - Theme.s(4) : Theme.s(4)
+            x: control.checked !== control.mirrored ? parent.width - width - Theme.s(4) : Theme.s(4)
             anchors.verticalCenter: parent.verticalCenter
             width: Theme.s(20); height: Theme.s(20); radius: Theme.s(10)
             color: control.checked ? Theme.accentText : Theme.faint

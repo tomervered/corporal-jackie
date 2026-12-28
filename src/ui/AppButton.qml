@@ -21,8 +21,10 @@ AbstractButton {
     font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
     font.weight: Theme.big ? Font.Bold : Font.DemiBold
     implicitHeight: Theme.big ? Theme.s(46) : Theme.controlHeight
-    leftPadding: Theme.big ? Theme.s(23) : iconName !== "" && text !== "" ? Theme.s(16) : Theme.s(18)
-    rightPadding: Theme.big ? Theme.s(23) : Theme.s(18)
+    // The side the icon is on is a little tighter.
+    readonly property real iconSidePadding: Theme.s(Theme.big ? 23 : iconName !== "" && text !== "" ? 16 : 18)
+    leftPadding: mirrored ? Theme.s(Theme.big ? 23 : 18) : iconSidePadding
+    rightPadding: mirrored ? iconSidePadding : Theme.s(Theme.big ? 23 : 18)
     Accessible.name: text
     // The words get cut short (…) when the button is narrower than they are.
     contentItem: Item {
@@ -34,16 +36,14 @@ AbstractButton {
         Icon {
             id: buttonIcon
             visible: control.iconName !== ""
-            x: parent.start
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: parent.start; verticalCenter: parent.verticalCenter }
             name: control.iconName
             size: parent.iconSize
             color: label.color
         }
         PlainText {
             id: label
-            x: parent.start + parent.iconRoom
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: parent.start + parent.iconRoom; verticalCenter: parent.verticalCenter }
             width: Math.min(implicitWidth, parent.width - parent.iconRoom)
             visible: text !== ""
             text: control.text

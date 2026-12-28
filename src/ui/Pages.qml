@@ -26,8 +26,8 @@ Rectangle {
     property bool settingsOpen: false
     readonly property string shownPage: settingsOpen ? "settings" : page
     readonly property var titles: ({
-        home: "Home", discover: "Discover", search: "Search", library: "Library",
-        addons: "Add-ons", folders: "Local", downloads: "Downloads", settings: "Settings", more: "More", detail: ""
+        home: qsTr("Home"), discover: qsTr("Discover"), search: qsTr("Search"), library: qsTr("Library"),
+        addons: qsTr("Add-ons"), folders: qsTr("Local"), downloads: qsTr("Downloads"), settings: qsTr("Settings"), more: qsTr("More"), detail: "", calendar: qsTr("Calendar")
     })
     // What a way to a page looks like, in the side bar, the TV's tabs and
     // the phone's tab bar.
@@ -36,7 +36,7 @@ Rectangle {
         downloads: "downloads", addons: "addons", folders: "local", more: "more"
     })
     function label(name) {
-        return name === "downloads" && downloads.activeCount > 0 ? "Downloads (" + downloads.activeCount + ")" : titles[name]
+        return name === "downloads" && downloads.activeCount > 0 ? qsTr("Downloads (%1)").arg(downloads.activeCount) : titles[name]
     }
     property var history: []
     property string searchType: ""     // the type picked on the search page; "" = all
@@ -136,15 +136,19 @@ Rectangle {
     // place. A TV has no browser to send it to: its address is shown.
     function openAddonSetup(name, page) {
         if (Theme.tenFoot) {
-            pages.message("Set up " + name + " on a phone or computer at " + page + ", then install the link it gives you.", false)
+            pages.message(qsTr("Set up %1 on a phone or computer at %2, then install the link it gives you.").arg(name).arg(page), false)
             return
         }
         Qt.openUrlExternally(page)
-        pages.message("Opened " + name + "'s setup page in your browser. Its Install button sends the new link here.", false)
+        pages.message(qsTr("Opened %1's setup page in your browser. Its Install button sends the new link here.").arg(name), false)
+    }
+    // The same inside a sentence; German keeps the capital there.
+    function typeInText(type) {
+        return type === "movie" ? qsTr("movies") : type === "series" ? qsTr("series") : type === "channel" ? qsTr("channels") : type
     }
     function typeWord(type) {
-        return type === "movie" ? "Movies" : type === "series" ? "Series" : type === "tv" ? "TV"
-             : type === "channel" ? "Channels" : type === "" ? "All" : type.charAt(0).toUpperCase() + type.slice(1)
+        return type === "movie" ? qsTr("Movies") : type === "series" ? qsTr("Series") : type === "tv" ? qsTr("TV")
+             : type === "channel" ? qsTr("Channels") : type === "" ? qsTr("All") : type.charAt(0).toUpperCase() + type.slice(1)
     }
 
     Connections {
@@ -152,6 +156,11 @@ Rectangle {
         function onNotice(text, isError) { pages.message(text, isError) }
         function onAddonSetupNeeded(name, page) { pages.openAddonSetup(name, page) }
         function onPlayStarted(title) { pages.closeRequested() }
+        // A trailer on YouTube: its page, in the browser or the YouTube app.
+        function onOpenPageRequested(page) {
+            if (!Qt.openUrlExternally(page)) pages.message(qsTr("Nothing on this device opens %1").arg(page), true)
+            else if (!Theme.tenFoot) pages.message(qsTr("Opened the trailer on YouTube."), false)
+        }
         // Details arrive after the page opens: then it is known whether
         // there are episodes to move through.
         function onDetailChanged() { if (pages.page === "detail" && !browser.detailLoading) Qt.callLater(pages.focusPage) }
@@ -210,7 +219,7 @@ Rectangle {
     readonly property var pageLoaders: ({
         search: searchPage, discover: discoverPage, detail: detailPage, streams: streamsPage,
         library: libraryPage, addons: addonsPage, folders: foldersPage, downloads: downloadsPage, settings: settingsPage,
-        more: morePage
+        more: morePage, calendar: calendarPage
     })
 
     // Incubate on first visit and retain scroll position on return.
@@ -295,7 +304,7 @@ Rectangle {
     // Searches every add-on. Escape empties it first.
     component SearchBox: AppField {
         search: true
-        Accessible.name: "Search all your add-ons"
+        Accessible.name: qsTr("Search all your add-ons")
         onAccepted: pages.searchAll(text)
         Keys.onEscapePressed: event => {
             if (text !== "") { text = ""; event.accepted = true } else event.accepted = false
@@ -364,13 +373,13 @@ Rectangle {
                     iconColor: Theme.accent
                     plain: true
                     takesFocus: true
-                    x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : sideBar.width - width - Theme.s(8)
+                    x: preferences.sideBarCollapsed ? (sideBar.width - width) / 2 : Theme.rtl ? Theme.s(8) : sideBar.width - width - Theme.s(8)
                     // Level with the middle of the logo (and of the two-line name), or
                     // in the row kept for it above the logo.
                     readonly property real logoTop: sideTop.y + logoRow.y + logoImage.y - sideScroll.contentY
                     y: preferences.sideBarCollapsed ? sideTop.y - sideScroll.contentY - Theme.s(6) : logoTop + logoImage.height / 2 - height / 2
                     iconName: preferences.sideBarCollapsed ? "stripesRight" : "stripesLeft"
-                    tip: preferences.sideBarCollapsed ? "Expand" : "Collapse"
+                    tip: preferences.sideBarCollapsed ? qsTr("Expand") : qsTr("Collapse")
                     tipOnRight: true
                     onClicked: preferences.sideBarCollapsed = !preferences.sideBarCollapsed
                 }
@@ -395,9 +404,10 @@ Rectangle {
                     // the pages under the way back to the video (2026-12-07).
                     Row {
                         id: logoRow
+                        anchors.left: parent.left
                         visible: !pages.phone
                         spacing: Theme.s(10)
-                        leftPadding: Theme.s(2)
+                        leftPadding: Theme.s(2); rightPadding: leftPadding
                         bottomPadding: Theme.s(18)
                         Image {
                             id: logoImage
@@ -414,7 +424,7 @@ Rectangle {
                             // Room on the right for the fold button.
                             width: sideBar.width - Theme.s(36) - Theme.s(10) - Theme.s(26) - Theme.s(18)
                             visible: !pages.compactSide
-                            text: "Corporal Jackie"
+                            text: qsTr("Corporal Jackie")
                             color: Theme.text
                             font.pixelSize: Theme.s(16)
                             font.weight: Font.DemiBold
@@ -428,14 +438,14 @@ Rectangle {
                         objectName: "sideSearch"
                         visible: !pages.compactSide
                         width: parent.width
-                        placeholderText: "Search"
+                        placeholderText: qsTr("Search")
                     }
                     Item { width: 1; height: Theme.s(6); visible: sideSearch.visible }
                     NavButton {
                         objectName: "searchNav"
                         visible: pages.compactSide && !pages.phone
                         compact: true
-                        text: "Search"
+                        text: qsTr("Search")
                         iconName: "search"
                         selected: pages.shownPage === "search"
                         onClicked: pages.openSearch()
@@ -467,7 +477,7 @@ Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         iconName: "play"
                         active: true
-                        tip: "Back to video (B)"
+                        tip: qsTr("Back to video (B)")
                         takesFocus: true
                         onClicked: pages.closeRequested()
                     }
@@ -570,14 +580,14 @@ Rectangle {
                 objectName: "tvBack"
                 visible: pages.history.length > 0 && !pages.settingsOpen
                 iconName: "back"
-                tip: "Back"
+                tip: qsTr("Back")
                 onClicked: pages.back()
             }
             TvDisc {
                 objectName: "tvBackToVideo"
                 visible: session.hasMedia || session.loading
                 iconName: "play"
-                tip: "Back to video"
+                tip: qsTr("Back to video")
                 onClicked: pages.closeRequested()
             }
         }
@@ -593,7 +603,7 @@ Rectangle {
             TvTab {
                 objectName: "tvSearch"
                 iconName: "search"
-                tip: "Search"
+                tip: qsTr("Search")
                 selected: pages.shownPage === "search"
                 onClicked: pages.openSearch()
             }
@@ -610,7 +620,7 @@ Rectangle {
             TvTab {
                 objectName: "tvSettings"
                 iconName: "gear"
-                tip: "Settings"
+                tip: qsTr("Settings")
                 selected: pages.settingsOpen
                 onClicked: pages.settingsRequested()
             }
@@ -652,7 +662,7 @@ Rectangle {
     component GearButton: HeaderButton {
         objectName: "settingsButton"
         iconName: "gear"
-        tip: "Settings (P)"
+        tip: qsTr("Settings (P)")
         active: pages.settingsOpen
         width: pages.phone ? Theme.s(46) : Theme.s(36)
         background: Rectangle {
@@ -704,7 +714,8 @@ Rectangle {
             Row {
                 anchors { left: parent.left; top: parent.top }
                 height: header.lineHeight
-                width: Math.max(0, (header.searchShown && !header.stacked ? globalSearch.x : headerTools.x) - Theme.s(16))
+                readonly property Item next: header.searchShown && !header.stacked ? globalSearch : headerTools
+                width: Math.max(0, (Theme.rtl ? header.width - next.x - next.width : next.x) - Theme.s(16))
                 spacing: Theme.s(6)
                 IconButton {
                     id: backButton
@@ -713,7 +724,7 @@ Rectangle {
                     visible: pages.history.length > 0 && !pages.settingsOpen && !pages.tv
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "back"
-                    tip: "Back (Esc)"
+                    tip: qsTr("Back (Esc)")
                     takesFocus: true
                     onClicked: pages.back()
                 }
@@ -731,9 +742,10 @@ Rectangle {
                 // A TV: on the left, wide, the type pills on the right
                 // (TV mock-up 03).
                 width: header.stacked ? header.width : pages.tv ? Theme.s(467) : Math.min(Theme.s(290), content.width * 0.4)
-                x: header.stacked || pages.tv ? 0 : headerTools.x - Theme.s(4) - width
+                x: Theme.rtl ? (header.stacked ? 0 : pages.tv ? header.width - width : headerTools.x + headerTools.width + Theme.s(4))
+                             : header.stacked || pages.tv ? 0 : headerTools.x - Theme.s(4) - width
                 y: header.stacked ? header.lineHeight + Theme.s(8) + (header.lineHeight - height) / 2 : (header.lineHeight - height) / 2
-                placeholderText: "Search titles"
+                placeholderText: qsTr("Search titles")
                 text: browser.searchAllText
             }
             Row {
@@ -763,7 +775,7 @@ Rectangle {
                     visible: pages.phone && (session.hasMedia || session.loading)
                     iconName: "play"
                     active: true
-                    tip: "Back to video"
+                    tip: qsTr("Back to video")
                     onClicked: pages.closeRequested()
                 }
                 HeaderButton {
@@ -773,21 +785,21 @@ Rectangle {
                     visible: pages.phone && !header.searchShown
                              && (!pages.tabBarShown || ["home", "discover", "library"].indexOf(pages.shownPage) >= 0)
                     iconName: "search"
-                    tip: "Search"
+                    tip: qsTr("Search")
                     onClicked: pages.openSearch()
                 }
                 HeaderButton {
                     objectName: "headerLink"
                     visible: header.searchShown || (pages.phone && pages.shownPage === "home")
                     iconName: "link"
-                    tip: "Open a link or magnet (U)"
+                    tip: qsTr("Open a link or magnet (U)")
                     onClicked: pages.openLinkRequested()
                 }
                 HeaderButton {
                     objectName: "headerFile"
                     visible: header.searchShown && !pages.phone && !pages.tv
                     iconName: "file"
-                    tip: "Open a video file (O)"
+                    tip: qsTr("Open a video file (O)")
                     onClicked: pages.openFileRequested()
                 }
                 GearButton { visible: !pages.tv }
@@ -809,6 +821,7 @@ Rectangle {
         PageLoader { id: addonsPage; route: "addons"; file: "AddonsPage.qml" }
         PageLoader { id: foldersPage; route: "folders"; file: "FoldersPage.qml" }
         PageLoader { id: downloadsPage; route: "downloads"; file: "DownloadsPage.qml" }
+        PageLoader { id: calendarPage; route: "calendar"; file: "CalendarPage.qml" }
         PageLoader { id: morePage; route: "more"; file: "MorePage.qml" }
         PageLoader {
             id: settingsPage

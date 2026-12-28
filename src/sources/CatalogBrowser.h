@@ -12,6 +12,7 @@
 
 namespace cj {
 
+class AddonStore;
 class LocalLibrary;
 class PlaybackSession;
 class StremioAdapter;
@@ -36,6 +37,13 @@ class CatalogBrowser : public QObject
     CJ_VALUE(QString, year, itemsChanged)
     // WikiMaze's own search (filters, whole title store); see WikiMazeSearch.h.
     Q_PROPERTY(QObject* wikimaze READ wikimaze CONSTANT)
+    // The add-ons to find and install; see AddonStore.h.
+    Q_PROPERTY(QObject* store READ store CONSTANT)
+    // A title's details shown in passing (Discover's preview): never moves
+    // the details page. Empty until preview() is answered.
+    Q_PROPERTY(QVariantMap previewDetail READ previewDetail NOTIFY previewChanged)
+    // A trailer plays: at its end the page it was opened from comes back.
+    Q_PROPERTY(bool trailerPlaying READ trailerPlaying NOTIFY trailerPlayingChanged)
     Q_PROPERTY(QVariantList homeRows READ homeRows NOTIFY homeChanged)
     Q_PROPERTY(QVariantList searchRows READ searchRows NOTIFY searchRowsChanged)
     CJ_VALUE(QString, searchAllText, searchRowsChanged)
@@ -78,6 +86,9 @@ public:
 
     QVariantList addons() const;
     QObject* wikimaze() const;
+    QObject* store() const;
+    QVariantMap previewDetail() const { return m_preview ? detailMap(*m_preview) : QVariantMap(); }
+    bool trailerPlaying() const;
     bool installing() const { return m_installing > 0; }
     QStringList folders() const;
     bool scanning() const;
@@ -139,6 +150,13 @@ public:
     Q_INVOKABLE void openRowItem(bool searchRow, int row, int index);
     // An item of the WikiMaze search row: its details.
     Q_INVOKABLE void openWikimazeItem(int index);
+    // A series' details for the calendar: straight from its add-on, kept nowhere here.
+    void fetchShow(const MetaPreview& item, SourceAdapter::MetaDone done);
+    // Fetches the details of items[index] into previewDetail; -1 clears it.
+    Q_INVOKABLE void preview(int index);
+    // Plays the best trailer of the open item, or of the previewed one: a
+    // video link in the player, a YouTube one by asking for its page.
+    Q_INVOKABLE void playTrailer(bool ofPreview = false);
     Q_INVOKABLE void loadMore();
     Q_INVOKABLE void openItem(int index);
     // Shows an item that is not in the list: one from the library or history.
@@ -195,6 +213,10 @@ signals:
     void notice(const QString& text, bool isError);
     // An add-on to set up on its own page (in a browser) before installing.
     void addonSetupNeeded(const QString& name, const QString& page);
+    void previewChanged();
+    void trailerPlayingChanged();
+    // A YouTube page to open in the browser, or in the YouTube app.
+    void openPageRequested(const QString& page);
     // A choice is about to be handed to the PlaybackSession, then was.
     void aboutToPlay(const cj::PlayContext& context);
     void playStarted(const QString& title);
@@ -215,6 +237,10 @@ private:
     void fetchRows(QList<Row>* rows, quint64* gen, const QString& search, void (CatalogBrowser::*changed)());
     static void logHomeDone(const QList<Row>& rows, qint64 ms);
     void rebuildCatalogs();
+    // Details from the cache, or from the item's adapter (then cached).
+    void fetchDetail(const MetaPreview& item, SourceAdapter::MetaDone done);
+    const MetaDetail* cachedDetail(const MetaPreview& item) const;
+    static QVariantMap detailMap(const MetaDetail& detail);
     void fetchItems(bool append);
     SourceAdapter* adapterFor(const QString& id) const;
     QList<SourceAdapter*> adaptersAskedAbout(const QString& owner) const;
@@ -243,6 +269,10 @@ private:
     // title again shows them at once (memory only, at most kMetaCacheSize).
     QHash<QString, MetaDetail> m_metaCache;
     quint64 m_detailGen = 0;
+    std::optional<MetaDetail> m_preview;
+    quint64 m_previewGen = 0;
+    QUrl m_trailerUrl;   // the trailer last started
+    AddonStore* m_store = nullptr;
 
     QVariantMap streamRow(int index) const;
     QString m_streamsType;

@@ -14,7 +14,7 @@ set(CJ_QML_FILES
     CornerMask.qml PanelChoices.qml EpisodesPanel.qml LinkPopup.qml FileListPopup.qml Toast.qml UpNextCard.qml SubtitleLine.qml StatsOverlay.qml ShortcutsOverlay.qml Format.js Notices.js
     # pages
     HomePage.qml SearchPage.qml DiscoverPage.qml DetailPage.qml StreamsPage.qml StreamList.qml
-    LibraryPage.qml AddonsPage.qml FoldersPage.qml DownloadsPage.qml MorePage.qml
+    LibraryPage.qml AddonsPage.qml AddonStoreList.qml CalendarPage.qml DiscoverPreview.qml FoldersPage.qml DownloadsPage.qml MorePage.qml
     # bare controls (Qt's templates, no ready-made style) and dialogs
     AbstractButton.qml ItemDelegate.qml Popup.qml Slider.qml ScrollBar.qml ScrollIndicator.qml
     Tip.qml AppMenu.qml AppMenuItem.qml ColorPicker.qml

@@ -32,7 +32,7 @@ Item {
         PlainText {
             id: pinchText
             anchors.centerIn: parent
-            text: player.pinchHandler.zone > 0 ? "Crop to screen" : "Original"
+            text: player.pinchHandler.zone > 0 ? qsTr("Crop to screen") : qsTr("Original")
             color: Theme.pText
             font.pixelSize: Theme.s(14)
         }
@@ -78,7 +78,7 @@ Item {
             objectName: "phoneBack"
             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
             iconName: "arrowLeft"
-            tip: "Back to the library (pauses)"
+            tip: qsTr("Back to the library (pauses)")
             onClicked: { bar.closePanel(); player.toggleBrowse() }
         }
         TopButton {
@@ -86,7 +86,7 @@ Item {
             objectName: "phoneClose"
             anchors { left: phoneBack.right; leftMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             iconName: "close"
-            tip: "Close the video"
+            tip: qsTr("Close the video")
             onClicked: { bar.closePanel(); session.stop() }
         }
         Column {
@@ -117,14 +117,14 @@ Item {
                 id: captionsButton
                 objectName: "phoneCaptions"
                 iconName: "captions"
-                tip: "Audio and subtitles"
+                tip: qsTr("Audio and subtitles")
                 onClicked: bar.togglePanel("tracks")
             }
             TopButton {
                 id: settingsButton
                 objectName: "phoneSettingsButton"
                 iconName: "gear"
-                tip: "Player settings"
+                tip: qsTr("Player settings")
                 onClicked: bar.openPanel === "settings" || bar.openPanel === "picture" ? bar.closePanel() : bar.togglePanel("settings")
             }
             // Turns with the phone, fixed sideways, fixed upright, and round.
@@ -133,7 +133,7 @@ Item {
                 objectName: "rotateButton"
                 iconName: player.playWay === "landscape" ? "phoneLandscape" : player.playWay === "portrait" ? "phonePortrait" : "screenRotation"
                 iconSize: player.playWay === "auto" ? Theme.s(22) : Theme.s(24)
-                tip: player.playWay === "auto" ? "Turns with the phone" : player.playWay === "landscape" ? "Fixed landscape" : "Fixed portrait"
+                tip: player.playWay === "auto" ? qsTr("Turns with the phone") : player.playWay === "landscape" ? qsTr("Fixed landscape") : qsTr("Fixed portrait")
                 onClicked: { bar.closePanel(); player.toggleRotationLock() }
             }
         }
@@ -171,7 +171,7 @@ Item {
             id: skip
             property int side: 1
             iconName: side < 0 ? "back10" : "forward10"
-            tip: side < 0 ? "Back 10 seconds" : "Forward 10 seconds"
+            tip: side < 0 ? qsTr("Back 10 seconds") : qsTr("Forward 10 seconds")
             opacity: player.tapSeeking && player.tapSide !== side ? 0 : 1
             // The seconds so far, upright while the button turns.
             PlainText {
@@ -205,7 +205,7 @@ Item {
             opacity: player.tapSeeking ? 0 : 1
             readonly property bool stopped: session.paused || session.state === Playback.Ended
             iconName: stopped ? "play" : "pause"
-            tip: stopped ? "Play" : "Pause"
+            tip: stopped ? qsTr("Play") : qsTr("Pause")
             onClicked: { session.togglePause(); player.showControls() }
             // A dark disc like the skips, not white (Tomer, 2026-12-15).
         }

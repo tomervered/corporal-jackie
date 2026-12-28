@@ -1,6 +1,7 @@
 #include "GraphicsCards.h"
 
 #include "MpvPlayer.h"
+#include "Words.h"
 
 #include <QProcess>
 
@@ -178,9 +179,9 @@ GraphicsCards::GraphicsCards(QObject* parent)
         if (m_canChoose && !preference.isEmpty())
             m_otherCard.insert(upscaler, preference);
         if (m_vsrHint.isEmpty())
-            m_vsrHint = u"%1 can run Video Super Resolution, but the app runs on %2. "
-                          "Picking it under Upscaling moves the app to %1 after a restart."_s
-                            .arg(card.name, active.name.isEmpty() ? u"another card"_s : active.name);
+            m_vsrHint = words("%1 can run Video Super Resolution, but the app runs on %2. "
+                               "Picking it under Upscaling moves the app to %1 after a restart.")
+                            .arg(card.name, active.name.isEmpty() ? words("another card") : active.name);
     }
     qCInfo(lcTargets).noquote() << "Graphics cards:" << cards.size() << "; preference" << m_preference;
 #endif

@@ -37,6 +37,8 @@ class SleepBlocker;
 class LibraryDatabase;
 class StremioAdapter;
 class TorrentTransport;
+class Languages;
+class ReleaseCalendar;
 class TrackMemory;
 class ExternalPlayer;
 
@@ -94,6 +96,7 @@ public:
     LocalLibrary& localFiles() const { return *m_localFiles; }
     CatalogBrowser& browser() const { return *m_browser; }
     Library& library() const { return *m_library; }
+    ReleaseCalendar& calendar() const { return *m_calendar; }
     Caches& caches() const { return *m_caches; }
     Downloads& downloads() const { return *m_downloads; }
     DesktopIntegration& desktop() const { return *m_desktop; }
@@ -126,6 +129,8 @@ private:
     std::unique_ptr<CatalogBrowser> m_browser;
     std::unique_ptr<Library> m_library;
     std::unique_ptr<TrackMemory> m_trackMemory;
+    std::unique_ptr<Languages> m_languages;
+    std::unique_ptr<ReleaseCalendar> m_calendar;
     std::unique_ptr<ExternalPlayer> m_externalPlayer;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;

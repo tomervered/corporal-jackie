@@ -6,6 +6,7 @@
 #include "ScopedHttp.h"
 
 #include "PlaybackSession.h"
+#include "Words.h"
 #ifdef Q_OS_ANDROID
 #include "AndroidSupport.h"
 
@@ -219,15 +220,15 @@ QString MpvPlayer::upscalerStatus(Upscaler upscaler, int videoHeight, int target
     if (name.isEmpty() || videoHeight <= 0)
         return {};
     if (target > 0 && target <= videoHeight)
-        return u"%1 idle · the video is already %2p"_s.arg(name).arg(videoHeight);
+        return words("%1 idle · the video is already %2p").arg(name).arg(videoHeight);
     if (isShader(upscaler))
-        return target > 0 ? u"%1 on · %2p → %3p"_s.arg(name).arg(videoHeight).arg(target)
-                          : u"%1 on · %2p → screen size"_s.arg(name).arg(videoHeight);
+        return target > 0 ? words("%1 on · %2p → %3p").arg(name).arg(videoHeight).arg(target)
+                          : words("%1 on · %2p → screen size").arg(name).arg(videoHeight);
     // VSR: only the size of the frames the filter hands on shows that the
     // driver did the scaling.
     if (filterSet && outHeight > videoHeight)
-        return u"%1 on · %2p → %3p"_s.arg(name).arg(videoHeight).arg(outHeight);
-    return u"%1 starting…"_s.arg(name);
+        return words("%1 on · %2p → %3p").arg(name).arg(videoHeight).arg(outHeight);
+    return words("%1 starting…").arg(name);
 }
 
 MpvPlayer::MpvPlayer(Mode mode, QObject* parent)
@@ -1286,7 +1287,7 @@ void MpvPlayer::turnUpscalerOff(const QString& why)
     qCWarning(lcTargets).noquote() << why << "; upscaling turned off";
     setUpscaler(Upscaler::Off, m_upscaleHeight);
     emit settingChanged(u"upscaler"_s, u"off"_s);
-    m_upscalerStatus = u"%1 off · this graphics card or driver could not run it"_s.arg(name);
+    m_upscalerStatus = words("%1 off · this graphics card or driver could not run it").arg(name);
     emit upscalerStatusChanged(m_upscalerStatus, true);
 }
 
@@ -1296,7 +1297,7 @@ void MpvPlayer::updateUpscalerStatus()
     QString status = upscalerStatus(m_upscaler, m_videoHeight, target, m_outHeight, !m_vsrFilter.isEmpty());
     if (vsrPausedOnBattery() && !status.isEmpty()) {
         const QString standIn = upscalerStatus(Upscaler::Fsr, m_videoHeight, target, m_outHeight, false);
-        status = u"NVIDIA VSR paused on battery · %1"_s.arg(standIn);
+        status = words("NVIDIA VSR paused on battery · %1").arg(standIn);
     }
     if (!assign(m_upscalerStatus, status))
         return;

@@ -47,10 +47,10 @@ ListView {
         AppMenuItem {
             id: removeEntry
             objectName: "continueRemove"
-            text: "Remove from Continue Watching"
+            text: qsTr("Remove from Continue Watching")
             onTriggered: if (options.entry) library.forget(options.entry.itemKey)
         }
-        AppMenuItem { text: "Cancel" }
+        AppMenuItem { text: qsTr("Cancel") }
     }
     keyNavigationEnabled: true
 
@@ -166,7 +166,7 @@ ListView {
             elide: Text.ElideRight
         }
         IconButton {
-            x: row.tileWidth - width - Theme.s(6)
+            anchors { right: parent.right; rightMargin: Theme.s(6) }
             y: art.y + Theme.s(6)
             // A touch screen has no hover: Android shows it always (Tomer,
             // 2026-12-07: held, it was gone before a finger could reach it).
@@ -175,7 +175,7 @@ ListView {
             iconName: "close"
             iconSize: Theme.s(15)
             iconColor: "white"
-            tip: "Remove"
+            tip: qsTr("Remove")
             background: Rectangle { radius: Theme.s(16); color: parent.hovered ? "#e0000000" : "#a0000000" }
             onClicked: library.forget(tile.entry.itemKey)
             touch: Theme.device !== null   // Android: shrink and buzz

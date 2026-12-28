@@ -105,8 +105,10 @@ T.TextField {
     }
     font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize
     implicitHeight: Theme.big ? Theme.s(45) : Theme.controlHeight + Theme.s(2)
-    leftPadding: iconName !== "" ? Theme.s(Theme.big ? 44 : 38) : Theme.s(Theme.big ? 18 : 14)
-    rightPadding: Theme.s(14)
+    readonly property real iconSidePadding: iconName !== "" ? Theme.s(Theme.big ? 44 : 38) : Theme.s(Theme.big ? 18 : 14)
+    leftPadding: LayoutMirroring.enabled ? Theme.s(14) : iconSidePadding
+    rightPadding: LayoutMirroring.enabled ? iconSidePadding : Theme.s(14)
+    horizontalAlignment: LayoutMirroring.enabled ? TextInput.AlignLeft : undefined
     color: Theme.text
     placeholderTextColor: Theme.muted
     selectionColor: Theme.accent
@@ -136,10 +138,10 @@ T.TextField {
             objectName: "editMenu"
             compact: true
             onClosed: control.forceActiveFocus()
-            AppMenuItem { compact: true; text: "Cut"; enabled: control.selectedText !== "" && !control.readOnly; onTriggered: control.cut() }
-            AppMenuItem { compact: true; text: "Copy"; enabled: control.selectedText !== ""; onTriggered: control.copy() }
-            AppMenuItem { compact: true; text: "Paste"; enabled: control.canPaste; onTriggered: control.paste() }
-            AppMenuItem { compact: true; text: "Select all"; enabled: control.length > 0; onTriggered: control.selectAll() }
+            AppMenuItem { compact: true; text: qsTr("Cut"); enabled: control.selectedText !== "" && !control.readOnly; onTriggered: control.cut() }
+            AppMenuItem { compact: true; text: qsTr("Copy"); enabled: control.selectedText !== ""; onTriggered: control.copy() }
+            AppMenuItem { compact: true; text: qsTr("Paste"); enabled: control.canPaste; onTriggered: control.paste() }
+            AppMenuItem { compact: true; text: qsTr("Select all"); enabled: control.length > 0; onTriggered: control.selectAll() }
         }
     }
     background: Rectangle {

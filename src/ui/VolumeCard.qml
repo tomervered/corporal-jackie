@@ -42,7 +42,7 @@ Rectangle {
             session.volume = Math.abs(value - 100) < 3 ? 100 : value
             if (session.muted) session.muted = false
         }
-        Accessible.name: "Player Volume"
+        Accessible.name: qsTr("Player Volume")
         Accessible.description: Math.round(session.volume) + "%"
         background: Item {
             x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2

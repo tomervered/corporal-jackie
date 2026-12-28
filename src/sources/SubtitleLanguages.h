@@ -18,7 +18,7 @@ namespace cj::subtitleLanguages {
 struct Language
 {
     QString code;   // OpenSubtitles' code: "eng", "heb", "pob"
-    QString name;   // in English: "English", "Portuguese (Brazil)"
+    QString name;   // in English: "English", "Portuguese (Brazil)"; words() translates it
 };
 
 // Every language, English first, then by name.

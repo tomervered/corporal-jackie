@@ -10,7 +10,7 @@ PlayerCard {
     id: card
     objectName: "picturePanel"
     visible: bar.openPanel === "picture"
-    title: "More picture settings"
+    title: qsTr("More picture settings")
     canGoBack: true
     onBackRequested: bar.togglePanel("settings")
 
@@ -87,27 +87,27 @@ PlayerCard {
 
     Choices {
         key: "aspect"
-        label: "Aspect Ratio"
+        label: qsTr("Aspect Ratio")
         enabled: session.supports("AspectRatio")
-        options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
+        options: session.aspectRatios.map(r => [r, r === "" ? qsTr("Automatic") : r])
                  .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
         current: session.aspectRatio
         onPicked: v => session.setAspectRatio(v)
     }
     Choices {
         key: "crop"
-        label: "Crop"
+        label: qsTr("Crop")
         enabled: session.supports("Crop") && !bar.pictureFixed
-        options: session.crops.map(r => [r, r === "" ? "None" : r])
+        options: session.crops.map(r => [r, r === "" ? qsTr("None") : r])
         current: session.crop
         onPicked: v => session.setCrop(v)
     }
     Choices {
         key: "upscaleTo"
-        label: "Upscale Resolution"
+        label: qsTr("Upscale Resolution")
         visible: Theme.upscaling && session.upscalers.length > 1
         enabled: session.upscaler !== "off"
-        options: Format.upscaleTargets
+        options: Format.upscaleTargets()
         current: session.upscaleHeight
         onPicked: v => session.upscaleHeight = v
     }
@@ -115,22 +115,22 @@ PlayerCard {
     CardNote {
         objectName: "pictureFixedNote"
         visible: bar.pictureFixed
-        text: "This device shows a 4K video as it is. Crop and colours work up to 1080p."
+        text: qsTr("This device shows a 4K video as it is. Crop and colours work up to 1080p.")
     }
     Column {
         width: parent.width
         enabled: session.supports("VideoEqualizer") && !bar.pictureFixed
         opacity: enabled ? 1 : 0.45
-        PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
-        PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
-        PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
-        PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
-        PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
+        PictureSlider { name: "brightness"; label: qsTr("Brightness"); amount: session.brightness }
+        PictureSlider { name: "contrast"; label: qsTr("Contrast"); amount: session.contrast }
+        PictureSlider { name: "saturation"; label: qsTr("Saturation"); amount: session.saturation }
+        PictureSlider { name: "gamma"; label: qsTr("Gamma"); amount: session.gamma }
+        PictureSlider { name: "hue"; label: qsTr("Hue"); amount: session.hue }
     }
     CardLine {}
     PanelRow {
         objectName: "resetPictureAdjustments"
-        label: "Reset Picture"
+        label: qsTr("Reset Picture")
         enabled: bar.pictureChanged
         onClicked: {
             if (session.supports("AspectRatio")) session.setAspectRatio("")

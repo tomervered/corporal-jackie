@@ -112,6 +112,10 @@ class Preferences : public QObject
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     CJ_SETTING(bool, subtitleLanguagesFirst, setSubtitleLanguagesFirst, subtitleLanguagesFirstChanged,
                "subtitles/languagesFirst", true)
+    // Discover shows what a title is while the pointer rests on its poster.
+    CJ_SETTING(bool, discoverPreviews, setDiscoverPreviews, discoverPreviewsChanged, "ui/discoverPreviews", true)
+    // "" until picked; else a code from Languages (src/app/Languages.h).
+    CJ_SETTING(QString, language, setLanguage, languageChanged, "ui/language", QString())
     // The side bar folded to its icons by its own button (a narrow window
     // shows only the icons anyway).
     CJ_SETTING(bool, sideBarCollapsed, setSideBarCollapsed, sideBarCollapsedChanged, "ui/sideBarCollapsed", false)
@@ -181,6 +185,8 @@ signals:
     void vibrationChanged();
     void nativeVideoChanged();
     void subtitleLanguagesFirstChanged();
+    void discoverPreviewsChanged();
+    void languageChanged();
     void sideBarCollapsedChanged();
     void libraryViewChanged();
     void subtitleLanguagesChanged();

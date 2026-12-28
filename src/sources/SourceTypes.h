@@ -67,7 +67,19 @@ struct VideoEntry
 
     // "3. The Logbook", and the season it is listed under.
     QString label() const { return episode > 0 ? u"%1. "_s.arg(episode) + title : title; }
-    QString seasonLabel() const { return season > 0 ? u"Season %1"_s.arg(season) : u"Specials"_s; }
+    QString seasonLabel() const { return seasonName(season); }
+};
+
+// A trailer (or a clip) of a title: a video link, which plays in the app,
+// or a YouTube video, which opens on YouTube.
+struct Trailer
+{
+    QString title;
+    QUrl url;
+    QString youtubeId;
+    bool clip = false;
+
+    bool operator==(const Trailer& o) const { return url == o.url && youtubeId == o.youtubeId; }
 };
 
 struct MetaDetail
@@ -80,6 +92,7 @@ struct MetaDetail
     QStringList cast;          // the first few names
     QString rating;            // IMDb's, e.g. "7.4"; empty when not given
     QUrl imdbPage;             // https://www.imdb.com/title/tt.../, or empty
+    QList<Trailer> trailers;   // the best one first
     QList<VideoEntry> videos;  // empty for a movie: stream the item's own id
 };
 

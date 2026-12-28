@@ -1,10 +1,16 @@
 #include "PlaybackSession.h"
 
 #include "PickedFile.h"
+#include "Words.h"
 
 namespace cj {
 
 namespace {
+
+// The one name QLocale gives that the list of subtitle languages (the other
+// translated names) writes in another way.
+[[maybe_unused]] constexpr const char* kChinese = QT_TR_NOOP("Chinese");
+
 // A codec as people know it ("subrip" is SRT).
 QString codecName(const QString& codec)
 {
@@ -25,8 +31,8 @@ QString trackFormat(const Track& t)
     const QString codec = t.codec.isEmpty() ? QString() : codecName(t.codec);
     if (t.type != Track::Type::Audio || t.channels <= 0)
         return codec;
-    const QString layout = t.channels == 1   ? u"Mono"_s
-                           : t.channels == 2 ? u"Stereo"_s
+    const QString layout = t.channels == 1   ? words("Mono")
+                           : t.channels == 2 ? words("Stereo")
                            : t.channels == 6 ? u"5.1"_s
                            : t.channels == 8 ? u"7.1"_s
                                              : u"%1 ch"_s.arg(t.channels);
@@ -55,9 +61,10 @@ QVariantList PlaybackSession::tracksOf(Track::Type type) const
         // the track comes from underneath.
         const QLocale locale(t.language);
         const bool known = !t.language.isEmpty() && locale.language() != QLocale::C && t.language != "und"_L1;
-        const QString languageName = known ? QLocale::languageToString(locale.language()) : QString();
-        QString name = languageName;
-        if (!t.title.isEmpty() && t.title.compare(languageName, Qt::CaseInsensitive) != 0
+        const QString english = known ? QLocale::languageToString(locale.language()) : QString();
+        QString name = known ? words(qUtf8Printable(english)) : QString();
+        if (!t.title.isEmpty() && t.title.compare(english, Qt::CaseInsensitive) != 0
+            && t.title.compare(name, Qt::CaseInsensitive) != 0
             && t.title.compare(t.language, Qt::CaseInsensitive) != 0)
             name = name.isEmpty() ? t.title : name + u" · "_s + t.title;
         if (name.isEmpty())

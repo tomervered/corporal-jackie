@@ -9,7 +9,7 @@ import "Format.js" as Format
 Column {
     id: downloadsPage
     required property Item nav   // the Pages: openSettingsAt(), message(), closeRequested()
-    readonly property string bin: Qt.platform.os === "osx" ? "Trash" : "Recycle Bin"
+    readonly property string bin: Qt.platform.os === "osx" ? qsTr("Trash") : qsTr("Recycle Bin")
     function playDownload(d) { if (d && d.canPlay && downloads.play(d.id)) nav.closeRequested() }
     function report(error) { if (error !== "") nav.message(error, true) }
     function takeFocus() { if (downloadList.count > 0) downloadList.forceActiveFocus(); else folderButton.forceActiveFocus() }
@@ -27,14 +27,14 @@ Column {
         width: downloadsPage.inner
         visible: downloadsPage.roomy || playingButton.visible || clearButton.visible
         spacing: Theme.s(8)
-        AppButton { id: folderButton; visible: downloadsPage.roomy; iconName: "folder"; text: "Open download folder"; onClicked: downloads.openFolder() }
-        AppButton { visible: downloadsPage.roomy; iconName: "settings"; text: "Download settings…"; onClicked: nav.openSettingsAt("Downloads") }
+        AppButton { id: folderButton; visible: downloadsPage.roomy; iconName: "folder"; text: qsTr("Open download folder"); onClicked: downloads.openFolder() }
+        AppButton { visible: downloadsPage.roomy; iconName: "settings"; text: qsTr("Download settings…"); onClicked: nav.openSettingsAt("Downloads") }
         AppButton {
             id: playingButton
             objectName: "downloadPlaying"
             visible: session.hasMedia && downloads.canDownloadPlaying()
             iconName: "download"
-            text: "Download what's playing"
+            text: qsTr("Download what's playing")
             onClicked: {
                 const error = downloads.downloadPlaying()
                 if (error !== "") nav.message(error, true)
@@ -44,7 +44,7 @@ Column {
             id: clearButton
             visible: downloads.items.some(d => d.state === "done" || d.state === "failed" || d.state === "cancelled")
             iconName: "trash"
-            text: "Clear finished"
+            text: qsTr("Clear finished")
             onClicked: downloads.clearFinished()
         }
     }
@@ -61,8 +61,8 @@ Column {
         Muted {
             width: parent.width
             font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1
-            text: "Disk: " + Format.size(diskLine.disk.used) + " used by downloads"
-                + (diskLine.disk.free > 0 ? " · " + Format.size(diskLine.disk.free) + " free" : "") + " · " + diskLine.place
+            text: qsTr("Disk: %1 used by downloads").arg(Format.size(diskLine.disk.used))
+                + (diskLine.disk.free > 0 ? " · " + qsTr("%1 free").arg(Format.size(diskLine.disk.free)) : "") + " · " + diskLine.place
         }
         Rectangle {
             width: parent.width
@@ -79,19 +79,19 @@ Column {
         Muted {
             width: parent.width
             visible: downloadsPage.roomy
-            text: downloads.normalTorrents ? "Torrents download like in a torrent program (rarest pieces first)." : "Torrents download from the start, so you can play them while they download."
+            text: downloads.normalTorrents ? qsTr("Torrents download like in a torrent program (rarest pieces first).") : qsTr("Torrents download from the start, so you can play them while they download.")
         }
     }
     Muted {
         width: downloadsPage.inner
         visible: !library.keepHistory
         color: Theme.error
-        text: "Watch history is disabled in Settings. This list is cleared when you close the app. Downloaded files are kept."
+        text: qsTr("Watch history is disabled in Settings. This list is cleared when you close the app. Downloaded files are kept.")
     }
     Muted {
         width: downloadsPage.inner
         visible: downloadList.count === 0
-        text: "No active downloads. Select the download button next to a stream to start downloading."
+        text: qsTr("No active downloads. Select the download button next to a stream to start downloading.")
     }
     ListView {
         id: downloadList
@@ -145,7 +145,7 @@ Column {
                 }
                 PlainText {
                     width: parent.width
-                    text: row.askDelete ? "Move " + row.entry.name + " to the " + downloadsPage.bin + "?"
+                    text: row.askDelete ? qsTr("Move %1 to the %2?").arg(row.entry.name).arg(downloadsPage.bin)
                         : (row.running && row.entry.percent > 0 ? row.entry.percent + "%  ·  " : "") + row.entry.detail
                     color: row.entry.state === "failed" ? Theme.error : row.dim
                     font.pixelSize: Theme.big ? Theme.s(14) : Theme.smallSize
@@ -180,7 +180,7 @@ Column {
                     anchors.verticalCenter: parent.verticalCenter
                     PlainText {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Share with peers"
+                        text: qsTr("Share with peers")
                         color: Theme.muted
                         font.pixelSize: Theme.smallSize
                     }
@@ -188,7 +188,7 @@ Column {
                         objectName: "shareSwitch"
                         anchors.verticalCenter: parent.verticalCenter
                         checked: row.entry.sharing
-                        Accessible.name: "Share " + row.entry.name + " with peers"
+                        Accessible.name: qsTr("Share %1 with peers").arg(row.entry.name)
                         onToggled: downloads.setSharing(row.entry.id, checked)
                     }
                 }
@@ -198,13 +198,13 @@ Column {
                     visible: row.askDelete
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "trash"
-                    text: "Move to the " + downloadsPage.bin
+                    text: qsTr("Move to the %1").arg(downloadsPage.bin)
                     onClicked: { row.askDelete = false; downloadsPage.report(downloads.moveToTrash(row.entry.id)) }
                 }
                 AppButton {
                     visible: row.askDelete
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Keep"
+                    text: qsTr("Keep")
                     onClicked: row.askDelete = false
                 }
                 IconButton {
@@ -214,7 +214,7 @@ Column {
                     iconName: "play"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Play"
+                    tip: qsTr("Play")
                     onClicked: downloadsPage.playDownload(row.entry)
                 }
                 IconButton {
@@ -224,7 +224,7 @@ Column {
                     iconName: "pause"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Pause"
+                    tip: qsTr("Pause")
                     onClicked: downloads.pause(row.entry.id)
                 }
                 IconButton {
@@ -234,7 +234,7 @@ Column {
                     iconName: "download"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Resume"
+                    tip: qsTr("Resume")
                     onClicked: downloadsPage.report(downloads.resume(row.entry.id))
                 }
                 IconButton {
@@ -244,7 +244,7 @@ Column {
                     iconName: "refresh"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Restart from the beginning"
+                    tip: qsTr("Restart from the beginning")
                     onClicked: downloadsPage.report(downloads.restart(row.entry.id))
                 }
                 IconButton {
@@ -253,7 +253,7 @@ Column {
                     iconName: "folder"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Open the download folder"
+                    tip: qsTr("Open the download folder")
                     onClicked: downloads.openFolder()
                 }
                 IconButton {
@@ -263,7 +263,7 @@ Column {
                     iconName: "trash"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Delete the file"
+                    tip: qsTr("Delete the file")
                     onClicked: row.askDelete = true
                 }
                 IconButton {
@@ -273,7 +273,7 @@ Column {
                     iconName: "close"
                     iconSize: Theme.s(18)
                     iconColor: row.ink
-                    tip: "Cancel this download"
+                    tip: qsTr("Cancel this download")
                     onClicked: downloads.cancel(row.entry.id)
                 }
             }

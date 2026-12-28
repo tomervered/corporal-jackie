@@ -10,6 +10,7 @@
 #include "Assign.h"
 #include "Logging.h"
 #include "Property.h"
+#include "Words.h"
 
 #include <QByteArray>
 #include <QByteArrayView>

@@ -15,12 +15,12 @@ Column {
         width: morePage.width
         // Big rows (phone mock-up 11b, 2026-12-13).
         height: Theme.s(73)
-        leftPadding: Theme.s(19); rightPadding: Theme.s(17)
+        leftPadding: Theme.s(mirrored ? 17 : 19); rightPadding: Theme.s(mirrored ? 19 : 17)
         focusPolicy: Qt.StrongFocus
         Accessible.name: text
         onClicked: Theme.buzz("press")   // on a real tap, not when a scroll starts here
         contentItem: Item {
-            Icon { id: entryIcon; anchors.verticalCenter: parent.verticalCenter; name: entry.iconName; size: Theme.s(30); color: Theme.accent }
+            Icon { id: entryIcon; anchors { left: parent.left; verticalCenter: parent.verticalCenter } name: entry.iconName; size: Theme.s(30); color: Theme.accent }
             PlainText {
                 anchors { left: entryIcon.right; leftMargin: Theme.s(17); right: chevron.left; rightMargin: Theme.s(8); verticalCenter: parent.verticalCenter }
                 text: entry.text
@@ -38,9 +38,9 @@ Column {
             border.color: Theme.accent
         }
     }
-    MoreEntry { id: addonsEntry; objectName: "moreAddons"; text: "Add-ons"; iconName: "addons"; onClicked: nav.go("addons") }
-    MoreEntry { objectName: "moreLocal"; text: "Local"; iconName: "local"; onClicked: nav.go("folders") }
-    MoreEntry { objectName: "moreLink"; text: "Open a link or magnet"; iconName: "link"; onClicked: nav.openLinkRequested() }
-    MoreEntry { objectName: "moreFile"; text: "Open a file"; iconName: "file"; onClicked: nav.openFileRequested() }
-    Muted { leftPadding: Theme.s(4); topPadding: Theme.s(12); text: "Version " + appVersion }
+    MoreEntry { id: addonsEntry; objectName: "moreAddons"; text: qsTr("Add-ons"); iconName: "addons"; onClicked: nav.go("addons") }
+    MoreEntry { objectName: "moreLocal"; text: qsTr("Local"); iconName: "local"; onClicked: nav.go("folders") }
+    MoreEntry { objectName: "moreLink"; text: qsTr("Open a link or magnet"); iconName: "link"; onClicked: nav.openLinkRequested() }
+    MoreEntry { objectName: "moreFile"; text: qsTr("Open a file"); iconName: "file"; onClicked: nav.openFileRequested() }
+    Muted { anchors.left: parent.left; leftPadding: Theme.s(4); rightPadding: leftPadding; topPadding: Theme.s(12); text: qsTr("Version %1").arg(appVersion) }
 }

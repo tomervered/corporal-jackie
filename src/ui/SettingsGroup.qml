@@ -21,6 +21,7 @@ Column {
     spacing: Theme.s(10)
     PlainText {
         visible: !Theme.tenFoot   // the TV tabs already name it
+        width: parent.width
         text: group.title.toUpperCase()
         color: Theme.link
         font.pixelSize: Theme.s(12)

@@ -26,7 +26,7 @@ AbstractButton {
     rightPadding: Theme.s(10)
     focusPolicy: Qt.NoFocus
     hoverEnabled: true
-    Accessible.name: label + (value !== "" ? ", " + value : "") + (selected ? ", chosen" : "")
+    Accessible.name: label + (value !== "" ? ", " + value : "") + (selected ? qsTr(", chosen") : "")
     Accessible.role: expandable ? Accessible.ComboBox : Accessible.MenuItem
 
     contentItem: Item {

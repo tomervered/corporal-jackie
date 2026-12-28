@@ -9,7 +9,7 @@ PlayerCard {
     id: card
     objectName: "settingsPopup"
     visible: bar.openPanel === "settings"
-    title: bar.desktop ? "Playback Settings" : "Player settings"
+    title: bar.desktop ? qsTr("Playback Settings") : qsTr("Player settings")
 
     // A row that opens its choices; one is open at a time.
     component Choices: PanelChoices {
@@ -48,17 +48,17 @@ PlayerCard {
         }
     }
 
-    CardLabel { text: "Speed" }
+    CardLabel { text: qsTr("Speed") }
     ChoiceLine {
         itemName: "speedChip"
         options: [0.5, 0.75, 1, 1.25, 1.5, 2].map(v => [v, v + "×"])
         current: Math.round(session.speed * 100) / 100
         onPicked: v => session.speed = v
     }
-    CardLabel { text: "Picture"; topPadding: Theme.s(10) }
+    CardLabel { text: qsTr("Picture"); topPadding: Theme.s(10) }
     ChoiceLine {
         itemName: "fitChip"
-        options: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
+        options: [["", qsTr("Original")], ["crop", qsTr("Crop to screen")], ["stretch", qsTr("Fit to screen")]]
         current: session.screenFit
         enabled: session.supports("Crop")
         onPicked: v => session.setScreenFit(v)
@@ -66,13 +66,13 @@ PlayerCard {
     Item { width: 1; height: Theme.s(8) }
     PanelRow {
         objectName: "pictureItem"
-        label: "More picture settings"
-        value: bar.pictureChanged ? "Changed  ›" : "›"
+        label: qsTr("More picture settings")
+        value: bar.pictureChanged ? qsTr("Changed  ›") : "›"
         onClicked: bar.togglePanel("picture")
     }
     Choices {
         key: "upscaler"
-        label: "Upscaler"
+        label: qsTr("Upscaler")
         chevron: false
         visible: Theme.upscaling && session.upscalers.length > 1
         options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
@@ -81,7 +81,7 @@ PlayerCard {
     }
     PanelRow {
         objectName: "diagnosticsItem"
-        label: "Stats for nerds"
+        label: qsTr("Stats for nerds")
         value: bar.desktop ? "I" : ""   // no pad hints anywhere (Tomer, 2026-12-13)
         selected: bar.statsShown
         onClicked: bar.statsRequested()
@@ -91,7 +91,7 @@ PlayerCard {
     PanelRow {
         objectName: "copyLinkItem"
         visible: externalPlayer.link !== "" && !bar.tv
-        label: bar.desktop ? "Copy Link" : "Copy link"
+        label: bar.desktop ? qsTr("Copy Link") : qsTr("Copy link")
         onClicked: { bar.closePanel(); externalPlayer.copyLink() }
     }
     PanelRow {
@@ -104,7 +104,7 @@ PlayerCard {
     CardLine { visible: bar.desktop }
     PanelRow {
         visible: preferences.screenshots && bar.desktop
-        label: "Take Screenshot"
+        label: qsTr("Take Screenshot")
         value: "S"
         enabled: session.supports("Screenshot")
         onClicked: session.screenshot()
@@ -112,12 +112,12 @@ PlayerCard {
     PanelRow {
         objectName: "shortcutsItem"
         visible: bar.desktop
-        label: "Keyboard Shortcuts"
+        label: qsTr("Keyboard Shortcuts")
         onClicked: bar.togglePanel("shortcuts")
     }
     PanelRow {
         visible: bar.desktop
-        label: "All Settings"
+        label: qsTr("All Settings")
         value: "↗"
         onClicked: { bar.closePanel(); bar.settingsRequested() }
     }

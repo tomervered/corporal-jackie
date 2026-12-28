@@ -10,7 +10,7 @@ SettingsGroup {
         session.subtitleStyle = style
     }
 
-    title: "Subtitles"
+    title: qsTr("Subtitles")
     // A sample line, drawn the way the player will draw it, over a
     // drawing from Gertie the Dinosaur (Winsor McCay, 1914, public
     // domain; images/README.md).
@@ -19,7 +19,7 @@ SettingsGroup {
     // the whole screen there).
     Loader {
         width: Math.min(parent.width, Theme.s(Theme.tenFoot ? 330 : 560))
-        x: Theme.tenFoot ? (parent.width - width) / 2 : 0
+        x: Theme.tenFoot ? (parent.width - width) / 2 : Theme.rtl ? parent.width - width : 0
         height: active ? Math.round(width * 9 / 16) : 0
         active: subtitleSettings.visible && subtitleSettings.expanded
         sourceComponent: SubtitlePreview {}
@@ -29,8 +29,8 @@ SettingsGroup {
     // on by itself; the languages below then change nothing.
     SettingSwitch {
         objectName: "subtitleLanguagesFirst"
-        title: "Preferred languages first"
-        detail: "When enabled, your preferred languages come first and one is selected automatically. Otherwise, subtitles are listed as the add-ons send them."
+        title: qsTr("Preferred languages first")
+        detail: qsTr("When enabled, your preferred languages come first and one is selected automatically. Otherwise, subtitles are listed as the add-ons send them.")
         store: preferences; key: "subtitleLanguagesFirst"
     }
     // Which add-on subtitles show (OpenSubtitles sends many languages):
@@ -38,8 +38,8 @@ SettingsGroup {
     SettingRow {
         visible: preferences.subtitleLanguagesFirst
         id: languagesRow
-        title: "Languages"
-        detail: "Preferred subtitle languages for add-ons. They come first in the subtitle list, and English takes priority when enabled. The first one found is selected automatically. Other languages stay in the list after them."
+        title: qsTr("Languages")
+        detail: qsTr("Preferred subtitle languages for add-ons. They come first in the subtitle list, and English takes priority when enabled. The first one found is selected automatically. Other languages stay in the list after them.")
         readonly property var choices: subtitleSettings.visible && subtitleSettings.expanded ? preferences.subtitleLanguageChoices() : []
         readonly property var tickedNames: choices.filter(c => preferences.subtitleLanguages.indexOf(c.code) >= 0).map(c => c.name)
         // A TV: the row names them; OK opens the list (Tomer, 2026-12-15).
@@ -48,17 +48,17 @@ SettingsGroup {
             id: languagesButton
             objectName: "subtitleLanguagesButton"
             width: Theme.s(220)
-            text: languagesRow.tickedNames.length === 0 ? "None"
+            text: languagesRow.tickedNames.length === 0 ? qsTr("None")
                 : languagesRow.tickedNames.length <= 2 ? languagesRow.tickedNames.join(", ")
-                : languagesRow.tickedNames.slice(0, 2).join(", ") + " and " + (languagesRow.tickedNames.length - 2) + " more"
-            Accessible.name: "Subtitle languages: " + text
+                : qsTr("%1 and %2 more").arg(languagesRow.tickedNames.slice(0, 2).join(", ")).arg(languagesRow.tickedNames.length - 2)
+            Accessible.name: qsTr("Subtitle languages: %1").arg(text)
             onClicked: languagePopup.open()
             Popup {
                 id: languagePopup
                 objectName: "subtitleLanguagesPopup"
                 // Under the button, its right edge on the button's; moved up
                 // and in to stay inside the window.
-                x: languagesButton.width - width
+                x: Theme.rtl ? 0 : languagesButton.width - width
                 y: languagesButton.height + Theme.s(4)
                 margins: Theme.s(12)
                 width: Math.max(languagesButton.width, Theme.s(260))
@@ -127,47 +127,47 @@ SettingsGroup {
     SettingNote {
         objectName: "pictureSubtitleSettingsNote"
         visible: session.pictureSubtitle
-        text: "The current subtitle track uses image-based subtitles (Blu-ray or DVD). Only size and the White option apply. White converts subtitles to off-white."
+        text: qsTr("The current subtitle track uses image-based subtitles (Blu-ray or DVD). Only size and the White option apply. White converts subtitles to off-white.")
     }
     SettingChoice {
-        title: "Font"
+        title: qsTr("Font")
         enabledHere: session.supports("SubtitleStyle") && !session.pictureSubtitle
         options: subtitleSettings.visible && subtitleSettings.expanded
-                 ? [["", "Default"]].concat(Qt.fontFamilies().map(font => [font, font])) : []
+                 ? [["", qsTr("Default")]].concat(Qt.fontFamilies().map(font => [font, font])) : []
         value: session.subtitleStyle.font
         onPicked: v => subtitleSettings.setSubtitleStyle("font", v)
     }
     SettingChoice {
-        title: "Size"
-        detail: "During playback, press G to increase subtitle size or Shift+G to decrease it."
-        options: Format.subtitleSizes
+        title: qsTr("Size")
+        detail: qsTr("During playback, press G to increase subtitle size or Shift+G to decrease it.")
+        options: Format.subtitleSizes()
         value: Math.round(session.subtitleScale * 100) / 100
         onPicked: v => session.subtitleScale = v
     }
     SettingChoice {
-        title: "Color"
-        options: Format.subtitleColors
+        title: qsTr("Color")
+        options: Format.subtitleColors()
         value: session.subtitleStyle.color.toUpperCase()
         onPicked: v => subtitleSettings.setSubtitleStyle("color", v)
     }
     SettingChoice {
-        title: "Outline"
+        title: qsTr("Outline")
         enabledHere: !session.pictureSubtitle
-        options: Format.subtitleOutlines
+        options: Format.subtitleOutlines()
         value: session.subtitleStyle.outline
         onPicked: v => subtitleSettings.setSubtitleStyle("outline", v)
     }
     SettingChoice {
-        title: "Background"
+        title: qsTr("Background")
         enabledHere: !session.pictureSubtitle
-        options: Format.subtitleBackgrounds
+        options: Format.subtitleBackgrounds()
         value: session.subtitleStyle.background
         onPicked: v => subtitleSettings.setSubtitleStyle("background", v)
     }
     SettingSwitch {
-        title: "Override embedded subtitle styling"
+        title: qsTr("Override embedded subtitle styling")
         enabledHere: !session.pictureSubtitle
-        detail: "Override custom subtitle fonts, styling and positioning (often used in anime). When disabled, the original styling is preserved."
+        detail: qsTr("Override custom subtitle fonts, styling and positioning (often used in anime). When disabled, the original styling is preserved.")
         checked: session.subtitleStyle.restyleAll
         onToggled: on => subtitleSettings.setSubtitleStyle("restyleAll", on)
     }

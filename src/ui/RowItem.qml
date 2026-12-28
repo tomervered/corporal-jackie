@@ -34,8 +34,11 @@ ItemDelegate {
     rightInset: room
     // Qt's Basic style gives 12 and 8, unscaled.
     padding: tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)
-    leftPadding: (tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)) + room
-    rightPadding: (tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)) + room
+    readonly property real startPadding: (tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)) + room
+    leftPadding: mirrored ? endRoom + room : startPadding
+    // Room at the end of the row for what its user puts there.
+    property real endRoom: tv ? Theme.s(17) : card ? Theme.s(16) : Theme.s(12)
+    rightPadding: mirrored ? startPadding : endRoom + room
     topPadding: card ? Theme.s(12) : Theme.s(8)
     bottomPadding: (card ? Theme.s(12) : Theme.s(8)) + gap
     implicitHeight: Math.max(tv ? Theme.s(74) + gap : 0, implicitContentHeight + topPadding + bottomPadding)
@@ -45,7 +48,7 @@ ItemDelegate {
         Rectangle {
             id: badgeBox
             visible: rowItem.badge !== ""
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
             width: rowItem.tv ? Theme.s(50) : Theme.s(42); height: width
             radius: rowItem.tv ? Theme.s(13) : Theme.s(11)
             color: Theme.mix(Theme.accent, rowItem.lit ? Theme.text : Theme.canvas, rowItem.badgeStrength)
@@ -59,13 +62,14 @@ ItemDelegate {
         }
         Column {
             id: texts
-            x: badgeBox.visible ? badgeBox.width + Theme.s(rowItem.tv ? 16 : 12) : 0
-            width: parent.width - x - (trail.item ? trail.width + Theme.s(8) : 0)
+            readonly property real start: badgeBox.visible ? badgeBox.width + Theme.s(rowItem.tv ? 16 : 12) : 0
+            anchors { left: parent.left; leftMargin: start }
+            width: parent.width - start - (trail.item ? trail.width + Theme.s(8) : 0)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Theme.s(2)
             PlainText {
                 width: parent.width
-                text: rowItem.primary + (rowItem.progress >= 1 ? "   ✓ Watched" : "")
+                text: rowItem.primary + (rowItem.progress >= 1 ? qsTr("   ✓ Watched") : "")
                 color: rowItem.ink
                 font.pixelSize: rowItem.tv ? Theme.s(16) : rowItem.card ? Theme.s(15) : Theme.s(14)
                 font.weight: rowItem.tv ? Font.Bold : rowItem.card ? Font.DemiBold : Font.Normal
