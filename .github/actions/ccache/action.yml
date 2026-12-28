@@ -14,6 +14,10 @@ runs:
           echo "CCACHE_BASEDIR=${{ github.workspace }}"
           echo "CCACHE_MAXSIZE=400M"
           echo "CCACHE_COMPRESS=true"
+          # The compiler's version, not its file date: MSYS2 and Homebrew
+          # rebuild the same GCC or Clang version often (16.2.0-8 -> -9 on
+          # 2026-12-28 made every Windows compile miss, 11 minutes).
+          echo "CCACHE_COMPILERCHECK=%compiler% -dumpversion"
           # CMake reads these when it configures: every compile goes through ccache.
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
