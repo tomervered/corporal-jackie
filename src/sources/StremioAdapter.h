@@ -7,9 +7,8 @@
 #include "JsonFetcher.h"
 #include "JspClient.h"
 #include "SourceAdapter.h"
+#include "StremioEpg.h"
 #include "StremioProtocol.h"
-
-#include <QUrl>
 
 namespace cj {
 
@@ -51,8 +50,8 @@ public:
     // with the default add-ons (installDefaults()).
     explicit StremioAdapter(const QString& storeFile = {}, bool preinstall = true, QObject* parent = nullptr);
 
-    QString id() const override { return QStringLiteral("stremio"); }
-    QString name() const override { return QStringLiteral("Add-ons"); }
+    QString id() const override { return u"stremio"_s; }
+    QString name() const override { return u"Add-ons"_s; }
 
     QList<CatalogRef> catalogs() const override;
     void fetchCatalog(const CatalogRef& catalog, const QString& search, int skip, CatalogDone done) override;
@@ -60,6 +59,21 @@ public:
     void fetchStreams(const QString& type, const QString& videoId, StreamsPart part,
                       std::function<void()> finished) override;
     void fetchSubtitles(const QString& type, const QString& videoId, SubtitlesDone done) override;
+
+    // Live TV guides: the "date" catalogs of the add-ons switched on
+    // (StremioEpg.h), and one page of a guide's channels for one UTC day.
+    struct GuideRef
+    {
+        QString addonId;
+        QString addonName;
+        QString type;
+        QString catalogId;
+        QString name;
+        bool operator==(const GuideRef&) const = default;
+    };
+    QList<GuideRef> guides() const;
+    using GuideDone = std::function<void(const QList<stremio::Channel>& channels, const QString& error)>;
+    void fetchGuide(const GuideRef& guide, const QDate& dayUtc, int skip, GuideDone done);
 
     QList<InstalledAddon> addons() const { return m_addons; }
 
@@ -103,14 +117,17 @@ public:
     static constexpr int kSubtitleTimeoutMs = 45000;
     static constexpr int kSubtitleDeadlineMs = 90000;
     JsonFetcher& subtitleFetcher() { return m_subtitleFetcher; }
-    JspClient& jspClient() { return m_jsp; }
 
 signals:
     void addonsChanged();
+    // An add-on that must be set up on its own page before it can be
+    // installed; the page gives a new link to install.
+    void setupNeeded(const QString& name, const QUrl& page);
 
 private:
     void load(bool preinstall);
     void save() const;
+    void listChanged();   // saves the add-ons and tells the pages
     void setManifest(const QUrl& url, const stremio::Manifest& manifest, const QJsonObject& raw);
     void noteResult(const QString& addonId, const QString& error);
     void noteCached(const QString& addonId, const QString& view, bool cached);

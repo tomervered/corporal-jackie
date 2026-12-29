@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QObject>
+#include "Common.h"
 
 namespace cj {
 

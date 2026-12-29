@@ -6,7 +6,10 @@
 #include "DeviceScreen.h"
 #include "FileList.h"
 #include "FilePicker.h"
+#include "KeyedListModel.h"
+#include "Casting.h"
 #include "LightVersion.h"
+#include "PlayerRing.h"
 #include "InputRouter.h"
 #include "DesktopIntegration.h"
 #include "LinkInbox.h"
@@ -14,56 +17,55 @@
 #include "GraphicsCards.h"
 #include "Library.h"
 #include "LocalLibrary.h"
-#include "Logging.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
 #include "SleepBlocker.h"
 #include "LibraryDatabase.h"
+#include "LiveGuide.h"
 #include "StremioAdapter.h"
+#include "PackedTransport.h"
 #include "TorrentTransport.h"
+#include "Languages.h"
+#include "ReleaseCalendar.h"
+#include "TrackMemory.h"
+#include "ExternalPlayer.h"
 
-#include <algorithm>
-#include <QDir>
-#include <QFile>
 #include <QGuiApplication>
-#include <QLocale>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QSettings>
-#include <QStandardPaths>
 
 namespace cj {
 
 namespace {
-const QString kHwdec = QStringLiteral("playback/hwdec");
-const QString kUpscaler = QStringLiteral("playback/upscaler");
-const QString kUpscaleHeight = QStringLiteral("playback/upscaleHeight");
-const QString kIntelCopyback = QStringLiteral("playback/intelVsrCopyback");
-const QString kSubtitleStyle = QStringLiteral("subtitles/style");
-const QString kSubtitleScale = QStringLiteral("subtitles/scale");
-const QString kCinemetaRetired = QStringLiteral("addons/cinemetaRetired");
+const QString kHwdec = u"playback/hwdec"_s;
+const QString kUpscaler = u"playback/upscaler"_s;
+const QString kUpscaleHeight = u"playback/upscaleHeight"_s;
+const QString kIntelCopyback = u"playback/intelVsrCopyback"_s;
+const QString kSubtitleStyle = u"subtitles/style"_s;
+const QString kSubtitleScale = u"subtitles/scale"_s;
+const QString kScreenFit = u"player/screenFit"_s;
+const QString kCinemetaRetired = u"addons/cinemetaRetired"_s;
 // Bumped when a default add-on is added, so installs that kept the defaults
 // get the new one once. 2: Public Domain Movies (0.3.1).
-const QString kDefaultsVersion = QStringLiteral("addons/defaultsVersion");
+const QString kDefaultsVersion = u"addons/defaultsVersion"_s;
 constexpr int kDefaultAddonsVersion = 2;
 
 QVariantMap styleToMap(const SubtitleStyle& s)
 {
-    return {{QStringLiteral("font"), s.font}, {QStringLiteral("color"), s.color},
-            {QStringLiteral("outline"), s.outline}, {QStringLiteral("background"), s.background},
-            {QStringLiteral("restyleAll"), s.restyleAll}};
+    return {{u"font"_s, s.font}, {u"color"_s, s.color},
+            {u"outline"_s, s.outline}, {u"background"_s, s.background},
+            {u"restyleAll"_s, s.restyleAll}};
 }
 
 SubtitleStyle styleFromMap(const QVariantMap& m)
 {
     SubtitleStyle s;
-    s.font = m.value(QStringLiteral("font"), s.font).toString();
-    s.color = m.value(QStringLiteral("color"), s.color).toString();
-    s.outline = m.value(QStringLiteral("outline"), s.outline).toDouble();
-    s.background = m.value(QStringLiteral("background"), s.background).toInt();
-    s.restyleAll = m.value(QStringLiteral("restyleAll"), s.restyleAll).toBool();
+    s.font = m.value(u"font"_s, s.font).toString();
+    s.color = m.value(u"color"_s, s.color).toString();
+    s.outline = m.value(u"outline"_s, s.outline).toDouble();
+    s.background = m.value(u"background"_s, s.background).toInt();
+    s.restyleAll = m.value(u"restyleAll"_s, s.restyleAll).toBool();
     return s;
 }
 } // namespace
@@ -81,10 +83,10 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     : QObject(parent)
     , m_dataDir(dataDir)
     , m_cacheDir(cacheDir)
-    , m_storage(std::make_unique<LibraryDatabase>(QDir(dataDir).filePath(QStringLiteral("corporal-jackie.sqlite"))))
+    , m_storage(std::make_unique<LibraryDatabase>(QDir(dataDir).filePath(u"corporal-jackie.sqlite"_s)))
 {
     importOldSettings();
-    m_preferences = std::make_unique<Preferences>(*m_storage, QDir(cacheDir).filePath(QStringLiteral("torrents")));
+    m_preferences = std::make_unique<Preferences>(*m_storage, QDir(cacheDir).filePath(u"torrents"_s));
     m_graphics = std::make_unique<GraphicsCards>();
     // Kept for the next run, which runs on the card that has it.
     connect(m_graphics.get(), &GraphicsCards::upscalerPicked, this,
@@ -103,14 +105,11 @@ PlayerApplication::PlayerApplication(const QString& dataDir, const QString& cach
     m_inbox = std::make_unique<LinkInbox>(LinkInbox::serverName(dataDir), *m_preferences);
 }
 
-PlayerApplication::~PlayerApplication()
-{
-    FilePicker::setList(nullptr);
-}
+PlayerApplication::~PlayerApplication() { FilePicker::setList(nullptr); }
 
 bool PlayerApplication::moveToUpscalerCard()
 {
-    return m_graphics->moveToCardFor(m_storage->setting(kUpscaler, QStringLiteral("off")).toString());
+    return m_graphics->moveToCardFor(m_storage->setting(kUpscaler, u"off"_s).toString());
 }
 
 BrokerSettings PlayerApplication::brokerSettings() const
@@ -141,9 +140,11 @@ BrokerSettings PlayerApplication::brokerSettings() const
     return s;
 }
 
-void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents)
+void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
+                              PackedTransport* packed, ScopedHttp* http)
 {
     m_torrents = &torrents;
+    m_packed = packed;
     // The UI talks only to the PlaybackSession (rule 1).
     m_session = std::make_unique<PlaybackSession>(target);
     PlaybackSession* session = m_session.get();
@@ -152,7 +153,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     // their own message (the transport refuses too, if one gets past).
     session->setSourceCheck([this](const PlayableSource& s) -> std::optional<std::pair<PlaybackError, QString>> {
         if (s.kind == PlayableSource::Kind::Torrent && !m_preferences->useTorrents())
-            return std::pair{PlaybackError::TorrentsOff, QStringLiteral("Torrent playback is off.")};
+            return std::pair{PlaybackError::TorrentsOff, u"Torrent playback is off."_s};
         return std::nullopt;
     });
     if (registerTorrents) {
@@ -171,6 +172,20 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
         connect(&torrents, &TorrentTransport::openFailed, session, &PlaybackSession::reportSourceError);
     }
 
+    if (packed) {
+        // Archives and Usenet posts: the plan an add-on's stream carries, or
+        // a local .rar/.zip/.tar, becomes a cjpack:// link.
+        session->addSourceResolver([packed](const QString& input) { return packed->resolve(input); });
+        packed->setUsenetCacheBytes(lightVersion() ? 32ll * 1024 * 1024 : 96ll * 1024 * 1024);
+        connect(session, &PlaybackSession::sourceChanged, packed, [session, packed] { packed->setCurrent(session->source()); });
+        connect(session, &PlaybackSession::stateChanged, packed, [session, packed] {
+            if (session->state() == PlaybackState::Idle)
+                packed->setCurrent({});
+        });
+        connect(packed, &PackedTransport::statusChanged, session, &PlaybackSession::setStreamStatus);
+        connect(packed, &PackedTransport::openFailed, session, &PlaybackSession::reportSourceError);
+    }
+
     restorePlaybackSettings();
 
     m_sleepBlocker = std::make_unique<SleepBlocker>();
@@ -182,15 +197,26 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     m_browser = std::make_unique<CatalogBrowser>(session);
     m_browser->setStremio(m_addons.get());
     m_browser->setLocal(m_localFiles.get());
+    m_liveGuide = std::make_unique<LiveGuide>(*m_addons, *m_browser);
     // A YouTube adapter would be added here with m_browser->addAdapter().
 
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
+    m_trackMemory = std::make_unique<TrackMemory>(*m_storage, *session, *m_browser);
+    m_languages = std::make_unique<Languages>();
+    // Never asked yet (a first run): the system's language, if we have it.
+    if (m_preferences->language().isEmpty() && !m_preferences->privacyChosen())
+        m_preferences->setLanguage(Languages::ofSystem());
+    m_languages->use(m_preferences->language());
+    connect(m_preferences.get(), &Preferences::languageChanged, this, [this] { m_languages->use(m_preferences->language()); });
+    m_calendar = std::make_unique<ReleaseCalendar>(*m_storage, *m_browser);
+    m_externalPlayer = std::make_unique<ExternalPlayer>(*session);
+    m_casting = std::make_unique<Casting>(*session, *target, registerTorrents ? &torrents : nullptr, packed, http);
     // The choices apply as they are made.
     connect(m_preferences.get(), &Preferences::privacyChanged, this,
             [this] { m_torrents->setNetwork(brokerSettings()); });
     connect(m_preferences.get(), &Preferences::catalogAddonChoiceChanged, this, [this](bool on) { syncDefaultAddon(on); });
 
-    m_caches = std::make_unique<Caches>(*m_storage, torrents, QDir(m_cacheDir).filePath(QStringLiteral("images")));
+    m_caches = std::make_unique<Caches>(*m_storage, torrents, QDir(m_cacheDir).filePath(u"images"_s));
 
     // Saved videos go to a folder of their own in Downloads unless the
     // person picks another.
@@ -198,7 +224,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     if (downloadsHome.isEmpty())
         downloadsHome = QDir::homePath();
     m_downloads = std::make_unique<Downloads>(*m_storage, *m_preferences, &torrents,
-                                              QDir(downloadsHome).filePath(QStringLiteral("Corporal Jackie")));
+                                              QDir(downloadsHome).filePath(u"Corporal Jackie"_s));
     m_downloads->setBrowser(m_browser.get());
     m_downloads->setSession(session);
     // The download folder is scanned as lists of its own (Downloaded).
@@ -221,26 +247,41 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     connect(m_preferences.get(), &Preferences::privacyChanged, this, [this, network] { m_downloads->setNetwork(network()); });
 }
 
+void PlayerApplication::registerQmlTypes()
+{
+    qmlRegisterType<KeyedListModel>(kQmlModule, 1, 0, "KeyedList");
+    qmlRegisterType<FilePicker>(kQmlModule, 1, 0, "FilePicker");
+    qmlRegisterType<PlayerRing>(kQmlModule, 1, 0, "PlayerRing");
+    qmlRegisterUncreatableType<PlaybackSession>(kQmlModule, 1, 0, "Session", u"Use the app's session"_s);
+    qmlRegisterUncreatableMetaObject(cj::staticMetaObject, kQmlModule, 1, 0, "Playback", u"Enums only"_s);
+}
+
 void PlayerApplication::exposeTo(QQmlContext* context) const
 {
-    context->setContextProperty(QStringLiteral("appVersion"), QString::fromLatin1(app::kVersion));
-    context->setContextProperty(QStringLiteral("session"), m_session.get());
-    context->setContextProperty(QStringLiteral("browser"), m_browser.get());
-    context->setContextProperty(QStringLiteral("preferences"), m_preferences.get());
-    context->setContextProperty(QStringLiteral("library"), m_library.get());
-    context->setContextProperty(QStringLiteral("caches"), m_caches.get());
-    context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());
-    context->setContextProperty(QStringLiteral("graphics"), m_graphics.get());
-    context->setContextProperty(QStringLiteral("deviceScreen"), m_deviceScreen.get());
-    context->setContextProperty(QStringLiteral("fileList"), m_fileList.get());
-    context->setContextProperty(QStringLiteral("desktop"), m_desktop.get());
-    context->setContextProperty(QStringLiteral("inbox"), m_inbox.get());
+    context->setContextProperty(u"appVersion"_s, QString::fromLatin1(app::kVersion));
+    context->setContextProperty(u"session"_s, m_session.get());
+    context->setContextProperty(u"browser"_s, m_browser.get());
+    context->setContextProperty(u"preferences"_s, m_preferences.get());
+    context->setContextProperty(u"library"_s, m_library.get());
+    context->setContextProperty(QStringLiteral("languages"), m_languages.get());
+    connect(m_languages.get(), &Languages::changed, context->engine(), &QQmlEngine::retranslate);
+    context->setContextProperty(QStringLiteral("calendar"), m_calendar.get());
+    context->setContextProperty(u"externalPlayer"_s, m_externalPlayer.get());
+    context->setContextProperty(u"cast"_s, m_casting.get());
+    context->setContextProperty(u"liveGuide"_s, m_liveGuide.get());
+    context->setContextProperty(u"caches"_s, m_caches.get());
+    context->setContextProperty(u"downloads"_s, m_downloads.get());
+    context->setContextProperty(u"graphics"_s, m_graphics.get());
+    context->setContextProperty(u"deviceScreen"_s, m_deviceScreen.get());
+    context->setContextProperty(u"fileList"_s, m_fileList.get());
+    context->setContextProperty(u"desktop"_s, m_desktop.get());
+    context->setContextProperty(u"inbox"_s, m_inbox.get());
     // Gamepads, TV remotes, focus mode (docs/CONTROLLERS.md).
-    context->setContextProperty(QStringLiteral("input"), m_input.get());
+    context->setContextProperty(u"input"_s, m_input.get());
     // The video is drawn in a window under this one (docs/NATIVE_VIDEO.md).
-    context->setContextProperty(QStringLiteral("nativeVideo"), m_nativeVideo);
+    context->setContextProperty(u"nativeVideo"_s, m_nativeVideo);
     // The light version (LightVersion.h): Theme.light.
-    context->setContextProperty(QStringLiteral("lightVersion"), lightVersion());
+    context->setContextProperty(u"lightVersion"_s, lightVersion());
 }
 
 void PlayerApplication::shutDown()
@@ -256,6 +297,8 @@ void PlayerApplication::shutDown()
     // for peers must not hold that up.
     if (m_torrents)
         m_torrents->abort();
+    if (m_packed)
+        m_packed->abort();  // a Usenet post or a web archive still opening, too
 }
 
 // The default add-ons (WikiMaze and Public Domain Movies) come installed:
@@ -265,7 +308,7 @@ void PlayerApplication::shutDown()
 void PlayerApplication::matchDefaultAddonsUntilChosen()
 {
     if (!m_preferences->privacyChosen())
-        syncDefaultAddon(m_preferences->earlierChoices().value(QStringLiteral("catalogAddon")).toBool());
+        syncDefaultAddon(m_preferences->earlierChoices().value(u"catalogAddon"_s).toBool());
 }
 
 // Cinemeta (Stremio's server) was the default add-on before WikiMaze. An
@@ -296,9 +339,10 @@ void PlayerApplication::restorePlaybackSettings()
     session->setHardwareDecoding(storage->setting(kHwdec, true).toBool());
     session->setIntelVsrCopyback(storage->setting(kIntelCopyback, true).toBool());
     session->setUpscaleHeight(storage->setting(kUpscaleHeight, 0).toInt());
-    session->setUpscaler(storage->setting(kUpscaler, QStringLiteral("off")).toString());
+    session->setUpscaler(storage->setting(kUpscaler, u"off"_s).toString());
     session->setSubtitleStyle(styleFromMap(storage->setting(kSubtitleStyle).toMap()));
     session->setSubtitleScale(storage->setting(kSubtitleScale, 1.0).toDouble());
+    session->setScreenFit(storage->setting(kScreenFit).toString());
 
     connect(session, &PlaybackSession::hardwareDecodingChanged, this,
             [session, storage] { storage->setSetting(kHwdec, session->hardwareDecoding()); });
@@ -312,6 +356,8 @@ void PlayerApplication::restorePlaybackSettings()
             [session, storage] { storage->setSetting(kSubtitleStyle, styleToMap(session->subtitleStyle())); });
     connect(session, &PlaybackSession::subtitleScaleChanged, this,
             [session, storage] { storage->setSetting(kSubtitleScale, session->subtitleScale()); });
+    connect(session, &PlaybackSession::screenFitChanged, this,
+            [session, storage] { storage->setSetting(kScreenFit, session->screenFit()); });
 }
 
 // The add-on and folder lists live in the database; a fresh install starts
@@ -368,10 +414,10 @@ void PlayerApplication::importOldSettings()
         }
     };
     copy(kHwdec, QMetaType::Bool);
-    copy(QStringLiteral("torrents/inMemory"), QMetaType::Bool);
-    copy(QStringLiteral("torrents/memoryCapMB"), QMetaType::Int);
-    copy(QStringLiteral("torrents/diskCacheGB"), QMetaType::Int);
-    copy(QStringLiteral("torrents/cacheFolder"), QMetaType::QString);
+    copy(u"torrents/inMemory"_s, QMetaType::Bool);
+    copy(u"torrents/memoryCapMB"_s, QMetaType::Int);
+    copy(u"torrents/diskCacheGB"_s, QMetaType::Int);
+    copy(u"torrents/cacheFolder"_s, QMetaType::QString);
 
     const auto readJson = [&](const QString& name) {
         QFile file(QDir(m_dataDir).filePath(name));
@@ -379,15 +425,15 @@ void PlayerApplication::importOldSettings()
                                               : QJsonObject();
     };
     if (!storage.addons()) {
-        const QJsonObject json = readJson(QStringLiteral("addons.json"));
-        if (json.contains(QLatin1String("addons"))) {
+        const QJsonObject json = readJson(u"addons.json"_s);
+        if (json.contains("addons"_L1)) {
             storage.saveAddons(json.value("addons").toArray());
             ++copied;
         }
     }
     if (!storage.folders()) {
-        const QJsonObject json = readJson(QStringLiteral("local-folders.json"));
-        if (json.contains(QLatin1String("folders"))) {
+        const QJsonObject json = readJson(u"local-folders.json"_s);
+        if (json.contains("folders"_L1)) {
             QStringList folders;
             for (const QJsonValue& v : json.value("folders").toArray())
                 folders << v.toString();

@@ -1,23 +1,16 @@
 #include "JsonFetcher.h"
 
 #include "AppInfo.h"
-#include "Logging.h"
 
-#include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QElapsedTimer>
-#include <QTimer>
-
-#include <algorithm>
-#include <memory>
 
 namespace cj {
 
 namespace {
 
-const QString kTooLarge = QStringLiteral("the answer was too large");
+const QString kTooLarge = u"the answer was too large"_s;
 
 // What one request has collected so far. Shared by the handlers of that
 // request, which all run on the UI thread.
@@ -34,7 +27,7 @@ struct Transfer
 
     QString progress() const
     {
-        return QStringLiteral("%1, after %2 s").arg(QLatin1String(stage)).arg(clock.elapsed() / 1000.0, 0, 'f', 1);
+        return u"%1, after %2 s"_s.arg(QLatin1String(stage)).arg(clock.elapsed() / 1000.0, 0, 'f', 1);
     }
 
     // Gives up on the request. Only the first reason counts.
@@ -64,7 +57,7 @@ QNetworkRequest makeJsonRequest(const QUrl& url, int transferTimeoutMs)
 {
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader,
-                      QStringLiteral("%1/%2").arg(QString::fromLatin1(app::kName).remove(QLatin1Char(' ')),
+                      u"%1/%2"_s.arg(QString::fromLatin1(app::kName).remove(QLatin1Char(' ')),
                                                   QString::fromLatin1(app::kVersion)));
     request.setRawHeader("Accept", "application/json");
     request.setTransferTimeout(transferTimeoutMs);
@@ -103,7 +96,7 @@ void limitTransfer(QObject* owner, const std::shared_ptr<Transfer>& transfer, in
     // keeps trickling bytes.
     auto* deadline = new QTimer(reply);
     deadline->setSingleShot(true);
-    QObject::connect(deadline, &QTimer::timeout, reply, [transfer] { transfer->giveUp(QStringLiteral("timed out")); });
+    QObject::connect(deadline, &QTimer::timeout, reply, [transfer] { transfer->giveUp(u"timed out"_s); });
     deadline->start(deadlineMs);
 }
 
@@ -117,10 +110,7 @@ void collectLastBytes(Transfer& transfer)
         transfer.failure = kTooLarge;
 }
 
-bool wasCancelledByUs(const QNetworkReply& reply)
-{
-    return reply.property("cjAborted").toBool();
-}
+bool wasCancelledByUs(const QNetworkReply& reply) { return reply.property("cjAborted").toBool(); }
 
 // Nothing arrived for the whole transfer timeout. Qt reports that as a
 // cancel or as a timeout, depending on its version.
@@ -135,9 +125,9 @@ QString whyStoppedEarly(const Transfer& transfer)
     if (!transfer.failure.isEmpty())
         return transfer.failure;  // too large, or past the deadline
     if (wasCancelledByUs(*transfer.reply))
-        return QStringLiteral("cancelled");
+        return u"cancelled"_s;
     if (hitTransferTimeout(*transfer.reply))
-        return QStringLiteral("timed out");
+        return u"timed out"_s;
     return {};
 }
 
@@ -164,10 +154,7 @@ JsonFetcher::~JsonFetcher()
         reply->disconnect(this);
 }
 
-void JsonFetcher::get(const QUrl& url, Done done)
-{
-    fetch(url, std::move(done), m_attempts);
-}
+void JsonFetcher::get(const QUrl& url, Done done) { fetch(url, std::move(done), m_attempts); }
 
 // Sends one request. `attemptsLeft` counts this one: a request that timed
 // out is sent again while it is above 1.
@@ -175,7 +162,7 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
 {
     if (m_inFlight >= kMaxInFlight) {
         qCWarning(lcSources).noquote() << "GET" << logging::redactUrl(url) << "refused:" << m_inFlight << "requests waiting";
-        QMetaObject::invokeMethod(this, [done = std::move(done)] { done({}, QStringLiteral("too many requests")); },
+        QMetaObject::invokeMethod(this, [done = std::move(done)] { done({}, u"too many requests"_s); },
                                   Qt::QueuedConnection);
         return;
     }
@@ -201,7 +188,7 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
         const bool timedOut = transfer->failure.isEmpty() && !wasCancelledByUs(*reply) && hitTransferTimeout(*reply);
         if (timedOut && attemptsLeft > 1) {
             qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "timed out (" + transfer->progress()
-                                        + QStringLiteral(", %1 requests open); trying once more").arg(m_inFlight + 1);
+                                        + u", %1 requests open); trying once more"_s.arg(m_inFlight + 1);
             fetch(url, std::move(done), attemptsLeft - 1);
             return;
         }
@@ -209,7 +196,7 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
         QString error = whyStoppedEarly(*transfer);
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (error.isEmpty() && status >= 400)
-            error = QStringLiteral("HTTP %1").arg(status);
+            error = u"HTTP %1"_s.arg(status);
         else if (error.isEmpty() && reply->error() != QNetworkReply::NoError)
             error = reply->errorString();
         if (!error.isEmpty()) {
@@ -224,7 +211,7 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
             [url, done = std::move(done)](std::pair<QJsonObject, bool> parsed) {
                 if (!parsed.second) {
                     qCInfo(lcSources).noquote() << "GET" << logging::redactUrl(url) << "did not return a JSON object";
-                    done({}, QStringLiteral("the answer was not JSON"));
+                    done({}, u"the answer was not JSON"_s);
                     return;
                 }
                 done(parsed.first, {});
@@ -236,11 +223,11 @@ void JsonFetcher::fetch(const QUrl& url, Done done, int attemptsLeft)
 QString JsonFetcher::refusalReason(const QUrl& url, int budgetMs, const UrlCheck& allowed) const
 {
     if (budgetMs <= 0)
-        return QStringLiteral("timed out");
+        return u"timed out"_s;
     if (m_inFlight >= kMaxInFlight)
-        return QStringLiteral("too many requests");
+        return u"too many requests"_s;
     if (allowed && !allowed(url))
-        return QStringLiteral("address not allowed");
+        return u"address not allowed"_s;
     return {};
 }
 
@@ -271,11 +258,11 @@ quint64 JsonFetcher::getReply(const QUrl& url, int budgetMs, UrlCheck allowed, R
     auto hops = std::make_shared<int>(0);
     connect(transfer->reply, &QNetworkReply::redirected, this, [transfer, hops, allowed](const QUrl& target) {
         if (++*hops > kMaxRedirects) {
-            transfer->giveUp(QStringLiteral("too many redirects"));
+            transfer->giveUp(u"too many redirects"_s);
             return;
         }
         if (allowed && !allowed(target)) {
-            transfer->giveUp(QStringLiteral("redirect not allowed"));
+            transfer->giveUp(u"redirect not allowed"_s);
             return;
         }
         emit transfer->reply->redirectAllowed();
@@ -291,7 +278,7 @@ quint64 JsonFetcher::getReply(const QUrl& url, int budgetMs, UrlCheck allowed, R
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         QString error = whyStoppedEarly(*transfer);
         if (error.isEmpty() && status == 0)
-            error = reply->errorString().isEmpty() ? QStringLiteral("no answer") : reply->errorString();
+            error = reply->errorString().isEmpty() ? u"no answer"_s : reply->errorString();
         if (!error.isEmpty()) {
             Reply r;
             r.status = status;

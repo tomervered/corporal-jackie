@@ -36,6 +36,9 @@ QtObject {
     property Item playerFocus: null
     // A phone's layout (Main.phoneLayout).
     property bool phone: false
+    // The pages read from the right (Hebrew). LayoutMirroring turns anchors,
+    // rows and lists; what places itself with x asks here.
+    property bool rtl: false
     // The TV's and the phone's controls and rows are the mock-ups' size
     // (Gallery mock-ups 2026-12-13: their pills, fields and rows measure
     // the same in s() units on both).
@@ -61,18 +64,18 @@ QtObject {
     // Color Palettes in Settings: [name, {canvas, panel, text, accent}, mode].
     // The first two are modes of their own; the rest set the Custom mode.
     readonly property var palettes: [
-        ["Commando Jackie", presets.dark, "dark"],
-        ["OLED black", { canvas: "#000000", panel: "#000000", text: "#e1e6dc", accent: "#96ad78" }, "oled"],
-        ["Midnight",  { canvas: "#11151d", panel: "#1a2030", text: "#e4e9f2", accent: "#7aa2f7" }, "custom"],
-        ["Graphite",  { canvas: "#161616", panel: "#212121", text: "#ececec", accent: "#b0b0b0" }, "custom"],
-        ["Teal",      { canvas: "#0e1b1b", panel: "#162627", text: "#e1f0ee", accent: "#52d2bf" }, "custom"],
-        ["Plum",      { canvas: "#1a1321", panel: "#251a2f", text: "#efe5f4", accent: "#c695e6" }, "custom"],
-        ["Ember",     { canvas: "#1c1411", panel: "#281c18", text: "#f3e8e1", accent: "#f58e4d" }, "custom"],
-        ["Rose",      { canvas: "#1d1317", panel: "#2a1c22", text: "#f5e6eb", accent: "#f082a3" }, "custom"],
-        ["Paper",     { canvas: "#f6f4ef", panel: "#ffffff", text: "#2a2723", accent: "#8a5a2b" }, "custom"],
-        ["Sky",       { canvas: "#f2f6fa", panel: "#ffffff", text: "#1f2a36", accent: "#2f6db3" }, "custom"],
-        ["Mint",      { canvas: "#f0f7f3", panel: "#ffffff", text: "#1e2d26", accent: "#2b8c68" }, "custom"],
-        ["Blush",     { canvas: "#fbf2f4", panel: "#ffffff", text: "#2d2226", accent: "#c0436a" }, "custom"]
+        [QT_TR_NOOP("Commando Jackie"), presets.dark, "dark"],
+        [QT_TR_NOOP("OLED black"), { canvas: "#000000", panel: "#000000", text: "#e1e6dc", accent: "#96ad78" }, "oled"],
+        [QT_TR_NOOP("Midnight"),  { canvas: "#11151d", panel: "#1a2030", text: "#e4e9f2", accent: "#7aa2f7" }, "custom"],
+        [QT_TR_NOOP("Graphite"),  { canvas: "#161616", panel: "#212121", text: "#ececec", accent: "#b0b0b0" }, "custom"],
+        [QT_TR_NOOP("Teal"),      { canvas: "#0e1b1b", panel: "#162627", text: "#e1f0ee", accent: "#52d2bf" }, "custom"],
+        [QT_TR_NOOP("Plum"),      { canvas: "#1a1321", panel: "#251a2f", text: "#efe5f4", accent: "#c695e6" }, "custom"],
+        [QT_TR_NOOP("Ember"),     { canvas: "#1c1411", panel: "#281c18", text: "#f3e8e1", accent: "#f58e4d" }, "custom"],
+        [QT_TR_NOOP("Rose"),      { canvas: "#1d1317", panel: "#2a1c22", text: "#f5e6eb", accent: "#f082a3" }, "custom"],
+        [QT_TR_NOOP("Paper"),     { canvas: "#f6f4ef", panel: "#ffffff", text: "#2a2723", accent: "#8a5a2b" }, "custom"],
+        [QT_TR_NOOP("Sky"),       { canvas: "#f2f6fa", panel: "#ffffff", text: "#1f2a36", accent: "#2f6db3" }, "custom"],
+        [QT_TR_NOOP("Mint"),      { canvas: "#f0f7f3", panel: "#ffffff", text: "#1e2d26", accent: "#2b8c68" }, "custom"],
+        [QT_TR_NOOP("Blush"),     { canvas: "#fbf2f4", panel: "#ffffff", text: "#2d2226", accent: "#c0436a" }, "custom"]
     ]
     // The four colours of the current look, with the person's changes.
     function base(key) {

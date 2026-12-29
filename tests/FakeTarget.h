@@ -33,6 +33,9 @@ public:
 
     QString name() const override { return QStringLiteral("Fake"); }
     Capabilities capabilities() const override { return m_caps; }
+    // Like a Cast device: its own volume, which the session never sets.
+    bool ownVolume = false;
+    bool hasOwnVolume() const override { return ownVolume; }
 
     QStringList commands;
     QString last() const { return commands.isEmpty() ? QString() : commands.last(); }
@@ -70,6 +73,7 @@ public:
     void setAbLoop(double a, double b) override { log("abLoop", a, b); }
     void setAspectRatio(const QString& r) override { log("aspect", r); }
     void setCrop(const QString& c) override { log("crop", c); }
+    void setScreenFit(const QString& f) override { log("screenFit", f); }
     void setVideoEqualizer(const VideoEqualizer& e) override
     {
         log("equalizer", e.brightness, e.contrast, e.saturation, e.gamma, e.hue);
@@ -92,6 +96,7 @@ public:
     }
     void movePosition(double s) { emit positionChanged(s); }
     void setState(PlaybackState s) { emit stateChanged(s); }
+    void reportVolume(double v, bool m) { emit volumeChanged(v, m); }
     // As if the target's own key bindings had done it.
     void changeSetting(const QString& name, const QVariant& value) { emit settingChanged(name, value); }
     void requestAppAction(const QString& action) { emit appActionRequested(action); }

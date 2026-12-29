@@ -1,11 +1,5 @@
 #include "WikiMazeSearch.h"
 
-#include "Assign.h"
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QRegularExpression>
-#include <QUrlQuery>
-
 namespace cj {
 
 namespace {
@@ -61,39 +55,33 @@ void WikiMazeSearch::setBase(const QString& base)
         loadFilters();   // the page asked before the address was known, or for the old address
 }
 
-QVariantList WikiMazeSearch::results() const
-{
-    QVariantList out;
-    for (const MetaPreview& m : m_items)
-        out << toMap(m);
-    return out;
-}
+QVariantList WikiMazeSearch::results() const { return toMaps(m_items); }
 
 QUrl WikiMazeSearch::searchUrl(const QString& base, const QString& text, const QString& type, const QString& genre,
                                const QString& year, const QString& list, bool live)
 {
-    QUrl url(base + QStringLiteral("/api/search"));
+    QUrl url(base + u"/api/search"_s);
     QUrlQuery query;
     if (!type.isEmpty())
-        query.addQueryItem(QStringLiteral("type"), type);
+        query.addQueryItem(u"type"_s, type);
     if (!text.trimmed().isEmpty())
-        query.addQueryItem(QStringLiteral("q"), text.trimmed());
+        query.addQueryItem(u"q"_s, text.trimmed());
     if (!genre.isEmpty())
-        query.addQueryItem(QStringLiteral("genre"), genre);
+        query.addQueryItem(u"genre"_s, genre);
     // "1995-2003" is a range of years, anything else (2026, 2010s, Older) goes as it is.
-    static const QRegularExpression range(QStringLiteral("^(\\d{4})\\s*[-–]\\s*(\\d{4})$"));
+    static const QRegularExpression range(u"^(\\d{4})\\s*[-–]\\s*(\\d{4})$"_s);
     const QRegularExpressionMatch inRange = range.match(year.trimmed());
     if (inRange.hasMatch()) {
-        query.addQueryItem(QStringLiteral("from"), inRange.captured(1));
-        query.addQueryItem(QStringLiteral("to"), inRange.captured(2));
+        query.addQueryItem(u"from"_s, inRange.captured(1));
+        query.addQueryItem(u"to"_s, inRange.captured(2));
     } else if (!year.trimmed().isEmpty()) {
-        query.addQueryItem(QStringLiteral("year"), year.trimmed());
+        query.addQueryItem(u"year"_s, year.trimmed());
     }
     if (!list.isEmpty())
-        query.addQueryItem(QStringLiteral("list"), list);
+        query.addQueryItem(u"list"_s, list);
     if (live)
-        query.addQueryItem(QStringLiteral("live"), QStringLiteral("1"));
-    query.addQueryItem(QStringLiteral("limit"), QString::number(kPageSize));
+        query.addQueryItem(u"live"_s, u"1"_s);
+    query.addQueryItem(u"limit"_s, QString::number(kPageSize));
     url.setQuery(query);
     return url;
 }
@@ -137,7 +125,7 @@ void WikiMazeSearch::run()
             return;
         m_loading = false;
         if (!error.isEmpty()) {
-            if (error == QLatin1String("HTTP 404"))
+            if (error == "HTTP 404"_L1)
                 m_unsupported = true;   // an older WikiMaze: the add-ons' own search stays
             m_error = error;
             m_items.clear();
@@ -145,25 +133,25 @@ void WikiMazeSearch::run()
             return;
         }
         m_error.clear();
-        m_source = json.value(QStringLiteral("source")).toString();
-        m_total = json.value(QStringLiteral("total")).toInt();
+        m_source = json.value(u"source"_s).toString();
+        m_total = json.value(u"total"_s).toInt();
         m_items.clear();
-        for (const QJsonValue& v : json.value(QStringLiteral("results")).toArray()) {
+        for (const QJsonValue& v : json.value(u"results"_s).toArray()) {
             const QJsonObject o = v.toObject();
             MetaPreview m;
             m.adapter = QLatin1String(kAdapter);
             m.provider = QLatin1String(kProvider);
-            m.id = o.value(QStringLiteral("id")).toString();
-            m.type = o.value(QStringLiteral("type")).toString();
-            m.name = o.value(QStringLiteral("name")).toString();
-            m.poster = o.value(QStringLiteral("poster")).toString();
-            m.releaseInfo = o.value(QStringLiteral("releaseInfo")).toString();
+            m.id = o.value(u"id"_s).toString();
+            m.type = o.value(u"type"_s).toString();
+            m.name = o.value(u"name"_s).toString();
+            m.poster = o.value(u"poster"_s).toString();
+            m.releaseInfo = o.value(u"releaseInfo"_s).toString();
             if (!m.id.isEmpty() && !m.name.isEmpty())
                 m_items << m;
         }
-        const QJsonObject facets = json.value(QStringLiteral("facets")).toObject();
-        m_genreCounts = facets.value(QStringLiteral("genres")).toObject().toVariantMap();
-        m_decadeCounts = facets.value(QStringLiteral("decades")).toObject().toVariantMap();
+        const QJsonObject facets = json.value(u"facets"_s).toObject();
+        m_genreCounts = facets.value(u"genres"_s).toObject().toVariantMap();
+        m_decadeCounts = facets.value(u"decades"_s).toObject().toVariantMap();
         emit changed();
     });
 }
@@ -175,16 +163,16 @@ void WikiMazeSearch::loadFilters()
         return;
     m_filtersAsked = true;
     const QString base = m_base;
-    m_filterFetcher.get(QUrl(base + QStringLiteral("/api/genres")), [this, base](const QJsonObject& json, const QString& error) {
+    m_filterFetcher.get(QUrl(base + u"/api/genres"_s), [this, base](const QJsonObject& json, const QString& error) {
         if (base != m_base || !error.isEmpty())
             return;
-        m_genres = json.value(QStringLiteral("genres")).toArray().toVariantList();
+        m_genres = json.value(u"genres"_s).toArray().toVariantList();
         emit filtersChanged();
     });
-    m_filterFetcher.get(QUrl(base + QStringLiteral("/api/lists")), [this, base](const QJsonObject& json, const QString& error) {
+    m_filterFetcher.get(QUrl(base + u"/api/lists"_s), [this, base](const QJsonObject& json, const QString& error) {
         if (base != m_base || !error.isEmpty())
             return;
-        m_lists = json.value(QStringLiteral("lists")).toArray().toVariantList();
+        m_lists = json.value(u"lists"_s).toArray().toVariantList();
         emit filtersChanged();
     });
 }

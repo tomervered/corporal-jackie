@@ -4,6 +4,7 @@
 // Also the torrent preferences and the cache sizes shown in Settings.
 
 #include "PlayerApplication.h"
+#include "Casting.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DesktopIntegration.h"
@@ -13,6 +14,7 @@
 #include "FilePicker.h"
 #include "InputRouter.h"
 #include "KeyedListModel.h"
+#include "PlayerRing.h"
 #include "LocalLibrary.h"
 #include "Preferences.h"
 #include "PlaybackSession.h"
@@ -100,6 +102,70 @@ private slots:
         QCOMPARE(named("file:///home/colors.json"), QStringLiteral("file:///home/colors.json"));
         QCOMPARE(named("file:///home/colors.txt"), QStringLiteral("file:///home/colors.txt"));
         QCOMPARE(named("content://docs/document/12"), QStringLiteral("content://docs/document/12"));
+    }
+
+    // The player's ring: along the bar, past its end to the corner and back,
+    // up to a TV's time bar and down to the same button, over what is hidden,
+    // and a press while the bar is hidden waits for it.
+    void playerRing()
+    {
+        QQuickItem page;   // Qt 6.12 never shows an item without a parent again
+        QQuickItem bar(&page);
+        const auto button = [&bar](const char* name, qreal x, qreal y) {
+            auto* b = new QQuickItem(&bar);
+            b->setObjectName(QString::fromLatin1(name));
+            b->setPosition({x, y});
+            b->setSize({40, 40});
+            return b;
+        };
+        QQuickItem* play = button("tvPlayPause", 100, 100);
+        QQuickItem* chapters = button("chapters", 150, 100);
+        QQuickItem* gear = button("gear", 200, 100);
+        QQuickItem* seek = button("seekBar", 0, 60);
+        QQuickItem* close = button("close", 400, -300);
+        PlayerRing ring;
+        QCOMPARE(ring.move(QStringLiteral("right")), false);   // no bar yet
+        ring.setBar(&bar);
+        const auto list = [](std::initializer_list<QObject*> items) {
+            QVariantList out;
+            for (QObject* i : items)
+                out << QVariant::fromValue(i);
+            return out;
+        };
+        ring.setProperty("buttons", list({chapters, play, gear}));
+        ring.setProperty("cornerButtons", list({nullptr, close}));
+        ring.setProperty("seekBar", QVariant::fromValue(seek));
+        const auto after = [&ring](const char* way) { ring.move(QString::fromLatin1(way)); return ring.item(); };
+
+        QCOMPARE(after("left"), play);   // starts on Play, wherever it is in the row
+        QCOMPARE(after("right"), chapters);
+        chapters->setVisible(false);
+        QCOMPARE(after("left"), play);   // the ringed one went: Play again
+        QCOMPARE(after("right"), gear);
+        QCOMPARE(after("right"), close);
+        QVERIFY(!ring.move(QStringLiteral("right")));
+        QCOMPARE(after("left"), gear);
+        QCOMPARE(after("up"), close);    // no stop on the time bar here
+        QCOMPARE(after("down"), gear);
+
+        ring.setProperty("stopsOnSeekBar", true);
+        QCOMPARE(after("up"), seek);
+        QCOMPARE(after("down"), gear);
+        QCOMPARE(after("up"), seek);
+        QCOMPARE(after("up"), close);
+
+        ring.clear();
+        QVERIFY(!ring.press());
+        bar.setVisible(false);
+        QVERIFY(ring.move(QStringLiteral("right")));
+        QVERIFY(!ring.item());
+        bar.setVisible(true);
+        QCOMPARE(ring.item(), play);
+        QSignalSpy changed(&ring, &PlayerRing::itemChanged);
+        delete play;   // the ring lets go of it
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!ring.item());
+        QCOMPARE(after("left"), gear);   // no Play: the first button
     }
 
     // A TV's file window: folders first, only the files asked for, Back a
@@ -485,6 +551,47 @@ private slots:
     }
 
     // A torrent while torrents are off never reaches the player.
+    // How each kind of source reaches a Cast device: a plain web link as it
+    // is; a link with a login or headers, a local file, an archive through
+    // this app; what can't go there says why.
+    void castMediaForEachKind()
+    {
+        Run run(m_root->path());
+        Casting& cast = run.core.casting();
+        const auto plain = cast.mediaFor(PlayableSource::fromUrl(QUrl("https://cdn.example/a/film.mp4?sig=1"), "Film"));
+        QVERIFY(plain.error.isEmpty());
+        QCOMPARE(plain.direct, QUrl("https://cdn.example/a/film.mp4?sig=1"));
+
+        PlayableSource withHeaders = PlayableSource::fromUrl(QUrl("https://cdn.example/a/b/index.m3u8"), "Live");
+        withHeaders.headers.insert("Referer", "https://site.example/");
+        const auto relayed = cast.mediaFor(withHeaders);
+        QVERIFY(relayed.error.isEmpty());
+        QVERIFY(relayed.direct.isEmpty());  // the header stays here
+        QVERIFY(relayed.openTree);
+        QCOMPARE(relayed.treeFirst, QStringLiteral("index.m3u8"));
+        // Only below the link's own folder.
+        QVERIFY(!relayed.openTree("../../secret"));
+        QVERIFY(!relayed.openTree("%2e%2e/x"));
+        QVERIFY(!relayed.openTree(".."));
+        QVERIFY(!relayed.openTree("//elsewhere.example/x"));
+
+        QFile video(m_root->filePath("clip.mkv"));
+        QVERIFY(video.open(QIODevice::WriteOnly));
+        video.write(QByteArray(1000, 'x'));
+        video.close();
+        const auto local = cast.mediaFor(PlayableSource::fromUrl(QUrl::fromLocalFile(video.fileName()), "Clip"));
+        QVERIFY(local.error.isEmpty());
+        QCOMPARE(local.name, QStringLiteral("clip.mkv"));
+        QVERIFY(local.first);
+        QCOMPARE(local.first->size(), 1000);
+
+        PlayableSource archive;
+        archive.kind = PlayableSource::Kind::Archive;
+        archive.url = QUrl("cjpack://0123/");
+        QVERIFY(!cast.mediaFor(archive).error.isEmpty());  // no archive reader in this run
+        QVERIFY(!cast.active());
+    }
+
     void torrentsOffAreRefusedBeforeThePlayer()
     {
         Run run(m_root->path());
@@ -661,9 +768,14 @@ private slots:
             style.restyleAll = true;
             s.setSubtitleStyle(style);
             s.setSubtitleScale(1.4);
+            s.setScreenFit(QStringLiteral("stretch"));
+            QVERIFY(!run.core.preferences().autoNextEpisode());   // off until switched on
+            run.core.preferences().setAutoNextEpisode(true);
         }
         Run run(m_root->path());
         const PlaybackSession& s = run.core.session();
+        QCOMPARE(s.screenFit(), QStringLiteral("stretch"));
+        QVERIFY(run.core.preferences().autoNextEpisode());
         QVERIFY(!s.hardwareDecoding());
         QCOMPARE(s.subtitleStyle().font, QStringLiteral("Arial"));
         QCOMPARE(s.subtitleStyle().color, QStringLiteral("#FFFF00"));

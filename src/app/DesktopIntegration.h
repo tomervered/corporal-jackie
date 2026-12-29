@@ -11,8 +11,7 @@
 // Exposed to QML as `desktop`. On macOS and Linux it does nothing and
 // `available` is false.
 
-#include <QObject>
-#include <QString>
+#include "Common.h"
 
 namespace cj {
 
@@ -23,10 +22,10 @@ class DesktopIntegration : public QObject
     Q_OBJECT
     Q_PROPERTY(bool available READ available CONSTANT)
     // Settings > General: on by default.
-    Q_PROPERTY(bool startMenuShortcut READ startMenuShortcut WRITE setStartMenuShortcut NOTIFY changed)
+    CJ_PROPERTY(bool, startMenuShortcut, setStartMenuShortcut, changed, true)
     // Settings > General: off by default (it takes these links from any
     // torrent app or Stremio the person has).
-    Q_PROPERTY(bool openLinks READ openLinks WRITE setOpenLinks NOTIFY changed)
+    CJ_PROPERTY(bool, openLinks, setOpenLinks, changed)
     // On, but Windows' own default-app choice still sends the links to
     // another program: the person has to pick this app in Windows Settings.
     Q_PROPERTY(bool linksNeedWindowsChoice READ linksNeedWindowsChoice NOTIFY changed)
@@ -49,10 +48,6 @@ public:
     DesktopIntegration(LibraryDatabase& storage, Places places, QObject* parent = nullptr);
 
     bool available() const;
-    bool startMenuShortcut() const { return m_startMenu; }
-    void setStartMenuShortcut(bool on);
-    bool openLinks() const { return m_openLinks; }
-    void setOpenLinks(bool on);
     bool linksNeedWindowsChoice() const;
 
     // At start: puts back what the settings say, pointing at this copy.
@@ -79,8 +74,6 @@ private:
 
     LibraryDatabase& m_storage;
     Places m_places;
-    bool m_startMenu = true;
-    bool m_openLinks = false;
 };
 
 } // namespace cj

@@ -1,14 +1,11 @@
 #include "LinkRules.h"
 
-#include <QByteArray>
-#include <QList>
-
 namespace cj::links {
 
 bool isWebLink(const QUrl& url)
 {
     const QString scheme = url.scheme().toLower();
-    return (scheme == QLatin1String("http") || scheme == QLatin1String("https")) && !url.host().isEmpty();
+    return (scheme == "http"_L1 || scheme == "https"_L1) && !url.host().isEmpty();
 }
 
 bool isSafeHeader(const QString& name, const QString& value)
@@ -27,14 +24,13 @@ bool isSafeHeader(const QString& name, const QString& value)
 bool isNetworkPath(const QString& pathOrUrl)
 {
     const QString t = pathOrUrl.trimmed();
-    if (t.startsWith(QLatin1String("\\\\")) || t.startsWith(QLatin1String("//"))
-        || t.startsWith(QLatin1String("\\/")) || t.startsWith(QLatin1String("/\\")))
+    if (t.startsWith("\\\\"_L1) || t.startsWith("//"_L1) || t.startsWith("\\/"_L1) || t.startsWith("/\\"_L1))
         return true;
-    if (t.startsWith(QLatin1String("file:"), Qt::CaseInsensitive)) {
+    if (t.startsWith("file:"_L1, Qt::CaseInsensitive)) {
         const QUrl url(t);
         // file://host/... names a server; file:///C:/... and file:/// do not.
         // A path part that itself starts with two slashes is a share too.
-        return !url.host().isEmpty() || url.path().startsWith(QLatin1String("//"));
+        return !url.host().isEmpty() || url.path().startsWith("//"_L1);
     }
     return false;
 }
@@ -42,7 +38,7 @@ bool isNetworkPath(const QString& pathOrUrl)
 QString imageLinkOrEmpty(const QString& link)
 {
     const QString t = link.trimmed();
-    if (t.startsWith(QLatin1String("data:image/"), Qt::CaseInsensitive))
+    if (t.startsWith("data:image/"_L1, Qt::CaseInsensitive))
         return t;
     return isWebLink(QUrl(t)) ? t : QString();
 }

@@ -1,9 +1,5 @@
 #include "AndroidSupport.h"
 
-#include "Logging.h"
-
-#include <QCoreApplication>
-#include <QHash>
 #include <QJniEnvironment>
 #include <QJniObject>
 
@@ -60,12 +56,12 @@ bool isAndroidTv()
     // UiModeManager.getCurrentModeType() == UI_MODE_TYPE_TELEVISION, or a
     // device that says it has the TV home screen (leanback).
     const QJniObject uiMode = context.callObjectMethod("getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;",
-                                                       QJniObject::fromString(QStringLiteral("uimode")).object());
+                                                       QJniObject::fromString(u"uimode"_s).object());
     if (uiMode.isValid() && uiMode.callMethod<jint>("getCurrentModeType") == 4)
         return true;
     const QJniObject pm = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
     return pm.isValid() && pm.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z",
-                                                  QJniObject::fromString(QStringLiteral("android.software.leanback")).object());
+                                                  QJniObject::fromString(u"android.software.leanback"_s).object());
 }
 
 QList<std::pair<QString, QString>> androidDrives()
@@ -79,21 +75,45 @@ QList<std::pair<QString, QString>> androidDrives()
     return out;
 }
 
-bool androidStorageAllowed()
-{
-    return QJniObject::callStaticMethod<jboolean>(kActivityClass, "storageAllowed", "()Z");
-}
+bool androidStorageAllowed() { return QJniObject::callStaticMethod<jboolean>(kActivityClass, "storageAllowed", "()Z"); }
 
-void askAndroidStorage()
-{
-    QJniObject::callStaticMethod<void>(kActivityClass, "askStorage", "()V");
-}
+void askAndroidStorage() { QJniObject::callStaticMethod<void>(kActivityClass, "askStorage", "()V"); }
 
 void leaveAndroidApp()
 {
     withWindow([](const QJniObject& activity, const QJniObject&) {
         activity.callMethod<jboolean>("moveTaskToBack", "(Z)Z", true);
     });
+}
+
+bool openAndroidWith(const QString& url, const QString& title)
+{
+    const QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (!activity.isValid())
+        return false;
+    const QJniObject uri = QJniObject::callStaticObjectMethod("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;",
+                                                              QJniObject::fromString(url).object<jstring>());
+    const QJniObject action = QJniObject::fromString(QStringLiteral("android.intent.action.VIEW"));
+    QJniObject intent("android/content/Intent", "(Ljava/lang/String;)V", action.object<jstring>());
+    if (!uri.isValid() || !intent.isValid())
+        return false;
+    intent.callObjectMethod("setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;",
+                            uri.object(), QJniObject::fromString(QStringLiteral("video/*")).object<jstring>());
+    intent.callObjectMethod("putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+                            QJniObject::fromString(QStringLiteral("title")).object<jstring>(),
+                            QJniObject::fromString(title).object<jstring>());
+    const QJniObject chooser = QJniObject::callStaticObjectMethod(
+        "android/content/Intent", "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+        intent.object(), QJniObject::fromString(words("Open with")).object<jstring>());
+    if (!chooser.isValid())
+        return false;
+    QJniEnvironment env;
+    activity.callMethod<void>("startActivity", "(Landroid/content/Intent;)V", chooser.object());
+    if (env.checkAndClearExceptions()) {
+        qCWarning(lcTargets) << "No app took the video";
+        return false;
+    }
+    return true;
 }
 
 void keepAndroidScreenOn(bool on)

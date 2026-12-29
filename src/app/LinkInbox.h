@@ -12,8 +12,7 @@
 //
 // Exposed to QML as `inbox`.
 
-#include <QObject>
-#include <QStringList>
+#include "Common.h"
 
 class QLocalServer;
 class QLocalSocket;

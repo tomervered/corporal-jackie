@@ -12,18 +12,10 @@
 
 #include "StreamBroker.h"
 
-#include "Logging.h"
 #include "MemoryStorage.h"
 #include "UploadGuard.h"
 #include "WriteFile.h"
 
-#include <QDateTime>
-#include <QDir>
-#include <QDirIterator>
-#include <QFile>
-#include <QFileInfo>
-#include <QHash>
-#include <QRegularExpression>
 #include <QStorageInfo>
 
 #include <libtorrent/alert_types.hpp>
@@ -38,15 +30,8 @@
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 
-#include <chrono>
-#include <condition_variable>
-#include <limits>
 #include <list>
-#include <map>
-#include <mutex>
-#include <set>
 #include <sstream>
-#include <thread>
 #include <unordered_map>
 
 #ifdef Q_OS_WIN
@@ -57,7 +42,6 @@
 
 namespace cj {
 namespace broker_detail {
-
 
 using Clock = std::chrono::steady_clock;
 
@@ -351,8 +335,15 @@ public:
 private:
     void alertLoop();
     void refresh(Torrent& t);
+    static void setUp(lt::add_torrent_params& atp, Torrent& t);
+    bool waitForDelete(const QString& id, std::unique_lock<std::mutex>& lock);
+    struct CachedFolder { QString dir; std::string id; qint64 size; qint64 lastUsed; };
+    std::vector<CachedFolder> measureCache();
     void handleAlert(lt::alert* a);
     void onMetadata(Torrent& t);  // t.mutex must be held
+    void onPieceFinished(Torrent& t, const lt::piece_finished_alert& a);  // t.mutex must be held
+    void onChecked(Torrent& t);  // t.mutex must be held
+    void onFilePriorities(Torrent& t, const lt::file_prio_alert& a);  // t.mutex must be held
     void pauseIfIdle(Torrent& t);
     void dropExtraTrackers(lt::add_torrent_params& atp) const;
     void syncOpenTrackers(Torrent& t);  // t.mutex must be held
@@ -366,6 +357,8 @@ private:
     void trimMemory();
     void reload(const std::shared_ptr<Torrent>& t);
     std::shared_ptr<Torrent> find(const lt::torrent_handle& h);
+    // Every torrent, to go through without holding m_mutex.
+    std::vector<std::shared_ptr<Torrent>> allTorrents();
 
     std::shared_ptr<MemoryRegistry> m_memory;  // RAM only
     std::unique_ptr<lt::session> m_session;

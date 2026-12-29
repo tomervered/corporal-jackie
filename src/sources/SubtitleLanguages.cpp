@@ -1,10 +1,6 @@
 #include "SubtitleLanguages.h"
 
-#include <QHash>
-#include <QRegularExpression>
-
-#include <algorithm>
-
+#include <QCoreApplication>
 namespace cj::subtitleLanguages {
 
 namespace {
@@ -18,72 +14,72 @@ struct Entry
 
 // OpenSubtitles' languages. English first; the rest by name.
 constexpr Entry kLanguages[] = {
-    {"eng", "English", "en"},
-    {"alb", "Albanian", "sq sqi"},
-    {"ara", "Arabic", "ar"},
-    {"arm", "Armenian", "hy hye"},
-    {"baq", "Basque", "eu eus"},
-    {"bel", "Belarusian", "be"},
-    {"ben", "Bengali", "bn"},
-    {"bos", "Bosnian", "bs"},
-    {"bre", "Breton", "br"},
-    {"bul", "Bulgarian", "bg"},
-    {"bur", "Burmese", "my mya"},
-    {"cat", "Catalan", "ca"},
-    {"chi", "Chinese (simplified)", "zh zho zhs chs zh-cn"},
-    {"zht", "Chinese (traditional)", "zh-tw cht"},
-    {"hrv", "Croatian", "hr"},
-    {"cze", "Czech", "cs ces"},
-    {"dan", "Danish", "da"},
-    {"dut", "Dutch", "nl nld"},
-    {"epo", "Esperanto", "eo"},
-    {"est", "Estonian", "et"},
-    {"fin", "Finnish", "fi"},
-    {"fre", "French", "fr fra"},
-    {"glg", "Galician", "gl"},
-    {"geo", "Georgian", "ka kat"},
-    {"ger", "German", "de deu"},
-    {"ell", "Greek", "el gre"},
-    {"heb", "Hebrew", "he iw"},
-    {"hin", "Hindi", "hi"},
-    {"hun", "Hungarian", "hu"},
-    {"ice", "Icelandic", "is isl"},
-    {"ind", "Indonesian", "id"},
-    {"ita", "Italian", "it"},
-    {"jpn", "Japanese", "ja"},
-    {"kaz", "Kazakh", "kk"},
-    {"khm", "Khmer", "km"},
-    {"kor", "Korean", "ko"},
-    {"lav", "Latvian", "lv"},
-    {"lit", "Lithuanian", "lt"},
-    {"ltz", "Luxembourgish", "lb"},
-    {"mac", "Macedonian", "mk mkd"},
-    {"may", "Malay", "ms msa"},
-    {"mal", "Malayalam", "ml"},
-    {"mon", "Mongolian", "mn"},
-    {"nor", "Norwegian", "no nb nob nn nno"},
-    {"oci", "Occitan", "oc"},
-    {"per", "Persian", "fa fas"},
-    {"pol", "Polish", "pl"},
-    {"por", "Portuguese", "pt pt-pt"},
-    {"pob", "Portuguese (Brazil)", "pt-br ptbr"},
-    {"rum", "Romanian", "ro ron"},
-    {"rus", "Russian", "ru"},
-    {"scc", "Serbian", "sr srp"},
-    {"sin", "Sinhala", "si"},
-    {"slo", "Slovak", "sk slk"},
-    {"slv", "Slovenian", "sl"},
-    {"spa", "Spanish", "es"},
-    {"swa", "Swahili", "sw"},
-    {"swe", "Swedish", "sv"},
-    {"tgl", "Tagalog", "tl fil"},
-    {"tam", "Tamil", "ta"},
-    {"tel", "Telugu", "te"},
-    {"tha", "Thai", "th"},
-    {"tur", "Turkish", "tr"},
-    {"ukr", "Ukrainian", "uk"},
-    {"urd", "Urdu", "ur"},
-    {"vie", "Vietnamese", "vi"},
+    {"eng", QT_TR_NOOP("English"), "en"},
+    {"alb", QT_TR_NOOP("Albanian"), "sq sqi"},
+    {"ara", QT_TR_NOOP("Arabic"), "ar"},
+    {"arm", QT_TR_NOOP("Armenian"), "hy hye"},
+    {"baq", QT_TR_NOOP("Basque"), "eu eus"},
+    {"bel", QT_TR_NOOP("Belarusian"), "be"},
+    {"ben", QT_TR_NOOP("Bengali"), "bn"},
+    {"bos", QT_TR_NOOP("Bosnian"), "bs"},
+    {"bre", QT_TR_NOOP("Breton"), "br"},
+    {"bul", QT_TR_NOOP("Bulgarian"), "bg"},
+    {"bur", QT_TR_NOOP("Burmese"), "my mya"},
+    {"cat", QT_TR_NOOP("Catalan"), "ca"},
+    {"chi", QT_TR_NOOP("Chinese (simplified)"), "zh zho zhs chs zh-cn"},
+    {"zht", QT_TR_NOOP("Chinese (traditional)"), "zh-tw cht"},
+    {"hrv", QT_TR_NOOP("Croatian"), "hr"},
+    {"cze", QT_TR_NOOP("Czech"), "cs ces"},
+    {"dan", QT_TR_NOOP("Danish"), "da"},
+    {"dut", QT_TR_NOOP("Dutch"), "nl nld"},
+    {"epo", QT_TR_NOOP("Esperanto"), "eo"},
+    {"est", QT_TR_NOOP("Estonian"), "et"},
+    {"fin", QT_TR_NOOP("Finnish"), "fi"},
+    {"fre", QT_TR_NOOP("French"), "fr fra"},
+    {"glg", QT_TR_NOOP("Galician"), "gl"},
+    {"geo", QT_TR_NOOP("Georgian"), "ka kat"},
+    {"ger", QT_TR_NOOP("German"), "de deu"},
+    {"ell", QT_TR_NOOP("Greek"), "el gre"},
+    {"heb", QT_TR_NOOP("Hebrew"), "he iw"},
+    {"hin", QT_TR_NOOP("Hindi"), "hi"},
+    {"hun", QT_TR_NOOP("Hungarian"), "hu"},
+    {"ice", QT_TR_NOOP("Icelandic"), "is isl"},
+    {"ind", QT_TR_NOOP("Indonesian"), "id"},
+    {"ita", QT_TR_NOOP("Italian"), "it"},
+    {"jpn", QT_TR_NOOP("Japanese"), "ja"},
+    {"kaz", QT_TR_NOOP("Kazakh"), "kk"},
+    {"khm", QT_TR_NOOP("Khmer"), "km"},
+    {"kor", QT_TR_NOOP("Korean"), "ko"},
+    {"lav", QT_TR_NOOP("Latvian"), "lv"},
+    {"lit", QT_TR_NOOP("Lithuanian"), "lt"},
+    {"ltz", QT_TR_NOOP("Luxembourgish"), "lb"},
+    {"mac", QT_TR_NOOP("Macedonian"), "mk mkd"},
+    {"may", QT_TR_NOOP("Malay"), "ms msa"},
+    {"mal", QT_TR_NOOP("Malayalam"), "ml"},
+    {"mon", QT_TR_NOOP("Mongolian"), "mn"},
+    {"nor", QT_TR_NOOP("Norwegian"), "no nb nob nn nno"},
+    {"oci", QT_TR_NOOP("Occitan"), "oc"},
+    {"per", QT_TR_NOOP("Persian"), "fa fas"},
+    {"pol", QT_TR_NOOP("Polish"), "pl"},
+    {"por", QT_TR_NOOP("Portuguese"), "pt pt-pt"},
+    {"pob", QT_TR_NOOP("Portuguese (Brazil)"), "pt-br ptbr"},
+    {"rum", QT_TR_NOOP("Romanian"), "ro ron"},
+    {"rus", QT_TR_NOOP("Russian"), "ru"},
+    {"scc", QT_TR_NOOP("Serbian"), "sr srp"},
+    {"sin", QT_TR_NOOP("Sinhala"), "si"},
+    {"slo", QT_TR_NOOP("Slovak"), "sk slk"},
+    {"slv", QT_TR_NOOP("Slovenian"), "sl"},
+    {"spa", QT_TR_NOOP("Spanish"), "es"},
+    {"swa", QT_TR_NOOP("Swahili"), "sw"},
+    {"swe", QT_TR_NOOP("Swedish"), "sv"},
+    {"tgl", QT_TR_NOOP("Tagalog"), "tl fil"},
+    {"tam", QT_TR_NOOP("Tamil"), "ta"},
+    {"tel", QT_TR_NOOP("Telugu"), "te"},
+    {"tha", QT_TR_NOOP("Thai"), "th"},
+    {"tur", QT_TR_NOOP("Turkish"), "tr"},
+    {"ukr", QT_TR_NOOP("Ukrainian"), "uk"},
+    {"urd", QT_TR_NOOP("Urdu"), "ur"},
+    {"vie", QT_TR_NOOP("Vietnamese"), "vi"},
 };
 
 // Every way of writing a language, lower case -> its code.
@@ -99,17 +95,17 @@ const QHash<QString, QString>& lookup()
                 t.insert(alias, code);
         }
         // Names add-ons write without the brackets.
-        t.insert(QStringLiteral("portuguese-br"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("brazilian portuguese"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("brazilian"), QStringLiteral("pob"));
-        t.insert(QStringLiteral("chinese"), QStringLiteral("chi"));
-        t.insert(QStringLiteral("farsi"), QStringLiteral("per"));
-        t.insert(QStringLiteral("greek modern"), QStringLiteral("ell"));
-        t.insert(QStringLiteral("spanish latin america"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("latino"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("castellano"), QStringLiteral("spa"));
-        t.insert(QStringLiteral("serbo-croatian"), QStringLiteral("scc"));
-        t.insert(QStringLiteral("filipino"), QStringLiteral("tgl"));
+        t.insert(u"portuguese-br"_s, u"pob"_s);
+        t.insert(u"brazilian portuguese"_s, u"pob"_s);
+        t.insert(u"brazilian"_s, u"pob"_s);
+        t.insert(u"chinese"_s, u"chi"_s);
+        t.insert(u"farsi"_s, u"per"_s);
+        t.insert(u"greek modern"_s, u"ell"_s);
+        t.insert(u"spanish latin america"_s, u"spa"_s);
+        t.insert(u"latino"_s, u"spa"_s);
+        t.insert(u"castellano"_s, u"spa"_s);
+        t.insert(u"serbo-croatian"_s, u"scc"_s);
+        t.insert(u"filipino"_s, u"tgl"_s);
         // Each language's own name for itself, as some add-ons write it.
         static const char* const native[][2] = {
             {"english", "eng"}, {"עברית", "heb"}, {"العربية", "ara"}, {"عربي", "ara"},
@@ -149,9 +145,9 @@ const QList<Language>& all()
 
 QStringList defaults()
 {
-    return {QStringLiteral("eng"), QStringLiteral("heb"), QStringLiteral("ara"), QStringLiteral("rus"),
-            QStringLiteral("fre"), QStringLiteral("ger"), QStringLiteral("spa"), QStringLiteral("ita"),
-            QStringLiteral("por"), QStringLiteral("pol"), QStringLiteral("jpn")};
+    return {u"eng"_s, u"heb"_s, u"ara"_s, u"rus"_s,
+            u"fre"_s, u"ger"_s, u"spa"_s, u"ita"_s,
+            u"por"_s, u"pol"_s, u"jpn"_s};
 }
 
 QString codeOf(const QString& label)
@@ -171,14 +167,14 @@ QString codeOf(const QString& label)
             return code;
     // "Hebrew (forced)", "English [SDH]", "French - Canada": without what
     // is in brackets, then the words before a dash or comma.
-    static const QRegularExpression bracketed(QStringLiteral("[\\(\\[\\{][^\\)\\]\\}]*[\\)\\]\\}]"));
+    static const QRegularExpression bracketed(u"[\\(\\[\\{][^\\)\\]\\}]*[\\)\\]\\}]"_s);
     QString plain = key;
     plain.remove(bracketed);
     plain = plain.simplified();
     if (plain != key && !plain.isEmpty())
         if (const QString code = find(plain); !code.isEmpty())
             return code;
-    static const QRegularExpression cut(QStringLiteral("\\s*[-,:;|/]\\s*|\\s+-\\s+"));
+    static const QRegularExpression cut(u"\\s*[-,:;|/]\\s*|\\s+-\\s+"_s);
     const QString head = plain.split(cut, Qt::SkipEmptyParts).value(0).trimmed();
     if (!head.isEmpty() && head != plain && head != base)
         if (const QString code = find(head); !code.isEmpty())
@@ -186,7 +182,7 @@ QString codeOf(const QString& label)
     // A language's name anywhere among the words ("Subtitles English
     // SDH"). Only names of four letters or more: short codes like "no",
     // "is" or "it" are also ordinary words.
-    static const QRegularExpression word(QStringLiteral("[^\\p{L}]+"));
+    static const QRegularExpression word(u"[^\\p{L}]+"_s);
     for (const QString& w : plain.split(word, Qt::SkipEmptyParts)) {
         if (w.size() < 4)
             continue;

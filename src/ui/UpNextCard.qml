@@ -1,0 +1,93 @@
+import QtQuick
+
+// Near the end of an episode (Stremio's "next episode" card): the next
+// one's still and name, Watch now and Dismiss. With "Play next episode by
+// itself" on it counts down 10 seconds and plays it; off, it waits. The
+// next episode's streams are asked for only when it plays, by Watch now or
+// the countdown (Tomer's rule since 2026-11-15: no stream search unless the
+// person asks, or switched it on).
+Rectangle {
+    id: card
+    objectName: "upNextCard"
+    property var episode: null     // a browser.playingEpisodes entry
+    property bool countdown: false
+    property int seconds: 10
+    property int remaining: seconds
+    signal watchNow()
+    signal dismissed()
+
+    width: Math.min(Theme.s(360), parent ? parent.width - Theme.s(24) : Theme.s(360))
+    height: content.implicitHeight + Theme.s(24)
+    radius: Theme.s(12)
+    // The look of the player's cards (PlayerPanel), in every palette.
+    color: Theme.pPanel
+    border.color: Theme.fade(Theme.pText, 0.17)
+
+    // Counts down while shown; a fresh card starts at 10 again.
+    readonly property bool counting: visible && countdown
+    onCountingChanged: remaining = seconds
+    Timer {
+        interval: 1000
+        repeat: true
+        running: card.counting && card.remaining > 0
+        onTriggered: if (--card.remaining === 0) card.watchNow()
+    }
+
+    Column {
+        id: content
+        x: Theme.s(12); y: Theme.s(12)
+        width: parent.width - Theme.s(24)
+        spacing: Theme.s(10)
+        Row {
+            width: parent.width
+            spacing: Theme.s(12)
+            Item {
+                id: still
+                width: Theme.s(112); height: Theme.s(63)
+                Rectangle { anchors.fill: parent; radius: Theme.s(6); color: Theme.pRaised }
+                RoundedArtwork {
+                    anchors.fill: parent
+                    visible: !!card.episode?.thumbnail
+                    radius: Theme.s(6)
+                    source: card.episode?.thumbnail || ""
+                }
+            }
+            Column {
+                width: parent.width - still.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.s(3)
+                PlainText {
+                    text: card.countdown ? qsTr("Next episode in %1").arg(card.remaining) : qsTr("Next episode")
+                    color: Theme.pMuted
+                    font.pixelSize: Theme.s(12)
+                }
+                PlainText {
+                    objectName: "upNextTitle"
+                    width: parent.width
+                    text: card.episode ? (card.episode.seasonNumber > 0 ? qsTr("S%1 E%2").arg(card.episode.seasonNumber).arg(card.episode.episode) + " · " : "") + card.episode.title : ""
+                    color: Theme.pText
+                    font.pixelSize: Theme.s(15)
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    maximumLineCount: 2
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+        Row {
+            spacing: Theme.s(8)
+            AppButton {
+                objectName: "upNextWatch"
+                primary: true
+                iconName: "play"
+                text: qsTr("Watch now")
+                onClicked: card.watchNow()
+            }
+            AppButton {
+                objectName: "upNextDismiss"
+                text: qsTr("Dismiss")
+                onClicked: card.dismissed()
+            }
+        }
+    }
+}

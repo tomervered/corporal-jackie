@@ -1,6 +1,5 @@
 #pragma once
 #include "PlaybackSession.h"
-#include <QPointer>
 #include <QQuickItem>
 
 namespace cj {
@@ -23,15 +22,13 @@ class MpvVideoItem : public QQuickItem
 {
     Q_OBJECT
     Q_PROPERTY(cj::PlaybackSession* playbackSession READ session WRITE setSession NOTIFY sessionChanged)
-    Q_PROPERTY(bool covered READ covered WRITE setCovered NOTIFY coveredChanged)
+    CJ_PROPERTY(bool, covered, setCovered, coveredChanged)
 
 public:
     explicit MpvVideoItem(QQuickItem* parent = nullptr);
 
     PlaybackSession* session() const { return m_session; }
     void setSession(PlaybackSession* session);
-    bool covered() const { return m_covered; }
-    void setCovered(bool covered);
     MpvPlayer* target() const;
 
     // Selects OpenGL for Qt Quick (and a core profile on macOS). Call after
@@ -49,7 +46,6 @@ private:
     QPointer<PlaybackSession> m_session;
     QMetaObject::Connection m_loadRequested;
     QMetaObject::Connection m_stateChanged;
-    bool m_covered = false;
 };
 
 } // namespace cj

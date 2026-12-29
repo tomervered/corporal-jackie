@@ -1,15 +1,12 @@
 #include "NativeVideoWindow.h"
 
-#include "Logging.h"
 #include "MpvPlayer.h"
 
 #include <QAbstractNativeEventFilter>
-#include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
-#include <QTimer>
 #include <QWindow>
 
 #ifndef NOMINMAX

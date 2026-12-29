@@ -1,16 +1,10 @@
 #include "Library.h"
 
 #include "CatalogBrowser.h"
-#include "Logging.h"
 #include "PickedFile.h"
 #include "PlaybackSession.h"
 #include "WriteFile.h"
-
-#include <QFile>
-#include <QRegularExpression>
-
-#include <algorithm>
-#include <optional>
+#include "Words.h"
 
 namespace cj {
 
@@ -20,9 +14,9 @@ QString episodeLabel(const HistoryEntry& e)
 {
     QString label;
     if (e.season > 0 || e.episode > 0)
-        label = QStringLiteral("S%1 E%2").arg(e.season).arg(e.episode);
+        label = u"S%1 E%2"_s.arg(e.season).arg(e.episode);
     if (!e.videoTitle.isEmpty() && e.videoTitle != e.itemName)
-        label += (label.isEmpty() ? QString() : QStringLiteral(" · ")) + e.videoTitle;
+        label += (label.isEmpty() ? QString() : u" · "_s) + e.videoTitle;
     return label;
 }
 
@@ -32,20 +26,20 @@ QString episodeLabel(const HistoryEntry& e)
 // episodes.metahub.space. Other posters get none (Home blurs the poster).
 QRegularExpression metahubPoster()
 {
-    static const QRegularExpression re(QStringLiteral("^https://images\\.metahub\\.space/poster/[a-z]+/(tt\\d{1,10})/img$"));
+    static const QRegularExpression re(u"^https://images\\.metahub\\.space/poster/[a-z]+/(tt\\d{1,10})/img$"_s);
     return re;
 }
 QString backdropFor(const HistoryEntry& e)
 {
     const QRegularExpressionMatch m = metahubPoster().match(e.poster);
-    return m.hasMatch() ? QStringLiteral("https://images.metahub.space/background/medium/%1/img").arg(m.captured(1)) : QString();
+    return m.hasMatch() ? u"https://images.metahub.space/background/medium/%1/img"_s.arg(m.captured(1)) : QString();
 }
 QString stillFor(const HistoryEntry& e)
 {
     const QRegularExpressionMatch m = metahubPoster().match(e.poster);
     if (!m.hasMatch() || e.season <= 0 || e.episode <= 0)
         return {};
-    return QStringLiteral("https://episodes.metahub.space/%1/%2/%3/w780.jpg").arg(m.captured(1)).arg(e.season).arg(e.episode);
+    return u"https://episodes.metahub.space/%1/%2/%3/w780.jpg"_s.arg(m.captured(1)).arg(e.season).arg(e.episode);
 }
 } // namespace
 
@@ -120,7 +114,7 @@ double Library::resumeAt(const PlayableSource& source) const
         e = m_storage.find(m_pending->key);
     if (!e)
         e = m_storage.findBySource(source);
-    return e && !e->finished && e->position >= LibraryDatabase::kMinResumeSeconds ? e->position : 0;
+    return e ? e->resumeAt() : 0;
 }
 
 void Library::bindPending()
@@ -135,13 +129,13 @@ void Library::bindPending()
 
 void Library::save(const PlayableSource& source, double position, double duration, bool ended)
 {
-    if (source.url.isEmpty() || (position <= 0 && duration <= 0))
+    if (source.unrecorded || source.url.isEmpty() || (position <= 0 && duration <= 0))
         return;
     HistoryEntry e;
     if (m_current && m_current->url == source.url) {
         e = m_current->entry;
     } else {
-        e.key = QStringLiteral("url:") + LibraryDatabase::sourceKey(source);
+        e.key = u"url:"_s + LibraryDatabase::sourceKey(source);
         e.itemName = source.title;
     }
     e.source = source;
@@ -163,7 +157,7 @@ QVariantList Library::continueWatching() const
             {"videoId", e.videoId},
             {"upNext", row.upNext},
             {"name", e.itemName.isEmpty() ? e.source.title : e.itemName},
-            {"subtitle", row.upNext ? QStringLiteral("Next: ") + episodeLabel(e) : episodeLabel(e)},
+            {"subtitle", row.upNext ? words("Next: %1").arg(episodeLabel(e)) : episodeLabel(e)},
             {"poster", e.poster},
             {"backdrop", backdropFor(e)},
             {"still", stillFor(e)},
@@ -195,6 +189,30 @@ QVariantList Library::items() const
     return out;
 }
 
+QVariantList Library::sortedItems(const QString& type, const QString& order, const QString& watched) const
+{
+    QVariantList out = items();
+    const auto text = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toString(); };
+    const auto time = [](const QVariant& item, const char* key) { return item.toMap().value(QLatin1String(key)).toLongLong(); };
+    const auto seen = [&](const QVariant& i) {
+        return text(i, "type") == "movie"_L1 ? progress(text(i, "key") + QLatin1Char(':') + text(i, "id")) >= 1
+                                                         : time(i, "watchedAt") > 0;
+    };
+    out.removeIf([&](const QVariant& i) {
+        return (!type.isEmpty() && text(i, "type") != type)
+            || (!watched.isEmpty() && seen(i) != (watched == "watched"_L1));
+    });
+    if (order == "name"_L1)
+        std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
+            return QString::localeAwareCompare(text(a, "name"), text(b, "name")) < 0;
+        });
+    else if (order == "watched"_L1)
+        std::stable_sort(out.begin(), out.end(), [&](const QVariant& a, const QVariant& b) {
+            return std::pair(time(a, "watchedAt"), time(a, "addedAt")) > std::pair(time(b, "watchedAt"), time(b, "addedAt"));
+        });
+    return out;
+}
+
 void Library::resume(const QString& key)
 {
     const auto e = m_storage.find(key);
@@ -213,9 +231,7 @@ void Library::resume(const QString& key)
         if (!e->adapter.isEmpty())
             m_pending = *e;
     };
-    // An item finished or barely started plays from the beginning.
-    const double start = !e->finished && e->position >= LibraryDatabase::kMinResumeSeconds ? e->position : 0;
-    if (!m_session.playSource(e->source, start, rememberEpisode))
+    if (!m_session.playSource(e->source, e->resumeAt(), rememberEpisode))
         return;
     // The player's episode list, and the subtitle add-ons, as when the
     // stream is picked from the item's page (resuming skipped them).
@@ -273,16 +289,6 @@ double Library::progress(const QString& key) const
     return m_progress->value(key, -1);
 }
 
-namespace {
-
-// The season label CatalogBrowser::videos() shows for an episode.
-QString seasonLabel(const VideoEntry& v)
-{
-    return v.season > 0 ? QStringLiteral("Season %1").arg(v.season) : QStringLiteral("Specials");
-}
-
-} // namespace
-
 QList<PlayContext> Library::detailVideos(const QString& season, const QString& videoId) const
 {
     QList<PlayContext> out;
@@ -295,7 +301,7 @@ QList<PlayContext> Library::detailVideos(const QString& season, const QString& v
         return out;
     }
     for (const VideoEntry& v : detail->videos)
-        if (season.isEmpty() ? v.id == videoId : seasonLabel(v) == season)
+        if (season.isEmpty() ? v.id == videoId : v.seasonLabel() == season)
             out << PlayContext{detail->preview, v};
     return out;
 }
@@ -327,10 +333,7 @@ void Library::setWatched(const QList<PlayContext>& videos, bool watched)
     m_storage.recordAll(entries);
 }
 
-void Library::setWatched(const QString& videoId, bool watched)
-{
-    setWatched(detailVideos({}, videoId), watched);
-}
+void Library::setWatched(const QString& videoId, bool watched) { setWatched(detailVideos({}, videoId), watched); }
 
 void Library::setSeasonWatched(const QString& season, bool watched)
 {
@@ -415,7 +418,7 @@ QString Library::exportTo(const QUrl& file, bool everything) const
 {
     const auto mode = everything ? LibraryDatabase::ExportMode::Full : LibraryDatabase::ExportMode::Shareable;
     if (const QString error = writeFile(pickedPath(file), m_storage.exportJson(mode)); !error.isEmpty())
-        return QStringLiteral("Could not save the file (%1).").arg(error);
+        return words("Could not save the file (%1).").arg(error);
     qCInfo(lcStorage).noquote() << "Exported to" << pickedPath(file);
     return {};
 }
@@ -427,11 +430,11 @@ std::optional<QByteArray> readExport(const QString& path, QString* error)
 {
     QFile in(path);
     if (!in.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("Could not open the file (%1).").arg(in.errorString());
+        *error = words("Could not open the file (%1).").arg(in.errorString());
         return std::nullopt;
     }
     if (in.size() > 256 * 1024 * 1024) {
-        *error = QStringLiteral("That file is too large to be an export.");
+        *error = words("That file is too large to be an export.");
         return std::nullopt;
     }
     return in.readAll();

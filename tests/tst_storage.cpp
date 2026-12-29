@@ -6,8 +6,10 @@
 #include "FakeTarget.h"
 #include "Library.h"
 #include "PlaybackSession.h"
+#include "ReleaseCalendar.h"
 #include "LibraryDatabase.h"
 #include "SourceAdapter.h"
+#include "TrackMemory.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -46,6 +48,60 @@ public:
         done({s});
     }
 };
+
+// An adapter whose shows are looked up by id; an unknown one does not answer.
+class DatedShows : public SourceAdapter
+{
+public:
+    QHash<QString, QList<VideoEntry>> shows;
+    QStringList asked;
+    QString id() const override { return QStringLiteral("dated"); }
+    QString name() const override { return QStringLiteral("Dated"); }
+    QList<CatalogRef> catalogs() const override { return {}; }
+    void fetchCatalog(const CatalogRef&, const QString&, int, CatalogDone done) override { done({}, {}); }
+    void fetchMeta(const MetaPreview& item, MetaDone done) override
+    {
+        asked << item.id;
+        if (!shows.contains(item.id))
+            return done(std::nullopt, QStringLiteral("no answer"));
+        MetaDetail d;
+        d.preview = item;
+        d.videos = shows.value(item.id);
+        done(d, {});
+    }
+    void fetchStreams(const QString&, const QString&, StreamsPart, std::function<void()> finished) override { finished(); }
+};
+
+// An adapter with one show of three episodes.
+class OneShow : public SourceAdapter
+{
+public:
+    QString id() const override { return QStringLiteral("shows"); }
+    QString name() const override { return QStringLiteral("Shows"); }
+    QList<CatalogRef> catalogs() const override { return {}; }
+    void fetchCatalog(const CatalogRef&, const QString&, int, CatalogDone done) override { done({}, {}); }
+    void fetchMeta(const MetaPreview& item, MetaDone done) override
+    {
+        MetaDetail d;
+        d.preview = item;
+        for (int e = 1; e <= 3; ++e)
+            d.videos << VideoEntry{QStringLiteral("tt9:1:%1").arg(e), QStringLiteral("Ep %1").arg(e), 1, e, {}, {}};
+        done(d, {});
+    }
+    void fetchStreams(const QString&, const QString&, StreamsPart, std::function<void()> finished) override { finished(); }
+};
+
+Track track(Track::Type type, int id, const QString& language, const QString& title, bool external = false, bool selected = false)
+{
+    Track t;
+    t.type = type;
+    t.id = id;
+    t.language = language;
+    t.title = title;
+    t.external = external;
+    t.selected = selected;
+    return t;
+}
 
 HistoryEntry episode(int n, double position, qint64 at, double duration = 1500)
 {
@@ -244,6 +300,97 @@ private slots:
         QTRY_VERIFY(target.sent(QStringLiteral("subtitleTrack+ https://subs.example/en.srt")));
     }
 
+    // The best track for an earlier pick: the language first ("eng" and
+    // "en" are one), then the same name, then where it came from.
+    void trackMatching()
+    {
+        using T = Track::Type;
+        const QList<Track> tracks = {
+            track(T::Audio, 1, QStringLiteral("jpn"), QStringLiteral("Japanese 5.1")),
+            track(T::Audio, 2, QStringLiteral("eng"), QStringLiteral("English Stereo")),
+            track(T::Audio, 3, QStringLiteral("en"), QStringLiteral("Commentary")),
+            track(T::Subtitle, 4, QStringLiteral("eng"), QStringLiteral("English")),
+            track(T::Subtitle, 5, QStringLiteral("eng"), QStringLiteral("Signs & Songs")),
+            track(T::Subtitle, 6, QStringLiteral("heb"), QStringLiteral("he.srt"), true),
+        };
+        TrackMemory::Pick commentary{false, QStringLiteral("eng"), QStringLiteral("Commentary"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Audio, commentary), 3);
+        TrackMemory::Pick english{false, QStringLiteral("en"), QStringLiteral("English 5.1"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Audio, english), 2);   // the first English one
+        TrackMemory::Pick signs{false, QStringLiteral("eng"), QStringLiteral("Signs & Songs"), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, signs), 5);
+        TrackMemory::Pick hebrew{false, QStringLiteral("Hebrew"), QStringLiteral("other.srt"), true, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, hebrew), 6);
+        TrackMemory::Pick french{false, QStringLiteral("fre"), QString(), false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, french), std::nullopt);   // none: leave it
+        TrackMemory::Pick off{true, {}, {}, false, false};
+        QCOMPARE(TrackMemory::bestMatch(tracks, T::Subtitle, off), -1);
+    }
+
+    // A pick in one episode is made again in the next; the person's own
+    // pick in an episode stays; with history off nothing is written.
+    void trackPicksCarryToTheNextEpisode()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        OneShow shows;
+        browser.addAdapter(&shows);
+        TrackMemory memory(storage, session, browser);
+        const MetaPreview show{QStringLiteral("shows"), {}, QStringLiteral("tt9"), QStringLiteral("series"), QStringLiteral("Show"), {}, {}, {}, {}};
+        using T = Track::Type;
+        auto play = [&](int n, const QList<Track>& tracks) {
+            session.open(QUrl(QStringLiteral("https://example.com/%1.mkv").arg(n)));
+            browser.setPlaying(show, QStringLiteral("tt9:1:%1").arg(n));
+            target.startPlaying(1500);
+            target.commands.clear();
+            emit target.tracksChanged(tracks);
+        };
+        play(1, {track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {}),
+                 track(T::Subtitle, 1, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QVERIFY(target.commands.isEmpty());   // nothing picked yet
+        session.setAudioTrack(2);
+        session.setSubtitleTrack(-1);
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().contains(QStringLiteral("shows:tt9")));
+
+        // Episode 2: Japanese audio (another id now), subtitles off.
+        play(2, {track(T::Audio, 5, QStringLiteral("jpn"), {}), track(T::Audio, 6, QStringLiteral("eng"), {}, false, true),
+                 track(T::Subtitle, 7, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QVERIFY(target.sent(QStringLiteral("audioTrack 5")));
+        QVERIFY(target.sent(QStringLiteral("subtitleTrack -1")));
+        // The person switches subtitles on in this episode: that stays, and
+        // becomes the pick for the next.
+        target.commands.clear();
+        session.setSubtitleTrack(7);
+        emit target.tracksChanged({track(T::Audio, 5, QStringLiteral("jpn"), {}, false, true),
+                                   track(T::Subtitle, 7, QStringLiteral("eng"), QStringLiteral("Full"), false, true)});
+        QCOMPARE(target.commands, QStringList{QStringLiteral("subtitleTrack 7")});
+
+        play(3, {track(T::Audio, 1, QStringLiteral("jpn"), {}, false, true),
+                 track(T::Subtitle, 3, QStringLiteral("eng"), QStringLiteral("Signs")),
+                 track(T::Subtitle, 4, QStringLiteral("eng"), QStringLiteral("Full"))});
+        QVERIFY(!target.sent(QStringLiteral("audioTrack")));   // already the one
+        QVERIFY(target.sent(QStringLiteral("subtitleTrack 4")));
+
+        // Clearing the history clears the picks.
+        Library library(storage, session, browser);
+        library.clearHistory();
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
+        // History off: kept for this run only, nothing written.
+        storage.setKeepsHistory(false);
+        play(4, {track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})});
+        session.setAudioTrack(2);
+        QVERIFY(storage.setting(TrackMemory::kSettingKey).toMap().isEmpty());
+        const QList<Track> next{track(T::Audio, 1, QStringLiteral("eng"), {}, false, true), track(T::Audio, 2, QStringLiteral("jpn"), {})};
+        play(5, next);
+        QVERIFY(target.sent(QStringLiteral("audioTrack 2")));
+        // Clearing the history clears those picks too.
+        library.clearHistory();
+        play(6, next);
+        QVERIFY(!target.sent(QStringLiteral("audioTrack 2")));
+    }
+
     // A private tracker's announce link carries a passkey: the export keeps
     // the magnet's info hash and file only, and the key still matches.
     void exportDropsMagnetTrackers()
@@ -263,7 +410,7 @@ private slots:
         QVERIFY(!json.contains("passkey123"));
         LibraryDatabase to({});
         QCOMPARE(to.importJson(json), QString());
-        QCOMPARE(to.resumePosition(magnet), 300.0);
+        QCOMPARE(to.findBySource(magnet)->resumeAt(), 300.0);
     }
 
     // A magnet without a v1 hash keeps no tracker either, and a torrent
@@ -615,7 +762,7 @@ private slots:
         // A magnet link resumes even though its stream URL is new this run.
         PlayableSource again = torrent;
         again.url = QUrl(QStringLiteral("http://127.0.0.1:6666/stream/abc"));
-        QCOMPARE(s.resumePosition(again), 90.0);
+        QCOMPARE(s.findBySource(again)->resumeAt(), 90.0);
     }
 
     void emptyListsAreRememberedAsSaved()
@@ -678,9 +825,9 @@ private slots:
         QVERIFY(!rows.at(1).upNext);
         QCOMPARE(s.continueWatching(1).size(), 1);
 
-        QCOMPARE(s.resumePosition(rows.at(0).entry.source), 120.0);
-        QCOMPARE(s.resumePosition(done.source), 0.0);
-        QCOMPARE(s.resumePosition(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {})), 0.0);
+        QCOMPARE(s.findBySource(rows.at(0).entry.source)->resumeAt(), 120.0);
+        QCOMPARE(s.findBySource(done.source)->resumeAt(), 0.0);
+        QCOMPARE(s.findBySource(PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/b.mp4")), {}))->resumeAt(), 0.0);
 
         s.forget(QStringLiteral("stremio:tt100"));
         QCOMPARE(s.history().size(), 3);
@@ -978,6 +1125,56 @@ private slots:
         QVERIFY(library.continueWatching().isEmpty());
     }
 
+    // The Library page's type, order and watched choices.
+    void librarySortsAndFilters()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        Library library(storage, session, browser);
+        const auto add = [&](const char* id, const char* type, const char* name) {
+            library.add(QVariantMap{{"adapter", "stremio"}, {"provider", "org.example"}, {"id", id}, {"type", type}, {"name", name}});
+        };
+        const auto watch = [&](const char* id, const char* type, qint64 at, bool finished) {
+            HistoryEntry e;
+            e.key = QStringLiteral("stremio:%1:%1").arg(QLatin1String(id));
+            e.adapter = QStringLiteral("stremio");
+            e.itemId = e.videoId = QLatin1String(id);
+            e.itemType = QLatin1String(type);
+            e.position = finished ? 1000 : 400;
+            e.duration = 1000;
+            e.updatedAt = at;
+            e.finished = finished;
+            storage.record(e);
+        };
+        const auto names = [&](const char* type, const char* order, const char* watched) {
+            QStringList out;
+            for (const QVariant& i : library.sortedItems(QLatin1String(type), QLatin1String(order), QLatin1String(watched)))
+                out << i.toMap().value("name").toString();
+            return out.join(QLatin1Char(','));
+        };
+        QCOMPARE(names("", "name", ""), QString());
+        add("m1", "movie", "Cat");
+        add("s1", "series", "Ant");
+        add("m2", "movie", "Bee");
+        add("m3", "movie", "Dog");
+        const QString asAdded = names("", "added", "");
+        QCOMPARE(library.itemCount(), 4);
+        QCOMPARE(names("", "name", ""), QStringLiteral("Ant,Bee,Cat,Dog"));
+        QCOMPARE(names("movie", "name", ""), QStringLiteral("Bee,Cat,Dog"));
+        QCOMPARE(names("", "name", "watched"), QString());
+
+        watch("m1", "movie", 2000, true);
+        watch("m2", "movie", 3000, false);   // half seen: not watched yet
+        watch("s1", "series", 1000, false);  // a show counts from its first episode
+        QCOMPARE(names("", "watched", ""), QStringLiteral("Bee,Cat,Ant,Dog"));
+        QCOMPARE(names("", "name", "watched"), QStringLiteral("Ant,Cat"));
+        QCOMPARE(names("", "name", "unwatched"), QStringLiteral("Bee,Dog"));
+        QCOMPARE(names("movie", "watched", "unwatched"), QStringLiteral("Bee,Dog"));
+        QCOMPARE(names("", "added", ""), asAdded);
+    }
+
     void libraryResumesAMagnetLinkByWhatItWasOpenedFrom()
     {
         LibraryDatabase storage({});
@@ -1166,6 +1363,91 @@ private slots:
     }
 
     // Forgetting a show takes all of its episodes and nothing else.
+    // The calendar asks for the library's series, keeps the dates near
+    // today, and asks again only when they are old.
+    void calendarOfEpisodes()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("db.sqlite"));
+        const QDate today(2026, 12, 28);
+        DatedShows shows;
+        shows.shows.insert(QStringLiteral("a"), {{QStringLiteral("a:1:1"), QStringLiteral("Old"), 1, 1, QStringLiteral("2020-01-01"), {}},
+                                                 {QStringLiteral("a:2:1"), QStringLiteral("Back"), 2, 1, QStringLiteral("2026-12-28"), {}},
+                                                 {QStringLiteral("a:2:2"), QStringLiteral("Next"), 2, 2, QStringLiteral("2027-01-04"), {}},
+                                                 {QStringLiteral("a:2:3"), QStringLiteral("Some day"), 2, 3, {}, {}}});
+        const auto item = [](const char* id, const char* type) {
+            LibraryItem i;
+            i.adapter = QStringLiteral("dated");
+            i.itemId = QString::fromLatin1(id);
+            i.type = QString::fromLatin1(type);
+            i.name = QStringLiteral("Show ") + i.itemId;
+            return i;
+        };
+        const auto episodes = [](const QVariantList& days, int d) { return days.at(d).toMap().value("episodes").toList(); };
+        {
+            LibraryDatabase storage(file);
+            CatalogBrowser browser(nullptr);
+            browser.addAdapter(&shows);
+            ReleaseCalendar calendar(storage, browser);
+            calendar.setToday(today);
+            storage.addToLibrary(item("a", "series"));
+            storage.addToLibrary(item("silent", "series"));
+            storage.addToLibrary(item("film", "movie"));
+            QCOMPARE(calendar.showCount(), 2);
+            QVERIFY(shows.asked.isEmpty());   // only once the page opens
+            calendar.refresh();
+            QVERIFY(!calendar.loading());
+            QCOMPARE(calendar.failed(), 1);
+            QStringList asked = shows.asked;
+            asked.sort();
+            QCOMPARE(asked, (QStringList{QStringLiteral("a"), QStringLiteral("silent")}));
+
+            // December 2026 starts on a Tuesday: a page from Sunday the 29th.
+            const QVariantList days = calendar.month(2026, 12, 0);
+            QCOMPARE(days.size(), 42);
+            QCOMPARE(days.first().toMap().value("date").toDate(), QDate(2026, 11, 29));
+            QVERIFY(!days.first().toMap().value("inMonth").toBool());
+            QVERIFY(days.at(29).toMap().value("today").toBool());
+            QCOMPARE(episodes(days, 29).size(), 1);
+            QCOMPARE(episodes(days, 29).first().toMap().value("title").toString(), QStringLiteral("Back"));
+            QCOMPARE(episodes(days, 36).size(), 1);   // 4 January, on the same page
+            QCOMPARE(calendar.month(2026, 12, 1).first().toMap().value("date").toDate(), QDate(2026, 11, 30));
+            QVERIFY(calendar.month(2026, 13, 0).isEmpty());
+        }
+        shows.asked.clear();
+        LibraryDatabase storage(file);
+        CatalogBrowser browser(nullptr);
+        browser.addAdapter(&shows);
+        ReleaseCalendar calendar(storage, browser);
+        calendar.setToday(today);
+        QCOMPARE(episodes(calendar.month(2026, 12, 0), 29).size(), 1);   // kept from the last time
+        calendar.refresh();
+        QCOMPARE(shows.asked, QStringList{QStringLiteral("silent")});     // the other is fresh
+        calendar.refresh(true);
+        QCOMPARE(shows.asked.size(), 3);
+        // Out of the library: its dates are not kept.
+        storage.removeFromLibrary(QStringLiteral("dated:a"));
+        QVERIFY(episodes(calendar.month(2026, 12, 0), 29).isEmpty());
+        QVERIFY(!storage.setting(ReleaseCalendar::kSettingKey).toMap().contains(QStringLiteral("dated:a")));
+    }
+
+    // A trailer leaves no trace in the history.
+    void trailersAreNotRecorded()
+    {
+        LibraryDatabase storage({});
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        Library library(storage, session, browser);
+        PlayableSource trailer = PlayableSource::fromUrl(QUrl(QStringLiteral("https://example.com/trailer.mp4")), QStringLiteral("A (trailer)"));
+        trailer.unrecorded = true;
+        QVERIFY(session.playSource(trailer));
+        target.startPlaying(120);
+        emit target.positionChanged(60);
+        session.stop();
+        QVERIFY(storage.history().isEmpty());
+    }
+
     void forgetTakesOneShow()
     {
         LibraryDatabase storage({});

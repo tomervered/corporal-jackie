@@ -14,8 +14,8 @@ T.ComboBox {
     Behavior on scale { enabled: Theme.animations; NumberAnimation { duration: 120 } }
     font.pixelSize: Theme.big ? Theme.s(15) : Theme.bodySize
     implicitHeight: Theme.big ? Theme.s(39) : Theme.controlHeight
-    leftPadding: Theme.s(16)
-    rightPadding: Theme.s(36)
+    leftPadding: Theme.s(mirrored ? 36 : 16)
+    rightPadding: Theme.s(mirrored ? 16 : 36)
     Accessible.name: (label !== "" ? label + " " : "") + displayText
     // OK (a remote, a gamepad's A) or Enter opens the list; inside it the
     // arrows pick and OK takes the pick. A closed list keeps its value
@@ -38,22 +38,18 @@ T.ComboBox {
     contentItem: Item {
         implicitWidth: (labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0) + valueText.implicitWidth
         implicitHeight: valueText.implicitHeight
-        Text {
+        PlainText {
             id: labelText
-            textFormat: Text.PlainText
             visible: control.label !== ""
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
             text: control.label
             font.pixelSize: control.font.pixelSize - Theme.s(2)
             color: control.tvFocus ? Theme.canvas : Theme.muted
             opacity: control.tvFocus ? 0.7 : 1
         }
-        Text {
+        PlainText {
             id: valueText
-            textFormat: Text.PlainText
-            x: labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0
-            width: parent.width - x
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: labelText.visible ? labelText.implicitWidth + Theme.s(8) : 0; right: parent.right; verticalCenter: parent.verticalCenter }
             text: control.displayText
             font.pixelSize: control.font.pixelSize
             font.weight: Font.DemiBold
@@ -62,7 +58,7 @@ T.ComboBox {
         }
     }
     indicator: Icon {
-        x: control.width - width - Theme.s(12)
+        x: control.mirrored ? Theme.s(12) : control.width - width - Theme.s(12)
         y: (control.height - height) / 2
         name: "chevronDown"
         size: Theme.s(15)
@@ -82,8 +78,7 @@ T.ComboBox {
         required property int index
         width: ListView.view ? ListView.view.width : implicitWidth
         highlighted: control.highlightedIndex === index
-        contentItem: Text {
-            textFormat: Text.PlainText
+        contentItem: PlainText {
             text: Array.isArray(control.model) ? entry.modelData : (control.textRole ? entry.modelData[control.textRole] : entry.modelData)
             font: control.font
             color: control.currentIndex === entry.index ? Theme.link : Theme.text

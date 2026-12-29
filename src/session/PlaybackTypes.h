@@ -2,13 +2,7 @@
 // Plain types shared by the PlaybackSession, every playback target, and the UI.
 // See docs/TARGET_CONTRACT.md.
 
-#include <QFlags>
-#include <QList>
-#include <QMap>
-#include <QMetaType>
-#include <QObject>
-#include <QString>
-#include <QUrl>
+#include "Common.h"
 
 namespace cj {
 Q_NAMESPACE
@@ -99,9 +93,11 @@ struct SubtitleSource {
 // The one record every source adapter produces (Step 5), so the PlaybackSession never
 // cares where an item came from.
 struct PlayableSource {
-    enum class Kind { LocalFile, Http, Torrent };
+    // Archive: a file inside RAR, ZIP or TAR volumes (on the web or here);
+    // Usenet: a post an NZB names. Both play as cjpack:// (src/packed).
+    enum class Kind { LocalFile, Http, Torrent, Archive, Usenet };
 
-    QUrl url;               // file://, http(s)://, magnet: or torrent://
+    QUrl url;               // file://, http(s)://, magnet:, torrent:// or cjpack://
     QString title;          // shown in the UI; the target may report a better one
     Kind kind = Kind::LocalFile;
     QMap<QString, QString> headers;   // HTTP request headers the server needs
@@ -114,6 +110,8 @@ struct PlayableSource {
     QString origin;         // the text it was opened from (a magnet link, say) when a
                             // resolver turned it into another URL; empty otherwise
 
+    bool unrecorded = false;  // a trailer: watch history and resuming leave it out
+
     // A source for a plain link or path: the kind follows from the URL.
     static PlayableSource fromUrl(const QUrl& url, const QString& title)
     {
@@ -122,7 +120,7 @@ struct PlayableSource {
         s.title = title;
         const QString scheme = url.scheme().toLower();
         s.kind = url.isLocalFile() ? Kind::LocalFile
-               : (scheme == QLatin1String("magnet") || scheme == QLatin1String("torrent")) ? Kind::Torrent
+               : (scheme == "magnet"_L1 || scheme == "torrent"_L1) ? Kind::Torrent
                : Kind::Http;
         return s;
     }
@@ -140,7 +138,7 @@ struct SubtitleStyle {
     Q_PROPERTY(bool restyleAll MEMBER restyleAll)
 public:
     QString font;                    // a font family; empty = the player's default
-    QString color = QStringLiteral("#FFFFFF");
+    QString color = u"#FFFFFF"_s;
     double outline = 3;              // thickness of the dark outline, 0 = none
     int background = 0;              // opacity of a dark box behind the text, 0-100
     bool restyleAll = false;         // also restyle subtitles that bring their own look (ASS)
@@ -161,9 +159,9 @@ struct Track {
     bool isPicture() const  // a subtitle drawn as pictures (PGS, DVD, DVB), not text; mpv's names
     {
         static const QStringList pictures = {
-            QStringLiteral("hdmv_pgs_subtitle"), QStringLiteral("pgssub"), QStringLiteral("dvd_subtitle"),
-            QStringLiteral("dvdsub"), QStringLiteral("dvb_subtitle"), QStringLiteral("dvbsub"),
-            QStringLiteral("xsub"), QStringLiteral("vobsub")};
+            u"hdmv_pgs_subtitle"_s, u"pgssub"_s, u"dvd_subtitle"_s,
+            u"dvdsub"_s, u"dvb_subtitle"_s, u"dvbsub"_s,
+            u"xsub"_s, u"vobsub"_s};
         return type == Type::Subtitle && pictures.contains(codec.toLower());
     }
 };

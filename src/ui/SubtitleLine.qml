@@ -24,9 +24,8 @@ Item {
     // drawn once; nothing here costs anything between two lines.
     Repeater {
         model: line.outline > 0 ? 8 : 0
-        Text {
+        PlainText {
             required property int index
-            textFormat: Text.PlainText
             x: letters.x + Math.round(Math.cos(index * Math.PI / 4) * line.outline)
             y: letters.y + Math.round(Math.sin(index * Math.PI / 4) * line.outline)
             width: letters.width
@@ -37,9 +36,8 @@ Item {
             color: "black"
         }
     }
-    Text {
+    PlainText {
         id: letters
-        textFormat: Text.PlainText
         width: Math.round(parent.width * 0.9)
         x: Math.round((parent.width - width) / 2)
         y: Math.round(Math.min(line.picture.y + line.picture.height, parent.height) - 130 * line.unit - height)

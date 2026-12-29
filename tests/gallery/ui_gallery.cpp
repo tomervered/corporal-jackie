@@ -15,19 +15,27 @@
 //   CJ_GALLERY_ONLY   player: only the player's pictures (mock-ups 13 to 17);
 //                     detail: only a film's details with its streams
 //                     startup: only the first-run screen (mock-ups start-1..3)
+//                     new: only the add-on store, the calendar, the trailer
+//                     button, a poster's preview and the language setting
+//   CJ_GALLERY_MIRROR 1: also lists what does not turn for a right-to-left
+//                     language (MirrorCheck.h)
+//   CJ_GALLERY_CUT    1: also lists the texts that do not fit and end in "…"
+//   CJ_GALLERY_LANG   the app's language (en, he, ...; default en)
 //
 // The interface size is set through a property, so the same file also builds
 // against a version of the app from before the setting existed.
 
 #include "PlayerApplication.h"
+#include "AddonStore.h"
 #include "CatalogBrowser.h"
+#include "ReleaseCalendar.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+#include "MirrorCheck.h"
 
 #include <functional>
 #include "InputRouter.h"
-#include "FilePicker.h"
-#include "KeyedListModel.h"
+#include "PlayerRing.h"
 #include "Library.h"
 #include "LibraryDatabase.h"
 #include "PlaybackSession.h"
@@ -217,6 +225,53 @@ class UiGallery : public QObject
         shoot(QStringLiteral("startup-all-on"));
     }
 
+    // The add-on store, the calendar, the trailer button, a poster's preview
+    // and the language setting.
+    template<typename Shoot>
+    static void newPictures(QQuickWindow* window, PlayerApplication& core, QQuickItem* pages, const Shoot& shoot, const QString& layout)
+    {
+        std::function<QQuickItem*(QQuickItem*, const QString&)> look = [&](QQuickItem* i, const QString& name) -> QQuickItem* {
+            if (i->objectName() == name && i->isVisible())
+                return i;
+            for (QQuickItem* c : i->childItems())
+                if (QQuickItem* f = look(c, name))
+                    return f;
+            return nullptr;
+        };
+        auto find = [&](const char* name) { return look(window->contentItem(), QString::fromLatin1(name)); };
+        QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("addons"))));
+        QTRY_VERIFY(find("addonsStoreTab"));
+        QVERIFY(QMetaObject::invokeMethod(find("addonsStoreTab"), "clicked"));
+        QTRY_VERIFY(!core.browser().property("store").value<AddonStore*>()->property("entries").toList().isEmpty());
+        shoot(QStringLiteral("addon-store"));
+        core.calendar().refresh(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!core.calendar().property("loading").toBool(), 15000);
+        QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("calendar"))));
+        shoot(QStringLiteral("calendar"));
+        QVERIFY(QMetaObject::invokeMethod(pages, "openSettingsAt", Q_ARG(QVariant, QStringLiteral("Appearance"))));
+        shoot(QStringLiteral("settings-language"));
+        QVERIFY(QMetaObject::invokeMethod(window, "toggleSettings"));
+        QVERIFY(QMetaObject::invokeMethod(pages, "openDiscover"));
+        QTRY_VERIFY(!core.browser().property("items").toList().isEmpty());
+        QTest::qWait(500);
+        if (layout == QLatin1String("desktop")) {
+            QQuickItem* tile = nullptr;
+            QQuickItem* grid = find("discoverGrid");
+            QVERIFY(grid);
+            QVERIFY(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, tile), Q_ARG(int, 0)));
+            QQuickItem* card = window->findChild<QQuickItem*>(QStringLiteral("discoverPreview"));
+            QVERIFY(tile && card);
+            QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 0)));
+            QTRY_VERIFY_WITH_TIMEOUT(card->property("shown").toBool() && card->opacity() == 1, 5000);
+            shoot(QStringLiteral("discover-preview"));
+            QVERIFY(QMetaObject::invokeMethod(card, "close"));
+        }
+        QVERIFY(QMetaObject::invokeMethod(&core.browser(), "openItem", Q_ARG(int, 0)));
+        QVERIFY(QMetaObject::invokeMethod(pages, "go", Q_ARG(QVariant, QStringLiteral("detail"))));
+        QTRY_VERIFY(!core.browser().detailLoading());
+        shoot(QStringLiteral("detail-trailer"));
+    }
+
     // The player (mock-ups 13 to 17): a film with chapters and tracks, its
     // cards one by one, then an episode of Tidewater and its Episodes card.
     template<typename Shoot>
@@ -225,8 +280,11 @@ class UiGallery : public QObject
     {
         FakeVideoSurface::still() = poster(QString(), 9, 1280, 720, false);
         PlaybackSession& session = core.session();
-        QQuickItem* bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"));
-        QVERIFY(bar);
+        // The bar is made after the window's first frame (Main.qml).
+        QQuickItem* bar = nullptr;
+        QTRY_VERIFY((bar = window->findChild<QQuickItem*>(QStringLiteral("controlBar"))));
+        auto* ring = bar->property("ring").value<PlayerRing*>();
+        QVERIFY(ring);
         auto controls = [&] { QVERIFY(QMetaObject::invokeMethod(window, "showControls")); };
         auto panel = [&](const char* name) {
             QVERIFY(QMetaObject::invokeMethod(bar, "closePanel"));
@@ -296,14 +354,14 @@ class UiGallery : public QObject
         }
         // A remote or pad: the ring on Play (a TV: Play turns white), and
         // elsewhere one step right of it.
-        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("up"))));
+        ring->move(QStringLiteral("up"));
         if (layout != QLatin1String("tv"))
-            QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+            ring->move(QStringLiteral("right"));
         controls();
         shoot(QStringLiteral("player-remote-ring"));
         if (layout == QLatin1String("phone")) {
             // A double tap on the right: the skip mark alone.
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
             // (Set by hand: the real cue's timer ends before the picture.)
             window->setProperty("tapTotal", 30);
             window->setProperty("tapSide", 1);
@@ -319,7 +377,7 @@ class UiGallery : public QObject
             shoot(QStringLiteral("player-rotate-portrait"));
             window->setProperty("playWay", QStringLiteral("auto"));
         }
-        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        ring->clear();
         if (layout != QLatin1String("desktop")) {
             // The volume button's three looks: muted, 100 and 150.
             emit target.volumeChanged(0, true);
@@ -346,9 +404,9 @@ class UiGallery : public QObject
         bar->setProperty("tracksTab", QStringLiteral("audio"));
         shoot(QStringLiteral("player-audio-tab"));
         // A remote or pad inside the card: the ring on its first row.
-        QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+        ring->move(QStringLiteral("down"));
         shoot(QStringLiteral("player-card-ring"));
-        QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+        ring->clear();
         bar->setProperty("tracksTab", QStringLiteral("subtitles"));
         session.setProperty("upscaler", QStringLiteral("nvidia"));
         panel("settings");
@@ -375,12 +433,12 @@ class UiGallery : public QObject
             if (*tab)
                 bar->setProperty("tracksTab", QString::fromLatin1(tab));
             for (int i = 0; i < downs; ++i)
-                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("down"))));
+                ring->move(QStringLiteral("down"));
             for (int i = 0; i < rights; ++i)
-                QVERIFY(QMetaObject::invokeMethod(bar, "padMove", Q_ARG(QVariant, QStringLiteral("right"))));
+                ring->move(QStringLiteral("right"));
             controls();
             shoot(shotName);
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
         };
         bar->setProperty("tracksTab", QStringLiteral("style"));
         for (const char* c : {"subSize", "subColor", "subOutline", "subBackground", "subFont"})
@@ -416,10 +474,10 @@ class UiGallery : public QObject
             std::sort(shown.begin(), shown.end(), [](QQuickItem* a, QQuickItem* b) { return a->mapToScene({}).x() < b->mapToScene({}).x(); });
             if (nth >= shown.size())
                 return;   // not on this layout (a PC's cards have no X)
-            QVERIFY(QMetaObject::invokeMethod(bar, "padSet", Q_ARG(QVariant, QVariant::fromValue(shown.at(nth)))));
+            ring->set(shown.at(nth));
             controls();
             shoot(shotName);
-            QVERIFY(QMetaObject::invokeMethod(bar, "padClear"));
+            ring->clear();
         };
         ringOn("tracks", "subtitles", "audioTab", 0, QStringLiteral("menu-ring-tab"));
         ringOn("tracks", "subtitles", "panelClose", 0, QStringLiteral("menu-ring-close"));
@@ -487,6 +545,20 @@ class UiGallery : public QObject
         panel("chapters");
         shoot(QStringLiteral("player-series-chapters-open"));
         panel("");
+        // The last 30 seconds: the next episode's card, with the bar and
+        // without, and counting down with "Play next episode by itself" on.
+        emit target.chaptersChanged({});
+        target.movePosition(3100);
+        controls();
+        shoot(QStringLiteral("player-up-next"));
+        window->setProperty("controlsVisible", false);
+        QTest::qWait(300);
+        shoot(QStringLiteral("player-up-next-bar-hidden"));
+        core.preferences().setAutoNextEpisode(true);
+        QTest::qWait(100);
+        shoot(QStringLiteral("player-up-next-countdown"));
+        core.preferences().setAutoNextEpisode(false);
+        target.movePosition(1260);
         session.stop();
         target.setState(PlaybackState::Idle);
         QTRY_VERIFY(!session.hasMedia());
@@ -505,11 +577,8 @@ private slots:
         // CJ_GALLERY_GL=1 draws with OpenGL instead (Mesa under Xvfb).
         if (!qEnvironmentVariableIsSet("CJ_GALLERY_GL"))
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-        qmlRegisterType<FakeVideoSurface>("CorporalJackie.Player", 1, 0, "VideoSurface");
-        qmlRegisterType<KeyedListModel>("CorporalJackie.Player", 1, 0, "KeyedList");
-        qmlRegisterType<FilePicker>("CorporalJackie.Player", 1, 0, "FilePicker");
-        qmlRegisterUncreatableType<PlaybackSession>("CorporalJackie.Player", 1, 0, "Session", QStringLiteral("app's"));
-        qmlRegisterUncreatableMetaObject(cj::staticMetaObject, "CorporalJackie.Player", 1, 0, "Playback", QStringLiteral("enums"));
+        qmlRegisterType<FakeVideoSurface>(PlayerApplication::kQmlModule, 1, 0, "VideoSurface");
+        PlayerApplication::registerQmlTypes();
 
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -520,6 +589,7 @@ private slots:
             {"id", "org.example.gallery"}, {"version", "1.0.0"}, {"name", "Example Films"},
             {"types", QJsonArray{"movie", "series"}}, {"idPrefixes", QJsonArray{"ex"}},
             {"resources", QJsonArray{"catalog", "meta", "stream"}},
+            {"behaviorHints", QJsonObject{{"configurable", true}}},   // the Configure button
         };
         QJsonArray catalogs;
         const QJsonArray genres{"Drama", "Comedy", "Thriller", "Sci-Fi", "Family", "Western"};
@@ -564,6 +634,7 @@ private slots:
                     meta["description"] = "An invented film for these pictures.";
                     meta["cast"] = QJsonArray{"Ada Merrow", "Tomas Hale", "June Okafor", "Eli Vance", "Mara Lind", "Per Holt"};
                     meta["director"] = QJsonArray{"Nora Quill"};
+                    meta["trailers"] = QJsonArray{QJsonObject{{"source", "dQw4w9WgXcQ"}, {"type", "Trailer"}}};
                 }
                 // Tidewater: two seasons of invented episodes with stills
                 // (the player's Episodes card).
@@ -580,7 +651,9 @@ private slots:
                             a.filePath = stillFile;
                             server.set(QStringLiteral("/img/%1.png").arg(still), a);
                             const QString videoId = QStringLiteral("%1:%2:%3").arg(itemId).arg(season).arg(e);
+                            const QDate out = QDate::currentDate().addDays((season - 2) * 200 + (e - 3) * 5);
                             videos.append(QJsonObject{{"id", videoId}, {"season", season}, {"episode", e},
+                                                      {"released", out.toString(Qt::ISODate) + QStringLiteral("T00:00:00.000Z")},
                                                       {"title", season == 2 ? names[e - 1] : QStringLiteral("Chapter %1").arg(e)},
                                                       {"thumbnail", server.base() + QStringLiteral("/img/%1.png").arg(still)}});
                             server.setJson(QStringLiteral("/g/stream/series/%1.json").arg(videoId),
@@ -589,6 +662,17 @@ private slots:
                         }
                     meta.insert("videos", videos);
                     meta.insert("runtime", "52 min");
+                }
+                // The other series: this season's episodes, a week apart (the
+                // calendar).
+                if (QByteArrayView(type) == "series" && !meta.contains("videos")) {
+                    QJsonArray videos;
+                    for (int e = 1; e <= 8; ++e)
+                        videos.append(QJsonObject{{"id", QStringLiteral("%1:1:%2").arg(itemId).arg(e)}, {"season", 1}, {"episode", e},
+                                                  {"title", QStringLiteral("Chapter %1").arg(e)},
+                                                  {"released", QDate::currentDate().addDays((e - 4) * 7 + i % 5).toString(Qt::ISODate)
+                                                               + QStringLiteral("T00:00:00.000Z")}});
+                    meta.insert("videos", videos);
                 }
                 metas.append(meta);
                 server.setJson(QStringLiteral("/g/meta/%1/%2.json").arg(QString::fromLatin1(type), itemId),
@@ -643,6 +727,27 @@ private slots:
         FakeTarget target;
         core.start(&target, torrents, false);
         core.addons().uninstallDefaults();
+        core.preferences().setLanguage(qEnvironmentVariable("CJ_GALLERY_LANG", QStringLiteral("en")));
+        // The add-on store's directory: invented add-ons.
+        {
+            QJsonArray listed;
+            const struct { const char* id; const char* name; const char* what; QJsonArray gives; bool p2p, setup; } made[] = {
+                {"open-shorts", "Open Shorts", "Short films their makers gave away for free, in 40 languages.", {"catalog", "meta", "stream"}, false, false},
+                {"town-archive", "Town Archive", "Newsreels and home movies from city archives.", {"catalog", "meta", "stream"}, false, false},
+                {"subs-together", "Subtitles Together", "Subtitles written by volunteers, for films and series.", {"subtitles"}, false, true},
+                {"seed-library", "Seed Library", "Public domain films shared by people with BitTorrent.", {"stream"}, true, false},
+                {"air-dates", "Air Dates", "When the next episode is on, for 9,000 series.", {"meta"}, false, false},
+                {"night-radio", "Night Radio", "Radio plays from 1930 to 1960.", {"catalog", "stream"}, false, false},
+                {"stage-door", "Stage Door", "Recorded theatre from small companies.", {"catalog", "meta", "stream"}, false, true},
+            };
+            for (const auto& a : made)
+                listed.append(QJsonObject{{"transportName", "http"}, {"transportUrl", QStringLiteral("https://%1.example/manifest.json").arg(QString::fromLatin1(a.id))},
+                                          {"manifest", QJsonObject{{"id", QStringLiteral("org.example.") + QString::fromLatin1(a.id)}, {"version", "1.0.0"}, {"name", a.name},
+                                                                   {"description", a.what}, {"resources", a.gives}, {"types", QJsonArray{"movie"}},
+                                                                   {"behaviorHints", QJsonObject{{"p2p", a.p2p}, {"configurable", a.setup}, {"configurationRequired", a.setup}}}}}});
+            server.setJson(QStringLiteral("/store.json"), QJsonDocument(QJsonObject{{"addons", listed}}).toJson(QJsonDocument::Compact));
+            core.browser().property("store").value<AddonStore*>()->setDirectory(QUrl(server.base() + QStringLiteral("/store.json")));
+        }
         const bool startupOnly = qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("startup");
         if (!startupOnly)
             core.preferences().choosePrivacy(false, false, false, false);
@@ -718,8 +823,17 @@ private slots:
         QQuickItem* pages = window->findChild<QQuickItem*>(QStringLiteral("pages"));
         QVERIFY(pages);
 
+        const std::unique_ptr<QObject> themeHolder(test::themeOf(engine));
+        QObject* theme = themeHolder->property("theme").value<QObject*>();
         auto shoot = [&](const QString& page) {
             QTest::qWait(1500);   // posters load, the resize double buffer settles
+            // CJ_GALLERY_MIRROR=1: also say what does not turn for Hebrew.
+            if (qEnvironmentVariableIntValue("CJ_GALLERY_MIRROR") == 1 && pages->isVisible())
+                for (const QString& line : test::notMirrored(window, pages, theme))
+                    qInfo().noquote() << "MIRROR" << page << line;
+            if (qEnvironmentVariableIntValue("CJ_GALLERY_CUT") == 1)
+                for (const QString& text : test::cutShort(window->contentItem()))
+                    qInfo().noquote() << "CUT" << page << text;
             QVERIFY(window->grabWindow().save(QDir(out).filePath(size.at(0) + QLatin1Char('-') + page + QStringLiteral(".png"))));
         };
         QVERIFY(QMetaObject::invokeMethod(pages, "goTop", Q_ARG(QVariant, QStringLiteral("home"))));
@@ -757,6 +871,10 @@ private slots:
             for (int i = 0; i < 12; ++i)   // the rows' heights are known only once shown
                 QVERIFY(QMetaObject::invokeMethod(list, "scrollTo", Q_ARG(QVariant, 1e6)));
             shoot(QStringLiteral("detail-streams-end"));
+            return;
+        }
+        if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("new")) {
+            newPictures(window, core, pages, shoot, layout);
             return;
         }
         if (qEnvironmentVariable("CJ_GALLERY_ONLY") == QLatin1String("player")) {
@@ -890,6 +1008,7 @@ private slots:
             QTRY_VERIFY(!core.browser().streamsLoading());
             shoot(QStringLiteral("detail-streams"));
         }
+        newPictures(window, core, pages, shoot, layout);
         playerPictures(window, core, target, server.base(), shoot, layout);
         if (qEnvironmentVariableIsSet("CJ_GALLERY_PATHS"))
             qInfo().noquote() << server.paths().join(QLatin1Char('\n'));

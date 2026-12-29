@@ -1,5 +1,4 @@
 #include "MpvPlayer.h"
-#include "Logging.h"
 
 #include <mpv/client.h>
 
@@ -57,18 +56,18 @@ QString MpvPlayer::keyName(int key, Qt::KeyboardModifiers modifiers, const QStri
     QString base;
     bool shiftInName = false;  // printable keys carry Shift in the character itself
     if (modifiers.testFlag(Qt::KeypadModifier) && key >= Qt::Key_0 && key <= Qt::Key_9) {
-        base = QStringLiteral("KP%1").arg(key - Qt::Key_0);
+        base = u"KP%1"_s.arg(key - Qt::Key_0);
     } else if (modifiers.testFlag(Qt::KeypadModifier) && keypad.contains(key)) {
         base = QLatin1String(keypad.value(key));
     } else if (named.contains(key)) {
         base = QLatin1String(named.value(key));
         shiftInName = true;
     } else if (key == Qt::Key_Backtab) {
-        base = QStringLiteral("TAB");
+        base = u"TAB"_s;
         shiftInName = true;
         modifiers |= Qt::ShiftModifier;
     } else if (key >= Qt::Key_F1 && key <= Qt::Key_F24) {
-        base = QStringLiteral("F%1").arg(key - Qt::Key_F1 + 1);
+        base = u"F%1"_s.arg(key - Qt::Key_F1 + 1);
         shiftInName = true;
     } else if (key >= Qt::Key_A && key <= Qt::Key_Z) {
         // From the key, not the text: with a Hebrew (or any non-Latin)
@@ -89,8 +88,8 @@ QString MpvPlayer::keyName(int key, Qt::KeyboardModifiers modifiers, const QStri
     }
     if (base.isEmpty())
         return {};
-    if (base == QLatin1String("#"))
-        base = QStringLiteral("SHARP");  // "#" starts a comment in input.conf
+    if (base == "#"_L1)
+        base = u"SHARP"_s;  // "#" starts a comment in input.conf
 
     // Qt on macOS reports Cmd as Control and Control as Meta; mpv calls
     // Cmd "Meta", as it does the Windows key elsewhere.
@@ -102,10 +101,10 @@ QString MpvPlayer::keyName(int key, Qt::KeyboardModifiers modifiers, const QStri
     const bool meta = modifiers.testFlag(Qt::MetaModifier);
 #endif
     QString name;
-    if (ctrl) name += QLatin1String("Ctrl+");
-    if (modifiers.testFlag(Qt::AltModifier)) name += QLatin1String("Alt+");
-    if (meta) name += QLatin1String("Meta+");
-    if (shiftInName && modifiers.testFlag(Qt::ShiftModifier)) name += QLatin1String("Shift+");
+    if (ctrl) name += "Ctrl+"_L1;
+    if (modifiers.testFlag(Qt::AltModifier)) name += "Alt+"_L1;
+    if (meta) name += "Meta+"_L1;
+    if (shiftInName && modifiers.testFlag(Qt::ShiftModifier)) name += "Shift+"_L1;
     return name + base;
 }
 

@@ -1,12 +1,7 @@
 #pragma once
 
-#include <QByteArray>
-#include <QList>
+#include "Common.h"
 #include <QRect>
-#include <QString>
-
-#include <functional>
-#include <utility>
 
 // Android-only glue for mpv: FFmpeg's MediaCodec decoder and mpv's AudioTrack
 // output call into Java, so they need the app's Java VM and context first.
@@ -31,6 +26,10 @@ void askAndroidStorage();
 
 // The app steps behind the home screen (Activity.moveTaskToBack).
 void leaveAndroidApp();
+
+// Android's "Open with" list for a web link to a video (an ACTION_VIEW
+// intent of type video/*, in a chooser). False if it could not be shown.
+bool openAndroidWith(const QString& url, const QString& title);
 
 // Keeps the screen on while a video plays (FLAG_KEEP_SCREEN_ON on the window).
 void keepAndroidScreenOn(bool on);

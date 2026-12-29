@@ -17,7 +17,7 @@ Column {
 
     // "" = every video; "downloads" = the download folder; else a folder's path.
     property string place: ""
-    readonly property var places: [["", "All videos"], ["downloads", "Downloads"]]
+    readonly property var places: [["", qsTr("All videos")], ["downloads", qsTr("Downloads")]]
         .concat(browser.folders.map(f => [f, nameOf(f)]))
     onPlacesChanged: if (!places.some(p => p[0] === place)) place = ""
     function nameOf(path) {
@@ -45,11 +45,14 @@ Column {
             id: placeFlick
             anchors { left: parent.left; right: buttons.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
             height: placeRow.height
-            contentWidth: placeRow.width
+            contentWidth: Math.max(width, placeRow.width)
+            // The first place is at the right there: start from it.
+            onContentWidthChanged: if (Theme.rtl) contentX = contentWidth - width
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             Row {
                 id: placeRow
+                anchors.left: parent.left
                 spacing: Theme.s(8)
                 Repeater {
                     model: localPage.places
@@ -71,24 +74,24 @@ Column {
                 objectName: "removeFolder"
                 visible: localPage.ownFolder
                 iconName: "trash"
-                text: localPage.width < Theme.s(700) ? "" : "Remove folder"
-                Accessible.name: "Remove this folder"
+                text: localPage.width < Theme.s(700) ? "" : qsTr("Remove folder")
+                Accessible.name: qsTr("Remove this folder")
                 onClicked: browser.removeFolder(localPage.place)
             }
             AppButton {
                 objectName: "openDownloadFolder"
                 visible: localPage.place === "downloads" && Qt.platform.os !== "android"
                 iconName: "folder"
-                text: localPage.width < Theme.s(700) ? "" : "Open folder"
-                Accessible.name: "Open the download folder"
+                text: localPage.width < Theme.s(700) ? "" : qsTr("Open folder")
+                Accessible.name: qsTr("Open the download folder")
                 onClicked: downloads.openFolder()
             }
             AppButton {
                 id: addFolderButton
                 objectName: "addFolder"
                 iconName: "plus"
-                text: localPage.width < Theme.s(420) || nav.phone ? "" : "Add folder"   // a phone: "+" only (mock-up 10)
-                Accessible.name: "Add a folder with videos"
+                text: localPage.width < Theme.s(420) || nav.phone ? "" : qsTr("Add folder")   // a phone: "+" only (mock-up 10)
+                Accessible.name: qsTr("Add a folder with videos")
                 onClicked: folderDialog.open()
             }
         }
@@ -96,11 +99,11 @@ Column {
     Muted {
         width: localPage.inner
         visible: text !== ""
-        text: browser.scanning ? "Scanning…"
+        text: browser.scanning ? qsTr("Scanning…")
             : localPage.shown.length > 0 ? ""
-            : browser.folders.length === 0 && localPage.place === "" ? "No videos yet. Add a folder: its videos show up here and as lists on Home and in Discover."
-            : localPage.place === "downloads" ? "Videos you download, in " + downloads.folder + ", show up here."
-            : "No videos in this folder."
+            : browser.folders.length === 0 && localPage.place === "" ? qsTr("No videos yet. Add a folder: its videos show up here and as lists on Home and in Discover.")
+            : localPage.place === "downloads" ? qsTr("Videos you download, in %1, show up here.").arg(downloads.folder)
+            : qsTr("No videos in this folder.")
     }
 
     ListView {
@@ -144,7 +147,7 @@ Column {
                 Column {
                     anchors { left: thumb.right; leftMargin: Theme.s(14); right: playIcon.left; rightMargin: Theme.s(12); verticalCenter: parent.verticalCenter }
                     spacing: Theme.s(2)
-                    Text { textFormat: Text.PlainText; width: parent.width; text: video.modelData.title; color: card.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
+                    PlainText { width: parent.width; text: video.modelData.title; color: card.ink; font.pixelSize: Theme.big ? Theme.s(16) : Theme.bodySize; font.weight: Theme.big ? Font.Bold : Font.DemiBold; elide: Text.ElideRight }
                     Muted { width: parent.width; text: video.modelData.detail; elide: Text.ElideMiddle; maximumLineCount: 1; color: card.dim; font.pixelSize: Theme.big ? Theme.s(15) : Theme.smallSize + 1 }
                 }
                 Icon { id: playIcon; anchors { right: parent.right; verticalCenter: parent.verticalCenter } name: "play"; size: Theme.s(Theme.big ? 21 : 18); color: card.ink }
@@ -165,13 +168,13 @@ Column {
         id: dropHint
         width: localPage.inner
         visible: Qt.platform.os !== "android"   // no drag and drop on phones and TVs
-        text: "Or drop video files, subtitle files or magnet links on this window."
+        text: qsTr("Or drop video files, subtitle files or magnet links on this window.")
     }
 
     FilePicker {
         id: folderDialog
         mode: FilePicker.Folder
-        title: "Add a folder with videos"
+        title: qsTr("Add a folder with videos")
         onAccepted: browser.addFolder(selected)
     }
 }

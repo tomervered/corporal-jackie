@@ -9,6 +9,11 @@ endfunction()
 
 cj_add_test(tst_common)
 
+# Every text of the app in each of its languages.
+cj_add_test(tst_languages)
+target_link_libraries(tst_languages PRIVATE cj_app)
+target_compile_definitions(tst_languages PRIVATE CJ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+
 # Session against the fake target: no mpv needed.
 cj_add_test(tst_session FakeTarget.h)
 target_link_libraries(tst_session PRIVATE cj_session)
@@ -59,6 +64,12 @@ target_link_libraries(tst_storage PRIVATE cj_storage cj::sqlite)
 # between runs, defaults, import, old settings; preferences and caches.
 cj_add_test(tst_app FakeTarget.h)
 target_link_libraries(tst_app PRIVATE cj_app)
+
+# Gamepads through SDL3 itself, with a pretend pad.
+if(TARGET SDL3::SDL3)
+    cj_add_test(tst_gamepad)
+    target_link_libraries(tst_gamepad PRIVATE cj_app SDL3::SDL3)
+endif()
 
 # Downloads to a chosen folder: torrents (in order, and the normal way) from
 # local seeders, web links from a fake server.
@@ -146,4 +157,18 @@ add_executable(loopback_probe diag/loopback_probe.cpp)
 target_link_libraries(loopback_probe PRIVATE cj::libtorrent)
 if(WIN32)
     target_compile_definitions(loopback_probe PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+
+# Archives and Usenet (src/packed): RAR/ZIP/TAR readers, yEnc, NZB, a fake
+# news server, web volumes, and a RAR played in mpv.
+cj_add_test(tst_cast)
+target_link_libraries(tst_cast PRIVATE cj_cast cj_session Qt6::Network)
+
+cj_add_test(tst_packed ArchiveWriters.h FakeHttpServer.h)
+target_link_libraries(tst_packed PRIVATE cj_packed cj_sources cj_targets cj::mpv Qt6::Network)
+target_compile_definitions(tst_packed PRIVATE CJ_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+find_package(ZLIB QUIET)
+if(ZLIB_FOUND)
+    target_link_libraries(tst_packed PRIVATE ZLIB::ZLIB)
+    target_compile_definitions(tst_packed PRIVATE CJ_HAVE_ZLIB)
 endif()

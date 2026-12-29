@@ -18,15 +18,6 @@
 
 #include "JsonFetcher.h"
 
-#include <QElapsedTimer>
-#include <QHash>
-#include <QObject>
-#include <QPointer>
-#include <QVector>
-
-#include <functional>
-#include <memory>
-
 namespace cj {
 
 class JspClient : public QObject
@@ -68,6 +59,7 @@ private:
     };
     struct Attempt;
     JsonFetcher* fetcherFor(const QString& sourceId);
+    bool isOver(const std::shared_ptr<Attempt>& attempt);
     void start(const std::shared_ptr<Attempt>& attempt);
     void handle(const std::shared_ptr<Attempt>& attempt, const QString& base, const JsonFetcher::Reply& reply);
     void complete(const std::shared_ptr<Attempt>& attempt, const QJsonObject& data, const QString& error, bool stale);

@@ -2,10 +2,7 @@
 // Plain types shared by the stream broker and its callers. No libtorrent here,
 // so the transports layer can include this without pulling libtorrent in.
 
-#include <QString>
-#include <QStringList>
-#include <QtGlobal>
-#include <algorithm>
+#include "Common.h"
 
 namespace cj {
 

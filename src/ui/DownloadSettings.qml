@@ -3,16 +3,16 @@ import CorporalJackie.Player   // FilePicker
 
 SettingsGroup {
     objectName: "downloadsGroup"
-    title: "Downloads"
+    title: qsTr("Downloads")
     SettingActions {
-        title: Theme.tenFoot ? "Download folder" : "Download Folder"
-        detail: downloads.folder + "\nVideos you download are saved here, apart from the torrent cache."
+        title: Theme.tenFoot ? qsTr("Download folder") : qsTr("Download Folder")
+        detail: downloads.folder + "\n" + qsTr("Videos you download are saved here, apart from the torrent cache.")
         // A TV: "Download folder   Movies  ›", OK picks another (Tomer,
         // 2026-12-15: the Change… button was not a TV row).
         tvValue: downloads.folder.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || downloads.folder
-        AppButton { text: "Change…"; Accessible.name: "Change download folder"; onClicked: downloadFolderPicker.open() }
+        AppButton { text: qsTr("Change…"); Accessible.name: qsTr("Change download folder"); onClicked: downloadFolderPicker.open() }
         AppButton {
-            text: "Default"
+            text: qsTr("Default")
             visible: downloads.customFolder && !Theme.tenFoot
             onClicked: downloads.resetFolder()
         }
@@ -20,25 +20,26 @@ SettingsGroup {
     // A TV: a quiet heading over the rows, as the mock-up's (Tomer,
     // 2026-12-15: the small link-coloured label did not fit there).
     SectionLabel {
-        section: Theme.tenFoot ? "ADVANCED" : "Advanced"
+        section: Theme.tenFoot ? qsTr("ADVANCED") : qsTr("Advanced")
         color: Theme.tenFoot ? Theme.muted : Theme.link
         font.pixelSize: Theme.tenFoot ? Theme.s(13) : Theme.bodySize
         font.letterSpacing: Theme.tenFoot ? Theme.s(1.5) : 0
+        width: parent.width
         leftPadding: Theme.tenFoot ? Theme.s(24) : 0
+        rightPadding: leftPadding
         topPadding: Theme.tenFoot ? Theme.s(18) : Theme.s(14)
     }
     SettingSwitch {
         objectName: "normalTorrentsToggle"
-        title: "Download torrents in standard mode"
-        detail: "Prioritize rare pieces and save directly to the download folder. Completed downloads can continue seeding. When disabled, prioritize sequential downloading to allow playback before the download finishes."
-        checked: downloads.normalTorrents
-        onToggled: on => downloads.normalTorrents = on
+        title: qsTr("Download torrents in standard mode")
+        detail: qsTr("Prioritize rare pieces and save directly to the download folder. Completed downloads can continue seeding. When disabled, prioritize sequential downloading to allow playback before the download finishes.")
+        store: downloads; key: "normalTorrents"
     }
 
     FilePicker {
         id: downloadFolderPicker
         mode: FilePicker.Folder
-        title: "Choose where downloads are saved"
+        title: qsTr("Choose where downloads are saved")
         onAccepted: downloads.setFolder(selected)
     }
 }

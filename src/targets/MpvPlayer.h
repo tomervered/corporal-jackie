@@ -1,17 +1,8 @@
 #pragma once
 #include "PlaybackTarget.h"
 
-#include <QByteArray>
-#include <QHash>
 #include <QSize>
-#include <QUrl>
-#include <atomic>
-#include <cstdint>
-#include <memory>
-#include <mutex>
-#include <optional>
 #include <span>
-#include <vector>
 
 class QTemporaryFile;
 class QTimer;
@@ -49,6 +40,8 @@ public:
 
     // The raw handle, only for the render bridge in this layer.
     mpv_handle* handle() const { return m_mpv; }
+    // The web reader mpv's own links go through, for the app's other readers.
+    ScopedHttp& http() const { return *m_http; }
 
     // Whether to play in Mode::NativeWindow: the person's setting, unless
     // CJ_NATIVE_VIDEO=on or off says otherwise. Windows only; Android

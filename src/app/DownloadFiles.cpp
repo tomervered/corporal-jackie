@@ -1,12 +1,6 @@
 #include "DownloadFiles.h"
 #include "Downloads.h"
 
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QRegularExpression>
-#include <mutex>
-
 namespace cj {
 namespace {
 
@@ -16,7 +10,7 @@ std::mutex nameLock;
 // Names Windows keeps for devices, with or without an extension.
 bool reservedOnWindows(const QString& name)
 {
-    static const QRegularExpression re(QStringLiteral("^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$"),
+    static const QRegularExpression re(u"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$"_s,
                                        QRegularExpression::CaseInsensitiveOption);
     return re.match(name).hasMatch();
 }
@@ -33,9 +27,9 @@ QString availablePath(const QDir& folder, const QString& name, const QString& ou
         extension = QLatin1Char('.') + info.suffix();
 
     for (int copy = 1; copy < 1000; ++copy) {
-        const QString filename = copy == 1 ? base + extension : QStringLiteral("%1 (%2)%3").arg(base).arg(copy).arg(extension);
+        const QString filename = copy == 1 ? base + extension : u"%1 (%2)%3"_s.arg(base).arg(copy).arg(extension);
         const QString path = folder.filePath(filename);
-        const QString part = path + QStringLiteral(".part");
+        const QString part = path + u".part"_s;
         if (!QFileInfo::exists(path) && (part == ourPart || !QFileInfo::exists(part)))
             return path;
     }
@@ -50,7 +44,7 @@ QString downloadFiles::begin(const QString& folder, const QString& name)
     const QString path = availablePath(QDir(folder), name);
     if (path.isEmpty())
         return {};
-    QFile part(path + QStringLiteral(".part"));
+    QFile part(path + u".part"_s);
     return part.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? part.fileName() : QString();
 }
 
@@ -71,7 +65,7 @@ QString Downloads::safeFileName(const QString& name, const QString& fallback)
     QString out;
     out.reserve(n.size());
     for (const QChar c : n) {
-        if (c.unicode() < 32 || c == QChar(0x7f) || QStringLiteral("<>:\"|?*").contains(c))
+        if (c.unicode() < 32 || c == QChar(0x7f) || u"<>:\"|?*"_s.contains(c))
             out += QLatin1Char('_');
         else
             out += c;
@@ -80,7 +74,7 @@ QString Downloads::safeFileName(const QString& name, const QString& fallback)
     while (!out.isEmpty() && (out.endsWith(QLatin1Char('.')) || out.endsWith(QLatin1Char(' '))))
         out.chop(1);
     out = out.trimmed();
-    if (out.isEmpty() || out == QLatin1String("..") || out == QLatin1String("."))
+    if (out.isEmpty() || out == ".."_L1 || out == "."_L1)
         out = fallback;
     if (reservedOnWindows(out))
         out.prepend(QLatin1Char('_'));

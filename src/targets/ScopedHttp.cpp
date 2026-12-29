@@ -2,27 +2,15 @@
 
 #include "LinkRules.h"
 
-#include "Logging.h"
-
-#include <QMetaObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QPointer>
-#include <QRegularExpression>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QThread>
-#include <QTimer>
 
 #include <mpv/client.h>
 #include <mpv/stream_cb.h>
-
-#include <chrono>
-#include <condition_variable>
-#include <cstring>
-#include <functional>
-#include <vector>
 
 namespace cj {
 
@@ -32,10 +20,10 @@ constexpr qsizetype kBufferBytes = 4 * 1024 * 1024;  // read ahead of mpv, per s
 constexpr qint64 kChunk = 256 * 1024;
 // How much of a file's start is checked before mpv may read any of it.
 constexpr qsizetype kHeadBytes = 4096;
-const QString kPrefix = QStringLiteral("cj");
+const QString kPrefix = u"cj"_s;
 std::atomic<int> g_stallTimeoutMs{30000};
 
-bool isUserAgent(const QString& name) { return name.compare(QLatin1String("User-Agent"), Qt::CaseInsensitive) == 0; }
+bool isUserAgent(const QString& name) { return name.compare("User-Agent"_L1, Qt::CaseInsensitive) == 0; }
 
 // Credentials written into a link (user:password@) become an Authorization
 // header, so they get the same scoping as every other credential and the
@@ -53,10 +41,10 @@ QMap<QString, QString> credentialsOf(const QUrl& url, QMap<QString, QString> hea
     if (!url.userName().isEmpty() || !url.password().isEmpty()) {
         bool hasAuthorization = false;
         for (auto it = headers.cbegin(); it != headers.cend(); ++it)
-            hasAuthorization |= it.key().compare(QLatin1String("Authorization"), Qt::CaseInsensitive) == 0;
+            hasAuthorization |= it.key().compare("Authorization"_L1, Qt::CaseInsensitive) == 0;
         if (!hasAuthorization) {
             const QByteArray pair = (url.userName(QUrl::FullyDecoded) + QLatin1Char(':') + url.password(QUrl::FullyDecoded)).toUtf8();
-            headers.insert(QStringLiteral("Authorization"), QStringLiteral("Basic ") + QString::fromLatin1(pair.toBase64()));
+            headers.insert(u"Authorization"_s, u"Basic "_s + QString::fromLatin1(pair.toBase64()));
         }
     }
     return headers;
@@ -73,7 +61,7 @@ QUrl withoutUserInfo(QUrl url)
 HttpOrigin originOf(const QUrl& url)
 {
     const QString scheme = url.scheme().toLower();
-    const int fallback = scheme == QLatin1String("https") ? 443 : scheme == QLatin1String("http") ? 80 : -1;
+    const int fallback = scheme == "https"_L1 ? 443 : scheme == "http"_L1 ? 80 : -1;
     return {scheme, url.host().toLower(), url.port(fallback)};
 }
 
@@ -191,7 +179,7 @@ void pull(const StreamPtr& s, quint64 id)
                 qCWarning(lcTargets).noquote() << "Refusing" << logging::redactUrl(s->url)
                                                << ": it is a list of other files (mpv EDL or CUE)";
                 dropReply(*s);
-                failLocked(*s, QStringLiteral("a list of other files"));
+                failLocked(*s, u"a list of other files"_s);
                 return;
             }
             s->headChecked = true;
@@ -199,7 +187,7 @@ void pull(const StreamPtr& s, quint64 id)
     }
     if (s->maxBytes >= 0 && s->position + (s->buffer.size() - s->readAt) > s->maxBytes) {
         dropReply(*s);
-        failLocked(*s, QStringLiteral("larger than %1 bytes").arg(s->maxBytes));
+        failLocked(*s, u"larger than %1 bytes"_s.arg(s->maxBytes));
         return;
     }
     if (s->replyFinished && reply->bytesAvailable() == 0) {
@@ -234,9 +222,9 @@ void onHeaders(const StreamPtr& s, QNetworkReply* reply, quint64 id, const QUrl&
         dropReply(*s);
         const QUrl next = hop.resolved(target);
         if (target.isEmpty() || !links::isWebLink(next))
-            return failLocked(*s, QStringLiteral("HTTP %1 to a link that is not a web link").arg(status));
+            return failLocked(*s, u"HTTP %1 to a link that is not a web link"_s.arg(status));
         if (hops >= ScopedHttp::kMaxRedirects)
-            return failLocked(*s, QStringLiteral("too many redirects"));
+            return failLocked(*s, u"too many redirects"_s);
         // The credentials go no further once a hop leaves their origin.
         const bool keep = credentials && originOf(next) == s->origin;
         if (credentials && !keep && !s->headers.isEmpty())
@@ -248,16 +236,16 @@ void onHeaders(const StreamPtr& s, QNetworkReply* reply, quint64 id, const QUrl&
         return;
     }
     if (status != 200 && status != 206)
-        return failLocked(*s, QStringLiteral("HTTP %1").arg(status));
+        return failLocked(*s, u"HTTP %1"_s.arg(status));
 
     qint64 total = -1;
     bool ranged = false;
     if (status == 206) {
-        static const QRegularExpression range(QStringLiteral(R"(bytes\s+(\d+)-(\d+)/(\d+|\*))"));
+        static const QRegularExpression range(uR"(bytes\s+(\d+)-(\d+)/(\d+|\*))"_s);
         const auto m = range.match(QString::fromLatin1(reply->rawHeader("Content-Range")));
         if (!m.hasMatch() || m.captured(1).toLongLong() != offset)
-            return failLocked(*s, QStringLiteral("the server answered a different range"));
-        if (m.captured(3) != QLatin1String("*"))
+            return failLocked(*s, u"the server answered a different range"_s);
+        if (m.captured(3) != "*"_L1)
             total = m.captured(3).toLongLong();
         ranged = true;
     } else {
@@ -269,7 +257,7 @@ void onHeaders(const StreamPtr& s, QNetworkReply* reply, quint64 id, const QUrl&
         s->skip = offset;  // Range ignored: the whole file came back
     }
     if (s->maxBytes >= 0 && total > s->maxBytes)
-        return failLocked(*s, QStringLiteral("larger than %1 bytes").arg(s->maxBytes));
+        return failLocked(*s, u"larger than %1 bytes"_s.arg(s->maxBytes));
     if (total >= 0)
         s->size = total;
     s->seekable = ranged && s->size >= 0;
@@ -392,7 +380,7 @@ int64_t readFn(void* cookie, char* buf, uint64_t nbytes)
             && !s->ended && s->error.isEmpty()) {
             qCWarning(lcTargets).noquote() << "No data from" << logging::redactUrl(s->url) << "for"
                                            << ScopedHttp::stallTimeoutMs() << "ms; giving up";
-            s->error = QStringLiteral("stalled");
+            s->error = u"stalled"_s;
             return -1;
         }
     }
@@ -455,7 +443,6 @@ void closeFn(void* cookie)
 }
 
 } // namespace
-
 
 // --- The relay ----------------------------------------------------------------
 //
@@ -593,7 +580,7 @@ private:
         // "bytes=N-" is what mpv and FFmpeg send for a seek, "bytes=N-M" what
         // FFmpeg sends for an HLS byte-range segment. Any other form (several
         // ranges, a suffix) gets the whole file, which HTTP allows.
-        static const QRegularExpression oneRange(QStringLiteral(R"(^bytes=(\d+)-(\d*)$)"));
+        static const QRegularExpression oneRange(uR"(^bytes=(\d+)-(\d*)$)"_s);
         const auto m = oneRange.match(QString::fromLatin1(range));
         if (m.hasMatch()) {
             bool ok = false;
@@ -676,7 +663,7 @@ private:
             }
             if (s->seekable)
                 head += "Accept-Ranges: bytes\r\n";
-            if (!s->contentType.isEmpty() && links::isSafeHeader(QStringLiteral("Content-Type"), QString::fromLatin1(s->contentType)))
+            if (!s->contentType.isEmpty() && links::isSafeHeader(u"Content-Type"_s, QString::fromLatin1(s->contentType)))
                 head += "Content-Type: " + s->contentType + "\r\n";
             head += "Connection: close\r\n\r\n";
             m_socket->write(head);
@@ -831,7 +818,7 @@ ScopedHttp::ScopedHttp()
     : m_aborted(std::make_shared<std::atomic<bool>>(false))
 {
     m_thread = new QThread;
-    m_thread->setObjectName(QStringLiteral("cj-http"));
+    m_thread->setObjectName(u"cj-http"_s);
     m_context = new QObject;
     m_context->moveToThread(m_thread);
     m_thread->start();
@@ -978,6 +965,87 @@ QUrl ScopedHttp::routeSubtitle(const QUrl& url, qint64 maxBytes)
     return routed;
 }
 
+// Starts the request and waits for its answer. nullptr when there is none.
+std::shared_ptr<ScopedHttp::Stream> ScopedHttp::openStream(const Route& route)
+{
+    auto s = std::make_shared<Stream>();
+    s->context = m_context;
+    s->aborted = m_aborted;
+    s->url = route.url;
+    s->origin = originOf(route.url);
+    s->headers = route.headers;
+    s->maxBytes = route.maxBytes;
+
+    {
+        std::lock_guard lock(m_mutex);
+        std::erase_if(m_streams, [](const auto& w) { return w.expired(); });
+        m_streams.push_back(s);
+    }
+
+    std::unique_lock lock(s->mutex);
+    restartLocked(s);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(stallTimeoutMs());
+    while (!s->responded && s->error.isEmpty() && !s->stopped()) {
+        if (s->wake.wait_until(lock, deadline) == std::cv_status::timeout) {
+            s->error = u"no answer"_s;
+            break;
+        }
+    }
+    if (!s->responded) {
+        if (!s->stopped())
+            qCWarning(lcTargets).noquote() << "Could not open" << logging::redactUrl(s->url) << ":" << s->error;
+        ++s->request;
+        QMetaObject::invokeMethod(m_context, [s] { dropReply(*s); }, Qt::QueuedConnection);
+        return nullptr;
+    }
+    return s;
+
+}
+
+namespace {
+
+// A web link as a ByteReader, with the same rules as for mpv (the same
+// stream code, read through the same functions).
+class HttpReader : public ByteReader
+{
+public:
+    explicit HttpReader(StreamPtr s) : m_cookie(new StreamPtr(std::move(s))) {}
+    ~HttpReader() override { closeFn(m_cookie); }
+    qint64 size() const override { const qint64 n = sizeFn(m_cookie); return n < 0 ? -1 : n; }
+    bool seek(qint64 offset) override { return seekFn(m_cookie, offset) == offset; }
+    qint64 read(char* data, qint64 maxBytes) override { return readFn(m_cookie, data, uint64_t(maxBytes)); }
+    void cancel() override { cancelFn(m_cookie); }
+    QString error() const override
+    {
+        const StreamPtr& s = *static_cast<StreamPtr*>(m_cookie);
+        std::lock_guard lock(s->mutex);
+        return s->error;
+    }
+    QByteArray contentType() const override
+    {
+        const StreamPtr& s = *static_cast<StreamPtr*>(m_cookie);
+        std::lock_guard lock(s->mutex);
+        return s->contentType;
+    }
+
+private:
+    void* m_cookie;
+};
+
+} // namespace
+
+ByteReaderPtr ScopedHttp::openReader(const QUrl& url, const QMap<QString, QString>& headers, qint64 maxBytes)
+{
+    if (!links::isWebLink(url))
+        return nullptr;
+    Route route;
+    route.url = withoutUserInfo(url);
+    route.headers = credentialsOf(url, headers);
+    route.maxBytes = maxBytes;
+    StreamPtr s = openStream(route);
+    return s ? std::make_unique<HttpReader>(std::move(s)) : nullptr;
+}
+
 int ScopedHttp::openCallback(void* self, char* uri, mpv_stream_cb_info* info)
 {
     return static_cast<ScopedHttp*>(self)->open(uri, info);
@@ -1006,37 +1074,9 @@ int ScopedHttp::open(const char* uri, mpv_stream_cb_info* info)
     if (!links::isWebLink(route.url))
         return MPV_ERROR_LOADING_FAILED;
 
-    auto s = std::make_shared<Stream>();
-    s->context = m_context;
-    s->aborted = m_aborted;
-    s->url = route.url;
-    s->origin = originOf(route.url);
-    s->headers = route.headers;
-    s->maxBytes = route.maxBytes;
-
-    {
-        std::lock_guard lock(m_mutex);
-        std::erase_if(m_streams, [](const auto& w) { return w.expired(); });
-        m_streams.push_back(s);
-    }
-
-    std::unique_lock lock(s->mutex);
-    restartLocked(s);
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(stallTimeoutMs());
-    while (!s->responded && s->error.isEmpty() && !s->stopped()) {
-        if (s->wake.wait_until(lock, deadline) == std::cv_status::timeout) {
-            s->error = QStringLiteral("no answer");
-            break;
-        }
-    }
-    if (!s->responded) {
-        if (!s->stopped())
-            qCWarning(lcTargets).noquote() << "Could not open" << logging::redactUrl(s->url) << ":" << s->error;
-        ++s->request;
-        QMetaObject::invokeMethod(m_context, [s] { dropReply(*s); }, Qt::QueuedConnection);
+    StreamPtr s = openStream(route);
+    if (!s)
         return MPV_ERROR_LOADING_FAILED;
-    }
-    lock.unlock();
 
     info->cookie = new StreamPtr(s);
     info->read_fn = readFn;

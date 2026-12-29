@@ -10,15 +10,9 @@
 
 #include "SourceAdapter.h"
 
-#include <QHash>
-#include <QObject>
-#include <QVariantList>
-
-#include <functional>
-#include <QVariantMap>
-
 namespace cj {
 
+class AddonStore;
 class LocalLibrary;
 class PlaybackSession;
 class StremioAdapter;
@@ -35,32 +29,42 @@ class CatalogBrowser : public QObject
     // The videos found in the folders and the download folder, for the Local page.
     Q_PROPERTY(QVariantList localVideos READ localVideos NOTIFY foldersChanged)
     Q_PROPERTY(QVariantList catalogs READ catalogs NOTIFY catalogsChanged)
-    Q_PROPERTY(int catalogIndex READ catalogIndex NOTIFY itemsChanged)
-    Q_PROPERTY(QString search READ search NOTIFY itemsChanged)
+    CJ_VALUE(int, catalogIndex, itemsChanged, -1)
+    CJ_VALUE(QString, search, itemsChanged)
     Q_PROPERTY(QStringList genres READ genres NOTIFY itemsChanged)
-    Q_PROPERTY(QString genre READ genre NOTIFY itemsChanged)
+    CJ_VALUE(QString, genre, itemsChanged)
     Q_PROPERTY(QStringList years READ years NOTIFY itemsChanged)
-    Q_PROPERTY(QString year READ year NOTIFY itemsChanged)
+    CJ_VALUE(QString, year, itemsChanged)
     // WikiMaze's own search (filters, whole title store); see WikiMazeSearch.h.
     Q_PROPERTY(QObject* wikimaze READ wikimaze CONSTANT)
+    // The add-ons to find and install; see AddonStore.h.
+    Q_PROPERTY(QObject* store READ store CONSTANT)
+    // A title's details shown in passing (Discover's preview): never moves
+    // the details page. Empty until preview() is answered.
+    Q_PROPERTY(QVariantMap previewDetail READ previewDetail NOTIFY previewChanged)
+    // A trailer plays: at its end the page it was opened from comes back.
+    Q_PROPERTY(bool trailerPlaying READ trailerPlaying NOTIFY trailerPlayingChanged)
     Q_PROPERTY(QVariantList homeRows READ homeRows NOTIFY homeChanged)
     Q_PROPERTY(QVariantList searchRows READ searchRows NOTIFY searchRowsChanged)
-    Q_PROPERTY(QString searchAllText READ searchAllText NOTIFY searchRowsChanged)
+    CJ_VALUE(QString, searchAllText, searchRowsChanged)
     Q_PROPERTY(QVariantList items READ items NOTIFY itemsChanged)
-    Q_PROPERTY(bool itemsLoading READ itemsLoading NOTIFY itemsChanged)
-    Q_PROPERTY(QString itemsError READ itemsError NOTIFY itemsChanged)
-    Q_PROPERTY(bool canLoadMore READ canLoadMore NOTIFY itemsChanged)
+    CJ_VALUE(bool, itemsLoading, itemsChanged)
+    CJ_VALUE(QString, itemsError, itemsChanged)
+    CJ_VALUE(bool, canLoadMore, itemsChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(QVariantList videos READ videos NOTIFY detailChanged)
     // An episode the details page should select once its list is there
     // (Continue Watching's next episode); "" for none. openPreview clears it.
-    Q_PROPERTY(QString focusVideoId READ focusVideoId NOTIFY detailChanged)
-    Q_PROPERTY(bool detailLoading READ detailLoading NOTIFY detailChanged)
-    Q_PROPERTY(QString detailError READ detailError NOTIFY detailChanged)
-    Q_PROPERTY(QString streamsTitle READ streamsTitle NOTIFY streamsChanged)
+    CJ_VALUE(QString, focusVideoId, detailChanged)
+    CJ_VALUE(bool, detailLoading, detailChanged)
+    CJ_VALUE(QString, detailError, detailChanged)
+    CJ_VALUE(QString, streamsTitle, streamsChanged)
     Q_PROPERTY(QVariantList streams READ streams NOTIFY streamsChanged)
-    Q_PROPERTY(bool streamsLoading READ streamsLoading NOTIFY streamsChanged)
-    Q_PROPERTY(QStringList streamProblems READ streamProblems NOTIFY streamsChanged)
+    Q_PROPERTY(int streamCount READ streamCount NOTIFY streamsChanged)
+    // The add-ons that found something, in the order they rank: name, count.
+    Q_PROPERTY(QVariantList streamProviders READ streamProviders NOTIFY streamsChanged)
+    CJ_VALUE(bool, streamsLoading, streamsChanged)
+    CJ_VALUE(QStringList, streamProblems, streamsChanged)
     // The series that is playing, for the episode list in the player. Empty
     // for a movie, a file or a link.
     Q_PROPERTY(QString playingShowName READ playingShowName NOTIFY playingShowChanged)
@@ -82,6 +86,9 @@ public:
 
     QVariantList addons() const;
     QObject* wikimaze() const;
+    QObject* store() const;
+    QVariantMap previewDetail() const { return m_preview ? detailMap(*m_preview) : QVariantMap(); }
+    bool trailerPlaying() const;
     bool installing() const { return m_installing > 0; }
     QStringList folders() const;
     bool scanning() const;
@@ -94,35 +101,27 @@ public:
     // whose ids may be private.
     void fetchAddonSubtitles(const QString& owner, const QString& type, const QString& videoId);
     QVariantList catalogs() const;
-    int catalogIndex() const { return m_catalogIndex; }
-    QString search() const { return m_search; }
     QStringList genres() const { return m_catalogs.value(m_catalogIndex).genres; }
-    QString genre() const { return m_genre; }
     QStringList years() const { return m_catalogs.value(m_catalogIndex).years; }
-    QString year() const { return m_year; }
     QVariantList homeRows() const { return rowsMap(m_homeRows); }
     QVariantList searchRows() const { return rowsMap(m_searchRows); }
-    QString searchAllText() const { return m_searchAllText; }
     QVariantList items() const;
-    bool itemsLoading() const { return m_itemsLoading; }
-    QString itemsError() const { return m_itemsError; }
-    bool canLoadMore() const { return m_canLoadMore; }
     QVariantMap detail() const;
     // The item on the details page, as the add-on sent it (nullopt: none yet).
     const std::optional<MetaDetail>& currentDetail() const { return m_detail; }
     QVariantList videos() const;
-    bool detailLoading() const { return m_detailLoading; }
-    QString detailError() const { return m_detailError; }
-    QString streamsTitle() const { return m_streamsTitle; }
     QVariantList streams() const;
-    bool streamsLoading() const { return m_streamsLoading; }
-    QStringList streamProblems() const { return m_streamProblems; }
+    int streamCount() const { return int(m_streams.size()); }
+    QVariantList streamProviders() const;
+    // The streams without those of some add-ons (by name), in an order:
+    // "best" (as they come), "seeders", "largest" or "smallest" (unknown
+    // sizes last). Ties stay best first.
+    Q_INVOKABLE QVariantList sortedStreams(const QString& order, const QStringList& hiddenProviders) const;
     QString playingShowName() const { return m_playingShow ? m_playingShow->preview.name : QString(); }
     QVariantList playingEpisodes() const;
     int playingEpisodeIndex() const;
     // The series of the episode playing, as its add-on sent it (nullopt: none).
     const std::optional<MetaDetail>& playingShow() const { return m_playingShow; }
-    QString focusVideoId() const { return m_focusVideoId; }
     void setFocusVideo(const QString& videoId)
     {
         m_focusVideoId = videoId;
@@ -151,16 +150,30 @@ public:
     Q_INVOKABLE void openRowItem(bool searchRow, int row, int index);
     // An item of the WikiMaze search row: its details.
     Q_INVOKABLE void openWikimazeItem(int index);
+    // A series' details for the calendar: straight from its add-on, kept nowhere here.
+    void fetchShow(const MetaPreview& item, SourceAdapter::MetaDone done);
+    // Fetches the details of items[index] into previewDetail; -1 clears it.
+    Q_INVOKABLE void preview(int index);
+    // Plays the best trailer of the open item, or of the previewed one: a
+    // video link in the player, a YouTube one by asking for its page.
+    Q_INVOKABLE void playTrailer(bool ofPreview = false);
     Q_INVOKABLE void loadMore();
     Q_INVOKABLE void openItem(int index);
     // Shows an item that is not in the list: one from the library or history.
     void openPreview(const MetaPreview& item);
+    // Shows an item whose details are already known (a Live TV channel).
+    void showDetail(const MetaDetail& detail);
     // A video of the open item (an episode), or -1 for the item itself (a movie).
     Q_INVOKABLE void openVideo(int index);
     Q_INVOKABLE void play(int streamIndex);
     // An episode of the series that is playing: its streams, as openVideo
     // finds them for the open item.
     Q_INVOKABLE void openPlayingEpisode(int index);
+    // Watch now on the next-episode card (or its countdown): the next
+    // streams opened go on with the release playing now. When one with the
+    // same add-on and binge group (Stremio's "bingeGroup" hint) turns up, it
+    // plays; when none does, the list stays for the person to pick from.
+    Q_INVOKABLE void followBinge();
     // Something started outside the browse panel (Continue Watching) is
     // this item's video: fetch its episodes for the player. Call after the
     // PlaybackSession has the new source.
@@ -200,6 +213,12 @@ signals:
     void playingShowChanged();
     // Short messages for the panel: "Example installed", "Not an add-on link".
     void notice(const QString& text, bool isError);
+    // An add-on to set up on its own page (in a browser) before installing.
+    void addonSetupNeeded(const QString& name, const QString& page);
+    void previewChanged();
+    void trailerPlayingChanged();
+    // A YouTube page to open in the browser, or in the YouTube app.
+    void openPageRequested(const QString& page);
     // A choice is about to be handed to the PlaybackSession, then was.
     void aboutToPlay(const cj::PlayContext& context);
     void playStarted(const QString& title);
@@ -208,7 +227,8 @@ private:
     // One list on the home page or in search results.
     struct Row
     {
-        int catalog = -1;   // index in m_catalogs
+        Row(int index, const CatalogRef& c) : catalog(index), name(c.name), type(c.type) {}
+        int catalog;   // index in m_catalogs
         QString name;
         QString type;
         QList<MetaPreview> items;
@@ -219,6 +239,10 @@ private:
     void fetchRows(QList<Row>* rows, quint64* gen, const QString& search, void (CatalogBrowser::*changed)());
     static void logHomeDone(const QList<Row>& rows, qint64 ms);
     void rebuildCatalogs();
+    // Details from the cache, or from the item's adapter (then cached).
+    void fetchDetail(const MetaPreview& item, SourceAdapter::MetaDone done);
+    const MetaDetail* cachedDetail(const MetaPreview& item) const;
+    static QVariantMap detailMap(const MetaDetail& detail);
     void fetchItems(bool append);
     SourceAdapter* adapterFor(const QString& id) const;
     QList<SourceAdapter*> adaptersAskedAbout(const QString& owner) const;
@@ -230,35 +254,29 @@ private:
     int m_installing = 0;
 
     QList<CatalogRef> m_catalogs;
-    int m_catalogIndex = -1;
-    QString m_search;
-    QString m_genre;
-    QString m_year;
     bool m_homeLoaded = false;  // loadHome() ran: later list changes reload it
     QStringList m_homeKeys;     // the catalogs the home rows were loaded for
     QList<Row> m_homeRows;
     quint64 m_homeGen = 0;
     QList<Row> m_searchRows;
-    QString m_searchAllText;
     QString m_searchType;
     WikiMazeSearch* m_wikimaze = nullptr;
     bool m_wikimazeRowsKept = true;   // the last search kept WikiMaze's own rows
     quint64 m_searchGen = 0;
     QList<MetaPreview> m_items;
-    bool m_itemsLoading = false;
-    QString m_itemsError;
-    bool m_canLoadMore = false;
     quint64 m_itemsGen = 0;
 
     std::optional<MetaDetail> m_detail;
     // Details already fetched this run, by adapter, type and id: opening a
     // title again shows them at once (memory only, at most kMetaCacheSize).
     QHash<QString, MetaDetail> m_metaCache;
-    bool m_detailLoading = false;
-    QString m_detailError;
     quint64 m_detailGen = 0;
+    std::optional<MetaDetail> m_preview;
+    quint64 m_previewGen = 0;
+    QUrl m_trailerUrl;   // the trailer last started
+    AddonStore* m_store = nullptr;
 
-    QString m_streamsTitle;
+    QVariantMap streamRow(int index) const;
     QString m_streamsType;
     QString m_streamsVideoId;
     std::function<QString(const QString&)> m_downloadedFile;
@@ -267,19 +285,26 @@ private:
     QString m_streamsAdapter;  // the adapter whose item the streams are for
     VideoEntry m_streamsVideo;
     QList<StreamOption> m_streams;
-    bool m_streamsLoading = false;
-    QStringList m_streamProblems;
     quint64 m_streamsGen = 0;
 
     // What play() last started, to keep the place when the user switches to
     // another source of the same video.
     QString m_playingVideoId;
     QUrl m_playingUrl;
+    // The release a stream belongs to: who lists it, and its binge group.
+    struct Release
+    {
+        QString provider;
+        QString group;
+    };
+    Release m_playingRelease;
+    std::optional<Release> m_followNext;   // asked by followBinge(), for the next openVideo()
+    std::optional<Release> m_following;    // looked for in the streams coming in now
+    void playFollowed();
 
     // The series of the video that plays, and where it plays from: another
     // source in the PlaybackSession clears it.
     std::optional<MetaDetail> m_playingShow;
-    QString m_focusVideoId;
     QUrl m_playingShowUrl;
     quint64 m_playingGen = 0;
 };

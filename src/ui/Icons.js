@@ -9,6 +9,8 @@ var paths = {
     picture: ["M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z", false],
     gamepad: ["M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01", false],
     shield: ["M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z", false],
+    calendar: ["M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4M8 14.5h.01M12 14.5h.01M16 14.5h.01", false],
+    film: ["M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4", false],
     history: ["M4 12a8 8 0 1 0 2.4-5.7M3.5 3.5v4h4M12 8v4l3 2", false],
     info: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 11v6M12 7.5v.5", false],
     magnet: ["M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4m4 0h4", false],
@@ -71,5 +73,9 @@ var paths = {
     // button (left folds it, right opens it).
     stripesLeft: ["M3 12 11 4.5h3.5L7 12l7.5 7.5H11zM10 12l8-7.5h3.5L14 12l7.5 7.5H18z", true],
     stripesRight: ["M21 12 13 4.5H9.5L17 12l-7.5 7.5H13zM14 12 6 4.5H2.5L10 12l-7.5 7.5H6z", true],
-    folder: ["M3 6h7l2 3h9v11H3z", false]
+    folder: ["M3 6h7l2 3h9v11H3z", false],
+    // A TV with its aerial: Live TV.
+    live: ["M3 8h18v12H3zM8 3l4 5 4-5", false],
+    // A screen with waves from its corner: Cast.
+    cast: ["M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a8 8 0 0 1 8 8M2 16a4 4 0 0 1 4 4", false, "M2 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0z"]
 };

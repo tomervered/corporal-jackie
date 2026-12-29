@@ -8,19 +8,8 @@
 // /stream/<info hash>/<file index>, so the Cast transport can reuse them.
 
 #include "BrokerTypes.h"
+#include "ByteReader.h"
 #include "PlaybackTypes.h"
-
-#include <QHash>
-#include <QObject>
-#include <QUrl>
-
-#include <atomic>
-#include <condition_variable>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <thread>
-#include <vector>
 
 struct mpv_handle;
 struct mpv_stream_cb_info;
@@ -75,6 +64,12 @@ public:
     void clearCache();
 
     static QString infoHashOf(const QUrl& torrentUrl);
+
+    // A torrent:// file as a reader, for a Cast device: blocks like mpv's
+    // open (finding peers, the file list), with the same rules (torrents
+    // must be on; moving to another item cancels it). nullptr and *why on
+    // failure. *fileName gets the file's name.
+    ByteReaderPtr openReader(const QUrl& url, QString* fileName, QString* why);
 
     // Tests: the engine listens on 127.0.0.1 only.
     bool loopbackOnly() const { return m_settings.loopbackOnly; }

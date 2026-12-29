@@ -207,6 +207,50 @@ private slots:
         QCOMPARE(t.last(), QStringLiteral("audioTrack 2"));
     }
 
+    // Casting: the item moves to the other target where it was, paused if
+    // it was, and this computer's volume comes back with it.
+    void playbackMovesBetweenTargets()
+    {
+        FakeTarget here;
+        FakeTarget tv(Capabilities{});
+        tv.ownVolume = true;
+        PlaybackSession s(&here);
+        QSignalSpy moved(&s, &PlaybackSession::targetChanged);
+        s.setVolume(120);
+        startItem(s, here);
+        here.movePosition(37);
+        here.setState(PlaybackState::Paused);
+
+        s.setTarget(&tv);
+        QCOMPARE(moved.size(), 1);
+        QVERIFY(here.sent(QStringLiteral("stop")));
+        QVERIFY(tv.sent(QStringLiteral("load file:///videos/movie.mkv 37")));
+        QVERIFY(!tv.sent(QStringLiteral("volume")));  // the TV keeps its own
+        QVERIFY(s.capabilityNames().isEmpty());
+        QCOMPARE(s.state(), PlaybackState::Loading);
+        // It was paused here: it pauses there once it plays.
+        tv.startPlaying(100);
+        QVERIFY(tv.sent(QStringLiteral("pause")));
+        tv.reportVolume(40, false);
+        QCOMPARE(s.volume(), 40.0);
+
+        here.commands.clear();
+        s.setTarget(&here);
+        QCOMPARE(moved.size(), 2);
+        QVERIFY(tv.sent(QStringLiteral("stop")));
+        QVERIFY(here.sent(QStringLiteral("volume 120")));
+        QCOMPARE(s.volume(), 120.0);
+        QVERIFY(here.sent(QStringLiteral("load file:///videos/movie.mkv")));
+        QVERIFY(s.capabilityNames().contains(QStringLiteral("Chapters")));
+
+        // Nothing playing: only the target changes.
+        PlaybackSession idle(&here);
+        tv.commands.clear();
+        idle.setTarget(&tv);
+        QVERIFY(!tv.sent(QStringLiteral("load")));
+        QCOMPARE(idle.state(), PlaybackState::Idle);
+    }
+
     void optionalFeaturesWhenSupported()
     {
         FakeTarget t;
@@ -234,10 +278,10 @@ private slots:
         QCOMPARE(s.subtitleStyle().color, QStringLiteral("#FFFFFF"));
         s.frameStep(false);
         QCOMPARE(t.last(), QStringLiteral("frameStep false"));
-        s.cycleAspectRatio();
+        s.setAspectRatio(QStringLiteral("16:9"));
         QCOMPARE(s.aspectRatio(), QStringLiteral("16:9"));
         QCOMPARE(t.last(), QStringLiteral("aspect 16:9"));
-        s.cycleCrop();
+        s.setCrop(QStringLiteral("16:9"));
         QCOMPARE(t.last(), QStringLiteral("crop 16:9"));
         s.setAspectRatio(QStringLiteral("21:9"));
         QCOMPARE(t.last(), QStringLiteral("aspect 21:9"));
@@ -274,9 +318,8 @@ private slots:
         s.setSubtitleScale(2);
         s.frameStep(true);
         s.screenshot();
-        s.toggleAbLoop();
-        s.cycleAspectRatio();
-        s.cycleCrop();
+        s.setAspectRatio(QStringLiteral("16:9"));
+        s.setCrop(QStringLiteral("16:9"));
         s.setEqualizer(QStringLiteral("hue"), 10);
         s.setHardwareDecoding(false);
         s.setUpscaler(QStringLiteral("fsr"));
@@ -362,23 +405,6 @@ private slots:
         emit t.upscalerStatusChanged(QStringLiteral("NVIDIA VSR off · this graphics card or driver could not run it"), true);
         QVERIFY(s.upscalerProblem());
         QCOMPARE(changed.count(), 2);
-    }
-
-    void abLoopCycle()
-    {
-        FakeTarget t;
-        PlaybackSession s(&t);
-        startItem(s, t);
-        t.movePosition(10);
-        s.toggleAbLoop();
-        QCOMPARE(s.abLoopA(), 10.0);
-        QCOMPARE(s.abLoopB(), -1.0);
-        t.movePosition(20);
-        s.toggleAbLoop();
-        QCOMPARE(t.last(), QStringLiteral("abLoop 10 20"));
-        s.toggleAbLoop();
-        QCOMPARE(t.last(), QStringLiteral("abLoop -1 -1"));
-        QCOMPARE(s.abLoopA(), -1.0);
     }
 
     void chapters()
@@ -512,13 +538,49 @@ private slots:
         PlaybackSession s(&t);
         startItem(s, t);
         s.setSubtitleDelay(1);
-        s.cycleAspectRatio();
+        s.setAspectRatio(QStringLiteral("16:9"));
         s.setSpeed(1.5);
         s.open(QUrl(QStringLiteral("file:///videos/next.mkv")));
         QCOMPARE(s.subtitleDelay(), 0.0);
         QCOMPARE(s.aspectRatio(), QString());
         QCOMPARE(s.speed(), 1.5);  // speed carries over
         QCOMPARE(s.title(), QStringLiteral("next"));
+    }
+
+    void screenFitCarriesOver()
+    {
+        FakeTarget t;
+        PlaybackSession s(&t);
+        // Kept between runs: set with nothing playing, the first video gets it.
+        s.setScreenFit(QStringLiteral("crop"));
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+        startItem(s, t);
+        QVERIFY(t.sent(QStringLiteral("screenFit crop")));
+        // The A key's turn: Original, Crop, Fit, Original.
+        QCOMPARE(s.cycleScreenFit(), QStringLiteral("stretch"));
+        QCOMPARE(s.cycleScreenFit(), QString());
+        QCOMPARE(s.cycleScreenFit(), QStringLiteral("crop"));
+        t.commands.clear();
+        s.open(QUrl(QStringLiteral("file:///videos/next.mkv")));
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+        QVERIFY(t.sent(QStringLiteral("screenFit crop")));
+        s.setScreenFit(QStringLiteral("sideways"));   // not one of the three
+        QCOMPARE(s.screenFit(), QStringLiteral("crop"));
+    }
+
+    void trackPicksAreAnnounced()
+    {
+        FakeTarget t;
+        PlaybackSession s(&t);
+        QSignalSpy picked(&s, &PlaybackSession::trackPicked);
+        s.setSubtitleTrack(2);
+        QCOMPARE(picked.count(), 0);   // nothing playing
+        startItem(s, t);
+        s.setSubtitleTrack(2);
+        s.setAudioTrack(-1);
+        QCOMPARE(picked.count(), 2);
+        QCOMPARE(picked.at(0), (QList<QVariant>{true, 2}));
+        QCOMPARE(picked.at(1), (QList<QVariant>{false, -1}));
     }
 
     void errorsPassThrough()

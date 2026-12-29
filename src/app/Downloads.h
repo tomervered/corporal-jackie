@@ -31,16 +31,6 @@
 #include "BrokerTypes.h"
 #include "PlaybackTypes.h"
 
-#include <QObject>
-#include <QString>
-#include <QTimer>
-#include <QUrl>
-#include <QVariantList>
-
-#include <memory>
-#include <mutex>
-#include <vector>
-
 class QNetworkAccessManager;
 class QNetworkReply;
 class QFile;
@@ -62,7 +52,7 @@ class Downloads : public QObject
     Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
     Q_PROPERTY(bool customFolder READ customFolder NOTIFY folderChanged)
     // Advanced: torrents download like in a torrent program, not in order.
-    Q_PROPERTY(bool normalTorrents READ normalTorrents WRITE setNormalTorrents NOTIFY normalTorrentsChanged)
+    CJ_PROPERTY(bool, normalTorrents, setNormalTorrents, normalTorrentsChanged)
     // One map per download, newest first: id, name, state ("starting",
     // "downloading", "paused", "seeding", "done", "failed", "cancelled"),
     // percent, detail (sizes, speed or the error), path (once done), torrent
@@ -96,8 +86,6 @@ public:
     // downloads hold ("used"), and the folder's disk "free" and "total"
     // (0 when unknown).
     Q_INVOKABLE QVariantMap disk() const;
-    bool normalTorrents() const { return m_normal; }
-    void setNormalTorrents(bool on);
 
     // Settings for the normal-torrent engine (network choices); applied to
     // a running one too.
@@ -147,7 +135,7 @@ public:
     // A file name from text that came from outside (a torrent's file name, a
     // link): no folders, no characters Windows refuses, not a reserved
     // Windows name, not empty, at most 180 characters. Public for tests.
-    static QString safeFileName(const QString& name, const QString& fallback = QStringLiteral("video"));
+    static QString safeFileName(const QString& name, const QString& fallback = u"video"_s);
 
 signals:
     void folderChanged();
@@ -192,7 +180,6 @@ private:
     PlaybackSession* m_session = nullptr;
     QString m_defaultFolder;
     QString m_folder;   // empty = default
-    bool m_normal = false;
     QNetworkAccessManager* m_network = nullptr;
     QTimer m_refresh;    // while any download runs
     int m_nextId = 1;

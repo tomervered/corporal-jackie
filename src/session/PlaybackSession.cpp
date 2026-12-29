@@ -1,13 +1,6 @@
 #include "PlaybackSession.h"
 
-#include "Logging.h"
 #include "PickedFile.h"
-
-#include <QFileInfo>
-#include <QMetaEnum>
-#include <QRegularExpression>
-
-#include <algorithm>
 
 namespace cj {
 PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
@@ -17,8 +10,19 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
     Q_ASSERT(target);
     m_resumeTimer.setInterval(5000);
     connect(&m_resumeTimer, &QTimer::timeout, this, &PlaybackSession::emitResumePoint);
+    connectTarget(target);
+    target->setVolume(m_volume);
+    target->setSpeed(m_speed);
+    qCInfo(lcSession).noquote() << "Session using target" << target->name();
+}
 
+void PlaybackSession::connectTarget(PlaybackTarget* target)
+{
     connect(target, &PlaybackTarget::stateChanged, this, [this](PlaybackState s) {
+        if (s == PlaybackState::Playing && m_pauseAfterMove) {
+            m_pauseAfterMove = false;
+            m_target->pause();
+        }
         setState(s);
         if (s == PlaybackState::Ended)
             emit ended();
@@ -98,15 +102,73 @@ PlaybackSession::PlaybackSession(PlaybackTarget* target, QObject* parent)
         emit upscalerStatusChanged();
     });
     connect(target, &PlaybackTarget::appActionRequested, this, [this](const QString& action) {
-        if (action == QLatin1String("stop"))
+        if (action == "stop"_L1)
             stop();
         else
             emit appActionRequested(action);
     });
+}
 
-    target->setVolume(m_volume);
+void PlaybackSession::setTarget(PlaybackTarget* target)
+{
+    if (!target || target == m_target)
+        return;
+    const bool resume = hasMedia() || m_state == PlaybackState::Loading;
+    const bool wasPaused = paused();
+    const bool ended = m_state == PlaybackState::Ended;
+    const double at = m_position;
+    const PlayableSource source = m_source;
+    emitResumePoint();
+    if (m_target) {
+        disconnect(m_target, nullptr, this, nullptr);
+        m_target->stop();
+    }
+    const bool leavingDevice = m_target && m_target->hasOwnVolume();
+    if (!leavingDevice)
+        m_ownVolume = {m_volume, m_muted};  // this computer's, for when playback comes back
+    m_target = target;
+    connectTarget(target);
+    if (!target->hasOwnVolume()) {
+        m_volume = m_ownVolume.first;
+        m_muted = m_ownVolume.second;
+        target->setVolume(m_volume);
+        target->setMuted(m_muted);
+        emit volumeChanged();
+    }
     target->setSpeed(m_speed);
-    qCInfo(lcSession).noquote() << "Session using target" << target->name();
+    qCInfo(lcSession).noquote() << "Playback moves to" << target->name();
+    emit targetChanged();
+    if (!resume || ended || source.url.isEmpty()) {
+        setState(PlaybackState::Idle);
+        return;
+    }
+    // The same item, where it was. Subtitles the person added come along
+    // with the source; settings the new target lacks are not sent.
+    m_seekTarget = -1;
+    m_sourceErrorReported = false;
+    m_tracks.clear();
+    m_chapters.clear();
+    m_buffering = false;
+    setState(PlaybackState::Loading);
+    target->load(source, at);
+    applyItemSettings();
+    if (wasPaused)
+        m_pauseAfterMove = true;
+    emit tracksChanged();
+    emit chaptersChanged();
+    emit bufferingChanged();
+}
+
+QStringList PlaybackSession::capabilityNames() const
+{
+    QStringList out;
+    const QMetaEnum e = QMetaEnum::fromType<Capability>();
+    for (int i = 0; i < e.keyCount(); ++i) {
+        const auto c = static_cast<Capability>(e.value(i));
+        if (c != Capability::None && m_target && m_target->supports(c))
+            out << QString::fromLatin1(e.key(i));
+    }
+    return out;
 }
 
 bool PlaybackSession::hasMedia() const
@@ -203,7 +265,7 @@ void PlaybackSession::openPath(const QString& pathOrUrl, double startSeconds)
         return;
     }
     // "scheme://..." is a URL; anything else, including C:\..., is a local path.
-    static const QRegularExpression scheme(QStringLiteral("^[A-Za-z][A-Za-z0-9+.-]+://"));
+    static const QRegularExpression scheme(u"^[A-Za-z][A-Za-z0-9+.-]+://"_s);
     if (scheme.match(pathOrUrl).hasMatch())
         open(QUrl(pathOrUrl), startSeconds);
     else
@@ -263,15 +325,16 @@ bool PlaybackSession::startPlayback(const PlayableSource& source, double startSe
     m_tracks.clear();
     m_chapters.clear();
     m_stats.clear();
-    // Per-item settings start fresh; speed, volume and subtitle size carry over.
+    // Per-item settings start fresh; speed, volume, subtitle size and the
+    // screen fit (Original, Crop, Fit) carry over.
     m_subtitleDelay = 0;
     m_audioDelay = 0;
-    m_abA = m_abB = -1;
-    m_aspect.clear();
+    m_abLoopA = m_abLoopB = -1;
+    m_aspectRatio.clear();
     m_crop.clear();
-    m_screenFit.clear();
     m_seekTarget = -1;
     m_sourceErrorReported = false;
+    m_pauseAfterMove = false;
     const bool streamWasSet = m_stream.phase != StreamPhase::Inactive;
     m_stream = {};
 
@@ -322,7 +385,7 @@ void PlaybackSession::applyItemSettings()
     if (m_target->supports(Capability::SubtitleDelay)) m_target->setSubtitleDelay(m_subtitleDelay);
     if (m_target->supports(Capability::AudioDelay))    m_target->setAudioDelay(m_audioDelay);
     if (m_target->supports(Capability::AbLoop))        m_target->setAbLoop(-1, -1);
-    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspect);
+    if (m_target->supports(Capability::AspectRatio))   m_target->setAspectRatio(m_aspectRatio);
     if (m_target->supports(Capability::Crop))          m_target->setCrop(m_crop);
     if (m_target->supports(Capability::Crop))          m_target->setScreenFit(m_screenFit);
 }

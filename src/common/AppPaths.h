@@ -1,5 +1,5 @@
 #pragma once
-#include <QString>
+#include "Common.h"
 
 namespace cj {
 

@@ -1,7 +1,6 @@
 #include "BrokerEngine.h"
 
 #include <QHostAddress>
-#include <QUrl>
 
 namespace cj {
 namespace broker_detail {
@@ -111,13 +110,7 @@ void Engine::applyNetwork(const BrokerSettings& s)
                                << "uploads" << s.upload;
     if (!trackersChanged)
         return;
-    std::vector<std::shared_ptr<Torrent>> torrents;
-    {
-        std::lock_guard lock(m_mutex);
-        for (auto& [id, t] : m_torrents)
-            torrents.push_back(t);
-    }
-    for (const auto& t : torrents) {
+    for (const auto& t : allTorrents()) {
         std::lock_guard lock(t->mutex);
         if (t->hasMetadata)
             syncOpenTrackers(*t);
@@ -161,14 +154,14 @@ bool isHomeNetworkUrl(const std::string& url)
         if (mapped) {
             const QHostAddress a(v4);
             static const QList<QPair<QHostAddress, int>> home = {
-                QHostAddress::parseSubnet(QStringLiteral("0.0.0.0/8")),
-                QHostAddress::parseSubnet(QStringLiteral("10.0.0.0/8")),
-                QHostAddress::parseSubnet(QStringLiteral("100.64.0.0/10")),  // the provider's shared space
-                QHostAddress::parseSubnet(QStringLiteral("127.0.0.0/8")),
-                QHostAddress::parseSubnet(QStringLiteral("169.254.0.0/16")),
-                QHostAddress::parseSubnet(QStringLiteral("172.16.0.0/12")),
-                QHostAddress::parseSubnet(QStringLiteral("192.168.0.0/16")),
-                QHostAddress::parseSubnet(QStringLiteral("224.0.0.0/3")),    // multicast and reserved
+                QHostAddress::parseSubnet(u"0.0.0.0/8"_s),
+                QHostAddress::parseSubnet(u"10.0.0.0/8"_s),
+                QHostAddress::parseSubnet(u"100.64.0.0/10"_s),  // the provider's shared space
+                QHostAddress::parseSubnet(u"127.0.0.0/8"_s),
+                QHostAddress::parseSubnet(u"169.254.0.0/16"_s),
+                QHostAddress::parseSubnet(u"172.16.0.0/12"_s),
+                QHostAddress::parseSubnet(u"192.168.0.0/16"_s),
+                QHostAddress::parseSubnet(u"224.0.0.0/3"_s),    // multicast and reserved
             };
             return std::any_of(home.begin(), home.end(), [&](const auto& net) { return a.isInSubnet(net); });
         }
@@ -176,8 +169,8 @@ bool isHomeNetworkUrl(const std::string& url)
             || address.isUniqueLocalUnicast() || address.isMulticast() || address == QHostAddress::AnyIPv6;
     }
     static const QStringList homeSuffixes = {
-        QStringLiteral(".localhost"), QStringLiteral(".local"), QStringLiteral(".lan"),
-        QStringLiteral(".home"), QStringLiteral(".home.arpa"), QStringLiteral(".internal"),
+        u".localhost"_s, u".local"_s, u".lan"_s,
+        u".home"_s, u".home.arpa"_s, u".internal"_s,
     };
     return !host.contains(QLatin1Char('.'))
         || std::any_of(homeSuffixes.begin(), homeSuffixes.end(), [&](const QString& s) { return host.endsWith(s); });

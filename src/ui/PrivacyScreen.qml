@@ -84,8 +84,8 @@ Rectangle {
             id: texts
             anchors { left: parent.left; leftMargin: option.pad; right: sw.left; rightMargin: Theme.s(16); verticalCenter: parent.verticalCenter }
             spacing: Theme.s(2)
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.title; color: option.lit ? Theme.canvas : Theme.text; font.pixelSize: Theme.s(Theme.tenFoot ? 17 : Theme.big ? 18 : 15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
-            Text { textFormat: Text.PlainText; width: parent.width; text: option.detail; color: option.lit ? Theme.mix(Theme.canvas, Theme.text, 0.7) : Theme.muted; font.pixelSize: Theme.s(Theme.tenFoot ? 13 : Theme.big ? 14 : 12); wrapMode: Text.WordWrap; lineHeight: 1.1 }
+            PlainText { width: parent.width; text: option.title; color: option.lit ? Theme.canvas : Theme.text; font.pixelSize: Theme.s(Theme.tenFoot ? 17 : Theme.big ? 18 : 15); font.weight: Font.DemiBold; wrapMode: Text.WordWrap }
+            PlainText { width: parent.width; text: option.detail; color: option.lit ? Theme.mix(Theme.canvas, Theme.text, 0.7) : Theme.muted; font.pixelSize: Theme.s(Theme.tenFoot ? 13 : Theme.big ? 14 : 12); wrapMode: Text.WordWrap; lineHeight: 1.1 }
         }
         AppSwitch {
             id: sw
@@ -124,6 +124,7 @@ Rectangle {
             spacing: Theme.s(8)
 
             Row {
+                anchors.left: parent.left
                 spacing: Theme.s(12)
                 Image {
                     source: "images/logo.png"
@@ -132,28 +133,25 @@ Rectangle {
                     smooth: true; mipmap: true
                     anchors.verticalCenter: parent.verticalCenter
                 }
-                Text {
-                    textFormat: Text.PlainText
-                    text: "Corporal Jackie"
+                PlainText {
+                    text: qsTr("Corporal Jackie")
                     color: Theme.text
                     font.pixelSize: Theme.s(screen.narrow ? 22 : 17)
                     font.weight: Font.Bold
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
-                text: "Before you start"
+                text: qsTr("Before you start")
                 color: Theme.text
                 font.pixelSize: Theme.s(screen.narrow ? 36 : Theme.tenFoot ? 34 : 32)
                 font.weight: Font.Bold
                 wrapMode: Text.WordWrap
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 width: parent.width
-                text: "Corporal Jackie needs no account and sends no telemetry. Nothing below connects until you continue. You can change these later in Settings."
+                text: qsTr("Corporal Jackie needs no account and sends no telemetry. Nothing below connects until you continue. You can change these later in Settings.")
                 color: Theme.mix(Theme.text, Theme.canvas, 0.85)
                 font.pixelSize: Theme.s(Theme.tenFoot ? 15 : Theme.big ? 17 : 14)
                 wrapMode: Text.WordWrap
@@ -164,46 +162,45 @@ Rectangle {
             Option {
                 id: torrentsOption
                 objectName: "privacyTorrents"
-                title: Notices.torrentsTitle
-                detail: Notices.torrentsStartup
+                title: Notices.torrentsTitle()
+                detail: Notices.torrentsStartup()
                 checked: screen.torrents
                 onFlipped: on => screen.torrents = on
             }
             Option {
-                title: "Built-in add-ons: WikiMaze and Public Domain Movies"
-                detail: "Catalogs and details. On by default."
+                title: qsTr("Built-in add-ons: WikiMaze and Public Domain Movies")
+                detail: qsTr("Catalogs and details. On by default.")
                 checked: screen.catalogAddon
                 onFlipped: on => screen.catalogAddon = on
             }
             Option {
-                title: "DHT and local peer discovery"
-                detail: "Finds more peers for torrents."
+                title: qsTr("DHT and local peer discovery")
+                detail: qsTr("Finds more peers for torrents.")
                 checked: screen.dht
                 onFlipped: on => screen.dht = on
             }
             Option {
-                title: "Public trackers"
-                detail: "Adds public tracker lists to torrents."
+                title: qsTr("Public trackers")
+                detail: qsTr("Adds public tracker lists to torrents.")
                 checked: screen.trackers
                 onFlipped: on => screen.trackers = on
             }
             Option {
-                title: "Automatic port forwarding (UPnP / NAT-PMP)"
-                detail: "Opens a port on your router."
+                title: qsTr("Automatic port forwarding (UPnP / NAT-PMP)")
+                detail: qsTr("Opens a port on your router.")
                 checked: screen.portMapping
                 onFlipped: on => screen.portMapping = on
             }
             Option {
                 objectName: "privacyFindStreams"
-                title: "Automatically search for streams"
-                detail: "Asks your add-ons for streams when you open a movie. Off: press Find streams. Either way add-ons see your IP address and the movie ID."
+                title: qsTr("Automatically search for streams")
+                detail: qsTr("Asks your add-ons for streams when you open a movie. Off: press Find streams. Either way add-ons see your IP address and the movie ID.")
                 checked: screen.findStreams
                 onFlipped: on => screen.findStreams = on
             }
 
             Item { width: 1; height: Theme.s(2) }
-            component SmallPrint: Text {
-                textFormat: Text.PlainText
+            component SmallPrint: PlainText {
                 width: parent.width
                 color: Theme.muted
                 font.pixelSize: Theme.s(Theme.tenFoot ? 12 : Theme.big ? 14 : 12)
@@ -211,11 +208,11 @@ Rectangle {
                 lineHeight: 1.1
             }
             SmallPrint {
-                text: "Torrent peers see your IP address unless you use a properly set up VPN. Turning these off may stop some torrents from starting. Details: PRIVACY.md and COPYRIGHT_POLICY.md in the Legal & Privacy folder."
+                text: qsTr("Torrent peers see your IP address unless you use a properly set up VPN. Turning these off may stop some torrents from starting. Details: PRIVACY.md and COPYRIGHT_POLICY.md in the Legal & Privacy folder.")
             }
             SmallPrint {
                 objectName: "copyrightNotice"
-                text: Notices.copyright
+                text: Notices.copyright()
             }
             Item { width: 1; height: Theme.s(4) }
 
@@ -237,13 +234,13 @@ Rectangle {
                 anchors.right: parent.right
                 Answer {
                     objectName: "privacyTurnAllOn"
-                    text: "Turn all on"
+                    text: qsTr("Turn all on")
                     onClicked: screen.turnAllOn()
                 }
                 Answer {
                     objectName: "privacyContinue"
                     primary: true
-                    text: "Continue with these choices"
+                    text: qsTr("Continue with these choices")
                     onClicked: screen.accept()
                 }
             }

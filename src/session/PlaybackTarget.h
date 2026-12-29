@@ -4,9 +4,6 @@
 
 #include "PlaybackTypes.h"
 
-#include <QObject>
-#include <QVariant>
-
 namespace cj {
 
 class PlaybackTarget : public QObject
@@ -19,6 +16,9 @@ public:
 
     // A short name for logs and the UI, e.g. "This computer".
     virtual QString name() const = 0;
+    // A device with a volume of its own (a TV): the session takes that
+    // volume, instead of setting it to this app's, when playback moves there.
+    virtual bool hasOwnVolume() const { return false; }
     virtual Capabilities capabilities() const = 0;
     bool supports(Capability c) const { return capabilities().testFlag(c); }
 

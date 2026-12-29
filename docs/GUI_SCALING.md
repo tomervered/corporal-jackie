@@ -116,6 +116,19 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 
 `tst_ui`'s `phoneSizesFitTheScreen` checks 412 x 915 and 915 x 412 with `phoneLayout` forced on.
 
+## Right to left (Hebrew, 2026-12-28)
+
+With a right-to-left language the pages are their own mirror image; the player is not (its bar runs left to right, as video players do everywhere, and its cards keep their side). `Theme.rtl` follows the language. `Main.qml` turns `LayoutMirroring` on for the whole window, and the player's parts turn it off for themselves. Rules for any new or changed QML:
+
+- Place things with `anchors.left` and `anchors.right`, or in a `Row`, `Flow`, `Grid` or `ListView`: all of them turn by themselves. A plain `x:` does not turn. Where one is needed, write both: `x: Theme.rtl ? parent.width - width - n : n`. A child of a `Column` that is narrower than the column needs `anchors.left: parent.left`.
+- A control's own `leftPadding` and `rightPadding` do not turn: swap them on `mirrored`.
+- Text is `PlainText`, which starts at the side its words are read from only where the line is as wide as the page's. Do not set `horizontalAlignment: Text.AlignLeft` by hand.
+- An icon that points somewhere (`back`, `chevronRight`) turns in `Icon.qml`. Play, pause and the seek marks do not.
+- What goes into a translated sentence (`%1`: a name, a size, a folder) is kept apart by the translator, so its own order does not mix into the sentence.
+- `tst_ui`'s `pagesMirrorForHebrew` measures each page, turns it and measures it again (`tests/MirrorCheck.h`): whatever does not stand where a mirror would put it fails the test, by name. Add a new page there. `CJ_GALLERY_LANG=he` takes the gallery's pictures in Hebrew, and `CJ_GALLERY_MIRROR=1` runs the same check on every picture's page.
+
+Words are longer or shorter than the English ones: German and Russian run up to twice as long. Leave a button its own width, and let a sentence wrap.
+
 ## The app shell in the Gallery look (PR A, 2026-12-13)
 
 The first of four pull requests for the Gallery look Tomer picked on 2026-12-13 (B is the pages, C the player, D the startup screen and logo). PR A changes the frame around the pages and adds gamepad and TV remote control (docs/CONTROLLERS.md). Every new size goes through `Theme.s()`; the scale rules above are unchanged except the Android TV floor below.
@@ -147,7 +160,7 @@ Every size still goes through `Theme.s()`; the C++ objects the pages bind to are
 
 ## The player in the Gallery look (PR C, 2026-12-14)
 
-Mock-ups 13 to 17 (`all-windows/{pc,phone,tv}`), built on the same `session` and `browser` objects; every size goes through `Theme.s()`, the bigger phone and TV sizes through `Theme.big`. All cards are `PlayerPanel`s placed by `ControlBar.Card`: on a computer they float over their own button (`cardX`), on a TV they sit at the right above the button row, on a phone they are sheets (sideways: full height at the side; upright: from the picture's foot, `ControlBar.sheetTop`, to the bottom).
+Mock-ups 13 to 17 (`all-windows/{pc,phone,tv}`), built on the same `session` and `browser` objects; every size goes through `Theme.s()`, the bigger phone and TV sizes through `Theme.big`. All cards are `PlayerPanel`s placed by `PlayerCard`: on a computer they float over their own button (`cardX`), on a TV they sit at the right above the button row, on a phone they are sheets (sideways: full height at the side; upright: from the picture's foot, `ControlBar.sheetTop`, to the bottom).
 
 - **Computer** (`desktop`): the bar Tomer has (play, next, chapters, time, seek, then episodes just left of the speaker, subtitles, gear, full screen). Next is the next chapter, or with no chapters the next episode's streams. The speaker opens a narrow card with the level in % and an accent knob, 0 to 150 % (no mute button; M and the wheel still work).
 - **Phone** (`phone`): a top row of dark discs (Back, X, the title and "S2 · E4 · Title", then subtitles, settings, rotate); big back 10 / play / forward 10 in the middle, all dark discs (Play too, not white: Tomer, 2026-12-15); times beside the seek bar; Episodes, Chapters and Next (the next chapter, or with none the next episode) at the left; the volume button at the right that steps muted, 100 % and 150 % (150 % fills it with the accent). Rotate steps turn with the phone, fixed sideways, fixed upright (`playWay` auto, landscape, portrait; Material `screen_rotation` icon, Apache 2.0, in THIRD_PARTY_NOTICES). Upright, the picture is a 16:9 strip under the top row on the app's dark colour and the controls sit under it (mock-up 13d); the top row and middle buttons stay while a sheet is open.
@@ -2366,3 +2379,17 @@ index 107ad43..b21b287 100644
 ### `d432abc` docs: new before/after pictures from ui_gallery, full colour, real pixels
 
 Removes the eleven `docs/images/gui-scaling/*-home.png` side-by-side pictures and adds 28 JPEGs, `<size>-<page>-<before|after>.jpg`.
+
+### Next-episode card, Configure, Copy Link and Open in VLC (2026-12-28)
+
+The player's next-episode card (`UpNextCard.qml`) is drawn at 1280 x 720 sizes through `Theme.s()`: 360 wide (held to the window less 24 on a narrow window), a 112 x 63 still, 15 px title and 12 px line above it, the shared `AppButton`s, 24 from the right edge and 24 above the control bar (32 from the bottom when the bar is hidden). It uses the player's colours (`pPanel`, `pText`, `pMuted`). On a phone it shows only while the controls are hidden, because the phone's centred play and jump buttons sit where it would go. The episode still is a `RoundedArtwork`, so its decode does not follow the card's size. Checked with `ui_gallery` at 10 and 14 inch, 1080p TV, Android TV and a phone (`player-up-next`, `player-up-next-bar-hidden`, `player-up-next-countdown`).
+
+The Add-ons page's Configure button is the same `AppButton` as Remove, beside it on a desk and in the open card's row on a phone or a TV. The player settings card has two more `PanelRow`s, Copy Link and Open in VLC (Android: Open with…); Copy Link is hidden on a TV.
+
+### Add-on store, calendar and Discover's preview (2026-12-28)
+
+All drawn at 1280 x 720 sizes through `Theme.s()`, and checked with `ui_gallery` on a computer, a phone upright and a TV (`addon-store`, `calendar`, `discover-preview`, `detail-trailer`, `settings-language`).
+
+- **Add-on store** (`AddonStoreList.qml`): a second tab of the Add-ons page. The list makes only the rows on screen, so a directory of hundreds of add-ons scrolls as lightly as ten.
+- **Calendar** (`CalendarPage.qml`, opened from the Library): where there is room, the month on one side and the coming episodes on the other; on a narrow page the month stands on top, with a dot for each episode in place of its name.
+- **Preview** (`DiscoverPreview.qml`): a card beside the poster the pointer rests on, on the side with room. It comes after 1.5 s on one poster and is exactly as wide as the poster; where a language's word for Open is long, the two small buttons go under it (tst_ui `discoverPreviewFits`). It needs a pointer, so a phone and a TV do not have it.

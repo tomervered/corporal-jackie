@@ -1,17 +1,8 @@
 #include "StremioAdapter.h"
 #include "JspProtocol.h"
 
-#include "Logging.h"
 #include "WriteFile.h"
-
-#include <QFile>
-#include <QFileInfo>
-#include <QDir>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QTimer>
-
-#include <memory>
+#include "Words.h"
 
 namespace cj {
 namespace {
@@ -32,7 +23,7 @@ QString jspAddressProblem(const QUrl& manifestUrl, const QJsonObject& raw)
 {
     if (!jsp::isJsp(raw) || jsp::allowedUrl(manifestUrl))
         return {};
-    return QStringLiteral("A Jackie source has to use https (plain http only on this computer).");
+    return words("A Jackie source has to use https (plain http only on this computer).");
 }
 
 struct DefaultAddon
@@ -46,17 +37,17 @@ const DefaultAddon kDefaults[] = {
     {StremioAdapter::kPublicDomainId, StremioAdapter::kPublicDomainUrl, kPublicDomainManifest},
 };
 
-QString typeWord(const QString& type)
+// A type inside a name or sentence: "movies". Languages write these their
+// own way (German keeps the capital), so they are texts of their own.
+QString typeInText(const QString& type)
 {
-    if (type == QLatin1String("movie"))
-        return QStringLiteral("Movies");
-    if (type == QLatin1String("series"))
-        return QStringLiteral("Series");
-    if (type == QLatin1String("tv"))
-        return QStringLiteral("TV");
-    if (type == QLatin1String("channel"))
-        return QStringLiteral("Channels");
-    return type.isEmpty() ? QString() : type.at(0).toUpper() + type.mid(1);
+    if (type == "movie"_L1)
+        return words("movies");
+    if (type == "series"_L1)
+        return words("series");
+    if (type == "channel"_L1)
+        return words("channels");
+    return type;
 }
 
 } // namespace
@@ -112,9 +103,7 @@ void StremioAdapter::installDefaults(const QStringList& only)
     }
     if (!added)
         return;
-    save();
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
 }
 
 bool StremioAdapter::uninstallDefaults()
@@ -201,7 +190,7 @@ void StremioAdapter::ask(const InstalledAddon& addon, const QUrl& stremioUrl, co
     // The same address rule for the primary as for the mirrors, before any request.
     if (!jsp::allowedUrl(QUrl(primary))) {
         QTimer::singleShot(0, this, [done = std::move(done)] {
-            done({}, QStringLiteral("a Jackie source has to use https"));
+            done({}, u"a Jackie source has to use https"_s);
         });
         return;
     }
@@ -209,18 +198,25 @@ void StremioAdapter::ask(const InstalledAddon& addon, const QUrl& stremioUrl, co
     bases << addon.mirrors;
     // The list or title this answer is for: the one on screen decides whether the notice shows.
     QString view;
-    if (jspPath.startsWith(QLatin1String("/catalog/")))
+    if (jspPath.startsWith("/catalog/"_L1))
         view = jspPath.mid(1).section(QLatin1Char('?'), 0, 0);
-    else if (jspPath.startsWith(QLatin1String("/meta/")))
-        view = QStringLiteral("meta");
+    else if (jspPath.startsWith("/meta/"_L1))
+        view = u"meta"_s;
     m_jsp.get(addonId, bases, jspPath, [this, addonId, view, asStremio, done = std::move(done)](const QJsonObject& data, const QString& error, bool stale) {
         if (stale)
             qCWarning(lcSources) << "A Jackie source did not answer; showing its last good answer";
         // Only a list or a title can be shown from an old copy, so only they set or clear the notice.
-        if (error != QLatin1String("cancelled") && !view.isEmpty())
+        if (error != "cancelled"_L1 && !view.isEmpty())
             noteCached(addonId, view, stale);
         done(error.isEmpty() ? asStremio(data) : QJsonObject(), error);
     });
+}
+
+void StremioAdapter::listChanged()
+{
+    save();
+    emit addonsChanged();
+    emit catalogsChanged();
 }
 
 const InstalledAddon* StremioAdapter::find(const QString& addonId) const
@@ -288,8 +284,7 @@ QList<CatalogRef> StremioAdapter::catalogs() const
             ref.type = c.type;
             // "WikiMaze · Trending"-style names keep lists from
             // different add-ons apart.
-            ref.name = a.manifest.name + QStringLiteral(" · ") + c.name + QLatin1Char(' ')
-                     + typeWord(c.type).toLower();
+            ref.name = a.manifest.name + u" · "_s + c.name + QLatin1Char(' ') + typeInText(c.type);
             ref.searchable = c.searchable;
             ref.searchOnly = c.searchRequired;
             ref.genres = c.genres;
@@ -305,25 +300,25 @@ void StremioAdapter::fetchCatalog(const CatalogRef& catalog, const QString& sear
 {
     const InstalledAddon* addon = find(catalog.provider);
     if (!addon || addon->disabled) {
-        const QString why = addon ? QStringLiteral("the add-on is switched off") : QStringLiteral("the add-on was removed");
+        const QString why = addon ? words("the add-on is switched off") : words("the add-on was removed");
         QTimer::singleShot(0, this, [done, why] { done({}, why); });
         return;
     }
     QList<QPair<QString, QString>> extras;
     if (!search.trimmed().isEmpty())
-        extras << qMakePair(QStringLiteral("search"), search.trimmed());
+        extras << qMakePair(u"search"_s, search.trimmed());
     // A catalog that needs a genre gets its first one when none was picked.
     const QString genre = !catalog.genre.isEmpty() ? catalog.genre
                         : catalog.genreRequired    ? catalog.genres.value(0)
                                                    : QString();
     if (!genre.isEmpty() && search.trimmed().isEmpty())
-        extras << qMakePair(QStringLiteral("genre"), genre);
+        extras << qMakePair(u"genre"_s, genre);
     if (!catalog.year.isEmpty() && search.trimmed().isEmpty())
-        extras << qMakePair(QStringLiteral("year"), catalog.year);
+        extras << qMakePair(u"year"_s, catalog.year);
     if (skip > 0)
-        extras << qMakePair(QStringLiteral("skip"), QString::number(skip));
+        extras << qMakePair(u"skip"_s, QString::number(skip));
     const QString addonId = addon->manifest.id;
-    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("catalog"),
+    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), u"catalog"_s,
                                           catalog.type, catalog.id, extras);
     const QString searchText = search.trimmed();
     ask(*addon, url,
@@ -343,6 +338,48 @@ void StremioAdapter::fetchCatalog(const CatalogRef& catalog, const QString& sear
     });
 }
 
+QList<StremioAdapter::GuideRef> StremioAdapter::guides() const
+{
+    QList<GuideRef> out;
+    for (const InstalledAddon& a : m_addons) {
+        if (a.disabled || a.jsp)
+            continue;
+        for (const stremio::Catalog& c : a.manifest.catalogs)
+            if (c.guide && (a.manifest.epgProvider || c.type == QLatin1String("tv"))
+                && !a.hiddenCatalogs.contains(c.type + QLatin1Char('/') + c.id))
+                out << GuideRef{a.manifest.id, a.manifest.name, c.type, c.id, c.name.isEmpty() ? a.manifest.name : c.name};
+    }
+    return out;
+}
+
+void StremioAdapter::fetchGuide(const GuideRef& guide, const QDate& dayUtc, int skip, GuideDone done)
+{
+    const InstalledAddon* addon = find(guide.addonId);
+    if (!addon || addon->disabled || addon->jsp) {
+        QTimer::singleShot(0, this, [done] { done({}, QStringLiteral("the add-on is not available")); });
+        return;
+    }
+    QList<QPair<QString, QString>> extras{{QStringLiteral("date"), dayUtc.toString(Qt::ISODate)}};
+    if (skip > 0)
+        extras << qMakePair(QStringLiteral("skip"), QString::number(skip));
+    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("catalog"),
+                                          guide.type, guide.catalogId, extras);
+    const QString addonId = addon->manifest.id;
+    m_fetcher.get(url, [this, addonId, done](const QJsonObject& json, const QString& error) {
+        noteResult(addonId, error);
+        if (!error.isEmpty()) {
+            done({}, error);
+            return;
+        }
+        QList<stremio::Channel> channels = stremio::parseGuide(json);
+        for (stremio::Channel& c : channels) {
+            c.meta.preview.adapter = id();
+            c.meta.preview.provider = addonId;
+        }
+        done(channels, {});
+    });
+}
+
 void StremioAdapter::fetchMeta(const MetaPreview& item, MetaDone done)
 {
     // The add-on the item came from first, then any other that has details
@@ -350,7 +387,7 @@ void StremioAdapter::fetchMeta(const MetaPreview& item, MetaDone done)
     QStringList order;
     if (const InstalledAddon* own = find(item.provider); own && !own->disabled && own->manifest.serves("meta", item.type, item.id))
         order << own->manifest.id;
-    for (const InstalledAddon* a : serving(QStringLiteral("meta"), item.type, item.id))
+    for (const InstalledAddon* a : serving(u"meta"_s, item.type, item.id))
         if (!order.contains(a->manifest.id))
             order << a->manifest.id;
     tryMeta(order, item, std::move(done));
@@ -373,7 +410,7 @@ void StremioAdapter::tryMeta(QStringList addonIds, const MetaPreview& item, Meta
         return;
     }
     const QString addonId = addon->manifest.id;
-    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("meta"), item.type, item.id);
+    const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), u"meta"_s, item.type, item.id);
     ask(*addon, url, jsp::metaPath(item.type, item.id), jsp::metaAsStremio,
         [this, addonId, addonIds, item, done](const QJsonObject& json, const QString& error) {
         noteResult(addonId, error);
@@ -401,7 +438,7 @@ void StremioAdapter::tryMeta(QStringList addonIds, const MetaPreview& item, Meta
 void StremioAdapter::fetchStreams(const QString& type, const QString& videoId, StreamsPart part,
                                   std::function<void()> finished)
 {
-    const QList<const InstalledAddon*> addons = serving(QStringLiteral("stream"), type, videoId);
+    const QList<const InstalledAddon*> addons = serving(u"stream"_s, type, videoId);
     if (addons.isEmpty()) {
         QTimer::singleShot(0, this, finished);
         return;
@@ -410,7 +447,7 @@ void StremioAdapter::fetchStreams(const QString& type, const QString& videoId, S
     for (const InstalledAddon* addon : addons) {
         const QString addonId = addon->manifest.id;
         const QString addonName = addon->manifest.name;
-        const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("stream"), type, videoId);
+        const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), u"stream"_s, type, videoId);
         ask(*addon, url, jsp::streamsPath(type, videoId), jsp::streamsAsStremio,
             [this, addonId, addonName, part, finished, left](const QJsonObject& json, const QString& error) {
             noteResult(addonId, error);
@@ -424,7 +461,7 @@ void StremioAdapter::fetchStreams(const QString& type, const QString& videoId, S
 
 void StremioAdapter::fetchSubtitles(const QString& type, const QString& videoId, SubtitlesDone done)
 {
-    const QList<const InstalledAddon*> addons = serving(QStringLiteral("subtitles"), type, videoId);
+    const QList<const InstalledAddon*> addons = serving(u"subtitles"_s, type, videoId);
     if (addons.isEmpty()) {
         QTimer::singleShot(0, this, [done] { done({}); });
         return;
@@ -435,14 +472,14 @@ void StremioAdapter::fetchSubtitles(const QString& type, const QString& videoId,
     for (const InstalledAddon* addon : addons) {
         const QString addonId = addon->manifest.id;
         const QString addonName = addon->manifest.name;
-        const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), QStringLiteral("subtitles"), type, videoId);
+        const QUrl url = stremio::resourceUrl(stremio::baseOf(addon->manifestUrl), u"subtitles"_s, type, videoId);
         ask(*addon, url, jsp::subtitlesPath(type, videoId), jsp::subtitlesAsStremio,
             [this, addonId, addonName, done](const QJsonObject& json, const QString& error) {
             noteResult(addonId, error);
             QList<SubtitleSource> answer;
             for (SubtitleSource s : stremio::parseSubtitles(json)) {
                 if (s.label.isEmpty())
-                    s.label = addonName + (s.language.isEmpty() ? QString() : QStringLiteral(" · ") + s.language);
+                    s.label = addonName + (s.language.isEmpty() ? QString() : u" · "_s + s.language);
                 answer << s;
             }
             done(answer);
@@ -455,7 +492,7 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
     const QUrl url = stremio::normalizeManifestUrl(link);
     if (!url.isValid()) {
         QTimer::singleShot(0, this, [done] {
-            done(QStringLiteral("That is not an add-on link. It should end in /manifest.json."));
+            done(words("That is not an add-on link. It should end in /manifest.json."));
         });
         return;
     }
@@ -463,18 +500,18 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
         return a.manifestUrl == url;
     });
     if (!known && m_addons.size() >= kMaxAddons) {
-        QTimer::singleShot(0, this, [done] { done(QStringLiteral("Too many add-ons installed (50). Remove one first.")); });
+        QTimer::singleShot(0, this, [done] { done(words("Too many add-ons installed (50). Remove one first.")); });
         return;
     }
     m_fetcher.get(url, [this, url, done](const QJsonObject& json, const QString& error) {
         if (!error.isEmpty()) {
-            done(QStringLiteral("The add-on could not be reached (%1).").arg(error));
+            done(words("The add-on could not be reached (%1).").arg(words(qUtf8Printable(error))));
             return;
         }
         QString parseError;
         const std::optional<stremio::Manifest> m = jsp::parseAnyManifest(json, &parseError);
         if (!m) {
-            done(QStringLiteral("That link did not return an add-on (%1).").arg(parseError));
+            done(words("That link did not return an add-on (%1).").arg(words(qUtf8Printable(parseError))));
             return;
         }
         if (const QString addressProblem = jspAddressProblem(url, json); !addressProblem.isEmpty()) {
@@ -482,48 +519,41 @@ void StremioAdapter::install(const QString& link, std::function<void(const QStri
             return;
         }
         if (m->configurationRequired) {
-            done(QStringLiteral("%1 has to be set up on its website first. Install the link it gives you after that.")
+            emit setupNeeded(m->name, stremio::configureUrl(url));
+            done(words("%1 has to be set up on its website first. Install the link it gives you after that.")
                      .arg(m->name));
             return;
         }
         setManifest(url, *m, json);
-        save();
         qCInfo(lcSources).noquote() << "Installed add-on" << m->id << m->version << "from" << logging::redactUrl(url);
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         done({});
     });
 }
 
 bool StremioAdapter::uninstall(const QString& addonId)
 {
-    const auto it = std::find_if(m_addons.begin(), m_addons.end(),
-                                 [&](const InstalledAddon& a) { return a.manifest.id == addonId; });
-    if (it == m_addons.end())
+    const InstalledAddon* addon = find(addonId);
+    if (!addon)
         return false;
-    m_addons.erase(it);
+    m_addons.removeAt(addon - m_addons.constData());
     m_jsp.forget(addonId);
-    save();
     qCInfo(lcSources).noquote() << "Removed add-on" << addonId;
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
     return true;
 }
 
 bool StremioAdapter::move(const QString& addonId, int delta)
 {
-    const auto it = std::find_if(m_addons.begin(), m_addons.end(),
-                                 [&](const InstalledAddon& a) { return a.manifest.id == addonId; });
-    if (it == m_addons.end())
+    const InstalledAddon* addon = find(addonId);
+    if (!addon)
         return false;
-    const int from = int(it - m_addons.begin());
+    const int from = int(addon - m_addons.constData());
     const int to = qBound(0, from + delta, int(m_addons.size()) - 1);
     if (to == from)
         return false;
     m_addons.move(from, to);
-    save();
-    emit addonsChanged();
-    emit catalogsChanged();
+    listChanged();
     return true;
 }
 
@@ -537,9 +567,7 @@ bool StremioAdapter::setCatalogEnabled(const QString& addonId, const QString& ty
             a.hiddenCatalogs.removeAll(key);
         else
             a.hiddenCatalogs << key;
-        save();
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         return true;
     }
     return false;
@@ -552,9 +580,7 @@ bool StremioAdapter::setEnabled(const QString& addonId, bool enabled)
             continue;
         a.disabled = !enabled;
         qCInfo(lcSources).noquote() << "Add-on" << addonId << (enabled ? "switched on" : "switched off");
-        save();
-        emit addonsChanged();
-        emit catalogsChanged();
+        listChanged();
         return true;
     }
     return false;
@@ -573,7 +599,7 @@ void StremioAdapter::refreshManifests()
             QString parseError;
             const auto m = error.isEmpty() ? jsp::parseAnyManifest(json, &parseError) : std::nullopt;
             if (!m || m->id != addonId) {
-                noteResult(addonId, !error.isEmpty() ? error : m ? QStringLiteral("its manifest changed id") : parseError);
+                noteResult(addonId, !error.isEmpty() ? error : m ? u"its manifest changed id"_s : parseError);
                 return;
             }
             if (const QString addressProblem = jspAddressProblem(url, json); !addressProblem.isEmpty()) {
@@ -581,9 +607,7 @@ void StremioAdapter::refreshManifests()
                 return;
             }
             setManifest(url, *m, json);
-            save();
-            emit addonsChanged();
-            emit catalogsChanged();
+            listChanged();
         };
         if (a.jsp) {
             // A Jackie source's redirects are held to the same address rule as its requests.
@@ -592,8 +616,8 @@ void StremioAdapter::refreshManifests()
                 const bool ok = r.error.isEmpty() && r.status >= 200 && r.status < 300 && r.isJson;
                 handle(ok ? r.json : QJsonObject(),
                        ok ? QString() : !r.error.isEmpty() ? r.error
-                                      : r.status >= 400  ? QStringLiteral("HTTP %1").arg(r.status)
-                                                         : QStringLiteral("not JSON"));
+                                      : r.status >= 400  ? u"HTTP %1"_s.arg(r.status)
+                                                         : u"not JSON"_s);
             });
         } else {
             m_fetcher.get(url, handle);

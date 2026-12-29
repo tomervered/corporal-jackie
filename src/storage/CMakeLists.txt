@@ -5,6 +5,8 @@ add_library(cj_storage STATIC
     LibraryDatabase.cpp LibraryDatabase.h
     LibraryBackupFormat.cpp LibraryBackupFormat.h
     Library.cpp Library.h
+    ReleaseCalendar.cpp ReleaseCalendar.h
+    TrackMemory.cpp TrackMemory.h
 )
 target_include_directories(cj_storage PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cj_storage PUBLIC cj_common cj_session cj_sources Qt6::Core PRIVATE cj::sqlite)

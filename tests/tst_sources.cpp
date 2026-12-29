@@ -3,9 +3,11 @@
 // parsing, the local library, and the add-on adapter and browse model
 // against a fake add-on server on 127.0.0.1.
 
+#include "AddonStore.h"
 #include "CatalogBrowser.h"
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
+#include "LiveGuide.h"
 #include "LocalLibrary.h"
 #include "SubtitleLanguages.h"
 #include "JspClient.h"
@@ -77,7 +79,230 @@ class TestSources : public QObject
     Q_OBJECT
 
 private slots:
+    // Live TV (stremio-addon-sdk docs/epg.md): the manifest's hint and the
+    // "date" catalog, the channels with their programmes, merged pages.
+    void liveTvGuideIsRead()
+    {
+        QString error;
+        const auto m = stremio::parseManifest(QJsonDocument::fromJson(manifest("org.tv", "TV", R"(["catalog","stream"])",
+            R"([{"type":"tv","id":"guide","name":"Guide","extra":[{"name":"date"},{"name":"skip"}]},{"type":"tv","id":"all","name":"All"}])",
+            R"(,"behaviorHints":{"epgProvider":true})")).object(), &error);
+        QVERIFY2(m, qPrintable(error));
+        QVERIFY(m->epgProvider);
+        QVERIFY(m->catalogs[0].guide);
+        QVERIFY(!m->catalogs[1].guide);
+
+        const QByteArray page = R"({"metasDetailed":[
+            {"id":"ch1","type":"tv","name":"News One","logo":"https:\/\/img.example/n1.png","videos":[
+                {"id":"p2","title":"Late","startTime":"2026-12-28T21:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"p1","title":"Evening","startTime":"2026-12-28T20:00:00Z","endTime":"2026-12-28T21:30:00Z","overview":"Today"},
+                {"id":"bad","title":"Backwards","startTime":"2026-12-28T23:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"none","title":"No times"}]},
+            {"id":"ch2","name":"Films","logo":"javascript:void","videos":[]},
+            {"id":"ch1","type":"tv","name":"Repeat"}]})";
+        const auto channels = stremio::parseGuide(QJsonDocument::fromJson(page).object());
+        QCOMPARE(channels.size(), 2);
+        QCOMPARE(channels[0].meta.preview.name, QStringLiteral("News One"));
+        QCOMPARE(channels[0].logo, QStringLiteral("https://img.example/n1.png"));
+        QVERIFY(channels[0].meta.videos.isEmpty());  // the details page streams the channel itself
+        QCOMPARE(channels[0].programmes.size(), 2);
+        QCOMPARE(channels[0].programmes[0].title, QStringLiteral("Evening"));
+        QCOMPARE(channels[0].programmes[0].overview, QStringLiteral("Today"));
+        // An overlap is cut where the next one starts.
+        QCOMPARE(channels[0].programmes[0].end, QDateTime::fromString("2026-12-28T21:00:00Z", Qt::ISODate));
+        QVERIFY(channels[1].logo.isEmpty());
+        QCOMPARE(channels[1].meta.preview.type, QStringLiteral("tv"));
+
+        // The next day's page: same channel, new and repeated programmes.
+        const QByteArray next = R"({"metasDetailed":[
+            {"id":"ch1","name":"News One","videos":[
+                {"id":"p2","title":"Late","startTime":"2026-12-28T21:00:00Z","endTime":"2026-12-28T22:00:00Z"},
+                {"id":"p3","title":"Night","startTime":"2026-12-29T00:00:00Z","endTime":"2026-12-29T01:00:00Z"}]},
+            {"id":"ch3","name":"Sport","videos":[]}]})";
+        QList<stremio::Channel> merged = channels;
+        stremio::mergeGuide(merged, stremio::parseGuide(QJsonDocument::fromJson(next).object()));
+        QCOMPARE(merged.size(), 3);
+        QCOMPARE(merged[0].programmes.size(), 3);
+        QCOMPARE(merged[2].meta.preview.name, QStringLiteral("Sport"));
+
+        const QDateTime from = QDateTime::fromString("2026-12-28T23:00:00Z", Qt::ISODate);
+        QCOMPARE(stremio::guideDays(from, from.addSecs(26 * 3600)).size(), 3);
+        QCOMPARE(stremio::guideDays(from, from.addSecs(3600)), QList<QDate>{QDate(2026, 12, 28)});
+    }
+
+    // The guide asks for each UTC day it shows, page after page until an
+    // empty one, and a channel opens with its streams as a "tv" item.
+    void liveTvGuideFetchesDaysAndPages()
+    {
+        FakeHttpServer server;
+        server.setJson("/tv/manifest.json", manifest("org.tv", "TV", R"(["catalog",{"name":"stream","types":["tv"],"idPrefixes":["ch"]}])",
+            R"([{"type":"tv","id":"guide","name":"Guide","extra":[{"name":"date"},{"name":"skip"}]}])",
+            R"(,"behaviorHints":{"epgProvider":true})"));
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28.json", R"({"metasDetailed":[
+            {"id":"ch1","name":"One","videos":[{"id":"a","title":"Show A","startTime":"2026-12-28T22:00:00Z","endTime":"2026-12-28T23:00:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28&skip=1.json", R"({"metasDetailed":[
+            {"id":"ch2","name":"Two","videos":[{"id":"b","title":"Show B","startTime":"2026-12-28T22:30:00Z","endTime":"2026-12-29T00:30:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-28&skip=2.json", R"({"metasDetailed":[]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-29.json", R"({"metasDetailed":[
+            {"id":"ch1","name":"One","videos":[{"id":"c","title":"Show C","startTime":"2026-12-29T01:00:00Z","endTime":"2026-12-29T02:00:00Z"}]}]})");
+        server.setJson("/tv/catalog/tv/guide/date=2026-12-29&skip=1.json", R"({"metasDetailed":[]})");
+        server.setJson("/tv/stream/tv/ch1.json", "{\"streams\":[{\"url\":\"https://live.example/one.m3u8\",\"name\":\"HD\"}]}");
+        QTemporaryDir data;
+        StremioAdapter addons(data.filePath("addons.json"), false);
+        Waiter<QString> w;
+        addons.install(server.base() + "/tv/manifest.json", [&](const QString& e) { w.value = e; });
+        QVERIFY(w.wait());
+        QCOMPARE(addons.guides().size(), 1);
+
+        CatalogBrowser browser(nullptr);
+        browser.setStremio(&addons);
+        LiveGuide guide(addons, browser);
+        guide.setClock([] { return QDateTime::fromString("2026-12-28T22:40:00Z", Qt::ISODate); });
+        QVERIFY(guide.available());
+        QVERIFY(server.requests.isEmpty() || !server.paths().join(' ').contains("/catalog/"));  // nothing before the page opens
+        guide.setActive(true);
+        QTRY_VERIFY(!guide.loading());
+        QVERIFY(guide.error().isEmpty());
+        QCOMPARE(guide.channelList().size(), 2);
+        QCOMPARE(guide.channelList()[0].programmes.size(), 2);  // A on the 28th, C on the 29th
+        // 21:30 to the next day's 21:30, UTC.
+        QCOMPARE(QDateTime::fromMSecsSinceEpoch(qint64(guide.windowStart())).toUTC(),
+                 QDateTime::fromString("2026-12-28T21:30:00Z", Qt::ISODate));
+        const QVariantList shown = guide.channels();
+        QCOMPARE(shown.size(), 2);
+        QCOMPARE(shown[1].toMap().value("programmes").toList().size(), 1);
+
+        guide.openChannel(0);
+        QTRY_COMPARE(browser.detail().value("id").toString(), QStringLiteral("ch1"));
+        QVERIFY(browser.videos().isEmpty());
+        browser.openVideo(-1);
+        QTRY_COMPARE(browser.streamList().size(), 1);
+        QCOMPARE(browser.streamList()[0].source.url, QUrl("https://live.example/one.m3u8"));
+        QVERIFY(server.paths().contains("/tv/stream/tv/ch1.json"));
+    }
+
     // --- Protocol -----------------------------------------------------------
+
+    // The store takes a directory's add-ons that can be installed from
+    // anywhere: https, not adult, each once.
+    void storeListsADirectory()
+    {
+        FakeHttpServer server;
+        const auto entry = [](const QByteArray& link, const QByteArray& m) { return "{\"transportUrl\":\"" + link + "\",\"manifest\":" + m + "}"; };
+        const QByteArray films = manifest("org.films", "Open Films", R"(["catalog","stream","stream"])", "[]",
+                                          R"(,"description":"Free  shorts","behaviorHints":{"p2p":true,"configurable":true})");
+        server.setJson("/store.json", "{\"addons\":["
+            + entry("https://films.example/manifest.json", films) + ","
+            + entry("https://again.example/manifest.json", films) + ","
+            + entry("http://plain.example/manifest.json", manifest("org.plain", "Plain", "[]")) + ","
+            + entry("https://adult.example/manifest.json", manifest("org.adult", "Adult", "[]", "[]", R"(,"behaviorHints":{"adult":true})")) + ","
+            + entry("https://words.example/manifest.json", manifest("org.words", "Words", R"(["subtitles"])", "[]", R"(,"behaviorHints":{"configurationRequired":true})"))
+            + ",7]}");
+        AddonStore store;
+        store.setDirectory(QUrl(server.base() + "/store.json"));
+        QCOMPARE(server.requests.size(), 0);   // nothing before the store is opened
+        store.open();
+        QVERIFY(store.loading());
+        QTRY_VERIFY(!store.loading());
+        QCOMPARE(store.error(), QString());
+        QCOMPARE(store.total(), 2);
+        const QVariantMap first = store.entries().first().toMap();
+        QCOMPARE(first.value("name").toString(), QStringLiteral("Open Films"));
+        QCOMPARE(first.value("description").toString(), QStringLiteral("Free shorts"));
+        QCOMPARE(first.value("offers").toStringList(), (QStringList{"catalog", "stream"}));
+        QCOMPARE(first.value("configureUrl").toString(), QStringLiteral("https://films.example/configure"));
+        QVERIFY(first.value("torrents").toBool() && !first.value("installed").toBool());
+        QVERIFY(store.entries().last().toMap().value("setupFirst").toBool());
+
+        // Looking through the list asks nobody anything.
+        store.setSearch(QStringLiteral("shorts open"));
+        QCOMPARE(store.entries().size(), 1);
+        store.setKind(QStringLiteral("subtitles"));
+        QCOMPARE(store.entries().size(), 0);
+        store.setSearch({});
+        QCOMPARE(store.entries().size(), 1);
+        store.setKind({});
+        store.setInstalled({QStringLiteral("org.films")});
+        QVERIFY(store.entries().first().toMap().value("installed").toBool());
+        store.open();   // the list is fresh
+        QCOMPARE(server.requests.size(), 1);
+
+        // A directory that does not answer says so, and can be tried again.
+        store.setDirectory(QUrl(server.base() + "/gone.json"));
+        store.open();
+        QTRY_VERIFY(!store.loading());
+        QVERIFY(!store.error().isEmpty());
+        store.setDirectory(QUrl(server.base() + "/store.json"));
+        store.reload();
+        QTRY_COMPARE(store.total(), 2);
+        QCOMPARE(store.error(), QString());
+    }
+
+    void readsTrailers()
+    {
+        const auto meta = stremio::parseMeta(json(R"({"meta":{"id":"tt1","type":"movie","name":"A",
+            "trailers":[{"source":"aaaaaaaaaaa","type":"Clip"},{"source":"bbbbbbbbbbb","type":"Trailer"},{"source":"<script>"}],
+            "trailerStreams":[{"title":"The film","ytId":"bbbbbbbbbbb"},{"url":"http:\/\/plain.example/t.mp4"},
+                              {"title":"Direct","url":"https:\/\/films.example/t.mp4"},{"url":"file:\/\/\/etc\/passwd"}]}})"));
+        QVERIFY(meta);
+        QCOMPARE(meta->trailers.size(), 3);
+        QCOMPARE(meta->trailers[0].url, QUrl("https://films.example/t.mp4"));   // plays in the app
+        QCOMPARE(meta->trailers[1].youtubeId, QStringLiteral("bbbbbbbbbbb"));
+        QCOMPARE(meta->trailers[2].youtubeId, QStringLiteral("aaaaaaaaaaa"));     // a clip
+    }
+
+    // A direct trailer plays without a place in the history; one on YouTube
+    // opens there.
+    void playsTrailers()
+    {
+        FakeHttpServer server;
+        server.setJson("/a/manifest.json", manifest("org.a", "A", R"(["meta"])"));
+        server.setJson("/a/meta/movie/tt1.json", R"({"meta":{"id":"tt1","type":"movie","name":"Film","trailerStreams":[{"url":"https:\/\/films.example/t.mp4"}]}})");
+        server.setJson("/a/meta/movie/tt2.json", R"({"meta":{"id":"tt2","type":"movie","name":"Other","trailers":[{"source":"bbbbbbbbbbb","type":"Trailer"}]}})");
+        server.setJson("/a/meta/movie/tt3.json", R"({"meta":{"id":"tt3","type":"movie","name":"None"}})");
+        QTemporaryDir data;
+        StremioAdapter addons(data.filePath("addons.json"), false);
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        browser.setStremio(&addons);
+        browser.installAddon(server.base() + "/a/manifest.json");
+        QTRY_COMPARE(browser.addons().size(), 1);
+        const auto open = [&](const char* id) {
+            browser.openPreview(MetaPreview{addons.id(), QStringLiteral("org.a"), QString::fromLatin1(id), QStringLiteral("movie"), {}, {}, {}, {}, {}});
+        };
+        QSignalSpy pages(&browser, &CatalogBrowser::openPageRequested);
+        open("tt3");
+        QTRY_COMPARE(browser.detail().value("name").toString(), QStringLiteral("None"));
+        QCOMPARE(browser.detail().value("trailer").toString(), QString());
+        browser.playTrailer();
+        QVERIFY(!browser.trailerPlaying());
+        open("tt2");
+        QTRY_COMPARE(browser.detail().value("trailer").toString(), QStringLiteral("youtube"));
+        browser.playTrailer();
+        QCOMPARE(pages.size(), 1);
+        QCOMPARE(pages.first().first().toString(), QStringLiteral("https://www.youtube.com/watch?v=bbbbbbbbbbb"));
+        open("tt1");
+        QTRY_COMPARE(browser.detail().value("trailer").toString(), QStringLiteral("app"));
+        browser.playTrailer();
+        QVERIFY(browser.trailerPlaying());
+        QVERIFY(session.playableSource().unrecorded);
+        QCOMPARE(pages.size(), 1);
+    }
+
+    // The day an episode is out is the day here.
+    void episodeDaysAreLocal()
+    {
+        const auto day = [](const QByteArray& released) {
+            QByteArray meta = R"({"meta":{"id":"tt9","type":"series","name":"S","videos":[{"id":"tt9:1:1","season":1,"episode":1,"released":"DAY"}]}})";
+            return stremio::parseMeta(json(meta.replace("DAY", released)))->videos.first().released;
+        };
+        QCOMPARE(day("2026-12-29"), QStringLiteral("2026-12-29"));
+        QCOMPARE(day("2026-12-29T00:00:00.000Z"), QStringLiteral("2026-12-29"));   // a day without a time
+        const QDateTime at = QDateTime::fromString("2026-12-29T02:00:00Z", Qt::ISODate);
+        QCOMPARE(day("2026-12-29T02:00:00.000Z"), at.toLocalTime().date().toString(Qt::ISODate));
+        QCOMPARE(day(""), QString());
+    }
 
     void parsesManifests()
     {
@@ -697,6 +922,73 @@ private slots:
         QVERIFY(again.addons()[0].disabled);
         QVERIFY(again.setEnabled("org.a", true));
         QCOMPARE(again.catalogs().size(), 1);
+    }
+
+    // The streams list's order and hidden add-ons.
+    void streamsInEachOrder()
+    {
+        FakeHttpServer server;
+        server.setJson("/a/manifest.json", manifest("org.a", "Alpha", R"(["catalog","stream"])",
+            R"([{"type":"series","id":"pop","name":"Popular"}])"));
+        server.setJson("/b/manifest.json", manifest("org.b", "Beta", R"(["stream"])"));
+        server.setJson("/a/catalog/series/pop.json", R"({"metas":[{"id":"tt1","type":"series","name":"Show"}]})");
+        server.setJson("/a/stream/series/tt1.json", R"({"streams":[
+            {"name":"1080p","title":"a1\n👤 5 💾 2 GB","infoHash":"0123456789abcdef0123456789abcdef01234561","fileIdx":0},
+            {"name":"1080p","title":"a2\n👤 50 💾 1 GB","infoHash":"0123456789abcdef0123456789abcdef01234562","fileIdx":0},
+            {"name":"1080p","title":"a3\n👤 5","infoHash":"0123456789abcdef0123456789abcdef01234563","fileIdx":0}]})");
+        server.setJson("/b/stream/series/tt1.json", R"({"streams":[
+            {"name":"1080p","title":"b1\n👤 20 💾 4 GB","infoHash":"0123456789abcdef0123456789abcdef01234564","fileIdx":0}]})");
+        QTemporaryDir data;
+        StremioAdapter addons(data.filePath("addons.json"), false);
+        for (const char* name : {"a", "b"}) {
+            Waiter<QString> w;
+            addons.install(server.base() + "/" + name + "/manifest.json", [&](const QString& e) { w.value = e; });
+            QVERIFY(w.wait());
+            QCOMPARE(*w.value, QString());
+        }
+        FakeTarget target;
+        PlaybackSession session(&target);
+        CatalogBrowser browser(&session);
+        browser.setStremio(&addons);
+        browser.openCatalog(0);
+        QTRY_COMPARE(browser.itemList().size(), 1);
+        browser.openItem(0);
+        QTRY_VERIFY(!browser.detailLoading());
+        browser.openVideo(-1);
+        QTRY_VERIFY(!browser.streamsLoading());
+        QCOMPARE(browser.streamCount(), 4);
+
+        const QList<StreamOption> all = browser.streamList();
+        const auto shown = [&](const char* order, const QStringList& hidden = {}) {
+            QList<int> out;
+            for (const QVariant& row : browser.sortedStreams(QLatin1String(order), hidden))
+                out << row.toMap().value("index").toInt();
+            return out;
+        };
+        // Each order as a list of rows into streams(), best first; ties keep it.
+        const auto expected = [&](auto comesFirst) {
+            QList<int> rows{0, 1, 2, 3};
+            std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) { return comesFirst(all[a], all[b]); });
+            return rows;
+        };
+        const auto size = [&](int row) { return all[row].sizeBytes; };
+        QCOMPARE(shown("best"), (QList<int>{0, 1, 2, 3}));
+        QCOMPARE(browser.sortedStreams({}, {}), browser.streams());
+        QCOMPARE(shown("seeders"), expected([](auto& a, auto& b) { return a.seeders > b.seeders; }));
+        QCOMPARE(all[shown("seeders").first()].seeders, 50);
+        const QList<int> largest = shown("largest");
+        QVERIFY(size(largest[0]) > size(largest[1]) && size(largest[1]) > size(largest[2]));
+        QVERIFY(size(largest[3]) <= 0);
+        // Smallest first, the unknown size still last.
+        QCOMPARE(shown("smallest"), (QList<int>{largest[2], largest[1], largest[0], largest[3]}));
+
+        QCOMPARE(browser.streamProviders().size(), 2);
+        for (const QVariant& p : browser.streamProviders())
+            QCOMPARE(p.toMap().value("count").toInt(), p.toMap().value("name") == QLatin1String("Alpha") ? 3 : 1);
+        QCOMPARE(shown("largest", {"Beta"}).size(), 3);
+        for (const int row : shown("best", {"Alpha"}))
+            QCOMPARE(all[row].providerName, QStringLiteral("Beta"));
+        QVERIFY(shown("best", {"Alpha", "Beta"}).isEmpty());
     }
 
     void asksTheRightAddonsAndSurvivesBadOnes()

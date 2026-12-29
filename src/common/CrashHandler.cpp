@@ -1,10 +1,7 @@
 #include "CrashHandler.h"
 
-#include <QDir>
-#include <QFile>
 #include <csignal>
 #include <cstdio>
-#include <cstring>
 #include <ctime>
 #include <exception>
 
@@ -46,10 +43,7 @@ void onTerminate()
     std::abort();
 }
 
-QString reportPath(const QString& crashDir)
-{
-    return QDir(crashDir).filePath(QStringLiteral("last-crash.txt"));
-}
+QString reportPath(const QString& crashDir) { return QDir(crashDir).filePath(u"last-crash.txt"_s); }
 
 } // namespace
 
