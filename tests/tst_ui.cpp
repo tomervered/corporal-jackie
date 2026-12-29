@@ -2759,6 +2759,32 @@ private slots:
             const QStringList wrong = test::notMirrored(m_window, m_pages, theme);
             QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QLatin1Char('\n'))));
         }
+        // A phone (now and next, no timeline) and a TV (the remote moves in time).
+        {
+            const QSize usual = m_window->size(), smallest = m_window->minimumSize();
+            const auto back = qScopeGuard([&] {
+                m_core->input().setTvDevice(false);
+                m_window->setProperty("phoneLayout", false);
+                m_window->setMinimumSize(smallest);
+                m_window->resize(usual);
+                QMetaObject::invokeMethod(m_window, "settleScale");
+            });
+            for (const QString& screen : {QStringLiteral("phone"), QStringLiteral("tv")}) {
+                m_window->setMinimumSize({320, 320});
+                m_window->setProperty("phoneLayout", screen == QLatin1String("phone"));
+                m_core->input().setTvDevice(screen == QLatin1String("tv"));
+                m_window->resize(screen == QLatin1String("phone") ? QSize(412, 892) : QSize(1920, 1080));
+                QMetaObject::invokeMethod(m_window, "settleScale");
+                QTest::qWait(800);
+                call("goTop", "liveTv");
+                QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 3);
+                shot(QStringLiteral("live-tv-") + screen);
+                for (QQuickItem* r : visibleItems(m_window->contentItem(), "liveChannel"))
+                    QVERIFY2(r->mapToScene(QPointF(r->width(), 0)).x() <= m_window->width() + 0.5, qPrintable(screen));
+            }
+        }
+        call("goTop", "liveTv");
+        QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 4);
         QQuickItem* row = visibleItem(m_window->contentItem(), "liveChannel");
         QVERIFY(row);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, row->mapToScene(QPointF(40, row->height() / 2)).toPoint());
