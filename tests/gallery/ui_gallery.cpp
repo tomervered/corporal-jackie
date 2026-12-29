@@ -263,6 +263,7 @@ class UiGallery : public QObject
             QQuickItem* card = window->findChild<QQuickItem*>(QStringLiteral("discoverPreview"));
             QVERIFY(tile && card);
             QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 1)));
+            QTRY_VERIFY_WITH_TIMEOUT(card->property("shown").toBool() && card->opacity() == 1, 5000);
             shoot(QStringLiteral("discover-preview"));
             QVERIFY(QMetaObject::invokeMethod(card, "close"));
         }
