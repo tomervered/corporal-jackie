@@ -29,8 +29,7 @@ AbstractButton {
     Accessible.checkable: true
     Accessible.checked: selected
     // Our own label, as plain text: chips show add-on names (see README).
-    contentItem: Text {
-        textFormat: Text.PlainText
+    contentItem: PlainText {
         text: chip.text
         font: chip.font
         // Not picked: muted words (Gallery mock-ups).

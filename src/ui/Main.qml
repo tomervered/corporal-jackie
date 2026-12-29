@@ -8,6 +8,12 @@ import "Notices.js" as Notices
 // to the player behind it, so a Cast target can replace it later.
 Window {
     id: root
+    // Hebrew reads from the right: the pages, the pop-ups and the sheets are
+    // turned. What is over the video is not (each turns it off for itself):
+    // time runs to the right on every player's bar.
+    LayoutMirroring.enabled: Theme.rtl
+    LayoutMirroring.childrenInherit: true
+    Binding { target: Theme; property: "rtl"; value: languages.rightToLeft }
     // 1280 x 720, or less where the screen's free area is smaller (a 14 inch
     // laptop at 150% has 1280 x 720 in all, before the taskbar and the title
     // bar), placed in the middle of it. Was a fixed 1280 x 720 at the
@@ -74,7 +80,7 @@ Window {
     property string playWay: "auto"
     function toggleRotationLock() {
         playWay = playWay === "auto" ? "landscape" : playWay === "landscape" ? "portrait" : "auto"
-        osd(playWay === "auto" ? "Turns with the phone" : playWay === "landscape" ? "Fixed landscape" : "Fixed portrait")
+        osd(playWay === "auto" ? qsTr("Turns with the phone") : playWay === "landscape" ? qsTr("Fixed landscape") : qsTr("Fixed portrait"))
     }
     function applyPlayWay() {
         phoneScreen?.requestOrientation(phonePlaying ? playWay : "")
@@ -182,7 +188,7 @@ Window {
     }
     Binding { target: Theme; property: "scale"; value: root.shownScale }
 
-    title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : "Corporal Jackie"
+    title: (session.hasMedia || session.loading) && session.title !== "" ? session.title + " - Corporal Jackie" : qsTr("Corporal Jackie")
 
     property bool controlsVisible: true
     // A TV remote's left and right are jumping the time (see onAction).
@@ -235,17 +241,17 @@ Window {
     // What a torrent is doing, in words, while the player waits for it.
     readonly property bool streaming: session.streamPhase !== Playback.Inactive
     readonly property string streamText: {
-        const peers = session.streamPeers === 1 ? "1 peer" : session.streamPeers + " peers"
+        const peers = qsTr("%n peer(s)", "", session.streamPeers)
         switch (session.streamPhase) {
-        case Playback.FindingPeers: return "Looking for peers…"
-        case Playback.FetchingMetadata: return "Getting the file list from " + peers + "…"
+        case Playback.FindingPeers: return qsTr("Looking for peers…")
+        case Playback.FetchingMetadata: return qsTr("Getting the file list from %1…").arg(peers)
         case Playback.Stalled:
-            return session.streamPeers === 0 ? "Waiting for peers… still trying"
-                 : "Waiting for the next part… " + peers + " connected, " + Format.rate(session.streamRate)
+            return session.streamPeers === 0 ? qsTr("Waiting for peers… still trying")
+                 : qsTr("Waiting for the next part… %1 connected, %2").arg(peers).arg(Format.rate(session.streamRate))
         case Playback.Buffering:
-            return "Buffering " + session.streamPercent + "% · " + peers + " · " + Format.rate(session.streamRate)
+            return qsTr("Buffering %1%").arg(session.streamPercent) + " · " + peers + " · " + Format.rate(session.streamRate)
         default:
-            return "Buffering " + session.bufferPercent + "% · " + peers + " · " + Format.rate(session.streamRate)
+            return qsTr("Buffering %1%").arg(session.bufferPercent) + " · " + peers + " · " + Format.rate(session.streamRate)
         }
     }
 
@@ -335,7 +341,7 @@ Window {
     function fillScreen(fill) {
         if (!session.supports("Crop")) return
         session.setScreenFit(fill ? "crop" : "")
-        osd(fill ? "Crop to screen" : "Original")
+        osd(fill ? qsTr("Crop to screen") : qsTr("Original"))
     }
     // A double tap (and each quick tap after it) on one side: 10 s more that
     // way, the side lit with the total so far and a ripple from the finger.
@@ -385,23 +391,25 @@ Window {
     // --- Session events ---------------------------------------------------
 
     readonly property var errorWords: ({
-        [Playback.UnsupportedFile]: "This file isn't a video or audio format the player understands.",
-        [Playback.LoadFailed]: "The file couldn't be opened. It may have moved, or it may be damaged.",
-        [Playback.TargetUnavailable]: "The playback device stopped responding.",
-        [Playback.NoPeers]: "Nobody sharing this torrent was found. Try again later, or pick another source.",
-        [Playback.StreamFailed]: "The torrent stopped with an error (a full disk, maybe). The log has details.",
-        [Playback.TorrentsOff]: Notices.torrentsOff,
-        [Playback.TooHeavy]: "This device has no chip for this 4K format. Pick another version: HEVC (H.265) 4K, or 1080p."
+        [Playback.UnsupportedFile]: qsTr("This file isn't a video or audio format the player understands."),
+        [Playback.LoadFailed]: qsTr("The file couldn't be opened. It may have moved, or it may be damaged."),
+        [Playback.TargetUnavailable]: qsTr("The playback device stopped responding."),
+        [Playback.NoPeers]: qsTr("Nobody sharing this torrent was found. Try again later, or pick another source."),
+        [Playback.StreamFailed]: qsTr("The torrent stopped with an error (a full disk, maybe). The log has details."),
+        [Playback.TorrentsOff]: Notices.torrentsOff(),
+        [Playback.TooHeavy]: qsTr("This device has no chip for this 4K format. Pick another version: HEVC (H.265) 4K, or 1080p.")
     })
 
     Connections {
         target: session
         function onErrorOccurred(error, message) {
             root.errorText = root.errorWords[error]
-                || "Something went wrong inside the player (" + message + "). The log has details."
+                || qsTr("Something went wrong inside the player (%1). The log has details.").arg(message)
             errorTimer.restart()
         }
         function onStateChanged() {
+            // A trailer's end goes back to the page it was opened from.
+            if (session.state === Playback.Ended && browser.trailerPlaying) { Qt.callLater(session.stop); return }
             if (session.hasMedia) root.errorText = ""
             else { root.lastPosition = -1; root.jumpText = ""; root.playWay = "auto" }
         }
@@ -416,7 +424,7 @@ Window {
             }
             root.lastPosition = now
         }
-        function onScreenshotSaved(path) { root.osd("Screenshot saved to Pictures › Corporal Jackie") }
+        function onScreenshotSaved(path) { root.osd(qsTr("Screenshot saved to Pictures › Corporal Jackie")) }
         function onSourceChanged() { root.upNextDismissed = false }
         function onFullScreenChanged() {
             if ((root.visibility === Window.FullScreen) !== session.fullScreen)
@@ -521,8 +529,8 @@ Window {
 
     FilePicker {
         id: openDialog
-        title: "Open a video"
-        nameFilters: ["Videos (*.mkv *.mp4 *.m4v *.avi *.mov *.webm *.ts *.m2ts *.wmv *.flv)", "All files (*)"]
+        title: qsTr("Open a video")
+        nameFilters: [qsTr("Videos (*.mkv *.mp4 *.m4v *.avi *.mov *.webm *.ts *.m2ts *.wmv *.flv)"), qsTr("All files (*)")]
         onAccepted: session.open(selected)
     }
 
@@ -546,15 +554,15 @@ Window {
 
     FilePicker {
         id: audioDialog
-        title: "Load an audio track"
-        nameFilters: ["Audio (*.mka *.m4a *.aac *.ac3 *.eac3 *.dts *.flac *.mp3 *.ogg *.opus *.wav)", "All files (*)"]
+        title: qsTr("Load an audio track")
+        nameFilters: [qsTr("Audio (*.mka *.m4a *.aac *.ac3 *.eac3 *.dts *.flac *.mp3 *.ogg *.opus *.wav)"), qsTr("All files (*)")]
         onAccepted: session.addExternalAudio(selected)
     }
 
     FilePicker {
         id: subtitleDialog
-        title: "Load a subtitle file"
-        nameFilters: ["Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup)", "All files (*)"]
+        title: qsTr("Load a subtitle file")
+        nameFilters: [qsTr("Subtitles (*.srt *.ass *.ssa *.vtt *.sub *.sup)"), qsTr("All files (*)")]
         onAccepted: session.addExternalSubtitle(selected)
     }
 
@@ -760,7 +768,7 @@ Window {
     Toast {
         anchors.centerIn: parent
         visible: session.loading && !session.hasMedia
-        text: root.streaming ? root.streamText : "Opening…"
+        text: root.streaming ? root.streamText : qsTr("Opening…")
     }
 
     // --- Pages: home, discover, details, library... (press B while playing) -----
@@ -776,7 +784,7 @@ Window {
         Rectangle {
             visible: !pagesView.tabBarShown
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: root.safeLeft
+            width: Theme.rtl ? root.safeRight : root.safeLeft   // beside the side bar
             color: Theme.panel
         }
     }
@@ -919,6 +927,7 @@ Window {
     }
     UpNextCard {
         id: upNext
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         // A phone's controls cover the middle of the picture: the card waits
         // until they hide (their own Next button is there meanwhile).
         visible: root.upNextShown && !(root.phoneLayout && root.controlsVisible)
@@ -947,6 +956,7 @@ Window {
     Rectangle {
         id: upscalerBadge
         objectName: "upscalerBadge"
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         anchors { top: parent.top; left: parent.left; margins: Theme.s(16) }
         // A phone: under the top row (Back, X and the title), clear of the
         // status bar and the cutout (Tomer, 2026-12-07: it sat on them).
@@ -966,10 +976,10 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Theme.s(10); height: Theme.s(10); radius: Theme.s(5)
                 color: session.upscalerProblem ? "#f0a030"
-                     : session.upscalerStatus.indexOf(" on · ") >= 0 ? "#40c060" : "#909090"
+                     : session.upscalerStatus.includes("→") ?   // 720p → 1440p: it is at work
+                       "#40c060" : "#909090"
             }
-            Text {
-                textFormat: Text.PlainText
+            PlainText {
                 text: session.upscalerStatus
                 color: Theme.pText
                 font.pixelSize: Theme.s(14)
@@ -992,7 +1002,7 @@ Window {
            : root.phonePlaying ? (phonePlayer?.centerTop ?? 0) - height - Theme.s(14) : (parent.height - height) / 2
         visible: session.hasMedia
                  && (session.buffering || session.streamPhase === Playback.Stalled)
-        text: root.streaming ? root.streamText : "Buffering… " + session.bufferPercent + "%"
+        text: root.streaming ? root.streamText : qsTr("Buffering… %1%").arg(session.bufferPercent)
     }
 
     // Error banner
@@ -1004,8 +1014,7 @@ Window {
         radius: Theme.s(8)
         color: "#cc3b2a2a"
         border.color: "#e06c5a"
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             id: errorLabel
             anchors.centerIn: parent
             width: Math.min(implicitWidth, root.width - Theme.s(64))
@@ -1018,6 +1027,7 @@ Window {
 
     // Over the video only: the pages hide it, and it comes back with the video.
     StatsOverlay {
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         anchors { top: parent.top; left: parent.left }
         // A phone: under the top row; a TV: in from the corner (mock-up 17).
         anchors.topMargin: root.phonePlaying ? (phonePlayer?.topRowBottom ?? 0) + Theme.s(8) : root.tvLayout ? Theme.s(40) : Theme.s(20)
@@ -1050,6 +1060,7 @@ Window {
     Rectangle {
         id: corner
         objectName: "playerCorner"
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         anchors { top: parent.top; right: parent.right }
         // Also while a stream is still opening ("Looking for peers…"), when
         // there is no media yet: that is when a way out matters most.
@@ -1104,14 +1115,14 @@ Window {
                 // still shows the pages.
                 visible: !root.tvLayout
                 iconName: "arrowLeft"
-                tip: "Main Menu (B)"
+                tip: qsTr("Main Menu (B)")
                 onClicked: { controlBar?.closePanel(); root.toggleBrowse() }
             }
             CornerButton {
                 id: closeVideo
                 objectName: "closeVideo"
                 iconName: "close"
-                tip: "Close Video (Q)"
+                tip: qsTr("Close Video (Q)")
                 onClicked: { controlBar?.closePanel(); session.stop() }
             }
         }
@@ -1123,6 +1134,7 @@ Window {
     // open panels on.
     Loader {
         id: phonePlayerLoader
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         anchors.fill: parent
         active: root.phoneLayout && root.controlBar !== null
         sourceComponent: Item {
@@ -1144,6 +1156,7 @@ Window {
     // takes no input: the bar's anchors work as before.
     Loader {
         id: controlBarLoader
+        LayoutMirroring.enabled: false; LayoutMirroring.childrenInherit: true
         anchors.fill: parent
         active: root.warm || session.hasMedia || session.loading
         asynchronous: !session.hasMedia && !session.loading
@@ -1198,7 +1211,7 @@ Window {
             readonly property Item screen: privacyScreen
             PrivacyScreen {
                 id: privacyScreen
-                anchors { fill: parent; leftMargin: root.safeLeft; rightMargin: root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
+                anchors { fill: parent; leftMargin: Theme.rtl ? root.safeRight : root.safeLeft; rightMargin: Theme.rtl ? root.safeLeft : root.safeRight; topMargin: root.safeTop; bottomMargin: root.safeBottom }
                 visible: !preferences.privacyChosen
                 onVisibleChanged: if (visible) forceActiveFocus(); else if (root.pagesVisible) pagesView.focusPage(); else inputLayer.forceActiveFocus()
                 Component.onCompleted: if (visible) forceActiveFocus()

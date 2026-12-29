@@ -98,7 +98,7 @@ Item {
         }
         const c = session.currentChapter
         if (!hasChapters || c < 0 || c >= chapterList.length) return ""
-        return "Chapter " + (c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
+        return qsTr("Chapter %1").arg(c + 1) + (chapterList[c].title ? " · " + chapterList[c].title : "")
     }
     // The time shown: while the knob is dragged, where it would go.
     readonly property real shownTime: seek.pressed ? seek.value : session.position
@@ -218,8 +218,8 @@ Item {
             objectName: "playPause"
             readonly property bool stopped: session.paused || session.state === Playback.Ended
             iconName: stopped ? "play" : "pause"
-            tip: stopped ? "Play (Space)" : "Pause (Space)"
-            Accessible.name: stopped ? "Play" : "Pause"
+            tip: stopped ? qsTr("Play (Space)") : qsTr("Pause (Space)")
+            Accessible.name: stopped ? qsTr("Play") : qsTr("Pause")
             onClicked: session.togglePause()
         }
         // The video's next chapter (a song in a concert, a scene in a film);
@@ -233,7 +233,7 @@ Item {
             enabled: episodeNext || session.currentChapter < controlBar.chapterList.length - 1
             iconName: "next"
             iconSize: Theme.s(18)
-            tip: episodeNext ? "Next Episode" : "Next Chapter"
+            tip: episodeNext ? qsTr("Next Episode") : qsTr("Next Chapter")
             onClicked: episodeNext ? controlBar.openNextEpisode() : session.nextChapter()
         }
         IconButton {
@@ -242,8 +242,8 @@ Item {
             objectName: "trackList"
             visible: controlBar.hasChapters
             iconName: "chapters"
-            tip: controlBar.openPanel === "chapters" ? "" : "Chapters"
-            Accessible.name: "Chapters"
+            tip: controlBar.openPanel === "chapters" ? "" : qsTr("Chapters")
+            Accessible.name: qsTr("Chapters")
             active: controlBar.openPanel === "chapters"
             onClicked: controlBar.togglePanel("chapters")
         }
@@ -257,16 +257,14 @@ Item {
                 id: timeRow
                 leftPadding: Theme.s(8)
                 Accessible.role: Accessible.StaticText
-                Accessible.name: "Played " + Format.time(session.position) + " of " + Format.time(session.duration)
-                Text {
+                Accessible.name: qsTr("Played %1 of %2").arg(Format.time(session.position)).arg(Format.time(session.duration))
+                PlainText {
                     id: playedText
-                    textFormat: Text.PlainText
                     text: controlBar.playedTime
                     color: Theme.pText
                     font.pixelSize: Theme.smallSize + 1
                 }
-                Text {
-                    textFormat: Text.PlainText
+                PlainText {
                     visible: controlBar.width > Theme.s(640)
                     text: " / " + Format.time(session.duration)
                     color: Theme.pMuted
@@ -291,20 +289,18 @@ Item {
         visible: controlBar.tv
         anchors { left: seek.left; right: seek.right; bottom: seek.top; bottomMargin: Theme.s(30) }
         spacing: Theme.s(2)
-        Text {
+        PlainText {
             objectName: "tvPlayerTitle"
             width: parent.width
-            textFormat: Text.PlainText
             text: controlBar.heading
             color: Theme.pText
             font.pixelSize: Theme.s(30)
             font.weight: Font.Bold
             elide: Text.ElideRight
         }
-        Text {
+        PlainText {
             width: parent.width
             visible: text !== ""
-            textFormat: Text.PlainText
             text: controlBar.subheading
             color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
             font.pixelSize: Theme.s(15)
@@ -332,8 +328,8 @@ Item {
         value: pressed ? value : session.position
         focusPolicy: Qt.NoFocus
         onMoved: session.seek(value)
-        Accessible.name: "Playback Position"
-        Accessible.description: Format.time(session.position) + " of " + Format.time(session.duration)
+        Accessible.name: qsTr("Playback Position")
+        Accessible.description: qsTr("%1 of %2").arg(Format.time(session.position)).arg(Format.time(session.duration))
         HoverHandler { id: seekHover }
 
         // The chapter a time falls in, or -1.
@@ -430,10 +426,9 @@ Item {
             height: bubbleText.implicitHeight + Theme.s(8)
             radius: Theme.s(6)
             color: Theme.pText
-            Text {
+            PlainText {
                 id: bubbleText
                 anchors.centerIn: parent
-                textFormat: Text.PlainText
                 text: controlBar.playedTime
                 color: Theme.pCanvas
                 font.pixelSize: Theme.s(16)
@@ -450,14 +445,13 @@ Item {
             radius: Theme.s(4)
             color: Theme.pPanel
             border.color: Theme.pLine
-            Text {
+            PlainText {
                 id: hoverText
-                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 text: {
                     const i = seek.chapterAt(seek.hoverTime)
                     const c = i >= 0 ? controlBar.chapterList[i] : null
-                    return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || "Chapter " + (i + 1)) : "")
+                    return Format.time(seek.hoverTime) + (c ? "  ·  " + (c.title || qsTr("Chapter %1").arg(i + 1)) : "")
                 }
                 color: Theme.pText
                 font.pixelSize: Theme.s(12)
@@ -466,11 +460,10 @@ Item {
     }
 
     // A TV: the time left, under the right end of the seek bar.
-    Text {
+    PlainText {
         id: tvRemaining
         visible: controlBar.tv
         anchors { right: seek.right; bottom: tvButtons.top; bottomMargin: Theme.s(14) }
-        textFormat: Text.PlainText
         text: controlBar.remainingText
         color: Theme.mix(Theme.pText, Theme.pPanel, 0.8)
         font.pixelSize: Theme.s(15)
@@ -478,12 +471,11 @@ Item {
 
     // --- A phone's times, at either end of the seek bar ----------------------------
 
-    Text {
+    PlainText {
         id: phonePlayed
         objectName: "phonePlayed"
         visible: controlBar.phone
         anchors { left: parent.left; leftMargin: Theme.s(34); bottom: phoneButtons.top; bottomMargin: Theme.s(16) + controlBar.middleRoom }
-        textFormat: Text.PlainText
         text: controlBar.playedTime
         color: Theme.pText
         font.pixelSize: Theme.s(15)
@@ -494,12 +486,11 @@ Item {
             text: controlBar.jumpCue
         }
     }
-    Text {
+    PlainText {
         id: phoneRemaining
         objectName: "phoneRemaining"
         visible: controlBar.phone
         anchors { right: parent.right; rightMargin: Theme.s(34); verticalCenter: phonePlayed.verticalCenter }
-        textFormat: Text.PlainText
         text: controlBar.remainingText
         color: Theme.pText
         font.pixelSize: Theme.s(15)
@@ -559,9 +550,8 @@ Item {
                 size: Theme.s(19)
                 color: labelled.ringed ? Theme.pCanvas : labelled.active ? Theme.accent : Theme.pText
             }
-            Text {
+            PlainText {
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
                 text: labelled.text
                 color: labelled.ringed ? Theme.pCanvas : Theme.pText
                 font.pixelSize: Theme.s(15)
@@ -585,7 +575,7 @@ Item {
                 objectName: "phoneEpisodes"
                 visible: controlBar.isSeries
                 iconName: "episodes"
-                tip: "Episodes"
+                tip: qsTr("Episodes")
                 active: controlBar.openPanel === "episodes"
                 onClicked: controlBar.togglePanel("episodes")
             }
@@ -595,7 +585,7 @@ Item {
                 objectName: "phoneChapters"
                 visible: controlBar.hasChapters
                 iconName: "chapters"
-                tip: "Chapters"
+                tip: qsTr("Chapters")
                 active: controlBar.openPanel === "chapters"
                 onClicked: controlBar.togglePanel("chapters")
             }
@@ -609,7 +599,7 @@ Item {
                 enabled: chapterNext ? session.currentChapter < controlBar.chapterList.length - 1 : controlBar.hasNextEpisode
                 iconName: "next"
                 iconSize: Theme.s(20)
-                tip: chapterNext ? "Next chapter" : "Next episode"
+                tip: chapterNext ? qsTr("Next chapter") : qsTr("Next episode")
                 onClicked: chapterNext ? session.nextChapter() : controlBar.openNextEpisode()
             }
         }
@@ -619,7 +609,7 @@ Item {
             anchors.right: parent.right
             iconName: controlBar.volumeIcon
             lit: controlBar.volumeBoosted
-            tip: "Volume " + controlBar.shownVolume + "%"
+            tip: qsTr("Volume %1%").arg(controlBar.shownVolume)
             onClicked: controlBar.cycleVolume()
             VolumeCue { anchors.bottomMargin: Theme.s(6); fontSize: Theme.s(14) }
         }
@@ -644,7 +634,7 @@ Item {
             objectName: "tvBack10"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "back10"
-            tip: "Back 10 seconds"
+            tip: qsTr("Back 10 seconds")
             onClicked: session.seekRelative(-10)
         }
         DiscButton {
@@ -656,7 +646,7 @@ Item {
             // Dark like every other disc: white only under the ring
             // (Tomer, 2026-12-15).
             iconName: session.paused || session.state === Playback.Ended ? "play" : "pause"
-            tip: session.paused || session.state === Playback.Ended ? "Play" : "Pause"
+            tip: session.paused || session.state === Playback.Ended ? qsTr("Play") : qsTr("Pause")
             onClicked: session.togglePause()
         }
         DiscButton {
@@ -664,7 +654,7 @@ Item {
             objectName: "tvForward10"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "forward10"
-            tip: "Forward 10 seconds"
+            tip: qsTr("Forward 10 seconds")
             onClicked: session.seekRelative(10)
         }
         LabelButton {
@@ -672,7 +662,7 @@ Item {
             objectName: "tvTracksButton"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "captions"
-            text: "Audio & subtitles"
+            text: qsTr("Audio & subtitles")
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -682,7 +672,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: controlBar.hasChapters
             iconName: "chapters"
-            text: "Chapters"
+            text: qsTr("Chapters")
             active: controlBar.openPanel === "chapters"
             onClicked: controlBar.togglePanel("chapters")
         }
@@ -692,7 +682,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             visible: controlBar.isSeries
             iconName: "episodes"
-            text: "Episodes"
+            text: qsTr("Episodes")
             active: controlBar.openPanel === "episodes"
             onClicked: controlBar.togglePanel("episodes")
         }
@@ -701,7 +691,7 @@ Item {
             objectName: "tvSettingsButton"
             anchors.verticalCenter: parent.verticalCenter
             iconName: "gear"
-            tip: "Player settings"
+            tip: qsTr("Player settings")
             active: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
             onClicked: active ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
@@ -711,7 +701,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             iconName: controlBar.volumeIcon
             lit: controlBar.volumeBoosted
-            tip: "Volume " + controlBar.shownVolume + "%"
+            tip: qsTr("Volume %1%").arg(controlBar.shownVolume)
             onClicked: controlBar.cycleVolume()
             VolumeCue { anchors.bottomMargin: Theme.s(10) }
         }
@@ -732,8 +722,8 @@ Item {
             objectName: "episodesButton"
             visible: controlBar.isSeries
             iconName: "episodes"
-            tip: controlBar.openPanel === "episodes" ? "" : "Episodes"
-            Accessible.name: "Episodes"
+            tip: controlBar.openPanel === "episodes" ? "" : qsTr("Episodes")
+            Accessible.name: qsTr("Episodes")
             active: controlBar.openPanel === "episodes"
             onClicked: controlBar.togglePanel("episodes")
         }
@@ -749,7 +739,7 @@ Item {
             iconColor: level > 100 ? Theme.accent : Theme.pText
             tip: ""
             active: controlBar.openPanel === "volume"
-            Accessible.name: "Volume " + Math.round(session.volume) + "%" + (session.muted ? ", muted" : "")
+            Accessible.name: (session.muted ? qsTr("Volume %1%, muted") : qsTr("Volume %1%")).arg(Math.round(session.volume))
             onClicked: controlBar.togglePanel("volume")
             WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
             VolumeCue {
@@ -763,8 +753,8 @@ Item {
             id: tracksButton
             objectName: "captionsButton"
             iconName: "captions"
-            tip: controlBar.openPanel === "tracks" ? "" : "Audio and subtitles"
-            Accessible.name: "Audio and Subtitles"
+            tip: controlBar.openPanel === "tracks" ? "" : qsTr("Audio and subtitles")
+            Accessible.name: qsTr("Audio and Subtitles")
             active: controlBar.openPanel === "tracks"
             onClicked: controlBar.togglePanel("tracks")
         }
@@ -775,8 +765,8 @@ Item {
             iconName: "gear"
             // More picture settings opens from the playback settings, in their place.
             readonly property bool open: controlBar.openPanel === "settings" || controlBar.openPanel === "picture"
-            tip: open ? "" : "Playback settings"
-            Accessible.name: "Playback Settings"
+            tip: open ? "" : qsTr("Playback settings")
+            Accessible.name: qsTr("Playback Settings")
             active: open
             onClicked: open ? controlBar.closePanel() : controlBar.togglePanel("settings")
         }
@@ -784,7 +774,7 @@ Item {
             id: fullScreenButton
             onPlayer: true
             iconName: controlBar.fullScreen ? "windowed" : "fullscreen"
-            tip: controlBar.fullScreen ? "Exit full screen (F)" : "Full screen (F)"
+            tip: controlBar.fullScreen ? qsTr("Exit full screen (F)") : qsTr("Full screen (F)")
             onClicked: controlBar.fullScreenRequested()
         }
     }
@@ -836,14 +826,14 @@ Item {
         id: chaptersPanel
         objectName: "chaptersPanel"
         visible: controlBar.openPanel === "chapters"
-        title: "Chapters"
+        title: qsTr("Chapters")
         button: controlBar.tv ? tvChapters : controlBar.phone ? phoneChaptersButton : chaptersButton
         Repeater {
             model: chaptersPanel.visible ? controlBar.chapterList : []
             PanelRow {
                 required property var modelData
                 required property int index
-                label: (index + 1) + ". " + (modelData.title || "Chapter " + (index + 1))
+                label: (index + 1) + ". " + (modelData.title || qsTr("Chapter %1").arg(index + 1))
                 value: Format.time(modelData.start)
                 selected: index === session.currentChapter
                 onClicked: { session.goToChapter(index); controlBar.closePanel() }
@@ -867,9 +857,8 @@ Item {
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
         WheelHandler { onWheel: event => controlBar.nudgeVolume(event.angleDelta.y) }
 
-        Text {
+        PlainText {
             id: volumeValue
-            textFormat: Text.PlainText
             anchors { top: parent.top; topMargin: Theme.s(11); horizontalCenter: parent.horizontalCenter }
             text: Math.round(volumeSlider.pressed ? volumeSlider.value : controlBar.shownVolume) + "%"
             color: Theme.pText
@@ -895,7 +884,7 @@ Item {
                 session.volume = Math.abs(value - 100) < 3 ? 100 : value
                 if (session.muted) session.muted = false
             }
-            Accessible.name: "Player Volume"
+            Accessible.name: qsTr("Player Volume")
             Accessible.description: Math.round(session.volume) + "%"
             background: Item {
                 x: volumeSlider.leftPadding + volumeSlider.availableWidth / 2 - width / 2
@@ -936,7 +925,7 @@ Item {
             st[key] = value
             session.subtitleStyle = st
         }
-        title: "Audio & subtitles"
+        title: qsTr("Audio & subtitles")
         button: controlBar.tv ? tvTracks : tracksButton
 
         Row {
@@ -949,36 +938,34 @@ Item {
                 PlayerPill {
                     required property string modelData
                     objectName: modelData + "Tab"
-                    text: modelData[0].toUpperCase() + modelData.slice(1)
+                    text: ({ subtitles: qsTr("Subtitles"), style: qsTr("Style"), audio: qsTr("Audio") })[modelData]
                     selected: controlBar.tracksTab === modelData
                     onClicked: controlBar.tracksTab = modelData
                 }
             }
         }
-        Text {
+        PlainText {
             objectName: "pictureSubtitleTooBig"
             visible: controlBar.tracksTab === "subtitles" && session.pictureSubtitle
                      && typeof androidVideo !== "undefined" && androidVideo.pictureSubtitleHidden
-            textFormat: Text.PlainText
             width: parent ? parent.width : implicitWidth
             leftPadding: Theme.s(10)
             rightPadding: Theme.s(10)
             bottomPadding: Theme.s(6)
-            text: "This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one."
+            text: qsTr("This subtitle is a picture, which this device cannot draw on a 4K video. Pick a text one.")
             color: Theme.pText
             opacity: 0.75
             font.pixelSize: Theme.smallSize
             wrapMode: Text.WordWrap
         }
-        Text {
+        PlainText {
             objectName: "pictureSubtitleNote"
             visible: tracksPanel.style && session.pictureSubtitle
-            textFormat: Text.PlainText
             width: parent ? parent.width : implicitWidth
             leftPadding: Theme.s(10)
             rightPadding: Theme.s(10)
             bottomPadding: Theme.s(6)
-            text: "This subtitle is a picture: only its size, and White, change it."
+            text: qsTr("This subtitle is a picture: only its size, and White, change it.")
             color: Theme.pText
             opacity: 0.75
             font.pixelSize: Theme.smallSize
@@ -987,49 +974,49 @@ Item {
         BarChoices {
             key: "subSize"
             visible: tracksPanel.style
-            label: "Size"
-            options: Format.subtitleSizes
+            label: qsTr("Size")
+            options: Format.subtitleSizes()
             current: Math.round(session.subtitleScale * 100) / 100
             onPicked: v => session.subtitleScale = v
         }
         BarChoices {
             key: "subColor"
             visible: tracksPanel.style
-            label: "Color"
-            options: Format.subtitleColors
+            label: qsTr("Color")
+            options: Format.subtitleColors()
             current: session.subtitleStyle.color.toUpperCase()
             onPicked: v => tracksPanel.setStyle("color", v)
         }
         BarChoices {
             key: "subOutline"
             visible: tracksPanel.style
-            label: "Outline"
+            label: qsTr("Outline")
             enabled: !session.pictureSubtitle
-            options: Format.subtitleOutlines
+            options: Format.subtitleOutlines()
             current: session.subtitleStyle.outline
             onPicked: v => tracksPanel.setStyle("outline", v)
         }
         BarChoices {
             key: "subBackground"
             visible: tracksPanel.style
-            label: "Background"
+            label: qsTr("Background")
             enabled: !session.pictureSubtitle
-            options: Format.subtitleBackgrounds
+            options: Format.subtitleBackgrounds()
             current: session.subtitleStyle.background
             onPicked: v => tracksPanel.setStyle("background", v)
         }
         BarChoices {
             key: "subFont"
             visible: tracksPanel.style
-            label: "Font"
+            label: qsTr("Font")
             enabled: !session.pictureSubtitle
-            options: [["", "Default"]].concat(Qt.fontFamilies().map(f => [f, f]))
+            options: [["", qsTr("Default")]].concat(Qt.fontFamilies().map(f => [f, f]))
             current: session.subtitleStyle.font
             onPicked: v => tracksPanel.setStyle("font", v)
         }
         PanelRow {
             visible: tracksPanel.subtitles
-            label: "Off"
+            label: qsTr("Off")
             selected: session.subtitleTrack < 0
             onClicked: session.setSubtitleTrack(-1)
         }
@@ -1046,12 +1033,12 @@ Item {
         Muted {
             visible: tracksPanel.audio && session.audioTracks.length === 0
             leftPadding: Theme.s(10)
-            text: "No audio tracks."
+            text: qsTr("No audio tracks.")
         }
         PanelRow {
             visible: !tracksPanel.style
             objectName: tracksPanel.subtitles ? "loadSubtitle" : "loadAudio"
-            label: tracksPanel.subtitles ? "Load subtitle file…" : "Load audio track…"
+            label: tracksPanel.subtitles ? qsTr("Load subtitle file…") : qsTr("Load audio track…")
             onClicked: {
                 controlBar.closePanel()
                 if (tracksPanel.subtitles) controlBar.subtitleFileRequested()
@@ -1072,9 +1059,8 @@ Item {
             x: Theme.s(16)
             y: Theme.s(9)
             spacing: Theme.s(8)
-            Text {
-                textFormat: Text.PlainText
-                text: timing.forAudio ? "Audio Timing" : "Subtitle Timing"
+            PlainText {
+                text: timing.forAudio ? qsTr("Audio Timing") : qsTr("Subtitle Timing")
                 color: Theme.pText
                 font.pixelSize: Theme.big ? Theme.s(15) : Theme.s(13)
                 font.weight: Font.DemiBold
@@ -1088,9 +1074,8 @@ Item {
                     if (timing.forAudio) session.audioDelay = v
                     else session.subtitleDelay = v
                 }
-                PlayerPill { objectName: "timingEarlier"; text: "Earlier"; onClicked: timingRow.shift(-0.1) }
-                Text {
-                    textFormat: Text.PlainText
+                PlayerPill { objectName: "timingEarlier"; text: qsTr("Earlier"); onClicked: timingRow.shift(-0.1) }
+                PlainText {
                     objectName: timing.forAudio ? "audioDelayValue" : "subtitleDelayValue"
                     anchors.verticalCenter: parent.verticalCenter
                     width: Theme.s(58)
@@ -1101,8 +1086,8 @@ Item {
                     font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
                     font.weight: Font.Bold
                 }
-                PlayerPill { objectName: "timingLater"; text: "Later"; onClicked: timingRow.shift(0.1) }
-                PlayerPill { objectName: "timingReset"; text: "Reset"; enabled: timingRow.delay !== 0; onClicked: timingRow.shift(0) }
+                PlayerPill { objectName: "timingLater"; text: qsTr("Later"); onClicked: timingRow.shift(0.1) }
+                PlayerPill { objectName: "timingReset"; text: qsTr("Reset"); enabled: timingRow.delay !== 0; onClicked: timingRow.shift(0) }
             }
             }
         }
@@ -1112,8 +1097,7 @@ Item {
     // Picture each on one line at every size, then More picture settings,
     // the upscaler and the stats (mock-up 15). A computer adds a few rows
     // under them: the screenshot, the keyboard shortcuts and all settings.
-    component CardLabel: Text {
-        textFormat: Text.PlainText
+    component CardLabel: PlainText {
         leftPadding: Theme.s(4)
         topPadding: Theme.s(4)
         bottomPadding: Theme.s(7)
@@ -1148,20 +1132,20 @@ Item {
         id: settingsPanel
         objectName: "settingsPopup"
         visible: controlBar.openPanel === "settings"
-        title: controlBar.desktop ? "Playback Settings" : "Player settings"
+        title: controlBar.desktop ? qsTr("Playback Settings") : qsTr("Player settings")
         button: controlBar.tv ? tvGear : gearButton
 
-        CardLabel { text: "Speed" }
+        CardLabel { text: qsTr("Speed") }
         ChoiceLine {
             itemName: "speedChip"
             options: [0.5, 0.75, 1, 1.25, 1.5, 2].map(v => [v, v + "×"])
             current: Math.round(session.speed * 100) / 100
             onPicked: v => session.speed = v
         }
-        CardLabel { text: "Picture"; topPadding: Theme.s(10) }
+        CardLabel { text: qsTr("Picture"); topPadding: Theme.s(10) }
         ChoiceLine {
             itemName: "fitChip"
-            options: [["", "Original"], ["crop", "Crop to screen"], ["stretch", "Fit to screen"]]
+            options: [["", qsTr("Original")], ["crop", qsTr("Crop to screen")], ["stretch", qsTr("Fit to screen")]]
             current: session.screenFit
             enabled: session.supports("Crop")
             onPicked: v => session.setScreenFit(v)
@@ -1169,13 +1153,13 @@ Item {
         Item { width: 1; height: Theme.s(8) }
         PanelRow {
             objectName: "pictureItem"
-            label: "More picture settings"
-            value: controlBar.pictureChanged ? "Changed  ›" : "›"
+            label: qsTr("More picture settings")
+            value: controlBar.pictureChanged ? qsTr("Changed  ›") : "›"
             onClicked: controlBar.togglePanel("picture")
         }
         BarChoices {
             key: "upscaler"
-            label: "Upscaler"
+            label: qsTr("Upscaler")
             chevron: false
             visible: Theme.upscaling && session.upscalers.length > 1
             options: session.upscalers.map(name => [name, Format.upscalerLabel(name)])
@@ -1184,7 +1168,7 @@ Item {
         }
         PanelRow {
             objectName: "diagnosticsItem"
-            label: "Stats for nerds"
+            label: qsTr("Stats for nerds")
             value: controlBar.desktop ? "I" : ""   // no pad hints anywhere (Tomer, 2026-12-13)
             selected: controlBar.statsShown
             onClicked: controlBar.statsRequested()
@@ -1194,7 +1178,7 @@ Item {
         PanelRow {
             objectName: "copyLinkItem"
             visible: externalPlayer.link !== "" && !controlBar.tv
-            label: controlBar.desktop ? "Copy Link" : "Copy link"
+            label: controlBar.desktop ? qsTr("Copy Link") : qsTr("Copy link")
             onClicked: { controlBar.closePanel(); externalPlayer.copyLink() }
         }
         PanelRow {
@@ -1207,7 +1191,7 @@ Item {
         CardLine { visible: controlBar.desktop }
         PanelRow {
             visible: preferences.screenshots && controlBar.desktop
-            label: "Take Screenshot"
+            label: qsTr("Take Screenshot")
             value: "S"
             enabled: session.supports("Screenshot")
             onClicked: session.screenshot()
@@ -1215,12 +1199,12 @@ Item {
         PanelRow {
             objectName: "shortcutsItem"
             visible: controlBar.desktop
-            label: "Keyboard Shortcuts"
+            label: qsTr("Keyboard Shortcuts")
             onClicked: controlBar.togglePanel("shortcuts")
         }
         PanelRow {
             visible: controlBar.desktop
-            label: "All Settings"
+            label: qsTr("All Settings")
             value: "↗"
             onClicked: { controlBar.closePanel(); controlBar.settingsRequested() }
         }
@@ -1244,15 +1228,13 @@ Item {
         // A TV: the ringed slider's row turns white (Theme.playerFocus).
         readonly property bool lit: Theme.playerFocus === pictureSlider
         Rectangle { anchors.fill: parent; radius: Theme.s(7); color: Theme.pText; visible: pictureRow.lit }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { left: parent.left; leftMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: pictureRow.label
             color: pictureRow.lit ? Theme.pCanvas : Theme.pText
             font.pixelSize: Theme.big ? Theme.s(16) : Theme.s(14)
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors { right: parent.right; rightMargin: Theme.s(10); top: parent.top; topMargin: Theme.s(6) }
             text: (pictureRow.amount > 0 ? "+" : "") + pictureRow.amount
             color: pictureRow.lit ? Theme.pCanvas : pictureRow.amount !== 0 ? Theme.accent : Theme.pMuted
@@ -1305,47 +1287,46 @@ Item {
         id: picturePanel
         objectName: "picturePanel"
         visible: controlBar.openPanel === "picture"
-        title: "More picture settings"
+        title: qsTr("More picture settings")
         canGoBack: true
         onBackRequested: controlBar.togglePanel("settings")
         button: controlBar.tv ? tvGear : gearButton
 
         BarChoices {
             key: "aspect"
-            label: "Aspect Ratio"
+            label: qsTr("Aspect Ratio")
             enabled: session.supports("AspectRatio")
-            options: session.aspectRatios.map(r => [r, r === "" ? "Automatic" : r])
+            options: session.aspectRatios.map(r => [r, r === "" ? qsTr("Automatic") : r])
                      .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
             current: session.aspectRatio
             onPicked: v => session.setAspectRatio(v)
         }
         BarChoices {
             key: "crop"
-            label: "Crop"
+            label: qsTr("Crop")
             enabled: session.supports("Crop") && !controlBar.pictureFixed
-            options: session.crops.map(r => [r, r === "" ? "None" : r])
+            options: session.crops.map(r => [r, r === "" ? qsTr("None") : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
         }
         BarChoices {
             key: "upscaleTo"
-            label: "Upscale Resolution"
+            label: qsTr("Upscale Resolution")
             visible: Theme.upscaling && session.upscalers.length > 1
             enabled: session.upscaler !== "off"
-            options: Format.upscaleTargets
+            options: Format.upscaleTargets()
             current: session.upscaleHeight
             onPicked: v => session.upscaleHeight = v
         }
         CardLine {}
-        Text {
+        PlainText {
             objectName: "pictureFixedNote"
             visible: controlBar.pictureFixed
-            textFormat: Text.PlainText
             width: parent ? parent.width : implicitWidth
             leftPadding: Theme.s(10)
             rightPadding: Theme.s(10)
             bottomPadding: Theme.s(6)
-            text: "This device shows a 4K video as it is. Crop and colours work up to 1080p."
+            text: qsTr("This device shows a 4K video as it is. Crop and colours work up to 1080p.")
             color: Theme.pText
             opacity: 0.75
             font.pixelSize: Theme.smallSize
@@ -1355,16 +1336,16 @@ Item {
             width: parent.width
             enabled: session.supports("VideoEqualizer") && !controlBar.pictureFixed
             opacity: enabled ? 1 : 0.45
-            PictureSlider { name: "brightness"; label: "Brightness"; amount: session.brightness }
-            PictureSlider { name: "contrast"; label: "Contrast"; amount: session.contrast }
-            PictureSlider { name: "saturation"; label: "Saturation"; amount: session.saturation }
-            PictureSlider { name: "gamma"; label: "Gamma"; amount: session.gamma }
-            PictureSlider { name: "hue"; label: "Hue"; amount: session.hue }
+            PictureSlider { name: "brightness"; label: qsTr("Brightness"); amount: session.brightness }
+            PictureSlider { name: "contrast"; label: qsTr("Contrast"); amount: session.contrast }
+            PictureSlider { name: "saturation"; label: qsTr("Saturation"); amount: session.saturation }
+            PictureSlider { name: "gamma"; label: qsTr("Gamma"); amount: session.gamma }
+            PictureSlider { name: "hue"; label: qsTr("Hue"); amount: session.hue }
         }
         CardLine {}
         PanelRow {
             objectName: "resetPictureAdjustments"
-            label: "Reset Picture"
+            label: qsTr("Reset Picture")
             enabled: controlBar.pictureChanged
             onClicked: {
                 if (session.supports("AspectRatio")) session.setAspectRatio("")

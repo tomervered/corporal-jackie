@@ -64,6 +64,18 @@ struct VideoEntry
     QString thumbnail;  // a still of the episode (web images only), or empty
 };
 
+// A trailer (or a clip) of a title: a video link, which plays in the app,
+// or a YouTube video, which opens on YouTube.
+struct Trailer
+{
+    QString title;
+    QUrl url;
+    QString youtubeId;
+    bool clip = false;
+
+    bool operator==(const Trailer& o) const { return url == o.url && youtubeId == o.youtubeId; }
+};
+
 struct MetaDetail
 {
     MetaPreview preview;
@@ -74,6 +86,7 @@ struct MetaDetail
     QStringList cast;          // the first few names
     QString rating;            // IMDb's, e.g. "7.4"; empty when not given
     QUrl imdbPage;             // https://www.imdb.com/title/tt.../, or empty
+    QList<Trailer> trailers;   // the best one first
     QList<VideoEntry> videos;  // empty for a movie: stream the item's own id
 };
 

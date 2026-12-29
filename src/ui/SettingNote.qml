@@ -1,7 +1,6 @@
 import QtQuick
 
-Text {
-    textFormat: Text.PlainText
+PlainText {
     width: parent ? parent.width : implicitWidth
     color: Theme.muted
     font.pixelSize: Theme.smallSize

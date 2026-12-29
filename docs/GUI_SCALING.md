@@ -116,6 +116,19 @@ One new setting is stored: `ui/interfaceSize` (`auto`, `tv`, `90`, `100`, `115`,
 
 `tst_ui`'s `phoneSizesFitTheScreen` checks 412 x 915 and 915 x 412 with `phoneLayout` forced on.
 
+## Right to left (Hebrew, 2026-12-28)
+
+With a right-to-left language the pages are their own mirror image; the player is not (its bar runs left to right, as video players do everywhere, and its cards keep their side). `Theme.rtl` follows the language. `Main.qml` turns `LayoutMirroring` on for the whole window, and the player's parts turn it off for themselves. Rules for any new or changed QML:
+
+- Place things with `anchors.left` and `anchors.right`, or in a `Row`, `Flow`, `Grid` or `ListView`: all of them turn by themselves. A plain `x:` does not turn. Where one is needed, write both: `x: Theme.rtl ? parent.width - width - n : n`. A child of a `Column` that is narrower than the column needs `anchors.left: parent.left`.
+- A control's own `leftPadding` and `rightPadding` do not turn: swap them on `mirrored`.
+- Text is `PlainText`, which starts at the side its words are read from only where the line is as wide as the page's. Do not set `horizontalAlignment: Text.AlignLeft` by hand.
+- An icon that points somewhere (`back`, `chevronRight`) turns in `Icon.qml`. Play, pause and the seek marks do not.
+- What goes into a translated sentence (`%1`: a name, a size, a folder) is kept apart by the translator, so its own order does not mix into the sentence.
+- `tst_ui`'s `pagesMirrorForHebrew` measures each page, turns it and measures it again (`tests/MirrorCheck.h`): whatever does not stand where a mirror would put it fails the test, by name. Add a new page there. `CJ_GALLERY_LANG=he` takes the gallery's pictures in Hebrew, and `CJ_GALLERY_MIRROR=1` runs the same check on every picture's page.
+
+Words are longer or shorter than the English ones: German and Russian run up to twice as long. Leave a button its own width, and let a sentence wrap.
+
 ## The app shell in the Gallery look (PR A, 2026-12-13)
 
 The first of four pull requests for the Gallery look Tomer picked on 2026-12-13 (B is the pages, C the player, D the startup screen and logo). PR A changes the frame around the pages and adds gamepad and TV remote control (docs/CONTROLLERS.md). Every new size goes through `Theme.s()`; the scale rules above are unchanged except the Android TV floor below.
@@ -2373,3 +2386,10 @@ The player's next-episode card (`UpNextCard.qml`) is drawn at 1280 x 720 sizes t
 
 The Add-ons page's Configure button is the same `AppButton` as Remove, beside it on a desk and in the open card's row on a phone or a TV. The player settings card has two more `PanelRow`s, Copy Link and Open in VLC (Android: Open with…); Copy Link is hidden on a TV.
 
+### Add-on store, calendar and Discover's preview (2026-12-28)
+
+All drawn at 1280 x 720 sizes through `Theme.s()`, and checked with `ui_gallery` on a computer, a phone upright and a TV (`addon-store`, `calendar`, `discover-preview`, `detail-trailer`, `settings-language`).
+
+- **Add-on store** (`AddonStoreList.qml`): a second tab of the Add-ons page. The list makes only the rows on screen, so a directory of hundreds of add-ons scrolls as lightly as ten.
+- **Calendar** (`CalendarPage.qml`, opened from the Library): where there is room, the month on one side and the coming episodes on the other; on a narrow page the month stands on top, with a dot for each episode in place of its name.
+- **Preview** (`DiscoverPreview.qml`): a card beside the poster the pointer rests on, on the side with room. It comes after 1.5 s on one poster and is exactly as wide as the poster; where a language's word for Open is long, the two small buttons go under it (tst_ui `discoverPreviewFits`). It needs a pointer, so a phone and a TV do not have it.

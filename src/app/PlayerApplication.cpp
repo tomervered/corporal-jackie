@@ -21,6 +21,8 @@
 #include "LibraryDatabase.h"
 #include "StremioAdapter.h"
 #include "TorrentTransport.h"
+#include "Languages.h"
+#include "ReleaseCalendar.h"
 #include "TrackMemory.h"
 #include "ExternalPlayer.h"
 
@@ -33,6 +35,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -189,6 +192,13 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
 
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
     m_trackMemory = std::make_unique<TrackMemory>(*m_storage, *session, *m_browser);
+    m_languages = std::make_unique<Languages>();
+    // Never asked yet (a first run): the system's language, if we have it.
+    if (m_preferences->language().isEmpty() && !m_preferences->privacyChosen())
+        m_preferences->setLanguage(Languages::ofSystem());
+    m_languages->use(m_preferences->language());
+    connect(m_preferences.get(), &Preferences::languageChanged, this, [this] { m_languages->use(m_preferences->language()); });
+    m_calendar = std::make_unique<ReleaseCalendar>(*m_storage, *m_browser);
     m_externalPlayer = std::make_unique<ExternalPlayer>(*session);
     // The choices apply as they are made.
     connect(m_preferences.get(), &Preferences::privacyChanged, this,
@@ -233,6 +243,9 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     context->setContextProperty(QStringLiteral("browser"), m_browser.get());
     context->setContextProperty(QStringLiteral("preferences"), m_preferences.get());
     context->setContextProperty(QStringLiteral("library"), m_library.get());
+    context->setContextProperty(QStringLiteral("languages"), m_languages.get());
+    connect(m_languages.get(), &Languages::changed, context->engine(), &QQmlEngine::retranslate);
+    context->setContextProperty(QStringLiteral("calendar"), m_calendar.get());
     context->setContextProperty(QStringLiteral("externalPlayer"), m_externalPlayer.get());
     context->setContextProperty(QStringLiteral("caches"), m_caches.get());
     context->setContextProperty(QStringLiteral("downloads"), m_downloads.get());

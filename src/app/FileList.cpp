@@ -1,6 +1,7 @@
 #include "FileList.h"
 
 #include "FilePicker.h"
+#include "Words.h"
 
 #include <QDate>
 #include <QDir>
@@ -72,7 +73,7 @@ void FileList::enter(const QString& folder)
         for (const auto& [name, path] : drives)
             m_drives.append({name, path});
 #else
-        m_drives.append({QStringLiteral("Home"), QDir::homePath()});
+        m_drives.append({words("Home"), QDir::homePath()});
 #endif
     }
     // A USB stick may be gone since.
@@ -102,8 +103,8 @@ void FileList::fill()
     };
     const bool allowed = mayRead();
     if (!allowed)
-        add("access", QStringLiteral("Allow access to files"),
-            QStringLiteral("Android hides the files on this device until you allow it."), {});
+        add("access", words("Allow access to files"),
+            words("Android hides the files on this device until you allow it."), {});
 
     if (m_folder.isEmpty()) {
         for (const Drive& drive : std::as_const(m_drives))
@@ -113,11 +114,11 @@ void FileList::fill()
     }
 
     if (m_picker->mode() == FilePicker::Folder)
-        add("take", QStringLiteral("Use this folder"), {}, m_folder);
+        add("take", words("Use this folder"), {}, m_folder);
     if (m_picker->mode() == FilePicker::SaveFile) {
         const QString name = QStringLiteral("corporal-jackie-") + QDate::currentDate().toString(Qt::ISODate);
         const QUrl file = FilePicker::withSuffix(QUrl::fromLocalFile(QDir(m_folder).filePath(name)), m_picker->defaultSuffix());
-        add("take", QStringLiteral("Save here"), file.fileName(), file.toLocalFile());
+        add("take", words("Save here"), file.fileName(), file.toLocalFile());
     }
     if (m_folder != driveOf(m_folder) || m_drives.size() > 1)
         add("up", QStringLiteral("Up"), {}, {});
@@ -134,7 +135,7 @@ void FileList::fill()
         for (const QFileInfo& info : files)
             add("file", info.fileName(), QLocale().formattedDataSize(info.size()), info.filePath());
         if (files.isEmpty() && folders.isEmpty() && allowed)
-            m_note = QStringLiteral("No files of this kind here: ") + patterns.join(QLatin1Char(' '));
+            m_note = words("No files of this kind here: %1").arg(patterns.join(QLatin1Char(' ')));
     }
     emit rowsChanged();
 }

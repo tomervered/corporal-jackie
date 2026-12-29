@@ -60,17 +60,17 @@ Item {
                   leftMargin: row.pad; rightMargin: row.stacked ? row.pad : Theme.s(22) }
         y: row.stacked ? row.pad : (row.height - implicitHeight) / 2
         spacing: Theme.s(3)
-        Text {
-            textFormat: Text.PlainText; width: parent.width; text: row.title
+        PlainText {
+            width: parent.width; text: row.title
             color: row.lit ? Theme.canvas : Theme.text
             font.pixelSize: row.tvRow ? Theme.s(18) : Theme.bodySize; font.weight: Font.DemiBold
             wrapMode: row.tvRow ? Text.NoWrap : Text.WordWrap; elide: Text.ElideRight
         }
-        Text { textFormat: Text.PlainText; width: parent.width; text: row.detail; color: row.lit ? Theme.mix(Theme.canvas, Theme.text, 0.3) : Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap; lineHeight: 1.1; visible: text !== "" && !row.tvRow && !Theme.tenFoot }
+        PlainText { width: parent.width; text: row.detail; color: row.lit ? Theme.mix(Theme.canvas, Theme.text, 0.3) : Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap; lineHeight: 1.1; visible: text !== "" && !row.tvRow && !Theme.tenFoot }
     }
     Item {
         id: controlSlot
-        x: row.stacked ? row.pad : row.width - width - row.pad
+        x: row.stacked !== Theme.rtl ? row.pad : row.width - width - row.pad
         y: row.stacked ? texts.y + texts.implicitHeight + Theme.s(12) : (row.height - height) / 2
         width: childrenRect.width
         height: childrenRect.height
@@ -100,7 +100,8 @@ Item {
         spacing: Theme.s(7)
         Row {
             anchors.verticalCenter: parent.verticalCenter
-            rightPadding: Theme.s(4)
+            rightPadding: Theme.rtl ? 0 : Theme.s(4)
+            leftPadding: Theme.rtl ? Theme.s(4) : 0
             spacing: -Theme.s(4)
             visible: row.tvDots.length > 0
             Repeater {
@@ -114,8 +115,7 @@ Item {
                 }
             }
         }
-        Text {
-            textFormat: Text.PlainText
+        PlainText {
             anchors.verticalCenter: parent.verticalCenter
             text: row.tvValue
             // On in the accent, bold; other values muted (TV mock-up 11).

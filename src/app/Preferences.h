@@ -88,6 +88,10 @@ class Preferences : public QObject
     // Settings > Subtitles: put the ticked languages first and turn one on.
     // Off: the add-ons' subtitles in the order they sent, none turned on.
     Q_PROPERTY(bool subtitleLanguagesFirst READ subtitleLanguagesFirst WRITE setSubtitleLanguagesFirst NOTIFY subtitleLanguagesFirstChanged)
+    // Discover shows what a title is while the pointer rests on its poster.
+    Q_PROPERTY(bool discoverPreviews READ discoverPreviews WRITE setDiscoverPreviews NOTIFY discoverPreviewsChanged)
+    // "" until picked; else a code from Languages (src/app/Languages.h).
+    Q_PROPERTY(QString language READ language WRITE setLanguage NOTIFY languageChanged)
     // The side bar folded to its icons by its own button (a narrow window
     // shows only the icons anyway).
     Q_PROPERTY(bool sideBarCollapsed READ sideBarCollapsed WRITE setSideBarCollapsed NOTIFY sideBarCollapsedChanged)
@@ -166,6 +170,10 @@ public:
     bool nativeVideoRestartNeeded() const { return m_nativeVideo != m_nativeVideoAtStart; }
     bool subtitleLanguagesFirst() const { return m_subtitleLanguagesFirst; }
     void setSubtitleLanguagesFirst(bool on);
+    bool discoverPreviews() const { return m_discoverPreviews; }
+    void setDiscoverPreviews(bool on);
+    QString language() const { return m_language; }
+    void setLanguage(const QString& code);
     bool sideBarCollapsed() const { return m_sideBarCollapsed; }
     void setSideBarCollapsed(bool on);
     QStringList subtitleLanguages() const { return m_subtitleLanguages; }
@@ -225,6 +233,8 @@ signals:
     void vibrationChanged();
     void nativeVideoChanged();
     void subtitleLanguagesFirstChanged();
+    void discoverPreviewsChanged();
+    void languageChanged();
     void sideBarCollapsedChanged();
     void libraryViewChanged();
     void subtitleLanguagesChanged();
@@ -269,6 +279,8 @@ private:
     bool m_findStreams = false;
     bool m_vibration = true;
     bool m_subtitleLanguagesFirst = true;
+    bool m_discoverPreviews = true;
+    QString m_language;
     bool m_sideBarCollapsed = false;
     QString m_librarySort = QStringLiteral("added");
     QString m_libraryType;

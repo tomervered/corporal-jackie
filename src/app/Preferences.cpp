@@ -7,6 +7,7 @@
 #include "LibraryDatabase.h"
 #include "SubtitleLanguages.h"
 #include "WriteFile.h"
+#include "Words.h"
 
 #include <QDir>
 #include <QFile>
@@ -83,6 +84,8 @@ const QString kFindStreams = QStringLiteral("streams/findAutomatically");
 const QString kVibration = QStringLiteral("interface/vibration");
 const QString kNativeVideo = QStringLiteral("video/nativeWindow");
 const QString kSubtitleLanguagesFirst = QStringLiteral("subtitles/languagesFirst");
+const QString kDiscoverPreviews = QStringLiteral("ui/discoverPreviews");
+const QString kLanguage = QStringLiteral("ui/language");
 const QString kSideBarCollapsed = QStringLiteral("ui/sideBarCollapsed");
 const Choice kLibrarySort = {QStringLiteral("ui/librarySort"),
                              {QStringLiteral("added"), QStringLiteral("name"), QStringLiteral("watched")}};
@@ -185,6 +188,8 @@ Preferences::Preferences(LibraryDatabase& storage, const QString& defaultCacheFo
     m_vibration = value(kVibration, true).toBool();
     m_nativeVideo = m_nativeVideoAtStart = value(kNativeVideo, true).toBool();
     m_subtitleLanguagesFirst = value(kSubtitleLanguagesFirst, true).toBool();
+    m_discoverPreviews = value(kDiscoverPreviews, true).toBool();
+    m_language = value(kLanguage, QString()).toString();
     m_sideBarCollapsed = value(kSideBarCollapsed, false).toBool();
     m_librarySort = chosen(kLibrarySort);
     m_libraryType = chosen(kLibraryType);
@@ -331,6 +336,8 @@ void Preferences::setTvAnimations(bool on) { change(m_tvAnimations, on, kTvAnima
 void Preferences::setTvPosterEffects(bool on) { change(m_tvPosterEffects, on, kTvPosterEffects, &Preferences::tvEffectsChanged); }
 void Preferences::setTvUpscaling(bool on) { change(m_tvUpscaling, on, kTvUpscaling, &Preferences::tvEffectsChanged); }
 void Preferences::setSubtitleLanguagesFirst(bool on) { change(m_subtitleLanguagesFirst, on, kSubtitleLanguagesFirst, &Preferences::subtitleLanguagesFirstChanged); }
+void Preferences::setDiscoverPreviews(bool on) { change(m_discoverPreviews, on, kDiscoverPreviews, &Preferences::discoverPreviewsChanged); }
+void Preferences::setLanguage(const QString& code) { change(m_language, code, kLanguage, &Preferences::languageChanged); }
 void Preferences::setSideBarCollapsed(bool on) { change(m_sideBarCollapsed, on, kSideBarCollapsed, &Preferences::sideBarCollapsedChanged); }
 void Preferences::setLibrarySort(const QString& sort) { change(m_librarySort, sort, kLibrarySort, &Preferences::libraryViewChanged); }
 void Preferences::setLibraryType(const QString& type) { change(m_libraryType, type, kLibraryType, &Preferences::libraryViewChanged); }
@@ -358,8 +365,15 @@ void Preferences::setSubtitleLanguage(const QString& code, bool ticked)
 
 QVariantList Preferences::subtitleLanguageChoices() const
 {
+    // English first, then by name in the app's language.
+    QList<subtitleLanguages::Language> list = subtitleLanguages::all();
+    for (subtitleLanguages::Language& l : list)
+        l.name = words(qUtf8Printable(l.name));
+    std::sort(list.begin() + 1, list.end(), [](const auto& a, const auto& b) {
+        return QString::localeAwareCompare(a.name, b.name) < 0;
+    });
     QVariantList out;
-    for (const subtitleLanguages::Language& l : subtitleLanguages::all())
+    for (const subtitleLanguages::Language& l : std::as_const(list))
         out << QVariantMap{{QStringLiteral("code"), l.code}, {QStringLiteral("name"), l.name}};
     return out;
 }
@@ -398,10 +412,10 @@ QString Preferences::savePalette(const QString& name, const QVariantMap& colors)
 {
     const QString clean = cleanName(name);
     if (clean.isEmpty())
-        return QStringLiteral("Give the palette a name.");
+        return words("Give the palette a name.");
     QVariantMap palette = cleanColors(colors);
     if (palette.isEmpty())
-        return QStringLiteral("These colors could not be saved.");
+        return words("These colors could not be saved.");
     palette.insert(QStringLiteral("name"), clean);
     for (int i = 0; i < m_savedPalettes.size(); ++i) {
         if (m_savedPalettes[i].toMap().value(QStringLiteral("name")).toString().compare(clean, Qt::CaseInsensitive) == 0) {
@@ -411,7 +425,7 @@ QString Preferences::savePalette(const QString& name, const QVariantMap& colors)
         }
     }
     if (m_savedPalettes.size() >= kMaxPalettes)
-        return QStringLiteral("There are already %1 saved palettes. Remove one first.").arg(kMaxPalettes);
+        return words("There are already %1 saved palettes. Remove one first.").arg(kMaxPalettes);
     m_savedPalettes.append(palette);
     storePalettes();
     return {};
@@ -432,34 +446,34 @@ QString Preferences::exportColors(const QUrl& file, const QString& name, const Q
 {
     const QVariantMap clean = cleanColors(colors);
     if (clean.isEmpty())
-        return QStringLiteral("These colors could not be saved.");
+        return words("These colors could not be saved.");
     if (!isPickedFile(file))
-        return QStringLiteral("Pick a file on this computer.");
+        return words("Pick a file on this computer.");
     QJsonObject out = QJsonObject::fromVariantMap(clean);
     out.insert(kColorFileMark, 1);
     const QString cleanedName = cleanName(name);
     if (!cleanedName.isEmpty())
         out.insert(QStringLiteral("name"), cleanedName);
     if (!writeFile(pickedPath(file), QJsonDocument(out).toJson()).isEmpty())
-        return QStringLiteral("Could not write ") + file.fileName() + QStringLiteral(".");
+        return words("Could not write %1.").arg(file.fileName());
     return {};
 }
 
 QString Preferences::importColors(const QUrl& file)
 {
     if (!isPickedFile(file))
-        return QStringLiteral("Pick a file on this computer.");
+        return words("Pick a file on this computer.");
     QFile f(pickedPath(file));
     if (!f.open(QIODevice::ReadOnly))
-        return QStringLiteral("Could not open ") + file.fileName() + QStringLiteral(".");
+        return words("Could not open %1.").arg(file.fileName());
     if (f.size() > kColorFileMaxBytes)
-        return QStringLiteral("That is not a colors file.");
+        return words("That is not a colors file.");
     const QJsonObject in = QJsonDocument::fromJson(f.read(kColorFileMaxBytes)).object();
     if (!in.contains(kColorFileMark))
-        return QStringLiteral("That is not a colors file.");
+        return words("That is not a colors file.");
     const QVariantMap clean = cleanColors(in.toVariantMap());
     if (clean.isEmpty())
-        return QStringLiteral("That colors file is missing some colors.");
+        return words("That colors file is missing some colors.");
     QString name = cleanName(in.value(QStringLiteral("name")).toString());
     if (name.isEmpty())
         name = cleanName(QFileInfo(pickedPath(file)).completeBaseName());

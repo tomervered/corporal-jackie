@@ -11,6 +11,7 @@ add_library(cj_sources STATIC
     StremioAdapter.cpp StremioAdapter.h
     LocalNames.cpp LocalNames.h
     LocalLibrary.cpp LocalLibrary.h
+    AddonStore.cpp AddonStore.h
     WikiMazeSearch.cpp WikiMazeSearch.h
     CatalogBrowser.cpp CatalogBrowser.h PlayFromCatalog.cpp
 )

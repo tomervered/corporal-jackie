@@ -9,6 +9,8 @@ var paths = {
     picture: ["M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z", false],
     gamepad: ["M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.8A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M15.5 11h.01M17.5 13h.01", false],
     shield: ["M12 3l8 3v6c0 4.5-3.5 8-8 9-4.5-1-8-4.5-8-9V6z", false],
+    calendar: ["M4 6h16v14H4zM4 10.5h16M8 3.5v4M16 3.5v4M8 14.5h.01M12 14.5h.01M16 14.5h.01", false],
+    film: ["M4 5h16v14H4zM8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4", false],
     history: ["M4 12a8 8 0 1 0 2.4-5.7M3.5 3.5v4h4M12 8v4l3 2", false],
     info: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0zM12 11v6M12 7.5v.5", false],
     magnet: ["M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3zM6 7h4m4 0h4", false],

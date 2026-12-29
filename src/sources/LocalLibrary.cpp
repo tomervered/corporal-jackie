@@ -4,6 +4,7 @@
 #include "Logging.h"
 #include "WriteFile.h"
 #include "StreamRanking.h"
+#include "Words.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -250,12 +251,12 @@ QList<CatalogRef> LocalLibrary::catalogs() const
     movies.adapter = id();
     movies.id = QStringLiteral("movies");
     movies.type = QStringLiteral("movie");
-    movies.name = QStringLiteral("This computer · Movies");
+    movies.name = words("This computer · Movies");
     movies.searchable = true;
     CatalogRef shows = movies;
     shows.id = QStringLiteral("series");
     shows.type = QStringLiteral("series");
-    shows.name = QStringLiteral("This computer · Shows");
+    shows.name = words("This computer · Shows");
     if (!m_folders.isEmpty())
         out << movies << shows;
     // What was downloaded, while there is something.
@@ -263,14 +264,14 @@ QList<CatalogRef> LocalLibrary::catalogs() const
         CatalogRef downloaded = movies;
         downloaded.provider = QStringLiteral("downloaded");
         downloaded.id = QStringLiteral("downloaded-movies");
-        downloaded.name = QStringLiteral("Downloaded · Movies");
+        downloaded.name = words("Downloaded · Movies");
         out << downloaded;
     }
     if (!m_downloadedShows.isEmpty()) {
         CatalogRef downloaded = shows;
         downloaded.provider = QStringLiteral("downloaded");
         downloaded.id = QStringLiteral("downloaded-series");
-        downloaded.name = QStringLiteral("Downloaded · Shows");
+        downloaded.name = words("Downloaded · Shows");
         out << downloaded;
     }
     return out;
@@ -407,8 +408,8 @@ QVariantList LocalLibrary::videoList() const
         const LocalVideo& v = m_videos[i];
         QStringList detail;
         if (v.parsed.isEpisode()) {
-            detail << (v.parsed.season > 0 ? QStringLiteral("Season %1, episode %2").arg(v.parsed.season).arg(v.parsed.episode)
-                                           : QStringLiteral("Episode %1").arg(v.parsed.episode));
+            detail << (v.parsed.season > 0 ? words("Season %1, episode %2").arg(v.parsed.season).arg(v.parsed.episode)
+                                           : words("Episode %1").arg(v.parsed.episode));
             if (!v.parsed.episodeTitle.isEmpty())
                 detail << v.parsed.episodeTitle;
         }
@@ -453,7 +454,7 @@ void LocalLibrary::fetchStreams(const QString& /*type*/, const QString& videoId,
     const int at = found != m_byPath.cend() && m_videos[*found].path == path ? *found : -1;
     if (at < 0) {
         QTimer::singleShot(0, this, [this, part, finished] {
-            part({}, name(), QStringLiteral("the file is no longer in your folders"));
+            part({}, name(), words("the file is no longer in your folders"));
             finished();
         });
         return;
@@ -469,8 +470,8 @@ void LocalLibrary::fetchStreams(const QString& /*type*/, const QString& videoId,
                                                    : displayTitle(video.parsed));
             s.source.adapter = QStringLiteral("local");
             s.source.subtitles = local::findSubtitlesFor(video.path);  // reads the folder: off the UI thread
-            s.providerName = QStringLiteral("This computer");
-            s.name = QStringLiteral("Local file");
+            s.providerName = words("This computer");
+            s.name = words("Local file");
             s.description = QFileInfo(video.path).fileName();
             s.quality = video.parsed.quality;
             s.sizeBytes = video.size;

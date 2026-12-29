@@ -13,6 +13,9 @@
 #include "FakeHttpServer.h"
 #include "FakeTarget.h"
 #include "InputRouter.h"
+#include "MirrorCheck.h"
+#include "AddonStore.h"
+#include "ReleaseCalendar.h"
 #include "FileList.h"
 #include "FilePicker.h"
 #include "KeyedListModel.h"
@@ -137,12 +140,24 @@ private slots:
         m_server.setJson("/films/stream/movie/tt2.json",
                          QJsonDocument(QJsonObject{{"streams", many}}).toJson(QJsonDocument::Compact));
 
+        // A series with an episode today and a trailer.
+        const QString today = QDate::currentDate().toString(Qt::ISODate);
+        m_server.setJson("/films/meta/series/tt8.json",
+                         QStringLiteral(R"({"meta":{"id":"tt8","type":"series","name":"Weekly","trailers":[{"source":"bbbbbbbbbbb","type":"Trailer"}],
+                               "videos":[{"id":"tt8:1:1","season":1,"episode":1,"title":"Tonight","released":"%1"}]}})").arg(today).toUtf8());
+        m_server.setJson("/store.json", R"({"addons":[
+            {"transportUrl":"https:\/\/films.example\/manifest.json","manifest":{"id":"org.store.films","version":"1.0.0","name":"Open Films",
+             "description":"Shorts","types":["movie"],"resources":["catalog","stream"],"catalogs":[]}},
+            {"transportUrl":"https:\/\/words.example\/manifest.json","manifest":{"id":"org.store.words","version":"1.0.0","name":"Words",
+             "types":["movie"],"resources":["subtitles"],"catalogs":[]}}]})");
+
         QVERIFY(m_root.isValid());
         m_core = std::make_unique<PlayerApplication>(m_root.filePath(QStringLiteral("data")), m_root.filePath(QStringLiteral("cache")));
         BrokerSettings s = m_core->brokerSettings();
         s.loopbackOnly = true;
         m_torrents = std::make_unique<TorrentTransport>(s);
         m_core->start(&m_target, *m_torrents, false);
+        m_core->preferences().setLanguage(QStringLiteral("en"));   // whatever this computer's is
 
         // Only the fake add-on: the built-in ones would go to the internet.
         QCOMPARE(m_core->addons().addons().size(), 2);
@@ -677,6 +692,179 @@ private slots:
         QVERIFY(m_server.requests.isEmpty());
         call("goTop", "folders");
         shot("folders");
+    }
+
+    // The add-on store: nothing is asked before it opens, a search narrows
+    // it, and Install asks the same question as a pasted link.
+    void addonStore()
+    {
+        auto* store = qobject_cast<AddonStore*>(m_core->browser().store());
+        QVERIFY(store);
+        store->setDirectory(QUrl(m_server.base() + QStringLiteral("/store.json")));
+        m_server.requests.clear();
+        call("goTop", "addons");
+        QQuickItem* page = nullptr;
+        QTRY_VERIFY((page = visibleItem(m_window->contentItem(), "addonsPage")));
+        QVERIFY(!m_server.paths().contains(QStringLiteral("/store.json")));
+        page->setProperty("storeShown", true);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "storeInstall-org.store.films"));
+        QVERIFY(visibleItem(m_window->contentItem(), "storeInstall-org.store.words"));
+        shot("addon-store");
+        store->setSearch(QStringLiteral("short"));
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "storeInstall-org.store.words"));
+        QQuickItem* install = visibleItem(m_window->contentItem(), "storeInstall-org.store.films");
+        QVERIFY(install);
+        QVERIFY(QMetaObject::invokeMethod(install, "clicked"));
+        QQuickItem* consent = m_window->findChild<QQuickItem*>(QStringLiteral("addonConsent"));
+        QTRY_VERIFY(consent->isVisible());
+        QCOMPARE(page->property("pendingLink").toString(), QStringLiteral("https://films.example/manifest.json"));
+        QVERIFY(QMetaObject::invokeMethod(m_window->findChild<QQuickItem*>(QStringLiteral("addonConsentCancel")), "clicked"));
+        QTRY_VERIFY(!consent->isVisible());
+        QCOMPARE(m_core->browser().addons().size(), 1);
+        store->setSearch({});
+        page->setProperty("storeShown", false);
+    }
+
+    // A series in the library: its episode stands on today in the calendar,
+    // and a click there opens the series, which has its trailer.
+    void calendarAndTrailer()
+    {
+        LibraryItem weekly;
+        weekly.adapter = QStringLiteral("stremio");
+        weekly.itemId = QStringLiteral("tt8");
+        weekly.type = QStringLiteral("series");
+        weekly.name = QStringLiteral("Weekly");
+        m_core->storage().addToLibrary(weekly);
+        const auto out = qScopeGuard([&] { m_core->storage().removeFromLibrary(weekly.key()); });
+        call("goTop", "library");
+        QQuickItem* button = nullptr;
+        QTRY_VERIFY((button = visibleItem(m_window->contentItem(), "calendarButton")));
+        QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+        QTRY_COMPARE(m_pages->property("page").toString(), QStringLiteral("calendar"));
+        QTRY_VERIFY(!m_core->calendar().loading());
+        QCOMPARE(m_core->calendar().failed(), 0);
+        QQuickItem* row = nullptr;
+        QTRY_VERIFY((row = visibleItem(m_window->contentItem(), "calendarEpisode")));
+        shot("calendar");
+        QQuickItem* month = visibleItem(m_window->contentItem(), "calendarMonth");
+        QVERIFY(month);
+        const QString now = month->property("text").toString();
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "calendarNext"), "clicked"));
+        QTRY_VERIFY(month->property("text").toString() != now);
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "calendarToday"), "clicked"));
+        QTRY_COMPARE(month->property("text").toString(), now);
+
+        QTRY_VERIFY((row = visibleItem(m_window->contentItem(), "calendarEpisode")));
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, row->mapToScene(QPointF(row->width() / 2, row->height() / 2)).toPoint());
+        QTRY_COMPARE(m_pages->property("page").toString(), QStringLiteral("detail"));
+        QTRY_COMPARE(m_core->browser().detail().value("name").toString(), QStringLiteral("Weekly"));
+        QTRY_VERIFY(!m_core->browser().detailLoading());
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "trailerButton"));
+        // Only the app's own opener goes to the browser: caught here.
+        disconnect(&m_core->browser(), &CatalogBrowser::openPageRequested, nullptr, nullptr);
+        QSignalSpy page(&m_core->browser(), &CatalogBrowser::openPageRequested);
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "trailerButton"), "clicked"));
+        QCOMPARE(page.size(), 1);
+        QCOMPARE(page.first().first().toString(), QStringLiteral("https://www.youtube.com/watch?v=bbbbbbbbbbb"));
+    }
+
+    // Another language shows at once, everywhere, with no restart.
+    void languageChangesLive()
+    {
+        const auto english = qScopeGuard([&] { m_core->preferences().setLanguage(QStringLiteral("en")); });
+        call("goTop", "settings");
+        QTest::qWait(100);
+        const auto texts = [&] {
+            QStringList out;
+            QList<QQuickItem*> todo{m_window->contentItem()};
+            while (!todo.isEmpty()) {
+                QQuickItem* item = todo.takeLast();
+                if (!item->isVisible())
+                    continue;
+                if (item->inherits("QQuickText"))
+                    out << item->property("text").toString();
+                todo += item->childItems();
+            }
+            return out;
+        };
+        QTRY_VERIFY(texts().contains(QStringLiteral("Appearance")));
+        for (const auto& [code, appearance, home] : {std::tuple{"he", "מראה", "בית"}, {"es", "Apariencia", "Inicio"}, {"fr", "Apparence", "Accueil"},
+                                                     {"de", "Aussehen", "Start"}, {"ru", "Внешний вид", "Главная"}}) {
+            m_core->preferences().setLanguage(QString::fromLatin1(code));
+            QTest::qWait(150);
+            const QStringList now = texts();
+            QVERIFY2(now.contains(QString::fromUtf8(appearance)), code);
+            QVERIFY2(now.contains(QString::fromUtf8(home)), code);
+            QVERIFY2(!now.contains(QStringLiteral("Appearance")), code);
+            shot(QStringLiteral("settings-") + QString::fromLatin1(code));
+        }
+    }
+
+    // Discover's preview comes after a rest on one poster, is as wide as the
+    // poster, and holds its buttons in every language, with a trailer too.
+    void discoverPreviewFits()
+    {
+        const auto english = qScopeGuard([&] { m_core->preferences().setLanguage(QStringLiteral("en")); });
+        QVERIFY(QMetaObject::invokeMethod(m_pages, "openDiscover"));
+        QQuickItem* grid = nullptr;
+        QTRY_VERIFY((grid = visibleItem(m_window->contentItem(), "discoverGrid")) && grid->property("count").toInt() > 0);
+        QQuickItem* tile = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, tile), Q_ARG(int, 0)) && tile);
+        QQuickItem* card = m_window->findChild<QQuickItem*>(QStringLiteral("discoverPreview"));
+        QVERIFY(card);
+        QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 0)));
+        QTest::qWait(1000);
+        QVERIFY(!card->property("shown").toBool());
+        QTRY_VERIFY(card->property("shown").toBool());
+        QCOMPARE(card->width(), tile->width());
+        QQuickItem* trailer = card->findChild<QQuickItem*>(QStringLiteral("previewTrailer"));
+        QVERIFY(trailer);
+        trailer->setVisible(true);   // this title has none
+        for (const char* code : {"en", "he", "es", "fr", "de", "ru"}) {
+            m_core->preferences().setLanguage(QString::fromLatin1(code));
+            QTest::qWait(100);
+            for (const char* name : {"previewOpen", "previewTrailer", "previewSave"}) {
+                QQuickItem* button = card->findChild<QQuickItem*>(QString::fromLatin1(name));
+                QVERIFY(button);
+                const QRectF at = button->mapRectToItem(card, QRectF(0, 0, button->width(), button->height()));
+                QVERIFY2(QRectF(0, 0, card->width(), card->height()).contains(at), qPrintable(QLatin1String(code) + QLatin1Char(' ') + QLatin1String(name)));
+            }
+        }
+        QVERIFY(QMetaObject::invokeMethod(card, "close"));
+        noWarnings();
+    }
+
+    // Hebrew reads from the right: each page is its own mirror image, on a
+    // computer, a phone and a TV.
+    void pagesMirrorForHebrew()
+    {
+        const std::unique_ptr<QObject> holder(test::themeOf(*m_engine));
+        QObject* theme = holder->property("theme").value<QObject*>();
+        const QSize usual = m_window->size(), smallest = m_window->minimumSize();
+        const auto back = qScopeGuard([&] {
+            m_core->input().setTvDevice(false);
+            m_window->setProperty("phoneLayout", false);
+            m_window->setMinimumSize(smallest);
+            m_window->resize(usual);
+            QMetaObject::invokeMethod(m_window, "settleScale");
+            call("goTop", "home");
+        });
+        QStringList wrong;
+        for (const QString& screen : {QStringLiteral("computer"), QStringLiteral("phone"), QStringLiteral("tv")}) {
+            m_window->setMinimumSize({320, 320});
+            m_window->setProperty("phoneLayout", screen == QLatin1String("phone"));
+            m_core->input().setTvDevice(screen == QLatin1String("tv"));
+            m_window->resize(screen == QLatin1String("phone") ? QSize(412, 892) : screen == QLatin1String("tv") ? QSize(960, 540) : usual);
+            QMetaObject::invokeMethod(m_window, "settleScale");
+            QTest::qWait(800);   // the page changes its layout
+            for (const char* page : {"library", "discover", "search", "downloads", "addons", "folders", "settings", "calendar"}) {
+                call("goTop", page);
+                QTest::qWait(250);
+                for (const QString& line : test::notMirrored(m_window, m_pages, theme))
+                    wrong << screen + QLatin1Char(' ') + QLatin1String(page) + QStringLiteral(": ") + line;
+            }
+        }
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QLatin1Char('\n'))));
     }
 
     // Downloads in the side bar, and its settings group.

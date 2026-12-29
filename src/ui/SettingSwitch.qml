@@ -6,7 +6,7 @@ SettingRow {
     id: toggle
     property bool checked
     signal toggled(bool on)
-    tvValue: checked ? "On" : "Off"
+    tvValue: checked ? qsTr("On") : qsTr("Off")
     tvValueColor: checked ? Theme.link : Theme.muted
     tvValueStrong: checked
     tvChevron: false
