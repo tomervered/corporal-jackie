@@ -263,6 +263,15 @@ Item {
                             radius: Theme.s(8)
                             color: block.down ? Theme.fillPressed : block.hovered ? Theme.fill
                                  : block.airing ? Theme.fade(Theme.accent, 0.22) : Theme.card
+                            // Now, drawn under the programme's words so it never crosses them.
+                            Rectangle {
+                                readonly property real into: livePage.xOf(liveGuide.now) - block.startX
+                                visible: block.airing
+                                x: Theme.rtl ? parent.width - into - width : into
+                                width: Theme.s(2)
+                                height: parent.height
+                                color: Theme.accent
+                            }
                         }
                         contentItem: Column {
                             // The title stays in view while the programme's start is scrolled past.
@@ -289,15 +298,6 @@ Item {
                         }
                         Tip { text: block.modelData.overview; visible: block.hovered && text !== "" && !Theme.tenFoot }
                     }
-                }
-                // Now.
-                Rectangle {
-                    readonly property real along: livePage.xOf(liveGuide.now) - livePage.scrollX
-                    x: livePage.mx(along, width, parent.width)
-                    visible: along >= 0 && along <= parent.width
-                    width: Theme.s(2)
-                    height: parent.height
-                    color: Theme.accent
                 }
             }
         }

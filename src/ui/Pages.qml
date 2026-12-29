@@ -634,7 +634,7 @@ Rectangle {
             anchors { right: parent.right; rightMargin: Theme.s(67); verticalCenter: parent.verticalCenter; verticalCenterOffset: Theme.s(10) }
             color: Theme.muted
             font.pixelSize: Theme.s(16)
-            text: Qt.formatTime(clockTick.now, "HH:mm")
+            text: Qt.formatTime(clockTick.now, Qt.locale().timeFormat(Locale.ShortFormat))
         }
         Timer {
             id: clockTick
