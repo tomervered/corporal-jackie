@@ -259,10 +259,10 @@ class UiGallery : public QObject
             QQuickItem* tile = nullptr;
             QQuickItem* grid = find("discoverGrid");
             QVERIFY(grid);
-            QVERIFY(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, tile), Q_ARG(int, 1)));
+            QVERIFY(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, tile), Q_ARG(int, 0)));
             QQuickItem* card = window->findChild<QQuickItem*>(QStringLiteral("discoverPreview"));
             QVERIFY(tile && card);
-            QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 1)));
+            QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 0)));
             QTRY_VERIFY_WITH_TIMEOUT(card->property("shown").toBool() && card->opacity() == 1, 5000);
             shoot(QStringLiteral("discover-preview"));
             QVERIFY(QMetaObject::invokeMethod(card, "close"));
