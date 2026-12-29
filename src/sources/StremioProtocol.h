@@ -4,6 +4,7 @@
 // every rule is unit-tested. Protocol: github.com/Stremio/stremio-addon-sdk
 // (docs/protocol.md and docs/api/responses).
 
+#include "PackPlan.h"
 #include "SourceTypes.h"
 
 namespace cj::stremio {
@@ -25,6 +26,7 @@ struct Catalog
     QStringList genres;          // the "genre" filter's options; empty = no filter
     bool genreRequired = false;  // answers only with a genre picked
     QStringList years;           // the "year" filter's options (2026, 2010s, Older...); empty = no filter
+    bool guide = false;          // takes a "date" extra: a Live TV guide (StremioEpg.h)
 };
 
 struct Manifest
@@ -40,6 +42,7 @@ struct Manifest
     QList<Catalog> catalogs;
     bool configurationRequired = false;
     bool configurable = false;  // has a /configure page (behaviorHints)
+    bool epgProvider = false;   // its "date" catalogs are a channel guide (behaviorHints)
     bool p2p = false;           // lists torrents
     bool adult = false;         // for adults only
 
@@ -89,6 +92,10 @@ QList<StoreEntry> parseAddonDirectory(const QJsonObject& json);
 // becomes a magnet link with "so" set to the file, url stays a web link with
 // any request headers the add-on gives. Others (YouTube ids, external links)
 // are skipped: nothing in v1 plays them.
+// rarUrls, zipUrls, tarUrls, 7zipUrls, tgzUrls or nzbUrl (+ servers), with
+// fileIdx and fileMustInclude: what to open, or nothing.
+std::optional<PackPlan> packPlanOf(const QJsonObject& stream);
+
 QList<StreamOption> parseStreams(const QJsonObject& json, const QString& addonId, const QString& addonName);
 
 // Only http and https subtitle links are kept. A subtitle file the user picks

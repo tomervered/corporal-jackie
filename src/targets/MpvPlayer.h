@@ -40,6 +40,8 @@ public:
 
     // The raw handle, only for the render bridge in this layer.
     mpv_handle* handle() const { return m_mpv; }
+    // The web reader mpv's own links go through, for the app's other readers.
+    ScopedHttp& http() const { return *m_http; }
 
     // Whether to play in Mode::NativeWindow: the person's setting, unless
     // CJ_NATIVE_VIDEO=on or off says otherwise. Windows only; Android

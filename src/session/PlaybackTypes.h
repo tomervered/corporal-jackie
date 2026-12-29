@@ -93,9 +93,11 @@ struct SubtitleSource {
 // The one record every source adapter produces (Step 5), so the PlaybackSession never
 // cares where an item came from.
 struct PlayableSource {
-    enum class Kind { LocalFile, Http, Torrent };
+    // Archive: a file inside RAR, ZIP or TAR volumes (on the web or here);
+    // Usenet: a post an NZB names. Both play as cjpack:// (src/packed).
+    enum class Kind { LocalFile, Http, Torrent, Archive, Usenet };
 
-    QUrl url;               // file://, http(s)://, magnet: or torrent://
+    QUrl url;               // file://, http(s)://, magnet:, torrent:// or cjpack://
     QString title;          // shown in the UI; the target may report a better one
     Kind kind = Kind::LocalFile;
     QMap<QString, QString> headers;   // HTTP request headers the server needs

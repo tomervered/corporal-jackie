@@ -7,6 +7,7 @@
 #include "FileList.h"
 #include "FilePicker.h"
 #include "KeyedListModel.h"
+#include "Casting.h"
 #include "LightVersion.h"
 #include "PlayerRing.h"
 #include "InputRouter.h"
@@ -20,7 +21,9 @@
 #include "PlaybackSession.h"
 #include "SleepBlocker.h"
 #include "LibraryDatabase.h"
+#include "LiveGuide.h"
 #include "StremioAdapter.h"
+#include "PackedTransport.h"
 #include "TorrentTransport.h"
 #include "Languages.h"
 #include "ReleaseCalendar.h"
@@ -137,9 +140,11 @@ BrokerSettings PlayerApplication::brokerSettings() const
     return s;
 }
 
-void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents)
+void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
+                              PackedTransport* packed, ScopedHttp* http)
 {
     m_torrents = &torrents;
+    m_packed = packed;
     // The UI talks only to the PlaybackSession (rule 1).
     m_session = std::make_unique<PlaybackSession>(target);
     PlaybackSession* session = m_session.get();
@@ -167,6 +172,20 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
         connect(&torrents, &TorrentTransport::openFailed, session, &PlaybackSession::reportSourceError);
     }
 
+    if (packed) {
+        // Archives and Usenet posts: the plan an add-on's stream carries, or
+        // a local .rar/.zip/.tar, becomes a cjpack:// link.
+        session->addSourceResolver([packed](const QString& input) { return packed->resolve(input); });
+        packed->setUsenetCacheBytes(lightVersion() ? 32ll * 1024 * 1024 : 96ll * 1024 * 1024);
+        connect(session, &PlaybackSession::sourceChanged, packed, [session, packed] { packed->setCurrent(session->source()); });
+        connect(session, &PlaybackSession::stateChanged, packed, [session, packed] {
+            if (session->state() == PlaybackState::Idle)
+                packed->setCurrent({});
+        });
+        connect(packed, &PackedTransport::statusChanged, session, &PlaybackSession::setStreamStatus);
+        connect(packed, &PackedTransport::openFailed, session, &PlaybackSession::reportSourceError);
+    }
+
     restorePlaybackSettings();
 
     m_sleepBlocker = std::make_unique<SleepBlocker>();
@@ -178,6 +197,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     m_browser = std::make_unique<CatalogBrowser>(session);
     m_browser->setStremio(m_addons.get());
     m_browser->setLocal(m_localFiles.get());
+    m_liveGuide = std::make_unique<LiveGuide>(*m_addons, *m_browser);
     // A YouTube adapter would be added here with m_browser->addAdapter().
 
     m_library = std::make_unique<Library>(*m_storage, *session, *m_browser);
@@ -190,6 +210,7 @@ void PlayerApplication::start(PlaybackTarget* target, TorrentTransport& torrents
     connect(m_preferences.get(), &Preferences::languageChanged, this, [this] { m_languages->use(m_preferences->language()); });
     m_calendar = std::make_unique<ReleaseCalendar>(*m_storage, *m_browser);
     m_externalPlayer = std::make_unique<ExternalPlayer>(*session);
+    m_casting = std::make_unique<Casting>(*session, *target, registerTorrents ? &torrents : nullptr, packed, http);
     // The choices apply as they are made.
     connect(m_preferences.get(), &Preferences::privacyChanged, this,
             [this] { m_torrents->setNetwork(brokerSettings()); });
@@ -246,6 +267,8 @@ void PlayerApplication::exposeTo(QQmlContext* context) const
     connect(m_languages.get(), &Languages::changed, context->engine(), &QQmlEngine::retranslate);
     context->setContextProperty(QStringLiteral("calendar"), m_calendar.get());
     context->setContextProperty(u"externalPlayer"_s, m_externalPlayer.get());
+    context->setContextProperty(u"cast"_s, m_casting.get());
+    context->setContextProperty(u"liveGuide"_s, m_liveGuide.get());
     context->setContextProperty(u"caches"_s, m_caches.get());
     context->setContextProperty(u"downloads"_s, m_downloads.get());
     context->setContextProperty(u"graphics"_s, m_graphics.get());
@@ -274,6 +297,8 @@ void PlayerApplication::shutDown()
     // for peers must not hold that up.
     if (m_torrents)
         m_torrents->abort();
+    if (m_packed)
+        m_packed->abort();  // a Usenet post or a web archive still opening, too
 }
 
 // The default add-ons (WikiMaze and Public Domain Movies) come installed:

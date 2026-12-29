@@ -475,6 +475,14 @@ const MetaDetail* CatalogBrowser::cachedDetail(const MetaPreview& item) const
     return hit == m_metaCache.constEnd() ? nullptr : &*hit;
 }
 
+void CatalogBrowser::showDetail(const MetaDetail& detail)
+{
+    if (m_metaCache.size() >= kMetaCacheSize)
+        m_metaCache.clear();
+    m_metaCache.insert(detailKey(detail.preview), detail);
+    openPreview(detail.preview);
+}
+
 void CatalogBrowser::fetchDetail(const MetaPreview& item, SourceAdapter::MetaDone done)
 {
     SourceAdapter* adapter = adapterFor(item.adapter);

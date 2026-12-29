@@ -36,7 +36,11 @@ class PlaybackSession;
 class SleepBlocker;
 class LibraryDatabase;
 class StremioAdapter;
+class LiveGuide;
 class TorrentTransport;
+class PackedTransport;
+class ScopedHttp;
+class Casting;
 class Languages;
 class ReleaseCalendar;
 class TrackMemory;
@@ -63,7 +67,10 @@ public:
     // Builds the PlaybackSession around `target` and everything that depends on it.
     // `registerTorrents`: the transport was added to the target as a stream
     // protocol, so magnet links can be resolved.
-    void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents);
+    // packed: archives and Usenet (src/packed), when the target plays them.
+    // http: mpv's web reader, which casting uses for links with credentials.
+    void start(PlaybackTarget* target, TorrentTransport& torrents, bool registerTorrents,
+               PackedTransport* packed = nullptr, ScopedHttp* http = nullptr);
 
     // The C++ classes the screens create or name. They have a module of their
     // own: sharing the QML files' URI made Qt 6.12 call "CorporalJackie"
@@ -87,6 +94,7 @@ public:
     LibraryDatabase& storage() const { return *m_storage; }
     Preferences& preferences() const { return *m_preferences; }
     ExternalPlayer& externalPlayer() const { return *m_externalPlayer; }
+    Casting& casting() const { return *m_casting; }
     GraphicsCards& graphics() const { return *m_graphics; }
     // The saved upscaler needs the other graphics card: moves the app's
     // preference there. True when the app must start again for it.
@@ -95,6 +103,7 @@ public:
     StremioAdapter& addons() const { return *m_addons; }
     LocalLibrary& localFiles() const { return *m_localFiles; }
     CatalogBrowser& browser() const { return *m_browser; }
+    LiveGuide& liveGuide() const { return *m_liveGuide; }
     Library& library() const { return *m_library; }
     ReleaseCalendar& calendar() const { return *m_calendar; }
     Caches& caches() const { return *m_caches; }
@@ -117,6 +126,7 @@ private:
     QString m_dataDir;
     QString m_cacheDir;
     TorrentTransport* m_torrents = nullptr;
+    PackedTransport* m_packed = nullptr;
     bool m_nativeVideo = false;
     // Destroyed in reverse: the library and browser go before the PlaybackSession,
     // the PlaybackSession before the adapters' data, the database last.
@@ -132,6 +142,8 @@ private:
     std::unique_ptr<Languages> m_languages;
     std::unique_ptr<ReleaseCalendar> m_calendar;
     std::unique_ptr<ExternalPlayer> m_externalPlayer;
+    std::unique_ptr<Casting> m_casting;
+    std::unique_ptr<LiveGuide> m_liveGuide;
     std::unique_ptr<Caches> m_caches;
     std::unique_ptr<GraphicsCards> m_graphics;
     std::unique_ptr<DeviceScreen> m_deviceScreen;

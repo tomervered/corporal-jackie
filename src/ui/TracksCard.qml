@@ -129,8 +129,8 @@ PlayerCard {
     footer: Item {
         id: timing
         readonly property bool forAudio: card.audio
-        visible: (card.subtitles && session.supports("SubtitleDelay"))
-                 || (card.audio && session.supports("AudioDelay"))
+        visible: (card.subtitles && session.capabilities.includes("SubtitleDelay"))
+                 || (card.audio && session.capabilities.includes("AudioDelay"))
         width: card.width
         height: visible ? timingColumn.y + timingColumn.height : 0
         Rectangle { x: Theme.s(12); width: parent.width - Theme.s(24); height: 1; color: Theme.pDivider }

@@ -11,10 +11,10 @@ set(CJ_QML_FILES
     # player
     ControlBar.qml SeekBar.qml PlayerCard.qml TracksCard.qml PlaybackSettingsCard.qml PictureCard.qml VolumeCard.qml
     SliderKnob.qml CardLine.qml CardNote.qml PlayerPanel.qml PanelRow.qml PlayerPill.qml PhonePlayer.qml
-    CornerMask.qml PanelChoices.qml EpisodesPanel.qml LinkPopup.qml FileListPopup.qml Toast.qml UpNextCard.qml SubtitleLine.qml StatsOverlay.qml ShortcutsOverlay.qml Format.js Notices.js
+    CornerMask.qml PanelChoices.qml EpisodesPanel.qml LinkPopup.qml FileListPopup.qml Toast.qml UpNextCard.qml SubtitleLine.qml StatsOverlay.qml ShortcutsOverlay.qml CastDevices.qml CastOverlay.qml Format.js Notices.js
     # pages
     HomePage.qml SearchPage.qml DiscoverPage.qml DetailPage.qml StreamsPage.qml StreamList.qml
-    LibraryPage.qml AddonsPage.qml AddonStoreList.qml CalendarPage.qml DiscoverPreview.qml FoldersPage.qml DownloadsPage.qml MorePage.qml
+    LibraryPage.qml AddonsPage.qml AddonStoreList.qml CalendarPage.qml DiscoverPreview.qml FoldersPage.qml DownloadsPage.qml MorePage.qml LiveTvPage.qml
     # bare controls (Qt's templates, no ready-made style) and dialogs
     AbstractButton.qml ItemDelegate.qml Popup.qml Slider.qml ScrollBar.qml ScrollIndicator.qml
     Tip.qml AppMenu.qml AppMenuItem.qml ColorPicker.qml

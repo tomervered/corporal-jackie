@@ -60,7 +60,7 @@ PlayerCard {
         itemName: "fitChip"
         options: [["", qsTr("Original")], ["crop", qsTr("Crop to screen")], ["stretch", qsTr("Fit to screen")]]
         current: session.screenFit
-        enabled: session.supports("Crop")
+        enabled: session.capabilities.includes("Crop")
         onPicked: v => session.setScreenFit(v)
     }
     Item { width: 1; height: Theme.s(8) }
@@ -106,7 +106,7 @@ PlayerCard {
         visible: preferences.screenshots && bar.desktop
         label: qsTr("Take Screenshot")
         value: "S"
-        enabled: session.supports("Screenshot")
+        enabled: session.capabilities.includes("Screenshot")
         onClicked: session.screenshot()
     }
     PanelRow {

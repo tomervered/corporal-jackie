@@ -334,7 +334,7 @@ Window {
     // A phone's pinch: fill the screen (the picture's overflowing sides are
     // cut) or show all of it.
     function fillScreen(fill) {
-        if (!session.supports("Crop")) return
+        if (!session.capabilities.includes("Crop")) return
         session.setScreenFit(fill ? "crop" : "")
         osd(fill ? qsTr("Crop to screen") : qsTr("Original"))
     }
@@ -579,6 +579,18 @@ Window {
         }
     }
 
+    // Playing on a Cast device: where it plays, in the video's place.
+    CastOverlay {
+        objectName: "castOverlay"
+        anchors.fill: parent
+        api: typeof cast !== "undefined" ? cast : null
+        visible: !!api && api.active && !root.pagesVisible
+    }
+    Connections {
+        target: typeof cast !== "undefined" ? cast : null
+        function onNotice(message, isError) { if (isError) { root.errorText = message; errorTimer.restart() } else root.osd(message) }
+    }
+
     // --- Keyboard and mouse ------------------------------------------------
 
     Item {
@@ -617,7 +629,7 @@ Window {
             if (event.modifiers === Qt.NoModifier && session.hasMedia) {
                 // A: Original, Crop to screen, Fit to screen in turn, kept
                 // for the next video.
-                if (event.key === Qt.Key_A && session.supports("Crop")) {
+                if (event.key === Qt.Key_A && session.capabilities.includes("Crop")) {
                     session.cycleScreenFit()
                     root.osd(Format.screenFitLabel(session.screenFit))
                     return

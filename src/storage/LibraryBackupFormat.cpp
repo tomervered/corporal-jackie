@@ -64,7 +64,8 @@ QJsonObject LibraryDatabase::sourceToJson(const PlayableSource& source)
     QJsonArray subtitles;
     for (const SubtitleSource& subtitle : source.subtitles)
         subtitles.append(QJsonObject{{"url", subtitle.url.toString()}, {"language", subtitle.language}, {"label", subtitle.label}});
-    const char* kinds[] = {"file", "http", "torrent"};
+    const char* kinds[] = {"file", "http", "torrent", "archive", "usenet"};
+    static_assert(std::size(kinds) == size_t(PlayableSource::Kind::Usenet) + 1);
     QJsonObject json{{"url", source.url.toString()}, {"title", source.title}, {"kind", kinds[int(source.kind)]}};
     if (!source.origin.isEmpty())
         json.insert("origin", source.origin);
@@ -85,6 +86,8 @@ PlayableSource LibraryDatabase::sourceFromJson(const QJsonObject& json)
     const QString kind = json.value("kind").toString();
     source.kind = kind == "torrent"_L1 ? PlayableSource::Kind::Torrent
            : kind == "http"_L1    ? PlayableSource::Kind::Http
+           : kind == "archive"_L1 ? PlayableSource::Kind::Archive
+           : kind == "usenet"_L1  ? PlayableSource::Kind::Usenet
                                               : PlayableSource::Kind::LocalFile;
     source.origin = json.value("origin").toString();
     const QJsonObject headers = json.value("headers").toObject();

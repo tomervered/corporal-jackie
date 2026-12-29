@@ -4,6 +4,7 @@
 // Also the torrent preferences and the cache sizes shown in Settings.
 
 #include "PlayerApplication.h"
+#include "Casting.h"
 #include "CatalogBrowser.h"
 #include "Caches.h"
 #include "DesktopIntegration.h"
@@ -550,6 +551,47 @@ private slots:
     }
 
     // A torrent while torrents are off never reaches the player.
+    // How each kind of source reaches a Cast device: a plain web link as it
+    // is; a link with a login or headers, a local file, an archive through
+    // this app; what can't go there says why.
+    void castMediaForEachKind()
+    {
+        Run run(m_root->path());
+        Casting& cast = run.core.casting();
+        const auto plain = cast.mediaFor(PlayableSource::fromUrl(QUrl("https://cdn.example/a/film.mp4?sig=1"), "Film"));
+        QVERIFY(plain.error.isEmpty());
+        QCOMPARE(plain.direct, QUrl("https://cdn.example/a/film.mp4?sig=1"));
+
+        PlayableSource withHeaders = PlayableSource::fromUrl(QUrl("https://cdn.example/a/b/index.m3u8"), "Live");
+        withHeaders.headers.insert("Referer", "https://site.example/");
+        const auto relayed = cast.mediaFor(withHeaders);
+        QVERIFY(relayed.error.isEmpty());
+        QVERIFY(relayed.direct.isEmpty());  // the header stays here
+        QVERIFY(relayed.openTree);
+        QCOMPARE(relayed.treeFirst, QStringLiteral("index.m3u8"));
+        // Only below the link's own folder.
+        QVERIFY(!relayed.openTree("../../secret"));
+        QVERIFY(!relayed.openTree("%2e%2e/x"));
+        QVERIFY(!relayed.openTree(".."));
+        QVERIFY(!relayed.openTree("//elsewhere.example/x"));
+
+        QFile video(m_root->filePath("clip.mkv"));
+        QVERIFY(video.open(QIODevice::WriteOnly));
+        video.write(QByteArray(1000, 'x'));
+        video.close();
+        const auto local = cast.mediaFor(PlayableSource::fromUrl(QUrl::fromLocalFile(video.fileName()), "Clip"));
+        QVERIFY(local.error.isEmpty());
+        QCOMPARE(local.name, QStringLiteral("clip.mkv"));
+        QVERIFY(local.first);
+        QCOMPARE(local.first->size(), 1000);
+
+        PlayableSource archive;
+        archive.kind = PlayableSource::Kind::Archive;
+        archive.url = QUrl("cjpack://0123/");
+        QVERIFY(!cast.mediaFor(archive).error.isEmpty());  // no archive reader in this run
+        QVERIFY(!cast.active());
+    }
+
     void torrentsOffAreRefusedBeforeThePlayer()
     {
         Run run(m_root->path());

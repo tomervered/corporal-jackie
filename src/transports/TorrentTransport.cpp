@@ -317,6 +317,68 @@ int TorrentTransport::open(const char* uri, mpv_stream_cb_info* info)
     return 0;
 }
 
+namespace {
+
+class TorrentReader : public ByteReader
+{
+public:
+    TorrentReader(std::shared_ptr<StreamHandle> h, TorrentTransport* t, QUrl url)
+        : m_handle(std::move(h)), m_transport(t), m_url(std::move(url)) {}
+    qint64 size() const override { return m_handle->size(); }
+    bool seek(qint64 offset) override
+    {
+        if (offset < 0 || offset > m_handle->size())
+            return false;
+        m_position = offset;
+        return true;
+    }
+    qint64 read(char* data, qint64 maxBytes) override
+    {
+        const qint64 n = m_handle->read(m_position, data, maxBytes);
+        if (n < 0)
+            return -1;
+        m_position += n;
+        return n;
+    }
+    void cancel() override { m_handle->cancel(); }
+    QString error() const override { return QStringLiteral("the torrent stopped"); }
+    ByteReaderPtr clone() const override
+    {
+        QString name, why;
+        return m_transport->openReader(m_url, &name, &why);
+    }
+
+private:
+    std::shared_ptr<StreamHandle> m_handle;
+    TorrentTransport* m_transport;
+    QUrl m_url;
+    qint64 m_position = 0;
+};
+
+} // namespace
+
+ByteReaderPtr TorrentTransport::openReader(const QUrl& url, QString* fileName, QString* why)
+{
+    const QString hash = infoHashOf(url);
+    const QString path = url.path().mid(1);
+    bool ok = true;
+    const int fileIndex = path.isEmpty() ? -1 : path.toInt(&ok);
+    if (hash.isEmpty() || !ok)
+        return *why = tr("Not a torrent link."), nullptr;
+    if (!torrentsAllowed())
+        return *why = tr("Torrent playback is off."), nullptr;
+    BrokerError error = BrokerError::None;
+    const std::shared_ptr<StreamHandle> handle = openWithBroker(hash, fileIndex, &error);
+    if (!handle) {
+        reportOpenFailure(hash, fileIndex, error);
+        return *why = error == BrokerError::MetadataTimeout ? tr("Nobody sharing this torrent was found in time.")
+                                                          : tr("The torrent could not be opened."),
+               nullptr;
+    }
+    *fileName = handle->fileName();
+    return std::make_unique<TorrentReader>(handle, this, url);
+}
+
 bool TorrentTransport::torrentsAllowed()
 {
     std::lock_guard lock(m_brokerMutex);

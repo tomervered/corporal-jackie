@@ -88,7 +88,7 @@ PlayerCard {
     Choices {
         key: "aspect"
         label: qsTr("Aspect Ratio")
-        enabled: session.supports("AspectRatio")
+        enabled: session.capabilities.includes("AspectRatio")
         options: session.aspectRatios.map(r => [r, r === "" ? qsTr("Automatic") : r])
                  .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
         current: session.aspectRatio
@@ -97,7 +97,7 @@ PlayerCard {
     Choices {
         key: "crop"
         label: qsTr("Crop")
-        enabled: session.supports("Crop") && !bar.pictureFixed
+        enabled: session.capabilities.includes("Crop") && !bar.pictureFixed
         options: session.crops.map(r => [r, r === "" ? qsTr("None") : r])
         current: session.crop
         onPicked: v => session.setCrop(v)
@@ -119,7 +119,7 @@ PlayerCard {
     }
     Column {
         width: parent.width
-        enabled: session.supports("VideoEqualizer") && !bar.pictureFixed
+        enabled: session.capabilities.includes("VideoEqualizer") && !bar.pictureFixed
         opacity: enabled ? 1 : 0.45
         PictureSlider { name: "brightness"; label: qsTr("Brightness"); amount: session.brightness }
         PictureSlider { name: "contrast"; label: qsTr("Contrast"); amount: session.contrast }
@@ -133,9 +133,9 @@ PlayerCard {
         label: qsTr("Reset Picture")
         enabled: bar.pictureChanged
         onClicked: {
-            if (session.supports("AspectRatio")) session.setAspectRatio("")
-            if (session.supports("Crop")) session.setCrop("")
-            if (session.supports("VideoEqualizer")) session.resetEqualizer()
+            if (session.capabilities.includes("AspectRatio")) session.setAspectRatio("")
+            if (session.capabilities.includes("Crop")) session.setCrop("")
+            if (session.capabilities.includes("VideoEqualizer")) session.resetEqualizer()
         }
     }
 }

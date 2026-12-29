@@ -85,6 +85,11 @@ QString ExternalPlayer::link() const
         const QString hash = TorrentTransport::infoHashOf(s.url);
         return hash.isEmpty() ? QString() : QStringLiteral("magnet:?xt=urn:btih:") + hash;
     }
+    case PlayableSource::Kind::Archive:
+    case PlayableSource::Kind::Usenet:
+        // Read out of an archive or Usenet by this app: no link another
+        // player could open.
+        break;
     }
     return {};
 }

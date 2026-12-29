@@ -108,6 +108,8 @@ QVariantMap CatalogBrowser::streamRow(int index) const
         facts << sizeText(s.sizeBytes);
     facts << (s.source.kind == PlayableSource::Kind::Torrent ? u"torrent"_s
               : s.source.kind == PlayableSource::Kind::Http  ? u"web"_s
+              : s.source.kind == PlayableSource::Kind::Archive ? u"archive"_s
+              : s.source.kind == PlayableSource::Kind::Usenet  ? u"Usenet"_s
                                                              : u"file"_s);
     if (!s.source.subtitles.isEmpty())
         facts << u"%1 subtitles"_s.arg(s.source.subtitles.size());

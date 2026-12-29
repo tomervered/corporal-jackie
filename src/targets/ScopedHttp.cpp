@@ -965,34 +965,9 @@ QUrl ScopedHttp::routeSubtitle(const QUrl& url, qint64 maxBytes)
     return routed;
 }
 
-int ScopedHttp::openCallback(void* self, char* uri, mpv_stream_cb_info* info)
+// Starts the request and waits for its answer. nullptr when there is none.
+std::shared_ptr<ScopedHttp::Stream> ScopedHttp::openStream(const Route& route)
 {
-    return static_cast<ScopedHttp*>(self)->open(uri, info);
-}
-
-int ScopedHttp::open(const char* uri, mpv_stream_cb_info* info)
-{
-    const QUrl routed(QString::fromUtf8(uri));
-    Route route;
-    {
-        std::lock_guard lock(m_mutex);
-        const auto it = m_routes.constFind(routed.toString(QUrl::FullyEncoded));
-        if (it != m_routes.cend()) {
-            route = *it;
-        } else {
-            // A link mpv made itself, such as an HLS segment named relative
-            // to its playlist: the video's credentials if it is on the
-            // video's origin, none otherwise.
-            route.url = routed;
-            route.url.setScheme(routed.scheme().mid(kPrefix.size()));
-            route.url = withoutUserInfo(route.url);
-            if (originOf(route.url) == m_videoOrigin)
-                route.headers = m_videoHeaders;
-        }
-    }
-    if (!links::isWebLink(route.url))
-        return MPV_ERROR_LOADING_FAILED;
-
     auto s = std::make_shared<Stream>();
     s->context = m_context;
     s->aborted = m_aborted;
@@ -1021,9 +996,87 @@ int ScopedHttp::open(const char* uri, mpv_stream_cb_info* info)
             qCWarning(lcTargets).noquote() << "Could not open" << logging::redactUrl(s->url) << ":" << s->error;
         ++s->request;
         QMetaObject::invokeMethod(m_context, [s] { dropReply(*s); }, Qt::QueuedConnection);
-        return MPV_ERROR_LOADING_FAILED;
+        return nullptr;
     }
-    lock.unlock();
+    return s;
+
+}
+
+namespace {
+
+// A web link as a ByteReader, with the same rules as for mpv (the same
+// stream code, read through the same functions).
+class HttpReader : public ByteReader
+{
+public:
+    explicit HttpReader(StreamPtr s) : m_cookie(new StreamPtr(std::move(s))) {}
+    ~HttpReader() override { closeFn(m_cookie); }
+    qint64 size() const override { const qint64 n = sizeFn(m_cookie); return n < 0 ? -1 : n; }
+    bool seek(qint64 offset) override { return seekFn(m_cookie, offset) == offset; }
+    qint64 read(char* data, qint64 maxBytes) override { return readFn(m_cookie, data, uint64_t(maxBytes)); }
+    void cancel() override { cancelFn(m_cookie); }
+    QString error() const override
+    {
+        const StreamPtr& s = *static_cast<StreamPtr*>(m_cookie);
+        std::lock_guard lock(s->mutex);
+        return s->error;
+    }
+    QByteArray contentType() const override
+    {
+        const StreamPtr& s = *static_cast<StreamPtr*>(m_cookie);
+        std::lock_guard lock(s->mutex);
+        return s->contentType;
+    }
+
+private:
+    void* m_cookie;
+};
+
+} // namespace
+
+ByteReaderPtr ScopedHttp::openReader(const QUrl& url, const QMap<QString, QString>& headers, qint64 maxBytes)
+{
+    if (!links::isWebLink(url))
+        return nullptr;
+    Route route;
+    route.url = withoutUserInfo(url);
+    route.headers = credentialsOf(url, headers);
+    route.maxBytes = maxBytes;
+    StreamPtr s = openStream(route);
+    return s ? std::make_unique<HttpReader>(std::move(s)) : nullptr;
+}
+
+int ScopedHttp::openCallback(void* self, char* uri, mpv_stream_cb_info* info)
+{
+    return static_cast<ScopedHttp*>(self)->open(uri, info);
+}
+
+int ScopedHttp::open(const char* uri, mpv_stream_cb_info* info)
+{
+    const QUrl routed(QString::fromUtf8(uri));
+    Route route;
+    {
+        std::lock_guard lock(m_mutex);
+        const auto it = m_routes.constFind(routed.toString(QUrl::FullyEncoded));
+        if (it != m_routes.cend()) {
+            route = *it;
+        } else {
+            // A link mpv made itself, such as an HLS segment named relative
+            // to its playlist: the video's credentials if it is on the
+            // video's origin, none otherwise.
+            route.url = routed;
+            route.url.setScheme(routed.scheme().mid(kPrefix.size()));
+            route.url = withoutUserInfo(route.url);
+            if (originOf(route.url) == m_videoOrigin)
+                route.headers = m_videoHeaders;
+        }
+    }
+    if (!links::isWebLink(route.url))
+        return MPV_ERROR_LOADING_FAILED;
+
+    StreamPtr s = openStream(route);
+    if (!s)
+        return MPV_ERROR_LOADING_FAILED;
 
     info->cookie = new StreamPtr(s);
     info->read_fn = readFn;

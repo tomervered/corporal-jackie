@@ -19,6 +19,8 @@
 #include "LightVersion.h"
 #include "LinkInbox.h"
 #include "StremioAdapter.h"
+#include "PackedTransport.h"
+#include "ScopedHttp.h"
 #include "TorrentTransport.h"
 
 #include <QCollator>
@@ -365,6 +367,7 @@ int main(int argc, char* argv[])
     // the core, whose PlaybackSession drives mpv and whose cache worker asks the
     // transport. They are made after the core, which holds their settings.
     std::unique_ptr<cj::TorrentTransport> transport;
+    std::unique_ptr<cj::PackedTransport> packed;
     std::unique_ptr<cj::MpvPlayer> player;
 
     // The database, preferences and everything that is not the window.
@@ -405,7 +408,13 @@ int main(int argc, char* argv[])
         QObject::connect(&core.preferences(), &cj::Preferences::tvEffectsChanged, player.get(), upscaling);
     }
 #endif
-    core.start(player.get(), *transport, transport->registerWith(player->handle()));
+    // Archives and Usenet: volumes and NZBs on the web come through mpv's
+    // own web reader, with its rules for headers and redirects.
+    cj::ScopedHttp* http = &player->http();
+    packed = std::make_unique<cj::PackedTransport>([http](const QUrl& url) { return http->openReader(url); });
+    if (!packed->registerWith(player->handle()))
+        packed.reset();
+    core.start(player.get(), *transport, transport->registerWith(player->handle()), packed.get(), http);
     // Ask the add-ons for Home now: their answers travel while the window is
     // built (Qt's HTTP runs on its own thread). Not in the smoke test, and
     // not when the app starts with a file or link: that plays first.

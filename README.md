@@ -18,6 +18,8 @@ Corporal Jackie is a media player. It does not provide, host or sell any movies 
 
 Playing torrents and uploading to other peers are both off until you turn them on, on the first-run screen or in Settings. Torrent peers can see your IP address. Details: [docs/COPYRIGHT_POLICY.md](docs/COPYRIGHT_POLICY.md), [docs/THIRD_PARTY_CONTENT.md](docs/THIRD_PARTY_CONTENT.md), [docs/COPYRIGHT_COMPLAINTS.md](docs/COPYRIGHT_COMPLAINTS.md) and [docs/PRIVACY.md](docs/PRIVACY.md).
 
+Streams from add-ons can also be a file inside a RAR (stored, the way release groups pack video), ZIP or TAR archive, in one or many volumes on the web, or a Usenet post (an NZB and the add-on's news servers); they play with seeking, without unpacking first ([src/packed/README.md](src/packed/README.md)). A Live TV add-on with a channel guide adds a Live TV page: a row per channel with its programmes on a timeline, and a click plays the channel. The player's Cast button sends what plays to a Chromecast or a TV with Chromecast built in, on the same network; torrents and local files are served to that TV by the app ([src/cast/README.md](src/cast/README.md)).
+
 To play a torrent, choose "Open a link…" (U on the pages) and paste a magnet link, drop it on the window, or pass it on the command line. While it loads, the window says what it is doing: looking for peers, getting the file list, buffering with a percentage, or waiting for peers when the swarm goes quiet.
 
 ## Using it
@@ -72,6 +74,8 @@ src/session     Playback Session
 src/targets     playback targets (mpv)
 src/sources     source adapters (Stremio, local files)
 src/transports  how readers reach the broker
+src/packed      files inside archives, and Usenet posts
+src/cast        Chromecast: finding devices, the Cast protocol, the media server
 src/broker      torrent stream broker
 src/storage     SQLite storage
 src/common      logging, crash reports, app folders

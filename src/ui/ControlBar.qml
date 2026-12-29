@@ -59,6 +59,8 @@ Item {
         if (openPanel === "episodes") episodes.reset()
     }
     function closePanel() { openPanel = ""; openChoice = "" }
+    // The app's Cast devices (Casting.h); null where there are none to use.
+    readonly property var castApi: typeof cast !== "undefined" ? cast : null
     onShownChanged: if (!shown) { closePanel(); ring.clear() }
 
     // --- What is playing ----------------------------------------------------
@@ -450,6 +452,17 @@ Item {
             }
         }
         DiscButton {
+            id: phoneCastButton
+            objectName: "phoneCast"
+            visible: !!controlBar.castApi
+            anchors { right: phoneVolumeButton.left; rightMargin: Theme.s(8) }
+            iconName: "cast"
+            lit: !!controlBar.castApi && controlBar.castApi.active
+            tip: qsTr("Cast")
+            active: controlBar.openPanel === "cast"
+            onClicked: controlBar.togglePanel("cast")
+        }
+        DiscButton {
             id: phoneVolumeButton
             objectName: "phoneVolume"
             anchors.right: parent.right
@@ -595,6 +608,18 @@ Item {
             }
         }
         IconButton {
+            id: castButton
+            onPlayer: true
+            objectName: "castButton"
+            visible: !!controlBar.castApi
+            iconName: "cast"
+            iconColor: controlBar.castApi && controlBar.castApi.active ? Theme.accent : Theme.pText
+            tip: controlBar.openPanel === "cast" ? "" : qsTr("Cast")
+            Accessible.name: qsTr("Cast")
+            active: controlBar.openPanel === "cast"
+            onClicked: controlBar.togglePanel("cast")
+        }
+        IconButton {
             onPlayer: true
             id: tracksButton
             objectName: "captionsButton"
@@ -648,6 +673,21 @@ Item {
         if (tv) return width - w - Theme.s(28)
         const centre = button.mapToItem(controlBar, button.width / 2, 0).x
         return Math.max(Theme.s(12), Math.min(width - w - Theme.s(12), centre - w / 2))
+    }
+
+    // Cast: the Chromecast devices on this network (CastDevices.qml).
+    PlayerCard {
+        id: castPanel
+        bar: controlBar
+        objectName: "castPanel"
+        visible: controlBar.openPanel === "cast"
+        title: qsTr("Cast to")
+        button: controlBar.phone ? phoneCastButton : castButton
+        CastDevices {
+            api: controlBar.castApi
+            visible: castPanel.visible
+            onDone: controlBar.closePanel()
+        }
     }
 
     // Chapters: the file's names (or "Chapter N") with where each starts,

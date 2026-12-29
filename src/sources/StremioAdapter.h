@@ -7,6 +7,7 @@
 #include "JsonFetcher.h"
 #include "JspClient.h"
 #include "SourceAdapter.h"
+#include "StremioEpg.h"
 #include "StremioProtocol.h"
 
 namespace cj {
@@ -58,6 +59,21 @@ public:
     void fetchStreams(const QString& type, const QString& videoId, StreamsPart part,
                       std::function<void()> finished) override;
     void fetchSubtitles(const QString& type, const QString& videoId, SubtitlesDone done) override;
+
+    // Live TV guides: the "date" catalogs of the add-ons switched on
+    // (StremioEpg.h), and one page of a guide's channels for one UTC day.
+    struct GuideRef
+    {
+        QString addonId;
+        QString addonName;
+        QString type;
+        QString catalogId;
+        QString name;
+        bool operator==(const GuideRef&) const = default;
+    };
+    QList<GuideRef> guides() const;
+    using GuideDone = std::function<void(const QList<stremio::Channel>& channels, const QString& error)>;
+    void fetchGuide(const GuideRef& guide, const QDate& dayUtc, int skip, GuideDone done);
 
     QList<InstalledAddon> addons() const { return m_addons; }
 
