@@ -797,6 +797,40 @@ private slots:
         }
     }
 
+    // Discover's preview comes after a rest on one poster, is as wide as the
+    // poster, and holds its buttons in every language, with a trailer too.
+    void discoverPreviewFits()
+    {
+        const auto english = qScopeGuard([&] { m_core->preferences().setLanguage(QStringLiteral("en")); });
+        QVERIFY(QMetaObject::invokeMethod(m_pages, "openDiscover"));
+        QQuickItem* grid = nullptr;
+        QTRY_VERIFY((grid = visibleItem(m_window->contentItem(), "discoverGrid")) && grid->property("count").toInt() > 0);
+        QQuickItem* tile = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, tile), Q_ARG(int, 0)) && tile);
+        QQuickItem* card = m_window->findChild<QQuickItem*>(QStringLiteral("discoverPreview"));
+        QVERIFY(card);
+        QVERIFY(QMetaObject::invokeMethod(card, "offer", Q_ARG(QVariant, QVariant::fromValue(tile)), Q_ARG(QVariant, 0)));
+        QTest::qWait(1000);
+        QVERIFY(!card->property("shown").toBool());
+        QTRY_VERIFY(card->property("shown").toBool());
+        QCOMPARE(card->width(), tile->width());
+        QQuickItem* trailer = card->findChild<QQuickItem*>(QStringLiteral("previewTrailer"));
+        QVERIFY(trailer);
+        trailer->setVisible(true);   // this title has none
+        for (const char* code : {"en", "he", "es", "fr", "de", "ru"}) {
+            m_core->preferences().setLanguage(QString::fromLatin1(code));
+            QTest::qWait(100);
+            for (const char* name : {"previewOpen", "previewTrailer", "previewSave"}) {
+                QQuickItem* button = card->findChild<QQuickItem*>(QString::fromLatin1(name));
+                QVERIFY(button);
+                const QRectF at = button->mapRectToItem(card, QRectF(0, 0, button->width(), button->height()));
+                QVERIFY2(QRectF(0, 0, card->width(), card->height()).contains(at), qPrintable(QLatin1String(code) + QLatin1Char(' ') + QLatin1String(name)));
+            }
+        }
+        QVERIFY(QMetaObject::invokeMethod(card, "close"));
+        noWarnings();
+    }
+
     // Hebrew reads from the right: each page is its own mirror image, on a
     // computer, a phone and a TV.
     void pagesMirrorForHebrew()

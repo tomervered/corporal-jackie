@@ -2392,4 +2392,4 @@ All drawn at 1280 x 720 sizes through `Theme.s()`, and checked with `ui_gallery`
 
 - **Add-on store** (`AddonStoreList.qml`): a second tab of the Add-ons page. The list makes only the rows on screen, so a directory of hundreds of add-ons scrolls as lightly as ten.
 - **Calendar** (`CalendarPage.qml`, opened from the Library): where there is room, the month on one side and the coming episodes on the other; on a narrow page the month stands on top, with a dot for each episode in place of its name.
-- **Preview** (`DiscoverPreview.qml`): a card beside the poster the pointer rests on, on the side with room. It needs a pointer, so a phone and a TV do not have it.
+- **Preview** (`DiscoverPreview.qml`): a card beside the poster the pointer rests on, on the side with room. It comes after 1.5 s on one poster and is exactly as wide as the poster; where a language's word for Open is long, the two small buttons go under it (tst_ui `discoverPreviewFits`). It needs a pointer, so a phone and a TV do not have it.

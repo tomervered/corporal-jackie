@@ -13,6 +13,7 @@ Rectangle {
     signal opened(int index)
 
     property Item tile: null      // the poster it is about
+    property real posterWidth: Theme.s(150)   // kept while the card fades out
     property int index: -1
     readonly property var title: browser.previewDetail
     readonly property bool shown: index >= 0 && title.key !== undefined
@@ -38,7 +39,7 @@ Rectangle {
         property Item poster: null
         property int at: -1
         interval: 1500
-        onTriggered: { card.tile = poster; card.index = at; card.place(); browser.preview(at) }
+        onTriggered: { card.tile = poster; card.posterWidth = poster.width; card.index = at; card.place(); browser.preview(at) }
     }
     Timer { id: closing; interval: 220; onTriggered: if (!cardHover.hovered) card.close() }
     Connections {
@@ -60,7 +61,7 @@ Rectangle {
     }
     z: 5
     // As wide as the poster, and never taller than the poster with its name.
-    width: tile ? tile.width : Theme.s(200)
+    width: posterWidth
     height: art.height + words.implicitHeight + Theme.s(28)
     radius: Theme.cardRadius
     color: Theme.mix(Theme.text, Theme.panel, 0.05)
@@ -84,7 +85,7 @@ Rectangle {
         id: words
         anchors { left: parent.left; right: parent.right; top: art.bottom; margins: Theme.s(10) }
         spacing: Theme.s(5)
-        Heading { width: parent.width; text: card.title.name || ""; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+        Heading { width: parent.width; text: card.title.name || ""; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; font.pixelSize: Theme.bodySize }
         Muted {
             width: parent.width
             visible: text !== ""
@@ -92,33 +93,42 @@ Rectangle {
             maximumLineCount: 1
             elide: Text.ElideRight
         }
-        Row {
-            anchors.left: parent.left
-            topPadding: Theme.s(5)
-            spacing: Theme.s(8)
+        // In one row where the words leave room for it, else the icons below.
+        Flow {
+            objectName: "previewButtons"
+            width: parent.width
+            topPadding: Theme.s(3)
+            spacing: Theme.s(4)
             AppButton {
                 objectName: "previewOpen"
                 primary: true
                 focusPolicy: Qt.NoFocus
+                leftPadding: Theme.s(11); rightPadding: leftPadding
+                font.pixelSize: Theme.smallSize
+                implicitHeight: Theme.s(30)
                 text: qsTr("Open")
                 onClicked: { const at = card.index; card.close(); card.opened(at) }
             }
-            AppButton {
-                objectName: "previewTrailer"
-                visible: (card.title.trailer || "") !== ""
-                focusPolicy: Qt.NoFocus
-                iconName: "film"
-                Accessible.name: qsTr("Trailer")
-                Tip { shown: parent.hovered; text: parent.Accessible.name }
-                onClicked: { browser.playTrailer(true); card.close() }
-            }
-            AppButton {
-                readonly property bool saved: library.items.length >= 0 && library.contains(card.title.key || "")
-                focusPolicy: Qt.NoFocus
-                iconName: saved ? "check" : "plus"
-                Accessible.name: saved ? qsTr("In your library") : qsTr("Add to library")
-                Tip { shown: parent.hovered; text: parent.Accessible.name }
-                onClicked: saved ? library.remove(card.title.key) : library.add(card.title)
+            Row {
+                spacing: Theme.s(2)
+                IconButton {
+                    objectName: "previewTrailer"
+                    visible: (card.title.trailer || "") !== ""
+                    width: Theme.s(30); height: width
+                    iconSize: Theme.s(17)
+                    iconName: "film"
+                    tip: qsTr("Trailer")
+                    onClicked: { browser.playTrailer(true); card.close() }
+                }
+                IconButton {
+                    readonly property bool saved: library.items.length >= 0 && library.contains(card.title.key || "")
+                    objectName: "previewSave"
+                    width: Theme.s(30); height: width
+                    iconSize: Theme.s(17)
+                    iconName: saved ? "check" : "plus"
+                    tip: saved ? qsTr("In your library") : qsTr("Add to library")
+                    onClicked: saved ? library.remove(card.title.key) : library.add(card.title)
+                }
             }
         }
     }
