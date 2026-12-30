@@ -207,6 +207,50 @@ private slots:
         QCOMPARE(t.last(), QStringLiteral("audioTrack 2"));
     }
 
+    // Casting: the item moves to the other target where it was, paused if
+    // it was, and this computer's volume comes back with it.
+    void playbackMovesBetweenTargets()
+    {
+        FakeTarget here;
+        FakeTarget tv(Capabilities{});
+        tv.ownVolume = true;
+        PlaybackSession s(&here);
+        QSignalSpy moved(&s, &PlaybackSession::targetChanged);
+        s.setVolume(120);
+        startItem(s, here);
+        here.movePosition(37);
+        here.setState(PlaybackState::Paused);
+
+        s.setTarget(&tv);
+        QCOMPARE(moved.size(), 1);
+        QVERIFY(here.sent(QStringLiteral("stop")));
+        QVERIFY(tv.sent(QStringLiteral("load file:///videos/movie.mkv 37")));
+        QVERIFY(!tv.sent(QStringLiteral("volume")));  // the TV keeps its own
+        QVERIFY(s.capabilityNames().isEmpty());
+        QCOMPARE(s.state(), PlaybackState::Loading);
+        // It was paused here: it pauses there once it plays.
+        tv.startPlaying(100);
+        QVERIFY(tv.sent(QStringLiteral("pause")));
+        tv.reportVolume(40, false);
+        QCOMPARE(s.volume(), 40.0);
+
+        here.commands.clear();
+        s.setTarget(&here);
+        QCOMPARE(moved.size(), 2);
+        QVERIFY(tv.sent(QStringLiteral("stop")));
+        QVERIFY(here.sent(QStringLiteral("volume 120")));
+        QCOMPARE(s.volume(), 120.0);
+        QVERIFY(here.sent(QStringLiteral("load file:///videos/movie.mkv")));
+        QVERIFY(s.capabilityNames().contains(QStringLiteral("Chapters")));
+
+        // Nothing playing: only the target changes.
+        PlaybackSession idle(&here);
+        tv.commands.clear();
+        idle.setTarget(&tv);
+        QVERIFY(!tv.sent(QStringLiteral("load")));
+        QCOMPARE(idle.state(), PlaybackState::Idle);
+    }
+
     void optionalFeaturesWhenSupported()
     {
         FakeTarget t;

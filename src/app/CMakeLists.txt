@@ -3,12 +3,13 @@ add_library(cj_app STATIC PlayerApplication.cpp PlayerApplication.h KeyedListMod
             Downloads.cpp Downloads.h DownloadFiles.cpp DownloadFiles.h DeviceScreen.cpp DeviceScreen.h
             DesktopIntegration.cpp DesktopIntegration.h LinkInbox.cpp LinkInbox.h InputRouter.cpp InputRouter.h
             Languages.cpp Languages.h
-            FilePicker.cpp FilePicker.h FileList.cpp FileList.h ExternalPlayer.cpp ExternalPlayer.h)
+            FilePicker.cpp FilePicker.h FileList.cpp FileList.h ExternalPlayer.cpp ExternalPlayer.h
+            Casting.cpp Casting.h)
 # The app's words in other languages (Languages.h), one file each.
 file(GLOB CJ_WORD_FILES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/i18n/*.json)
 qt_add_resources(cj_app i18n PREFIX /i18n BASE ${PROJECT_SOURCE_DIR}/i18n FILES ${CJ_WORD_FILES})
 target_include_directories(cj_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_sources cj_storage
+target_link_libraries(cj_app PUBLIC cj_common cj_session cj_targets cj_transports cj_packed cj_cast cj_sources cj_storage
                       Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick)
 if(TARGET SDL3::SDL3)   # gamepads (cmake/Dependencies.cmake)
     target_link_libraries(cj_app PRIVATE SDL3::SDL3)

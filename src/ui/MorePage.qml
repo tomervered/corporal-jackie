@@ -39,6 +39,7 @@ Column {
         }
     }
     MoreEntry { id: addonsEntry; objectName: "moreAddons"; text: qsTr("Add-ons"); iconName: "addons"; onClicked: nav.go("addons") }
+    MoreEntry { objectName: "moreLiveTv"; visible: liveGuide.available; text: qsTr("Live TV"); iconName: "live"; onClicked: nav.go("liveTv") }
     MoreEntry { objectName: "moreLocal"; text: qsTr("Local"); iconName: "local"; onClicked: nav.go("folders") }
     MoreEntry { objectName: "moreLink"; text: qsTr("Open a link or magnet"); iconName: "link"; onClicked: nav.openLinkRequested() }
     MoreEntry { objectName: "moreFile"; text: qsTr("Open a file"); iconName: "file"; onClicked: nav.openFileRequested() }

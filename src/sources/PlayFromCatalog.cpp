@@ -117,6 +117,8 @@ QVariantList CatalogBrowser::streams() const
             facts << sizeText(s.sizeBytes);
         facts << (s.source.kind == PlayableSource::Kind::Torrent ? QStringLiteral("torrent")
                   : s.source.kind == PlayableSource::Kind::Http  ? QStringLiteral("web")
+                  : s.source.kind == PlayableSource::Kind::Archive ? QStringLiteral("archive")
+                  : s.source.kind == PlayableSource::Kind::Usenet  ? QStringLiteral("Usenet")
                                                                  : QStringLiteral("file"));
         if (!s.source.subtitles.isEmpty())
             facts << QStringLiteral("%1 subtitles").arg(s.source.subtitles.size());

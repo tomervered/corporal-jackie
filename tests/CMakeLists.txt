@@ -152,3 +152,17 @@ target_link_libraries(loopback_probe PRIVATE cj::libtorrent)
 if(WIN32)
     target_compile_definitions(loopback_probe PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 endif()
+
+# Archives and Usenet (src/packed): RAR/ZIP/TAR readers, yEnc, NZB, a fake
+# news server, web volumes, and a RAR played in mpv.
+cj_add_test(tst_cast)
+target_link_libraries(tst_cast PRIVATE cj_cast cj_session Qt6::Network)
+
+cj_add_test(tst_packed ArchiveWriters.h FakeHttpServer.h)
+target_link_libraries(tst_packed PRIVATE cj_packed cj_sources cj_targets cj::mpv Qt6::Network)
+target_compile_definitions(tst_packed PRIVATE CJ_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+find_package(ZLIB QUIET)
+if(ZLIB_FOUND)
+    target_link_libraries(tst_packed PRIVATE ZLIB::ZLIB)
+    target_compile_definitions(tst_packed PRIVATE CJ_HAVE_ZLIB)
+endif()

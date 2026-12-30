@@ -59,6 +59,8 @@ Item {
         if (openPanel === "episodes") episodes.reset()
     }
     function closePanel() { openPanel = ""; openChoice = "" }
+    // The app's Cast devices (Casting.h); null where there are none to use.
+    readonly property var castApi: typeof cast !== "undefined" ? cast : null
     onShownChanged: if (!shown) { closePanel(); padClear() }
 
     // --- What is playing ----------------------------------------------------
@@ -604,6 +606,17 @@ Item {
             }
         }
         DiscButton {
+            id: phoneCastButton
+            objectName: "phoneCast"
+            visible: !!controlBar.castApi
+            anchors { right: phoneVolumeButton.left; rightMargin: Theme.s(8) }
+            iconName: "cast"
+            lit: !!controlBar.castApi && controlBar.castApi.active
+            tip: qsTr("Cast")
+            active: controlBar.openPanel === "cast"
+            onClicked: controlBar.togglePanel("cast")
+        }
+        DiscButton {
             id: phoneVolumeButton
             objectName: "phoneVolume"
             anchors.right: parent.right
@@ -749,6 +762,18 @@ Item {
             }
         }
         IconButton {
+            id: castButton
+            onPlayer: true
+            objectName: "castButton"
+            visible: !!controlBar.castApi
+            iconName: "cast"
+            iconColor: controlBar.castApi && controlBar.castApi.active ? Theme.accent : Theme.pText
+            tip: controlBar.openPanel === "cast" ? "" : qsTr("Cast")
+            Accessible.name: qsTr("Cast")
+            active: controlBar.openPanel === "cast"
+            onClicked: controlBar.togglePanel("cast")
+        }
+        IconButton {
             onPlayer: true
             id: tracksButton
             objectName: "captionsButton"
@@ -818,6 +843,20 @@ Item {
         x: controlBar.phone ? controlBar.sheetX(width, fromLeft)
          : button ? (button.x, button.parent ? button.parent.x : 0, controlBar.width, controlBar.cardX(button, width)) : Theme.s(12)
         y: controlBar.phone ? controlBar.sheetY(height) : controlBar.panelBottom - height
+    }
+
+    // Cast: the Chromecast devices on this network (CastDevices.qml).
+    Card {
+        id: castPanel
+        objectName: "castPanel"
+        visible: controlBar.openPanel === "cast"
+        title: qsTr("Cast to")
+        button: controlBar.phone ? phoneCastButton : castButton
+        CastDevices {
+            api: controlBar.castApi
+            visible: castPanel.visible
+            onDone: controlBar.closePanel()
+        }
     }
 
     // Chapters: the file's names (or "Chapter N") with where each starts,
@@ -1049,8 +1088,8 @@ Item {
         footer: Item {
             id: timing
             readonly property bool forAudio: tracksPanel.audio
-            visible: (tracksPanel.subtitles && session.supports("SubtitleDelay"))
-                     || (tracksPanel.audio && session.supports("AudioDelay"))
+            visible: (tracksPanel.subtitles && session.capabilities.includes("SubtitleDelay"))
+                     || (tracksPanel.audio && session.capabilities.includes("AudioDelay"))
             width: tracksPanel.width
             height: visible ? timingColumn.y + timingColumn.height : 0
             Rectangle { x: Theme.s(12); width: parent.width - Theme.s(24); height: 1; color: Theme.pDivider }
@@ -1147,7 +1186,7 @@ Item {
             itemName: "fitChip"
             options: [["", qsTr("Original")], ["crop", qsTr("Crop to screen")], ["stretch", qsTr("Fit to screen")]]
             current: session.screenFit
-            enabled: session.supports("Crop")
+            enabled: session.capabilities.includes("Crop")
             onPicked: v => session.setScreenFit(v)
         }
         Item { width: 1; height: Theme.s(8) }
@@ -1193,7 +1232,7 @@ Item {
             visible: preferences.screenshots && controlBar.desktop
             label: qsTr("Take Screenshot")
             value: "S"
-            enabled: session.supports("Screenshot")
+            enabled: session.capabilities.includes("Screenshot")
             onClicked: session.screenshot()
         }
         PanelRow {
@@ -1295,7 +1334,7 @@ Item {
         BarChoices {
             key: "aspect"
             label: qsTr("Aspect Ratio")
-            enabled: session.supports("AspectRatio")
+            enabled: session.capabilities.includes("AspectRatio")
             options: session.aspectRatios.map(r => [r, r === "" ? qsTr("Automatic") : r])
                      .concat(session.aspectRatios.indexOf(session.aspectRatio) < 0 ? [[session.aspectRatio, session.aspectRatio]] : [])
             current: session.aspectRatio
@@ -1304,7 +1343,7 @@ Item {
         BarChoices {
             key: "crop"
             label: qsTr("Crop")
-            enabled: session.supports("Crop") && !controlBar.pictureFixed
+            enabled: session.capabilities.includes("Crop") && !controlBar.pictureFixed
             options: session.crops.map(r => [r, r === "" ? qsTr("None") : r])
             current: session.crop
             onPicked: v => session.setCrop(v)
@@ -1334,7 +1373,7 @@ Item {
         }
         Column {
             width: parent.width
-            enabled: session.supports("VideoEqualizer") && !controlBar.pictureFixed
+            enabled: session.capabilities.includes("VideoEqualizer") && !controlBar.pictureFixed
             opacity: enabled ? 1 : 0.45
             PictureSlider { name: "brightness"; label: qsTr("Brightness"); amount: session.brightness }
             PictureSlider { name: "contrast"; label: qsTr("Contrast"); amount: session.contrast }
@@ -1348,9 +1387,9 @@ Item {
             label: qsTr("Reset Picture")
             enabled: controlBar.pictureChanged
             onClicked: {
-                if (session.supports("AspectRatio")) session.setAspectRatio("")
-                if (session.supports("Crop")) session.setCrop("")
-                if (session.supports("VideoEqualizer")) session.resetEqualizer()
+                if (session.capabilities.includes("AspectRatio")) session.setAspectRatio("")
+                if (session.capabilities.includes("Crop")) session.setCrop("")
+                if (session.capabilities.includes("VideoEqualizer")) session.resetEqualizer()
             }
         }
     }

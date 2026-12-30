@@ -132,7 +132,7 @@ SettingsGroup {
     }
     SettingChoice {
         title: qsTr("Font")
-        enabledHere: session.supports("SubtitleStyle") && !session.pictureSubtitle
+        enabledHere: session.capabilities.includes("SubtitleStyle") && !session.pictureSubtitle
         options: subtitleSettings.visible && subtitleSettings.expanded
                  ? [["", qsTr("Default")]].concat(Qt.fontFamilies().map(font => [font, font])) : []
         value: session.subtitleStyle.font

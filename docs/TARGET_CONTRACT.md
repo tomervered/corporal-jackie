@@ -1,6 +1,6 @@
 # Playback target contract
 
-A **playback target** is a device that plays media: the embedded mpv player in v1, Chromecast later. The **Session** (`src/session`) drives exactly one target at a time and is the only thing that talks to it. The UI talks only to the Session.
+A **playback target** is a device that plays media: the embedded mpv player, or a Cast device on the network (`src/cast/CastTarget`). The **Session** (`src/session`) drives exactly one target at a time and is the only thing that talks to it. The UI talks only to the Session.
 
 Every target implements `cj::PlaybackTarget` (`src/session/PlaybackTarget.h`). This page says what each part means, so a new target can be written without reading the mpv one.
 
@@ -11,6 +11,10 @@ Every target implements `cj::PlaybackTarget` (`src/session/PlaybackTarget.h`). T
 3. **The target holds no app state.** It does not remember what is "current", what was played before, or user preferences. The Session tells it everything it needs on every `load`.
 4. **Unsupported means unsupported.** A target lists its capabilities. The Session never sends a command the target does not support, and the UI hides or disables that control.
 5. **Times are seconds** as `double`. Volume is 0 to `PlaybackTarget::kMaxVolume` (150); above 100 boosts. Speed is a factor (1.0 = normal).
+
+## Moving between targets
+
+`PlaybackSession::setTarget(target)` moves playback to another target (casting, and back). The old target gets `stop()`. The new one gets the session's speed and, if it is a local target, the session's volume; a target whose `hasOwnVolume()` is true (a TV) keeps its own, and the session shows the volume it reports. If something was loaded, the new target gets `load(source, position)` with the same source and position, and a video that was paused is paused again once it plays. `capabilities` changes with the target, so the interface shows only what the new target can do.
 
 ## Commands
 

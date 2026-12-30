@@ -27,7 +27,10 @@ class PlaybackSession : public QObject
     Q_PROPERTY(bool hasMedia READ hasMedia NOTIFY stateChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
-    Q_PROPERTY(QString targetName READ targetName CONSTANT)
+    Q_PROPERTY(QString targetName READ targetName NOTIFY targetChanged)
+    // The optional features the target has (Capability names, e.g. "Crop").
+    // Changes when playback moves to another device (a Cast device).
+    Q_PROPERTY(QStringList capabilities READ capabilityNames NOTIFY targetChanged)
     Q_PROPERTY(QUrl source READ source NOTIFY sourceChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
@@ -87,6 +90,11 @@ public:
     explicit PlaybackSession(PlaybackTarget* target, QObject* parent = nullptr);
 
     PlaybackTarget* target() const { return m_target; }
+    // Moves playback to another target (a Cast device, or back to this
+    // computer): the item goes on there from where it was, paused if it was
+    // paused. The old target is stopped. Neither is owned.
+    void setTarget(PlaybackTarget* target);
+    QStringList capabilityNames() const;
 
     PlaybackState state() const { return m_state; }
     bool hasMedia() const;
@@ -238,6 +246,7 @@ public:
     Q_INVOKABLE bool keyEvent(int key, int modifiers, const QString& text, bool pressed);
 
 signals:
+    void targetChanged();
     void stateChanged();
     void sourceChanged();
     void titleChanged();
@@ -300,6 +309,7 @@ private:
     QVariantList tracksOf(Track::Type type) const;
     int selectedOf(Track::Type type) const;
     std::optional<PlayableSource> resolve(const QString& input) const;
+    void connectTarget(PlaybackTarget* target);
 
     QPointer<PlaybackTarget> m_target;
     PlaybackState m_state = PlaybackState::Idle;
@@ -338,6 +348,8 @@ private:
     QVariantMap m_stats;
     StreamStatus m_stream;
     bool m_sourceErrorReported = false;
+    bool m_pauseAfterMove = false;
+    std::pair<double, bool> m_ownVolume{100, false};  // this computer's volume while a TV plays  // setTarget(): paused before, paused again once there
     std::vector<SourceResolver> m_resolvers;
     SourceCheck m_sourceCheck;
     ResumeLookup m_resumeLookup;

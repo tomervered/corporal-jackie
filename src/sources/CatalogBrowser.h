@@ -173,6 +173,8 @@ public:
     Q_INVOKABLE void openItem(int index);
     // Shows an item that is not in the list: one from the library or history.
     void openPreview(const MetaPreview& item);
+    // Shows an item whose details are already known (a Live TV channel).
+    void showDetail(const MetaDetail& detail);
     // A video of the open item (an episode), or -1 for the item itself (a movie).
     Q_INVOKABLE void openVideo(int index);
     Q_INVOKABLE void play(int streamIndex);

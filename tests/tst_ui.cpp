@@ -857,7 +857,7 @@ private slots:
             m_window->resize(screen == QLatin1String("phone") ? QSize(412, 892) : screen == QLatin1String("tv") ? QSize(960, 540) : usual);
             QMetaObject::invokeMethod(m_window, "settleScale");
             QTest::qWait(800);   // the page changes its layout
-            for (const char* page : {"library", "discover", "search", "downloads", "addons", "folders", "settings", "calendar"}) {
+            for (const char* page : {"library", "discover", "search", "downloads", "addons", "folders", "settings", "calendar", "liveTv"}) {
                 call("goTop", page);
                 QTest::qWait(250);
                 for (const QString& line : test::notMirrored(m_window, m_pages, theme))
@@ -2745,6 +2745,95 @@ private slots:
         card->setProperty("seconds", 10);
         session.openPath(QStringLiteral("http://127.0.0.1:1/clip.mkv"));
         QTRY_VERIFY(browser.playingEpisodes().isEmpty());
+    }
+
+    // Live TV: an add-on with a channel guide brings the page; a row a
+    // channel with its programmes on the timeline; a click opens the channel.
+    void liveTvGuidePage()
+    {
+        CatalogBrowser& browser = m_core->browser();
+        m_core->session().stop();
+        m_target.setState(PlaybackState::Idle);
+        m_window->resize(1280, 720);
+        QTRY_VERIFY(m_pages->isVisible());
+        QVERIFY(!visibleItem(m_window->contentItem(), "liveTvNav"));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        auto programme = [&](const QString& id, const QString& title, int fromMin, int toMin) {
+            return QJsonObject{{"id", id}, {"title", title},
+                               {"startTime", now.addSecs(fromMin * 60).toString(Qt::ISODate)},
+                               {"endTime", now.addSecs(toMin * 60).toString(Qt::ISODate)}};
+        };
+        QJsonArray channels;
+        for (int c = 0; c < 6; ++c) {
+            QJsonArray videos;
+            for (int p = 0; p < 8; ++p)
+                videos.append(programme(QStringLiteral("live%1-%2").arg(c).arg(p), QStringLiteral("Programme %1.%2").arg(c).arg(p),
+                                        -50 + p * 45 + c * 10, -50 + (p + 1) * 45 + c * 10));
+            channels.append(QJsonObject{{"id", QStringLiteral("live%1").arg(c)}, {"type", "tv"},
+                                        {"name", QStringLiteral("Channel %1").arg(c + 1)}, {"videos", videos}});
+        }
+        const QByteArray guide = QJsonDocument(QJsonObject{{"metasDetailed", channels}}).toJson(QJsonDocument::Compact);
+        const QByteArray empty = "{\"metasDetailed\":[]}";
+        for (const QDate& day : {now.date().addDays(-1), now.date(), now.date().addDays(1)}) {
+            const QString base = QStringLiteral("/live/catalog/tv/guide/date=") + day.toString(Qt::ISODate);
+            m_server.setJson(base + QStringLiteral(".json"), day == now.date() ? guide : empty);
+            m_server.setJson(base + QStringLiteral("&skip=6.json"), empty);
+        }
+        m_server.setJson("/live/manifest.json",
+                         "{\"id\":\"org.live\",\"version\":\"1.0.0\",\"name\":\"Live\",\"types\":[\"tv\"],\"idPrefixes\":[\"live\"],"
+                         "\"resources\":[\"catalog\",\"stream\"],\"behaviorHints\":{\"epgProvider\":true},"
+                         "\"catalogs\":[{\"type\":\"tv\",\"id\":\"guide\",\"name\":\"Guide\",\"extra\":[{\"name\":\"date\"},{\"name\":\"skip\"}]}]}");
+        browser.installAddon(m_server.base() + QStringLiteral("/live/manifest.json"));
+        QTRY_COMPARE(browser.addons().size(), 2);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "liveTvNav"));
+
+        call("openTop", "liveTv");
+        QTRY_COMPARE(page(), QStringLiteral("liveTv"));
+        QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 4);
+        shot(QStringLiteral("live-tv"));
+        {
+            // Hebrew: the timeline runs from the right, every row mirrored.
+            const std::unique_ptr<QObject> holder(test::themeOf(*m_engine));
+            QObject* theme = holder->property("theme").value<QObject*>();
+            const QStringList wrong = test::notMirrored(m_window, m_pages, theme);
+            QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join(QLatin1Char('\n'))));
+        }
+        // A phone (now and next, no timeline) and a TV (the remote moves in time).
+        {
+            const QSize usual = m_window->size(), smallest = m_window->minimumSize();
+            const auto back = qScopeGuard([&] {
+                m_core->input().setTvDevice(false);
+                m_window->setProperty("phoneLayout", false);
+                m_window->setMinimumSize(smallest);
+                m_window->resize(usual);
+                QMetaObject::invokeMethod(m_window, "settleScale");
+            });
+            for (const QString& screen : {QStringLiteral("phone"), QStringLiteral("tv")}) {
+                m_window->setMinimumSize({320, 320});
+                m_window->setProperty("phoneLayout", screen == QLatin1String("phone"));
+                m_core->input().setTvDevice(screen == QLatin1String("tv"));
+                m_window->resize(screen == QLatin1String("phone") ? QSize(412, 892) : QSize(1920, 1080));
+                QMetaObject::invokeMethod(m_window, "settleScale");
+                QTest::qWait(800);
+                call("goTop", "liveTv");
+                QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 3);
+                shot(QStringLiteral("live-tv-") + screen);
+                for (QQuickItem* r : visibleItems(m_window->contentItem(), "liveChannel"))
+                    QVERIFY2(r->mapToScene(QPointF(r->width(), 0)).x() <= m_window->width() + 0.5, qPrintable(screen));
+            }
+        }
+        call("goTop", "liveTv");
+        QTRY_VERIFY(countItems(m_window->contentItem(), "liveChannel") >= 4);
+        QQuickItem* row = visibleItem(m_window->contentItem(), "liveChannel");
+        QVERIFY(row);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, row->mapToScene(QPointF(40, row->height() / 2)).toPoint());
+        QTRY_COMPARE(page(), QStringLiteral("detail"));
+        QTRY_COMPARE(browser.detail().value("id").toString(), QStringLiteral("live0"));
+
+        browser.removeAddon(QStringLiteral("org.live"));
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "liveTvNav"));
+        call("openTop", "home");
+        noWarnings();
     }
 
 private:
